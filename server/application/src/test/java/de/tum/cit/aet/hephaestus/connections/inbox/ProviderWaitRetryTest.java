@@ -59,7 +59,11 @@ class ProviderWaitRetryTest extends BaseUnitTest {
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final ProviderEventErrorHandler handler = new ProviderEventErrorHandler(
-            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
+            ProviderEventConsumerPropertiesFixture.defaults(),
+            new SimpleMeterRegistry(),
+            store,
+            Clock.systemUTC(),
+            EventTraceContexts.subjects());
 
     @Test
     void shouldKeepTheEventWhenTheProviderLimitOutlastsTheBudget() {

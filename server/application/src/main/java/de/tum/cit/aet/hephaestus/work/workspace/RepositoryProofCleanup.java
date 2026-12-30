@@ -28,7 +28,7 @@ class RepositoryProofCleanup {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @Transactional(propagation = Propagation.MANDATORY)
     public void onProblemChanged(ConnectionProblemChangedEvent event) {
-        if (event.problem().stopsSync()) settle(event.workspaceId(), event.kind());
+        if (event.problem().stopsSync()) settle(event.workspaceId(), event.connectionId(), event.kind());
     }
 
     /** Also published for a new credential of an active connection. */
@@ -36,17 +36,17 @@ class RepositoryProofCleanup {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @Transactional(propagation = Propagation.MANDATORY)
     public void onAccessRestored(ConnectionAccessRestoredEvent event) {
-        settle(event.workspaceId(), event.kind());
+        settle(event.workspaceId(), event.connectionId(), event.kind());
     }
 
     @EventListener
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @Transactional(propagation = Propagation.MANDATORY)
     public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        settle(event.workspaceId(), event.kind());
+        settle(event.workspaceId(), event.connectionId(), event.kind());
     }
 
-    private void settle(long workspaceId, IntegrationKind kind) {
-        if (kind.family() == IntegrationFamily.SCM) monitors.settleProofs(workspaceId);
+    private void settle(long workspaceId, long connectionId, IntegrationKind kind) {
+        if (kind.family() == IntegrationFamily.SCM) monitors.settleProofs(workspaceId, connectionId);
     }
 }

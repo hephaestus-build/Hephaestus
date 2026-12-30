@@ -8,7 +8,7 @@ import {
 	NO_FEEDBACK,
 	NOT_MET_ROW,
 	OWN_PAGE,
-	OWN_TRACE,
+	GITHUB_TRACE,
 	READY_ON_GITHUB,
 	WORK_FEEDBACK,
 } from "~/components/report/fixtures";
@@ -118,7 +118,7 @@ it.each([
 it.each([
 	{
 		status: "COMPLETE_WITH_NOTES",
-		completedAt: OWN_TRACE.review.completedAt,
+		completedAt: GITHUB_TRACE.review.completedAt,
 		line: /3 comments for you · review status unavailable/u,
 		footer: /Review status unavailable\./u,
 		interval: VISIBLE_REFRESH_MS,
@@ -132,7 +132,7 @@ it.each([
 	},
 	{
 		status: "COMPLETE",
-		completedAt: OWN_TRACE.review.completedAt,
+		completedAt: GITHUB_TRACE.review.completedAt,
 		line: /3 comments for you · reviewed .+ ago/u,
 		footer: /Reviewed .+ at 4f2a9c1\./u,
 		interval: VISIBLE_REFRESH_MS,
@@ -170,7 +170,7 @@ it("says a failed feedback refresh failed, rather than keep old comments under a
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
-	await vi.waitFor(() => expect(container.textContent).toContain("Descriptive merge request"));
+	await vi.waitFor(() => expect(container.textContent).toContain("Explain the change"));
 
 	answers.set("get-work-feedback", () => ({
 		ok: false,
@@ -183,7 +183,7 @@ it("says a failed feedback refresh failed, rather than keep old comments under a
 	await vi.waitFor(() => expect(container.textContent).toContain("Hephaestus ran into a problem."));
 	// The context refreshed fine; the feedback did not, and none of the old comments remain.
 	expect(container.textContent).toContain("We could not load your comments");
-	expect(container.textContent).not.toContain("Descriptive merge request");
+	expect(container.textContent).not.toContain("Explain the change");
 	expect(container.querySelector("[role=alert]")).not.toBeNull();
 });
 

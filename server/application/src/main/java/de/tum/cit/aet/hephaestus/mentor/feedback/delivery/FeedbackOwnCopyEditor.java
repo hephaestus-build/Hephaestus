@@ -78,7 +78,7 @@ public class FeedbackOwnCopyEditor {
             owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
         }
         var matching = readers.stream()
-                .filter(reader -> reader.kind() == target.integration().kind())
+                .filter(reader -> reader.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) return null;
         var reader = matching.getFirst();
@@ -239,7 +239,7 @@ public class FeedbackOwnCopyEditor {
             FeedbackSendTransactions.Attempt attempt, CommentTarget target, FeedbackCopy copy, Prior prior) {
         if (copy.getKind() == FeedbackCopyKind.SUMMARY) {
             var matching = summaries.stream()
-                    .filter(writer -> writer.kind() == target.integration().kind())
+                    .filter(writer -> writer.kind().equals(target.integration().kind()))
                     .toList();
             if (matching.size() != 1)
                 return CopyUpdateReceipt.transientFailure(copy.getId(), "No quiet summary writer is available.");
@@ -256,7 +256,7 @@ public class FeedbackOwnCopyEditor {
                                     attempt.feedback().getProvenance()));
         }
         var matching = notes.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
+                .filter(writer -> writer.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1)
             return CopyUpdateReceipt.transientFailure(copy.getId(), "No quiet note writer is available.");

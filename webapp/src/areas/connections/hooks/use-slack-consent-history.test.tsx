@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { ChannelHistorySheet } from "@/areas/connections/admin/integrations/slack-channels/ChannelHistorySheet";
@@ -16,7 +17,12 @@ const channel: SlackMonitoredChannel = {
 	id: "1",
 	slackTeamId: "T0000000000",
 	slackChannelId: "C02ACTIVE002",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C02ACTIVE002",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: null,
 	createdAt: new Date("2026-01-01T00:00:00Z"),

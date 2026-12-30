@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -187,6 +188,83 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("1730000001.000001");
     }
 
+    @Autowired
+    private ThreadReferences references;
+
+    @Test
+    void shouldKeepDetailsOutOfThePinAndRejectObservationsThatPredateFileWithdrawal() {
+        var fixture = fixture();
+        var item = fixture.item();
+        var ws = item.workspaceId();
+        var team = fixture.teamId();
+        var epoch = UUID.randomUUID();
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        channel.setConsentAnnouncementId(epoch);
+        channel.setIngestAfter(Instant.EPOCH);
+        channels.saveAndFlush(channel);
+        var pin = source.pin(item, null);
+        var details = """
+            {"reactions":{"eyes":3},"files":{"F1":{"type":"pdf","bytes":42}}}
+            """;
+        var connection = Objects.requireNonNull(item.connectionId());
+        String ts = "1700000000.000000";
+        var monitor = new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 0);
+        var message = new SlackMessageRepository.ObservedMessage(ts, "U1", "First turn", null);
+        assertThat(messages.replaceDetails(ws, monitor, message, details)).isOne();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).hasSize(1);
+        assertThat(source.pin(item, null).version()).isEqualTo(pin.version());
+        assertThat(channels.invalidateDetails(ws, team, null)).isOne();
+        assertThat(messages.clearFile(ws, team, "F1")).isOne();
+        assertThat(messages.replaceDetails(ws, monitor, message, details)).isZero();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+        assertThat(messages.replaceDetails(
+                        ws,
+                        new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 1),
+                        message,
+                        details))
+                .isOne();
+        assertThat(messages.applyEdit(ws, team, "C1", ts, "revised", Instant.now()))
+                .isOne();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+    }
+
+    @Test
+    void shouldNameOnlyAParticipantsReadableThreadAndWithholdTheChannel() {
+        var fixture = fixture();
+        var item = fixture.item();
+        var reader = fixture.secondAccountId();
+        var page = List.of(item);
+        var allowed = references.references(item.workspaceId(), reader, page);
+        var thread = (ProviderReference.Visible) Objects.requireNonNull(allowed.get(item.itemId()));
+        assertThat(thread.noun().one()).isEqualTo("thread");
+        assertThat(thread.place()).isEqualTo(ProviderReference.UNAVAILABLE);
+        assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
+                .isEmpty();
+        consent.decide(item.workspaceId(), fixture.teamId(), "U2", true, Instant.now());
+        assertThat(references.references(item.workspaceId(), reader, page)).isEmpty();
+    }
+
+    @Test
+    void shouldReadTheOriginalImportAndRejectAReplacementSource() {
+        var fixture = fixture();
+        var original = fixture.item();
+        var other = new ItemRef(
+                original.workspaceId(),
+                original.itemId(),
+                ThreadEvents.THREAD,
+                original.sourceId(),
+                null,
+                null,
+                Long.MAX_VALUE,
+                "SLACK");
+        assertThat(source.permits(original, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        assertThat(source.permits(other, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertThat(references.references(original.workspaceId(), fixture.secondAccountId(), List.of(other)))
+                .isEmpty();
+    }
+
     @Test
     void shouldCaptureOnlyThePinnedTenantAndKeepEveryHumanTurn() {
         var fixture = fixture();
@@ -219,7 +297,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var pinned = source.pin(fixture.item(), null);
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         var captured = source.capture(pinned, request());
@@ -364,7 +442,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         var before = writersOfACapture(fixture.item());
 
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
 
         assertThat(writersOfACapture(fixture.item())).isEmpty();
         assertThat(choices.anyRefusesAi(before)).isFalse();
@@ -411,7 +489,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
 
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
@@ -450,7 +528,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C1'",
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
+                        + " slack_channel_id='C1'",
                 fixture.item().workspaceId());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
@@ -518,7 +597,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build());
         if (newerTurn) {
             jdbc.update(
-                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND id=?",
+                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND"
+                            + " id=?",
                     workspaceId,
                     threadId);
         }
@@ -808,7 +888,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.reviewedBy(),
                             definition.criteria(),
                             definition.script(),
-                            definition.scan(),
                             definition.lineNotes(),
                             definition.guidance()),
                     null,
@@ -908,6 +987,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId(teamId);
+        channel.setConnectionId(connection.getId());
         channel.setSlackChannelId("C1");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
         channels.save(channel);
@@ -917,6 +997,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long first = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U1");
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
         var thread = new SlackThread();
+        thread.setSlackTeamId(teamId);
+        thread.setConnectionId(connection.getId());
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");
@@ -930,7 +1012,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
-        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
+        var item = items.importRoot(
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null), connection.getId());
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 
@@ -952,6 +1035,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var message = new SlackMessage();
         message.setWorkspaceId(workspaceId);
         message.setSlackTeamId(teamId);
+        message.setConnectionId(channels.findByWorkspaceIdAndSlackChannelId(workspaceId, "C1")
+                .orElseThrow()
+                .getConnectionId());
         message.setSlackChannelId("C1");
         message.setSlackTs(ts);
         message.setSlackThreadTs("1700000000.000000");

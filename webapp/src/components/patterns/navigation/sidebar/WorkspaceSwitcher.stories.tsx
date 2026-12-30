@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 
@@ -26,6 +27,13 @@ const meta = preview.meta({
 		},
 	},
 	args: {
+		Account: ({ provider, name, className }) => (
+			<span className={className}>
+				{provider !== undefined &&
+					exampleReference({ provider, kind: "tool", id: "1" }).origin.name}{" "}
+				{name}
+			</span>
+		),
 		workspaces: [
 			{
 				displayName: "AET",
@@ -34,7 +42,9 @@ const meta = preview.meta({
 				workspaceAddress: "https://hephaestus.build/w/aet",
 				id: 1,
 				status: "ACTIVE",
-				providerType: "GITHUB",
+				sites: [],
+				workSources: [],
+				activitySources: [],
 				createdAt: new Date("2025-01-15T00:00:00Z"),
 				...featureFlags,
 			},
@@ -46,7 +56,9 @@ const meta = preview.meta({
 			workspaceAddress: "https://hephaestus.build/w/aet",
 			id: 1,
 			status: "ACTIVE",
-			providerType: "GITHUB",
+			sites: [],
+			workSources: [],
+			activitySources: [],
 			createdAt: new Date("2025-01-15T00:00:00Z"),
 			...featureFlags,
 		},
@@ -155,7 +167,9 @@ export const MultipleWorkspaces = meta.story({
 				workspaceAddress: "https://hephaestus.build/w/aet",
 				id: 1,
 				status: "ACTIVE",
-				providerType: "GITHUB",
+				sites: [exampleReference({ provider: "GITHUB", kind: "tool", id: "1" })],
+				workSources: [],
+				activitySources: [],
 				createdAt: new Date("2025-01-15T00:00:00Z"),
 				...featureFlags,
 			},
@@ -166,7 +180,9 @@ export const MultipleWorkspaces = meta.story({
 				workspaceAddress: "https://hephaestus.build/w/personal",
 				id: 2,
 				status: "ACTIVE",
-				providerType: "GITHUB",
+				sites: [exampleReference({ provider: "GITLAB", kind: "tool", id: "2" })],
+				workSources: [],
+				activitySources: [],
 				createdAt: new Date("2025-01-15T00:00:00Z"),
 				...featureFlags,
 			},
@@ -177,7 +193,12 @@ export const MultipleWorkspaces = meta.story({
 				workspaceAddress: "https://hephaestus.build/w/team-b",
 				id: 3,
 				status: "ACTIVE",
-				providerType: "GITHUB",
+				sites: [
+					exampleReference({ provider: "GITHUB", kind: "tool", id: "3" }),
+					exampleReference({ provider: "GITLAB", kind: "tool", id: "4" }),
+				],
+				workSources: [],
+				activitySources: [],
 				createdAt: new Date("2025-01-15T00:00:00Z"),
 				...featureFlags,
 			},
@@ -189,7 +210,9 @@ export const MultipleWorkspaces = meta.story({
 			workspaceAddress: "https://hephaestus.build/w/aet",
 			id: 1,
 			status: "ACTIVE",
-			providerType: "GITHUB",
+			sites: [exampleReference({ provider: "GITHUB", kind: "tool", id: "1" })],
+			workSources: [],
+			activitySources: [],
 			createdAt: new Date("2025-01-15T00:00:00Z"),
 			...featureFlags,
 		},
@@ -198,13 +221,13 @@ export const MultipleWorkspaces = meta.story({
 		// A login that differs from the name tells two workspaces apart, so the menu shows it.
 		await userEvent.click(canvas.getByRole("button", { name: "AET" }));
 		const menu = within(await screen.findByRole("menu"));
-		const current = menu.getByRole("menuitem", { name: "AET aet-org" });
+		const current = menu.getByRole("menuitem", { name: "AET GitHub aet-org" });
 		await expectSettledVisible(current);
 		await expect(current).toHaveAccessibleDescription("Current workspace");
 
 		await expect(menu.getByRole("menuitem", { name: "Team B team-b" })).toBeVisible();
 
-		await expect(menu.getByRole("menuitem", { name: "Personal personal" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Personal GitLab personal" })).toBeVisible();
 		await userEvent.keyboard("{Home}{ArrowDown}{Enter}");
 		await waitFor(async () => expect(screen.queryByRole("menu")).toBeNull());
 		await expect(canvas.getByRole("button", { name: "AET" })).toHaveFocus();

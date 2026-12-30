@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GitTokenCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import java.time.Duration;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -35,26 +36,27 @@ class GitLabGitCredentials implements GitCredentialSource {
     }
 
     @Override
-    public GitAccess find(long workspaceId, String cloneUrl) {
+    public GitAccess find(long workspaceId, long connectionId, String cloneUrl) {
         return credentials
-                .find(workspaceId, kind(), ConnectionPurpose.WORK)
+                .find(workspaceId, connectionId, kind(), ConnectionPurpose.WORK)
                 .filter(stored -> stored.connection()
                         .config()
                         .sourceAccess()
                         .filter(source -> source.isAt(cloneUrl))
                         .isPresent())
-                .map(StoredCredential::token)
-                .filter(bearer -> !bearer.token().isBlank())
-                .<GitAccess>map(bearer -> new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token())))
+                .flatMap(stored -> Optional.ofNullable(stored.token())
+                        .filter(bearer -> !bearer.token().isBlank())
+                        .<GitAccess>map(bearer -> new GitAccess.Granted(
+                                signIn(workspaceId, stored.connection().fencingToken(), cloneUrl, bearer.token()))))
                 .orElseGet(GitAccess.None::new);
     }
 
-    private GitCredential signIn(long workspaceId, String cloneUrl, String token) {
+    private GitCredential signIn(long workspaceId, ConnectionFencingToken grant, String cloneUrl, String token) {
         return new GitTokenCredential(
                 token,
                 cloneUrl,
-                path -> gitlab.ofWorkspace(workspaceId).read(API_READ, Void.class, "/projects/{path}", path),
-                this,
-                workspaceId);
+                path -> gitlab.ofWorkspace(workspaceId, grant).read(API_READ, Void.class, "/projects/{path}", path),
+                () -> find(workspaceId, grant.connectionId(), cloneUrl),
+                _ -> {});
     }
 }

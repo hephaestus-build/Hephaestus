@@ -82,9 +82,9 @@ class RecoveryWorkspaceSteps {
             return repositories.removeStoppedProjectAgain(
                     workspaceId,
                     RecoveryOrder.id(fact, "repositoryId"),
+                    RecoveryOrder.id(fact, "itemId"),
                     fact.refs().containsKey("nativeId") ? RecoveryOrder.id(fact, "nativeId") : null,
-                    fact.refs().containsKey("connectionId") ? RecoveryOrder.id(fact, "connectionId") : null,
-                    fact.entryId());
+                    fact.refs().containsKey("connectionId") ? RecoveryOrder.id(fact, "connectionId") : null);
         } else {
             repositories.removeKeptWorkAgain(workspaceId, RecoveryOrder.id(fact, "repositoryId"));
         }

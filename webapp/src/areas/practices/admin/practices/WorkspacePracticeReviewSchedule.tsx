@@ -2,13 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { AlertCircle, CalendarClock } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { combinePanelStates, type LoadState } from "@/lib/panel-state";
-
 import type { ReviewBatch, ReviewSchedule, ReviewScheduleInput } from "@/api/types.gen";
 import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -35,11 +34,15 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCapUsd } from "@/lib/money";
+import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 import { reviewBudgetError } from "@/lib/review-budget";
 import { hasText } from "@/lib/text";
+import { useWorkOptions } from "@/lib/work-options";
+import { reviewTargets } from "./review/review-targets";
 
 export interface WorkspacePracticeReviewScheduleProps {
 	/** Where its repository reviews are listed. */
@@ -54,13 +57,6 @@ export interface WorkspacePracticeReviewScheduleProps {
 	onSetEnabled: (schedule: ReviewSchedule, enabled: boolean) => void;
 	onDelete: (schedule: ReviewSchedule) => void;
 }
-
-const ITEM_KINDS = [ITEM_KIND.pullRequest, ITEM_KIND.issue, ITEM_KIND.repository] as const;
-
-const ITEM_KIND_ITEMS = ITEM_KINDS.map((kind) => ({
-	value: kind as string,
-	label: itemKindLabel(kind, 2),
-}));
 
 const reviewsRepositories = (itemKind: string) => itemKind === ITEM_KIND.repository;
 
@@ -79,12 +75,12 @@ const lookbackItems = (cadence: Cadence) =>
 		return { value: String(days), label: days === 1 ? "The last day" : `The last ${days} days` };
 	});
 
-const describeSchedule = (schedule: ReviewSchedule) => {
+const describeSchedule = (schedule: ReviewSchedule, one: string, many: string) => {
 	const every = schedule.cadence === "DAILY" ? "Every day" : "Every week";
 	if (reviewsRepositories(schedule.itemKind)) {
 		const budget =
 			schedule.budgetUsd === null ? "no budget" : formatCapUsd(Number(schedule.budgetUsd));
-		return `${every}, reviewing each repository in the review scope, up to ${budget} for all repositories`;
+		return `${every}, reviewing each ${one} in the review scope, up to ${budget} for all ${many}`;
 	}
 	const window =
 		schedule.lookbackDays === 1 ? "the last day" : `the last ${schedule.lookbackDays ?? 0} days`;
@@ -108,8 +104,14 @@ export function WorkspacePracticeReviewSchedule({
 	onSetEnabled,
 	onDelete,
 }: WorkspacePracticeReviewScheduleProps) {
+	const options = useWorkOptions();
+	const targets = reviewTargets(options, "schedule");
 	const scheduledKinds = new Set(schedules.map((schedule) => schedule.itemKind));
-	const availableKinds = ITEM_KIND_ITEMS.filter((kind) => !scheduledKinds.has(kind.value));
+	const hasScans =
+		scheduledKinds.has(ITEM_KIND.repository) ||
+		targets.some(({ value }) => reviewsRepositories(value));
+	const repository = itemKindNoun(ITEM_KIND.repository, 1, options);
+	const availableKinds = targets.filter((kind) => !scheduledKinds.has(kind.value));
 	// A first read that failed leaves no list to show: the error stands in for it, and "nothing is
 	// scheduled" would be a claim the page cannot make.
 	const reads = combinePanelStates([scheduleLoad, runLoad]);
@@ -132,7 +134,11 @@ export function WorkspacePracticeReviewSchedule({
 				variant="plain"
 				icon={<CalendarClock />}
 				title="Nothing is checked on a schedule"
-				description="Work that never raised a notification is never reviewed, and nothing says so. Add a check below to review the last few days again, or to review repositories regularly."
+				description={
+					targets.length === 0
+						? "None of the available kinds of work support recurring checks."
+						: "Add a check below to catch up on work that Hephaestus missed."
+				}
 			/>
 		);
 	} else {
@@ -162,8 +168,9 @@ export function WorkspacePracticeReviewSchedule({
 				<p className="text-sm text-muted-foreground">
 					Reviews normally start the moment work happens. When a notification is lost, nothing ever
 					arrives, and nothing records the review that did not happen. A recurring check looks again
-					over the last few days, so anything missed still gets reviewed. A repository schedule
-					reviews each repository instead. A repository review never sends feedback to developers.
+					over the last few days, so anything missed still gets reviewed.
+					{hasScans &&
+						` A repository schedule reviews each ${repository} instead. A repository review never sends feedback to developers.`}
 				</p>
 				<p className="text-sm">
 					<InlineLink
@@ -240,8 +247,9 @@ function ScheduleRow({
 		typeof pending === "object" && pending.scheduleId === schedule.id ? pending.action : undefined;
 	const [editing, setEditing] = useState(false);
 	const [deleting, setDeleting] = useState<ReviewSchedule | null>(null);
-	const kind = itemKindLabel(schedule.itemKind, 2);
-	const kindNoun = itemKindNoun(schedule.itemKind, 2);
+	const options = useWorkOptions();
+	const kind = itemKindLabel(schedule.itemKind, 2, options);
+	const kindNoun = itemKindNoun(schedule.itemKind, 2, options);
 	const nextRun = formatMoment(schedule.nextRunAt);
 	const lastRun = formatMoment(schedule.lastRunAt);
 
@@ -252,7 +260,7 @@ function ScheduleRow({
 			: "The first check happens within the hour.";
 	}
 	const description = [
-		`${describeSchedule(schedule)}.`,
+		`${describeSchedule(schedule, itemKindNoun(schedule.itemKind, 1, options), kindNoun)}.`,
 		nextCheck,
 		hasText(lastRun)
 			? `Last scheduled attempt ${lastRun}.`
@@ -268,7 +276,7 @@ function ScheduleRow({
 		>
 			<ItemContent>
 				<ItemTitle>
-					{kind}
+					<WorkTypeLabel itemKind={schedule.itemKind} label={kind} />
 					{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
 						<StatusBadge def={REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED} />
 					) : null}
@@ -361,7 +369,13 @@ function ScheduleForm({
 	onCancel?: () => void;
 }) {
 	const id = useId();
-	const [itemKind, setItemKind] = useState(initial?.itemKind ?? kinds[0]?.value ?? "");
+	const options = useWorkOptions();
+	const [selected, setSelected] = useState<string>();
+	const itemKind =
+		initial?.itemKind ??
+		kinds.find((kind) => kind.value === selected)?.value ??
+		kinds[0]?.value ??
+		"";
 	const [cadence, setCadence] = useState<Cadence>(initial?.cadence ?? "DAILY");
 	const [lookbackDays, setLookbackDays] = useState(String(initial?.lookbackDays ?? 2));
 	const [budget, setBudget] = useState(initial?.budgetUsd ?? "");
@@ -371,7 +385,7 @@ function ScheduleForm({
 	const ofRepositories = reviewsRepositories(itemKind);
 	const budgetProblem = ofRepositories ? reviewBudgetError(budget) : null;
 	const showBudgetError = budgetTouched && budgetProblem !== null;
-	const chosenKind = itemKindNoun(itemKind, 2);
+	const chosenKind = itemKindNoun(itemKind, 2, options);
 
 	// A tighter cadence can invalidate the window; reset it to a server-accepted value.
 	const changeCadence = (next: Cadence) => {
@@ -406,12 +420,14 @@ function ScheduleForm({
 							<FieldLabel id={`${id}-kind-label`}>Kind of work</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
-						<Select items={kinds} value={itemKind} onValueChange={requireSelection(setItemKind)}>
-							<SelectTrigger id={`${id}-kind`} className="w-full @md/field-group:w-56">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-labelledby={`${id}-kind-label`} />
-						</Select>
+						<WorkTypeSelect
+							items={kinds}
+							value={itemKind}
+							onChange={setSelected}
+							id={`${id}-kind`}
+							className="w-full @md/field-group:w-56"
+							aria-labelledby={`${id}-kind-label`}
+						/>
 					</Field>
 				) : null}
 
@@ -431,10 +447,10 @@ function ScheduleForm({
 				{ofRepositories ? (
 					<Field orientation="responsive" invalid={showBudgetError}>
 						<FieldContent>
-							<FieldLabel>Budget for all repositories (USD)</FieldLabel>
+							<FieldLabel>Budget for all {chosenKind} (USD)</FieldLabel>
 							<FieldDescription>
-								Each scheduled check reviews one repository at a time, up to this amount in total.
-								Spending it ends only that run.
+								Each scheduled check reviews one {itemKindNoun(itemKind, 1, options)} at a time, up
+								to this amount in total. Spending it ends only that run.
 							</FieldDescription>
 							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}
 						</FieldContent>

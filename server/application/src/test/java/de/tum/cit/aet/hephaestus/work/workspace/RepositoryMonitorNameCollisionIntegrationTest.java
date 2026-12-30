@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
@@ -47,17 +48,24 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         long installation = workspace.getId() + 10000;
         var connection =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(31L, AccountType.ORG, "old", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var original = monitor(workspace, "old/shared", 1);
-        var target = monitor(workspace, "new/shared", 2);
-        var other = monitor(workspace, "old/other", 3);
+        var ended =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation + 1, null));
+        connections.saveAndFlush(ended);
+        var retained = monitor(workspace, ended.getId(), "old/other", 3);
+        var original = monitor(workspace, connection.getId(), "old/shared", 1);
+        var target = monitor(workspace, connection.getId(), "new/shared", 2);
+        var other = monitor(workspace, connection.getId(), "old/other", 3);
         var checkpoint = Instant.parse("2025-01-03T10:11:12Z");
         original.setRepositorySyncedAt(checkpoint);
         monitors.saveAndFlush(original);
 
-        installationLifecycle.handleAccountRename(installation, "old", "new", Instant.EPOCH);
+        installationLifecycle.handleAccountRename(installation, 31L, "old", "new", Instant.EPOCH);
 
+        assertThat(monitors.findById(retained.getId()).orElseThrow().getNameWithOwner())
+                .isEqualTo("old/other");
         var preserved = monitors.findById(original.getId()).orElseThrow();
         assertThat(preserved.getNameWithOwner()).isEqualTo("old/shared");
         assertThat(preserved.getNativeId()).isEqualTo(1);
@@ -75,13 +83,15 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, "group", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var stale = monitor(workspace, "group/shared", 100);
+        var stale = monitor(workspace, connection.getId(), "group/shared", 100);
         var replacement = repository("group/shared", 101);
         var other = repository("group/other", 102);
 
-        assertThat(gitlab.monitorAll(workspace, List.of(replacement, other))).isEqualTo(1);
+        assertThat(gitlab.monitorAll(workspace, connection.getId(), List.of(replacement, other)))
+                .isEqualTo(1);
 
         assertThat(monitors.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -90,9 +100,10 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo("group/shared");
     }
 
-    private RepositoryToMonitor monitor(Workspace workspace, String name, long nativeId) {
+    private RepositoryToMonitor monitor(Workspace workspace, long connectionId, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

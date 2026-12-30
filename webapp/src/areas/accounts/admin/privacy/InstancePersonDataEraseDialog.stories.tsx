@@ -11,7 +11,10 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		resume: false,
-		names: ["Ada Lovelace", "ada (GITLAB · https://gitlab.example.com)"],
+		names: ["Ada Lovelace", "ada (GitLab · https://gitlab.example.com)"].map((name) => ({
+			key: name,
+			content: name,
+		})),
 		externalDeliveryCount: 0,
 		onOpenChange: fn(),
 		onConfirm: fn(),
@@ -24,7 +27,7 @@ export const KnownPerson = meta.story({
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const person = within(dialog.getByRole("region", { name: "Person" }));
 		await waitFor(async () => expect(person.getByText("Ada Lovelace")).toBeVisible());
-		await expect(person.getByText("ada (GITLAB · https://gitlab.example.com)")).toBeVisible();
+		await expect(person.getByText("ada (GitLab · https://gitlab.example.com)")).toBeVisible();
 	},
 });
 

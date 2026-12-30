@@ -1,28 +1,17 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
-
-const ICONS = [
-	{ label: "GitHub", Icon: GitHubIcon },
-	{ label: "GitLab", Icon: GitLabIcon },
-	{ label: "Slack", Icon: SlackIcon },
-	{ label: "Outline", Icon: OutlineIcon },
-];
+import { adapters, GitLabIcon, OutlineIcon, SlackIcon } from "@/stories/tool-marks";
 
 const meta = preview.meta({});
 
-/**
- * Every provider Hephaestus connects to is represented by its own mark, drawn from the vendor's
- * artwork and tinted with the current text colour. A provider rendered with a stand-in glyph reads
- * as a second-class integration, so the set is kept complete.
- */
+/** Each tool supplies the mark beside its name. */
 export const AllMarks = meta.story({
 	render: () => (
 		<div className="flex flex-wrap gap-6">
-			{ICONS.map(({ label, Icon }) => (
+			{adapters.map(({ name: label, mark: Icon }) => (
 				<div key={label} className="flex w-24 flex-col items-center gap-2">
-					<Icon className="size-8" />
+					<Icon aria-hidden className="size-8" />
 					<span className="text-xs text-muted-foreground">{label}</span>
 				</div>
 			))}
@@ -44,12 +33,12 @@ export const Labelled = meta.story({
 				<GitLabIcon className="size-4" />
 				GitLab
 			</span>
-			<GitHubIcon className="size-8" aria-label="GitHub" />
+			<SlackIcon className="size-8" aria-hidden={false} />
 		</div>
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("img")).toHaveLength(1);
-		await expect(canvas.getByRole("img", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "Slack" })).toBeVisible();
 	},
 });
 

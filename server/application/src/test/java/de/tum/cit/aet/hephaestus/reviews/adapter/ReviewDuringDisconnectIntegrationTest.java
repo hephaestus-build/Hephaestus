@@ -10,6 +10,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -49,7 +53,7 @@ import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -84,6 +88,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private JdbcClient sql;
@@ -121,9 +131,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldStopTheRunningReviewsOfADisconnectedToolAndKeepNoResultOfThem(IntegrationKind kind) {
         connect(kind);
         var early = running(workOf(kind));
@@ -149,15 +157,13 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
      * failed succeeds.
      */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldStoreNoResultOnceTheAccessEndedWhileTheDataStillWaitsForItsErasure(IntegrationKind kind) {
         connect(kind);
         var late = running(workOf(kind));
         var other = running(workOfAnotherTool(kind));
 
-        if (kind == IntegrationKind.SLACK)
+        if (IntegrationKind.SLACK.equals(kind))
             lifecycle.recordRefusedCredential(
                     workspace,
                     connection().fencingToken(),
@@ -247,14 +253,25 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     private void connect(IntegrationKind kind) {
         String name = UUID.randomUUID().toString();
-        switch (kind) {
-            case GITHUB -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
-            case GITLAB ->
+        switch (kind.name()) {
+            case "GITHUB" -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
+            case "GITLAB" ->
                 WorkspaceTestFixtures.connectGitLab(connections, base.workspace(), "https://" + name + ".example.test");
-            case SLACK -> active(new Connection(workspace, kind, new SlackConfig(name, name, null)));
-            case OUTLINE ->
+            case "SLACK" -> active(new Connection(workspace, kind, new SlackConfig(name, name, null)));
+            case "OUTLINE" ->
                 active(new Connection(workspace, kind, new OutlineConfig("https://" + name + ".example.test", name)));
             default -> throw new IllegalArgumentException("No review reads work of " + kind);
+        }
+        if (IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind)) {
+            var url = connection().getConfig().sourceServer(kind).orElseThrow();
+            var provider = providers
+                    .findByTypeAndServerUrl(kind.scmProviderType(), url)
+                    .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(kind.scmProviderType(), url)));
+            var link = new Identity();
+            link.setAccount(base.account());
+            link.setProviderId(Objects.requireNonNull(provider.getId()));
+            link.setProviderUserKey(Long.toString(randomId()));
+            identities.saveAndFlush(link);
         }
     }
 
@@ -286,12 +303,13 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     }
 
     private static ItemKind workOfAnotherTool(IntegrationKind kind) {
-        return workOf(kind == IntegrationKind.SLACK ? IntegrationKind.GITHUB : IntegrationKind.SLACK);
+        return workOf(IntegrationKind.SLACK.equals(kind) ? IntegrationKind.GITHUB : IntegrationKind.SLACK);
     }
 
     private ReviewAdmissionData.Pending running(ItemKind kind) {
+        var source = connection();
         var pending = admissions.pending(
-                data.onOtherWork(base, kind, randomId()),
+                data.onOtherWork(base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null),
                 Instant.now(),
                 Objects.requireNonNull(base.account().getId()));
         admissions.running(pending, 1);

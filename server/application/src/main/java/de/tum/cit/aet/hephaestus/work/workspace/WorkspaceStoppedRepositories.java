@@ -28,29 +28,32 @@ class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoun
 
     @Override
     @Transactional(readOnly = true)
-    public List<Stop> stopped(long workspaceId, IdentityProviderType type, String serverUrl) {
+    public List<Stop> stopped(long workspaceId, long connectionId, IdentityProviderType type, String serverUrl) {
         owners.ofWorkspaceJob(workspaceId);
-        var stopped = repositories.findStopped(workspaceId);
-        // Most workspaces stop nothing, and discovery asks for each project.
-        if (stopped.isEmpty()) return List.of();
-        long providerId = provider(type, serverUrl);
-        return stopped.stream()
-                .filter(row -> row.providerId() == providerId)
+        return repositories.findStopped(workspaceId, provider(type, serverUrl), connectionId).stream()
                 .map(row -> new Stop(row.nativeId(), row.receipt()))
                 .toList();
     }
 
     @Override
     public void stop(
-            long workspaceId, IdentityProviderType type, String serverUrl, long nativeId, @Nullable UUID receipt) {
+            long workspaceId,
+            long connectionId,
+            IdentityProviderType type,
+            String serverUrl,
+            long nativeId,
+            @Nullable UUID receipt) {
         owners.ofWorkspaceJob(workspaceId);
-        repositories.stop(workspaceId, provider(type, serverUrl), nativeId, receipt);
+        repositories.stop(workspaceId, provider(type, serverUrl), connectionId, nativeId, receipt);
     }
 
     @Override
-    public void include(long workspaceId, IdentityProviderType type, String serverUrl, long nativeId) {
+    public void include(
+            long workspaceId, long connectionId, IdentityProviderType type, String serverUrl, long nativeId) {
         owners.ofWorkspaceJob(workspaceId);
-        repositories.include(workspaceId, provider(type, serverUrl), nativeId);
+        long providerId = provider(type, serverUrl);
+        repositories.include(workspaceId, providerId, connectionId, nativeId);
+        repositories.overrideUnassigned(workspaceId, providerId, connectionId, nativeId);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

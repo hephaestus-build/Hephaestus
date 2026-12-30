@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { SiteAccessList } from "~/components/options/SiteAccessList";
 import { expectNoHorizontalOverflow } from "~/stories/reflow";
+import { site } from "~/testing/references";
 
 const meta = preview.meta({
 	component: SiteAccessList,
@@ -13,14 +14,22 @@ const meta = preview.meta({
 			entries: [
 				{
 					origin: "https://github.com",
-					providerType: "GITHUB",
-					workspaces: ["Octo team"],
+					sources: [
+						{
+							reference: site("GITHUB", "github.com"),
+							workspaces: ["Octo team", "Research pilot"],
+						},
+					],
 					granted: true,
 				},
 				{
 					origin: "https://gitlab.lrz.de",
-					providerType: "GITLAB",
-					workspaces: ["Intro Course 2026", "Research pilot"],
+					sources: [
+						{
+							reference: site("GITLAB", "gitlab.lrz.de"),
+							workspaces: ["Intro Course 2026", "Research pilot"],
+						},
+					],
 					granted: false,
 				},
 			],
@@ -45,9 +54,7 @@ export const Default = meta.story({
 export const Empty = meta.story({
 	args: { state: { status: "ready", entries: [] } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "No GitHub or GitLab site to allow yet" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "No sites to allow yet" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Open Hephaestus/u })).toHaveAttribute(
 			"href",
 			"https://hephaestus.example.test",
@@ -93,16 +100,30 @@ export const Narrow = meta.story({
 			status: "ready",
 			entries: [
 				{
-					origin: "https://gitlab.department-of-informatics.example-university.de",
-					providerType: "GITLAB",
-					workspaces: ["Software Engineering Practical Course 2026", "Research pilot"],
+					origin: "https://gitlab.department-of-informatics.example-university.de:8443",
+					sources: [
+						{
+							reference: site(
+								"GITLAB",
+								"gitlab.department-of-informatics.example-university.de:8443",
+							),
+							workspaces: ["Software Engineering Practical Course 2026", "Research pilot"],
+						},
+					],
 					granted: false,
 				},
 			],
 		},
 	},
-	play: async ({ canvasElement }) => {
+	play: async ({ canvasElement, canvas, userEvent, args }) => {
 		await expectNoHorizontalOverflow(canvasElement);
+		await expect(
+			canvas.getByText("gitlab.department-of-informatics.example-university.de:8443"),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Allow on .*:8443/u }));
+		await expect(args.onGrant).toHaveBeenCalledWith(
+			"https://gitlab.department-of-informatics.example-university.de:8443",
+		);
 	},
 });
 

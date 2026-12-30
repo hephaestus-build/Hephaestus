@@ -3,31 +3,17 @@ package de.tum.cit.aet.hephaestus.work.docs.item;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** Provider-owned document records with exact native identities and account attribution. */
 public interface DocumentProjection {
-    /** Reuses the mirror owner's active-connection and approved-origin check. */
-    boolean workspaceReadable(long workspaceId);
+    /** Only documents that this person may read in the current selection. */
+    List<ProjectedDocument> documentsForWorkspace(long workspaceId, long readerAccountId);
 
-    /** Every permitted record in the workspace, including tombstones and evicted-body markers. */
-    List<ProjectedDocument> documentsForWorkspace(long workspaceId);
+    List<ProjectedDocument> searchDocuments(long workspaceId, long readerAccountId, String queryText, int limit);
 
-    /** Each reference may be a document id or URL. */
-    List<ProjectedDocument> documentsByReference(long workspaceId, Collection<String> documentRefs);
-
-    /** Resolve the workspace mirror's local source id; absent rows return empty. */
-    Optional<ProjectedDocument> documentById(long workspaceId, long documentId);
-
-    /**
-     * Ranked by full-text relevance to {@code queryText}. Tombstoned/evicted documents are excluded; a
-     * blank query or no match yields an empty list, the caller's cue to fall back to
-     * {@link #documentsForWorkspace}.
-     *
-     * @param queryText free text describing what is relevant (websearch syntax; {@code OR}-joined terms)
-     */
-    List<ProjectedDocument> searchDocuments(long workspaceId, String queryText, int limit);
+    Set<Long> readableIds(long workspaceId, long readerAccountId, Collection<Long> documentIds);
 
     /**
      * The agent-facing view of one mirrored document. {@code bodyMarkdown} is {@code null} when the

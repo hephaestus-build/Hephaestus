@@ -15,8 +15,8 @@ import { previewMentoringPlan } from "@/api/sdk.gen";
 import type { MentoringPlan } from "@/api/types.gen";
 import type { PlanAudienceDialogProps } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
 import type { PlanPreviewState } from "@/areas/mentor/admin/plans/PlanPreview";
+import { accountName } from "@/lib/account-name";
 import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
-import { firstNonBlank } from "@/lib/text";
 
 interface PlanPath {
 	workspaceSlug: string;
@@ -94,14 +94,11 @@ export function usePlanMembers(
 		members: pages
 			.flatMap((page) => page.data?.content ?? [])
 			.filter(({ leftAt, account }) => leftAt === null && NAMEABLE.has(account.status))
-			.map(({ account }) => {
-				const login = firstNonBlank(...account.identities.map((identity) => identity.login));
-				return {
-					accountId: account.id,
-					name: firstNonBlank(account.displayName, login) ?? account.id,
-					login,
-					signedIn: account.status === "ACTIVE",
-				};
-			}),
+			.map(({ account }) => ({
+				accountId: account.id,
+				name: accountName(account),
+				identities: account.identities.map(({ reference }) => reference),
+				signedIn: account.status === "ACTIVE",
+			})),
 	};
 }

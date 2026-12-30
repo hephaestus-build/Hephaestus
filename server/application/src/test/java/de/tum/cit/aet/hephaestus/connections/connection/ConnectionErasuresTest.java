@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
@@ -121,6 +124,20 @@ class ConnectionErasuresTest extends BaseUnitTest {
                                 Kept.CONNECTION_HISTORY,
                                 Kept.SHARED_WORK),
                         List.of(ProviderStep.REVOKE_API_KEY)));
+    }
+
+    @Test
+    void shouldMatchTheStoredKeyToTheDisconnectStrategyAndOwners() {
+        var declared = new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
+        var erasures = erasures(
+                List.of(declared),
+                new Owner("results", ConnectionDataErasure.Rows.DERIVED, declared),
+                new Owner("documents", ConnectionDataErasure.Rows.SOURCE, declared));
+
+        assertThat(erasures.effects(IntegrationKind.fromName("QUILLROOM"), false, false, false)
+                        .orElseThrow()
+                        .atProvider())
+                .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
     }
 
     @Test
@@ -282,13 +299,34 @@ class ConnectionErasuresTest extends BaseUnitTest {
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
 
         assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessageContaining("live connection");
+        assertThatThrownBy(() -> erasures.erase(REF)).hasMessageContaining("live connection");
 
         assertThat(steps).isEmpty();
         assertThat(ended.getEraseAfter()).isEqualTo(NOW);
     }
 
+    @Test
+    void shouldEraseTheDueSourceWithoutReadingOtherConnections() {
+        var kind = IntegrationKind.GITHUB;
+        var source = new Connection(7L, kind, new GitHubPatConfig(null));
+        ReflectionTestUtils.setField(source, "id", 55L);
+        ended(source, NOW);
+        var derived = new Owner("results", ConnectionDataErasure.Rows.DERIVED, kind);
+        var mirror = new Owner("mirror", ConnectionDataErasure.Rows.SOURCE, kind);
+
+        var erasures = erasures(List.of(kind), derived, mirror);
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.DONE);
+        verify(connections, never()).findViewsByWorkspaceId(7L);
+        assertThat(journal.facts())
+                .containsExactly(new RecordingPrivacyJournal.Fact(
+                        PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
+    }
+
     private Connection ended(Instant eraseAfter) {
-        var connection = outline(55L);
+        return ended(outline(55L), eraseAfter);
+    }
+
+    private Connection ended(Connection connection, Instant eraseAfter) {
         ConnectionFixtures.removeAndKeepData(connection, eraseAfter);
         when(workspaces.findStateForUpdate(7L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(7L, "test", "ACTIVE", true)));
@@ -357,7 +395,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
         @Override
         public boolean covers(IntegrationKind candidate) {
-            return candidate == kind;
+            return candidate.equals(kind);
         }
 
         @Override

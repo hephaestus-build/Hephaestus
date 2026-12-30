@@ -108,15 +108,32 @@ public final class GitHubCallsFixture {
 
     /** As {@link #over(ExchangeFilterFunction, String)}, but {@code tokens} answers for each installation. */
     public static GitHubClient over(ExchangeFilterFunction github, String token, InstallationTokens tokens) {
-        return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
+        return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()), 10L);
     }
 
     /** As {@link #over(ExchangeFilterFunction, String)}, with the documents, the counts and the time of the test. */
     public static GitHubClient over(
             ExchangeFilterFunction github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
+        return over(github, token, model, metrics, clock, 10L);
+    }
+
+    /** The transport answers for this fixture's source, including nested reads on the same connection. */
+    public static GitHubClient over(
+            ExchangeFilterFunction github,
+            String token,
+            GitHubGraphQlModel model,
+            MeterRegistry metrics,
+            Clock clock,
+            long connectionId) {
         var tokens = mock(InstallationTokens.class);
         lenient().when(tokens.installationToken(anyLong(), any())).thenReturn(token);
-        return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
+        return over(
+                github,
+                token,
+                tokens,
+                model,
+                new GitHubLimits(new ProviderLimits(clock), metrics, clock),
+                connectionId);
     }
 
     /** A real granted read with the test's transport, clock and source rows. */
@@ -140,10 +157,12 @@ public final class GitHubCallsFixture {
             String token,
             InstallationTokens tokens,
             GitHubGraphQlModel model,
-            GitHubLimits limits) {
+            GitHubLimits limits,
+            long connectionId) {
         var connections = new ConnectedWorkspaces()
                 .connectEverywhere(
-                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"), token);
+                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, connectionId, "https://github.com"),
+                        token);
         return over(
                 github,
                 new GitHubCredentials(connections, tokens, mock(ConnectionProblemRecorder.class)),

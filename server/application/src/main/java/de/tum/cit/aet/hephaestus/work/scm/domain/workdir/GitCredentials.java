@@ -20,14 +20,15 @@ public class GitCredentials {
      *
      * @throws RepositoryFetchException if the provider gives no token now
      */
-    public Optional<GitCredential> find(long workspaceId, IntegrationKind kind, String cloneUrl) {
+    public Optional<GitCredential> find(long workspaceId, long connectionId, IntegrationKind kind, String cloneUrl) {
         var source = source(kind).orElse(null);
         if (source == null) return Optional.empty();
-        return credential(source.find(workspaceId, cloneUrl));
+        return credential(source.find(workspaceId, connectionId, cloneUrl));
     }
 
-    public Optional<GitCredential> findForSync(long workspaceId, IntegrationKind kind, String cloneUrl) {
-        return source(kind).flatMap(source -> credential(source.findForSync(workspaceId, cloneUrl)));
+    public Optional<GitCredential> findForSync(
+            long workspaceId, long connectionId, IntegrationKind kind, String cloneUrl) {
+        return source(kind).flatMap(source -> credential(source.findForSync(workspaceId, connectionId, cloneUrl)));
     }
 
     private static Optional<GitCredential> credential(GitAccess access) {
@@ -45,6 +46,6 @@ public class GitCredentials {
     }
 
     private Optional<GitCredentialSource> source(IntegrationKind kind) {
-        return sources.stream().filter(source -> source.kind() == kind).findFirst();
+        return sources.stream().filter(source -> source.kind().equals(kind)).findFirst();
     }
 }

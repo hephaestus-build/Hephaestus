@@ -9,7 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** Source facts and conflict-safe writes for bounded activity repair. */
-public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID> {
+public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID>, ActivityOwnership {
     /**
      * Issue row {@code i} is contradicted by a pull request: GitHub numbers issues and pull requests in one
      * space per repository, so a stored GitHub pull request with its provider, repository and number means
@@ -119,16 +119,6 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
               AND parent_id <= :#{#chunk.last()})
             """;
 
-    @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor m
-              ON m.native_id=r.native_id
-            WHERE m.workspace_id=:workspaceId AND r.id=:repositoryId AND r.provider_id=:providerId)
-            """, nativeQuery = true)
-    boolean isMonitored(
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryId") long repositoryId,
-            @Param("providerId") long providerId);
-
     @WorkspaceAgnostic("Provider source rows are shared; repository identity bounds this read")
     @Query(value = "SELECT coalesce(max(id),0) FROM issue WHERE repository_id=:repositoryId", nativeQuery = true)
     long findCeiling(@Param("repositoryId") long repositoryId);
@@ -156,12 +146,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
 
     @Modifying
     @Query(value = CANDIDATES + """
-            DELETE FROM activity_event e USING candidate c
-            WHERE e.workspace_id=:workspaceId AND e.target_type='review'
+            DELETE FROM activity_event e USING candidate c, (
+            """ + CURRENT_OWNER + """
+            ) current_owner
+            WHERE e.workspace_id=:workspaceId AND e.connection_id=current_owner.connection_id
+              AND e.repository_id=:repositoryId AND e.target_type='review'
               AND e.event_type='REVIEW_COMMENTED' AND e.target_id=c.target_id
             """, nativeQuery = true)
     int deleteReplyEvents(
             @Param("workspaceId") long workspaceId,
+            @Param("owner") Owner owner,
             @Param("repositoryId") long repositoryId,
             @Param("chunk") Chunk chunk);
 
@@ -171,12 +165,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      */
     @Modifying
     @Query(value = CANDIDATES + """
-            DELETE FROM activity_event e USING candidate c
-            WHERE e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='issue'
+            DELETE FROM activity_event e USING candidate c, (
+            """ + CURRENT_OWNER + """
+            ) current_owner
+            WHERE e.workspace_id=:workspaceId AND e.connection_id=current_owner.connection_id
+              AND e.repository_id=:repositoryId AND e.target_type='issue'
               AND e.event_type IN ('ISSUE_CREATED','ISSUE_CLOSED','ISSUE_REOPENED') AND e.target_id=c.target_id
             """, nativeQuery = true)
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,
+            @Param("owner") Owner owner,
             @Param("repositoryId") long repositoryId,
             @Param("chunk") Chunk chunk);
 
@@ -186,43 +184,49 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      */
     @Modifying
     @Query(value = """
-            DELETE FROM activity_event e USING issue i
+            DELETE FROM activity_event e USING issue i, (
+            """ + CURRENT_OWNER + """
+            ) current_owner
             WHERE i.repository_id=:repositoryId AND i.id > :after AND i.id <= :last
               AND i.issue_type='PULL_REQUEST' AND i.merged_at IS NOT NULL
-              AND e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='pull_request'
+              AND e.workspace_id=:workspaceId AND e.connection_id=current_owner.connection_id
+              AND e.repository_id=:repositoryId AND e.target_type='pull_request'
               AND e.event_type='PULL_REQUEST_CLOSED' AND e.target_id=i.id
               AND (e.occurred_at >= i.merged_at OR e.occurred_at=i.closed_at)
             """, nativeQuery = true)
     int deleteClosesOfMergedWork(
             @Param("workspaceId") long workspaceId,
+            @Param("owner") Owner owner,
             @Param("repositoryId") long repositoryId,
             @Param("after") long after,
             @Param("last") long last);
 
-    @WorkspaceAgnostic("Provider source rows are shared; reconcileSource checks, with the workspace held, that it"
-            + " monitors the repository before each chunk is written")
+    @WorkspaceAgnostic("Provider source rows are shared. The insert checks the captured monitor in this workspace.")
     @Modifying
     @Query(value = CANDIDATES + """
             INSERT INTO activity_event
                 (id, event_key, event_type, occurred_at, actor_id, workspace_id,
-                 repository_id, target_type, target_id, ingested_at)
+                 connection_id, repository_id, target_type, target_id, ingested_at)
             SELECT gen_random_uuid(), key_type || ':' || target_id || ':' ||
                    floor(extract(epoch FROM occurred_at) * 1000)::bigint,
                    event_type, occurred_at, actor_id, :workspaceId,
-                   :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
-            FROM candidate c
+                   owner.connection_id, :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
+            FROM candidate c CROSS JOIN (
+            """ + CURRENT_OWNER + """
+            ) owner
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
               AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
                   ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
                   WHERE u.id=c.actor_id AND p.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
-                  WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
+                  WHERE e.workspace_id=:workspaceId AND e.connection_id=owner.connection_id AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))
-            ON CONFLICT (workspace_id, event_key) DO NOTHING
+            ON CONFLICT (workspace_id, connection_id, event_key) DO NOTHING
             """, nativeQuery = true)
     int insertChunk(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
             @Param("chunk") Chunk chunk,
-            @Param("actors") List<Long> actors);
+            @Param("actors") List<Long> actors,
+            @Param("owner") Owner owner);
 }

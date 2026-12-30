@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -39,7 +41,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,6 +75,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActiveConnections activeConnections;
+
+    @Autowired
+    private ConnectionStatus connectionStatus;
 
     @Autowired
     private EndedConnections endedConnections;
@@ -333,13 +337,30 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheRosterAndTheFirstTokenWhenAddingAGroup() {
+        var original = connection();
+        long workspaceId = original.getWorkspaceId();
+        var group = new GitLabConfig("https://gitlab.example.test", 81L, null);
+        long id = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> connect.addSource(workspaceId, group, "course/group", "second", "add-group")));
+
+        assertThat(workspaces.findById(workspaceId).orElseThrow().getMembershipConnectionId())
+                .isNull();
+        assertThat(activeConnections.findActive(workspaceId, id).orElseThrow().accountPath())
+                .isEqualTo("course/group");
+        assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
+        assertThat(connectionStatus.activeSourcePaths()).containsEntry(id, "course/group");
+        assertThat(activeConnections.findActive(workspaceId)).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheStoredTokenWhenAConnectionByTokenExistsAlready() {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
 
         assertThatThrownBy(() -> connect.withToken(
                         workspaceId, new GitHubPatConfig(null), "course", "second", "second-connection"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(IllegalStateException.class);
 
         assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
         assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)
@@ -474,6 +495,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(
                 workspaces.findById(connection.getWorkspaceId()).orElseThrow().getId());
+        WorkspaceTestFixtures.bindMonitor(
+                monitor,
+                WorkspaceTestFixtures.sourceId(workspaces
+                        .findById(connection.getWorkspaceId())
+                        .orElseThrow()
+                        .getId()));
         monitor.setNameWithOwner("course/" + suffix);
         monitor.setNativeId(suffix.equals("before") ? 1L : 2L);
         return monitors.saveAndFlush(monitor);

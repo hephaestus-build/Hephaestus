@@ -62,7 +62,7 @@ public class GitLabNoteClient {
         long workspaceId = read.connection().workspaceId();
         Set<Long> ids = new HashSet<>();
         Long total = null;
-        var access = gitlab.ofWorkspace(workspaceId);
+        var access = gitlab.ofWorkspace(workspaceId, read.connection().fencingToken());
         String notes = parent(mergeRequest) + "/notes?per_page=100&page={page}&order_by=created_at&sort=asc";
         for (int page = 1; page <= GitLabSyncConstants.MAX_PAGINATION_PAGES; page++) {
             if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return null;
@@ -118,7 +118,7 @@ public class GitLabNoteClient {
             GitLabSyncReports.Cancellation cancellation) {
         long workspaceId = read.connection().workspaceId();
         var handle = cancellation.handle();
-        var access = gitlab.ofWorkspace(workspaceId);
+        var access = gitlab.ofWorkspace(workspaceId, read.connection().fencingToken());
         for (Long nativeId : nativeIds) {
             if (nativeId == null
                     || nativeId <= 0
@@ -160,7 +160,8 @@ public class GitLabNoteClient {
     boolean confirmParent(
             GitLabProjectAdmission.ProjectRead read, Issue parent, GitLabSyncReports.Cancellation cancellation) {
         if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return false;
-        Parent current = gitlab.ofWorkspace(read.connection().workspaceId())
+        Parent current = gitlab.ofWorkspace(
+                        read.connection().workspaceId(), read.connection().fencingToken())
                 .read(
                         properties.graphqlTimeout(),
                         Parent.class,

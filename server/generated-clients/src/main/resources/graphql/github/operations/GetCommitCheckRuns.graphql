@@ -40,6 +40,7 @@ query GetCommitCheckRuns($owner: String!, $name: String!, $oid: GitObjectID!) {
                         nodes {
                             __typename
                             ... on CheckRun {
+                                id
                                 name
                                 status
                                 conclusion
@@ -54,6 +55,7 @@ query GetCommitCheckRuns($owner: String!, $name: String!, $oid: GitObjectID!) {
                                 }
                             }
                             ... on StatusContext {
+                                id
                                 context
                                 state
                                 targetUrl

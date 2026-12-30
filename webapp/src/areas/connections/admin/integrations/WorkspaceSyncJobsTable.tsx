@@ -1,5 +1,6 @@
 import { formatDistanceStrict } from "date-fns";
 import { ChevronDownIcon, HistoryIcon } from "lucide-react";
+import { connectionScope, type SyncSource } from "@/areas/connections/lib/settings";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import type { SyncJob, SyncJobProgress } from "@/api/types.gen";
@@ -22,13 +23,14 @@ import {
 } from "@/components/ui/table";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { hasText } from "@/lib/text";
+import { hasText, capitalise } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 import { SyncErrorTip } from "./SyncErrorTip";
 
 import { jobDef, jobTriggerLabel, jobTypeLabel, phaseLabel } from "./sync-format";
 
 export interface WorkspaceSyncJobsTableProps {
+	entry?: SyncSource;
 	jobs: SyncJob[];
 	followedJobId?: number;
 	state: RetainedReadState;
@@ -53,7 +55,7 @@ function formatItems(job: SyncJob): string {
 	// Grouped, because a backfill's counts run to seven digits and "1234567/2000000" is a number the
 	// reader has to decode rather than read.
 	if (job.itemsTotal != null) {
-		return `${formatNumber(job.itemsProcessed ?? 0)}/${formatNumber(job.itemsTotal)}`;
+		return `${job.itemsProcessed == null ? "–" : formatNumber(job.itemsProcessed)}/${formatNumber(job.itemsTotal)}`;
 	}
 	if (job.itemsProcessed != null) {
 		return formatNumber(job.itemsProcessed);
@@ -75,7 +77,7 @@ function hasProgressDetail(progress: SyncJobProgress): boolean {
 }
 
 // A manual run has a user ID, but the client cannot resolve it to a name here.
-function JobProgressPanel({ progress }: { progress: SyncJobProgress }) {
+function JobProgressPanel({ progress, entry }: { progress: SyncJobProgress; entry?: SyncSource }) {
 	const { phase, currentStep, currentRepository, unitsCompleted, unitsTotal } = progress;
 	const hasUnits = unitsCompleted != null || unitsTotal != null;
 
@@ -84,14 +86,14 @@ function JobProgressPanel({ progress }: { progress: SyncJobProgress }) {
 			<DescriptionList>
 				{hasText(phase) && (
 					<DescriptionListRow label="Phase">
-						<Badge variant="secondary">{phaseLabel(phase)}</Badge>
+						<Badge variant="secondary">{phaseLabel(phase, entry)}</Badge>
 					</DescriptionListRow>
 				)}
 				{hasText(currentStep) && (
 					<DescriptionListRow label="Step">{currentStep}</DescriptionListRow>
 				)}
 				{hasText(currentRepository) && (
-					<DescriptionListRow label="Resource">
+					<DescriptionListRow label={capitalise(connectionScope(entry).one)}>
 						<span className="font-mono text-xs">{currentRepository}</span>
 					</DescriptionListRow>
 				)}
@@ -144,8 +146,8 @@ const SKELETON_COLUMNS = [null, "w-16", "w-32", "w-20", "w-12", "w-14", null];
  * header — and it is the same idiom the resources table uses, rather than a second hand-rolled
  * `useState<Set>` re-implementing the ARIA wiring the primitive already ships.
  */
-function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
-	const started = asDate(job.startedAt) ?? asDate(job.createdAt);
+function JobRow({ job, followed, entry }: { job: SyncJob; followed: boolean; entry?: SyncSource }) {
+	const started = asDate(job.startedAt);
 	const { progress } = job;
 	const canExpand = progress !== undefined && hasProgressDetail(progress);
 
@@ -177,7 +179,13 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 				</span>
 			</TableCell>
 			<TableCell className="text-muted-foreground">
-				<RelativeTime value={started} />
+				{started ? (
+					<RelativeTime value={started} />
+				) : (
+					<>
+						Created <RelativeTime value={job.createdAt} />
+					</>
+				)}
 			</TableCell>
 			<TableCell className="text-muted-foreground">{formatDuration(job)}</TableCell>
 			<TableCell numeric className="text-muted-foreground">
@@ -200,7 +208,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 			{cells}
 			<CollapsibleContent render={<tr data-job-detail={job.id} />}>
 				<td colSpan={COLUMN_COUNT} className="border-b p-0">
-					<JobProgressPanel progress={progress} />
+					<JobProgressPanel entry={entry} progress={progress} />
 				</td>
 			</CollapsibleContent>
 		</Collapsible>
@@ -209,6 +217,7 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 
 /** Inspect a sync run, its progress and any error. Use the exact start time to match a run to server logs. */
 export function WorkspaceSyncJobsTable({
+	entry,
 	jobs,
 	followedJobId,
 	state,
@@ -260,7 +269,7 @@ export function WorkspaceSyncJobsTable({
 			<Table aria-label="Sync jobs">
 				<JobsTableHeader />
 				{jobs.map((job) => (
-					<JobRow key={job.id} job={job} followed={job.id === followedJobId} />
+					<JobRow entry={entry} key={job.id} job={job} followed={job.id === followedJobId} />
 				))}
 			</Table>
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -40,8 +41,9 @@ final class GitLabOwnNotes {
         String body(CopyReceipt copy, GitLabCalls.Access access, String type, String original);
     }
 
-    List<CopyUpdateReceipt> rewrite(long workspaceId, String subject, List<CopyReceipt> copies, Rewrite rewrite) {
-        return correct(workspaceId, subject, copies, (copy, note, original) -> {
+    List<CopyUpdateReceipt> rewrite(
+            WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies, Rewrite rewrite) {
+        return correct(source, subject, copies, (copy, note, original) -> {
             String rewritten = rewrite.body(copy, note.access(), note.type(), original);
             if (rewritten == null)
                 return GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified");
@@ -59,8 +61,8 @@ final class GitLabOwnNotes {
         });
     }
 
-    List<CopyUpdateReceipt> delete(long workspaceId, String subject, List<CopyReceipt> copies) {
-        return correct(workspaceId, subject, copies, (copy, note, original) -> {
+    List<CopyUpdateReceipt> delete(WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies) {
+        return correct(source, subject, copies, (copy, note, original) -> {
             egressGuard.requireDeliveryAllowed("gitlab.delete-feedback-copy");
             GitLabNotesApi.Answer deleted = http.exchange(HttpMethod.DELETE, note.address(), null);
             // Without a confirmation, the next attempt reads the note first and finds it gone.
@@ -83,7 +85,7 @@ final class GitLabOwnNotes {
     }
 
     private List<CopyUpdateReceipt> correct(
-            long workspaceId, String subject, List<CopyReceipt> copies, Correction correction) {
+            WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies, Correction correction) {
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
         GitLabCalls.Access access = null;
         Long author = null;
@@ -106,7 +108,7 @@ final class GitLabOwnNotes {
             GitLabNotesApi.Request parent;
             try {
                 MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
-                if (access == null) access = gitlab.ofWorkspace(workspaceId);
+                if (access == null) access = gitlab.ofWorkspace(source.workspaceId(), source.connectionId());
                 note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE, noteId);
                 user = GitLabNotesApi.account(access);
                 parent = GitLabNotesApi.mergeRequest(access, mr, "");
@@ -151,7 +153,7 @@ final class GitLabOwnNotes {
                 } catch (RuntimeException unknown) {
                     log.warn(
                             "GitLab copy correction outcome unknown: workspaceId={}, note={}",
-                            workspaceId,
+                            source.workspaceId(),
                             noteId,
                             unknown);
                     outcomes.add(CopyUpdateReceipt.transientFailure(

@@ -81,7 +81,9 @@ public final class ScmCaptureFixtures {
                 kind,
                 review == null ? source : review,
                 review == null ? null : source,
-                null);
+                null,
+                integration.connectionId(),
+                integration.kind().name());
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)

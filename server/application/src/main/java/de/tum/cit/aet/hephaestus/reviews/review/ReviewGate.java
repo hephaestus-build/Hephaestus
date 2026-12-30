@@ -77,9 +77,7 @@ public class ReviewGate {
         var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
         if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
-        // The practice reviews the files that its scan lists, never the repository as one item.
-        else if (definition.scan() != null
-                || !practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
+        else if (!practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
         else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
@@ -148,7 +146,7 @@ public class ReviewGate {
 
     /**
      * Why no review of an item of its kind selects the practice in use, or empty when one can. A kind without a
-     * descriptor offers nothing. A scan of a repository does not ask this.
+     * descriptor offers nothing.
      */
     Optional<TrialRefusal> refusal(PracticeFacts practice, @Nullable ItemDescriptor descriptor) {
         return Optional.ofNullable(

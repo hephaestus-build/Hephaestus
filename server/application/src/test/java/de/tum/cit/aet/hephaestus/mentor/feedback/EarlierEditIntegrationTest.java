@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -1357,7 +1358,7 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
                 targets,
                 List.of(provider),
                 new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets),
-                new FeedbackReadbackMeters(new SimpleMeterRegistry()),
+                new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
                 editor,
                 gate,
                 mock(SilentModeQuery.class),

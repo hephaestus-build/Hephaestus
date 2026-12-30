@@ -6,7 +6,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "./fixtures";
 import { ReviewQueueNow } from "./ReviewQueueNow";
@@ -103,7 +102,10 @@ export const Busy = meta.story({
 		// The oldest wait opens the review that waits, number and word as one link too.
 		const oldest = canvas.getByRole("link", { name: "4 min oldest wait: open that review" });
 		await expect(oldest.textContent).toBe("4 min oldest wait");
-		await expect(levelsOpenedBy(oldest)).toEqual(["review:0c0c0c0c-0000-4000-8000-000000000003"]);
+		await expect(oldest).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/0c0c0c0c-0000-4000-8000-000000000003?view=workspace`,
+		);
 		const rows = rowsOf(canvas);
 		await expect(rows).toHaveLength(3);
 		// A small table: work, state and how long, each column lined up down the rows. No developer.
@@ -120,9 +122,10 @@ export const Busy = meta.story({
 			);
 		await expect(lefts(2).size).toBe(1);
 		// A queued review opens its sheet over the page.
-		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "#1423" }))).toEqual([
-			"review:0c0c0c0c-0000-4000-8000-000000000001",
-		]);
+		await expect(canvas.getByRole("link", { name: /Hephaestus#1423/u })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/0c0c0c0c-0000-4000-8000-000000000001?view=workspace`,
+		);
 		// The link names no count: it opens reviews by status, which need not add up to the figures.
 		const all = canvas.getByRole("link", { name: "See all" });
 		const search = new URL(all.getAttribute("href") ?? "", "http://x").searchParams;

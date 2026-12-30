@@ -6,7 +6,7 @@ import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import type { Comparison, VersionTest } from "./calibration";
-import { plan, report, finished, savedCase } from "./calibration-fixtures";
+import { plan, report, finished, savedCase, restrictedCase } from "./calibration-fixtures";
 import {
 	WorkspaceCalibrationLevel,
 	type WorkspaceCalibrationLevelProps,
@@ -70,6 +70,9 @@ const meta = preview.meta({
 export const Plan = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText(/about \$0.65/u));
+		await expect(
+			screen.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u }),
+		).toBeVisible();
 		await expect(onStart).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Start tests" }));
 		await expect(onStart).toHaveBeenCalledOnce();
@@ -101,6 +104,15 @@ export const LoadError = meta.story({
 });
 export const NoAccess = meta.story({
 	args: { state: ready({ kind: "unavailable", onChoose: fn() }) },
+});
+export const Restricted = meta.story({
+	args: { state: results({ saved: restrictedCase }) },
+	play: async () => {
+		const panel = await settledDrawerPanel();
+		await expect(panel).toHaveTextContent("Work unavailable");
+		await expect(panel).toHaveTextContent("The test instructions should name a browser.");
+		await expect(panel).not.toHaveTextContent(/d543a2f|#52|Keep the cart/u);
+	},
 });
 export const Expired = meta.story({
 	args: { state: results({ saved: { ...savedCase, expiresAt: minutesBefore(1) } }) },
@@ -151,8 +163,16 @@ export const Finished = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("The author describes the test."));
+		await expect(screen.getAllByRole("figure", { name: "description.md:4–5" })).toHaveLength(2);
 		await expect(screen.getByText("The instructions leave out the browser.")).toBeVisible();
 		await expect(screen.getByText("The workflow read the comments.")).toBeVisible();
+		const excerpts = screen
+			.getAllByRole("figure")
+			.filter((figure) => figure.textContent.includes("Open the settings and press Tab."));
+		await expect(excerpts).toHaveLength(2);
+		for (const excerpt of excerpts) {
+			await expect(excerpt).toHaveTextContent("Pull request · description.md:4–5");
+		}
 	},
 });
 export const StoppedAtBudget = meta.story({

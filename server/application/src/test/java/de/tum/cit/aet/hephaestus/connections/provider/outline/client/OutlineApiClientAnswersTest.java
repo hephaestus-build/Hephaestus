@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -176,6 +179,51 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     private static @Nullable String create(OutlineApiClient client) {
         return client.createWebhookSubscription(
                 SERVER_URL, KEY, "Hephaestus", "https://heph.example.com/hook", "secret", List.of("documents.update"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"member", "admin", "viewer", "guest", "unknown", ""})
+    void comparesOnlyForConfirmedNonGuests(String role) {
+        var access = OutlineClientFixture.access(
+                42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        var auth = "{\"data\":{\"team\":{\"id\":\"team\"},\"user\":{\"id\":\"reader\",\"isSuspended\":false"
+                + (role.isEmpty() ? "" : ",\"role\":\"" + role + "\"") + "}}}";
+        String revision = "{\"data\":{\"id\":\"%s\",\"documentId\":\"doc\",\"text\":\"%s\"}}";
+        var first = revision.formatted(from, "start");
+        var second = revision.formatted(to, "finish");
+        var client = answering(200, auth, first, second);
+        var pair = client.compare(access, KEY, "reader", "doc", from, to);
+        if (List.of("member", "admin", "viewer").contains(role)) {
+            assertThat(pair.orElseThrow().before()).isEqualTo("start");
+            assertThat(pair.orElseThrow().after()).isEqualTo("finish");
+            assertThat(calls.get()).isEqualTo(3);
+        } else {
+            assertThat(pair).isEmpty();
+            assertThat(calls.get()).isOne();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wrongDocument", "wrongRevision", "wrongReader", "wrongTeam", "suspended"})
+    void refusesMismatchedHistory(String issue) {
+        var access = OutlineClientFixture.access(
+                42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        String revision = "{\"data\":{\"id\":\"%s\",\"documentId\":\"%s\",\"text\":\"version\"}}";
+        var client = answering(
+                200,
+                "{\"data\":{\"team\":{\"id\":\"%s\"},\"user\":{\"id\":\"%s\",\"isSuspended\":%s,\"role\":\"member\"}}}"
+                        .formatted(
+                                issue.equals("wrongTeam") ? "elsewhere" : "team",
+                                issue.equals("wrongReader") ? "peer" : "reader",
+                                issue.equals("suspended")),
+                revision.formatted(from, "doc"),
+                revision.formatted(
+                        issue.equals("wrongRevision") ? from : to, issue.equals("wrongDocument") ? "other" : "doc"));
+        assertThat(client.compare(access, KEY, "reader", "doc", from, to)).isEmpty();
     }
 
     /** Answers each call with the next body, and every later call with the last one. */

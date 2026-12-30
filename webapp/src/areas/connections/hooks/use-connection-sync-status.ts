@@ -39,8 +39,6 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			listSlackChannelsQueryKey({ path }),
 			listSlackChannelCandidatesQueryKey({ path }),
 			listSlackOptOutsQueryKey({ path }),
-			getRepositoriesToMonitorQueryKey({ path }),
-			getStoppedGitLabProjectsQueryKey({ path }),
 			listConnectionSyncJobsQueryKey({ path: connectionPath }),
 			listConnectionSyncResourcesQueryKey({ path: connectionPath }),
 		].map(([key]) => key._id),
@@ -62,7 +60,9 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 		refetchInterval: ({ state }) => syncPollInterval(state.data?.activeJob != null),
 	});
 	useQueryReadRefusal(options.queryKey, statusQuery.isError, statusQuery.error);
-	const status = connectionId == null ? undefined : retainedRead(statusQuery).data;
+	const reading = retainedRead(statusQuery).data;
+	const status =
+		connectionId != null && reading?.connectionId === connectionId ? reading : undefined;
 
 	const statusConnectionId = status?.connectionId;
 	const lastJobId = status?.lastJob?.id;
@@ -81,6 +81,13 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 			before.lastJobId !== lastJobId
 		) {
 			void invalidateWorkspaceReads(queryClient, workspaceSlug, readsOfSyncResult(workspaceSlug));
+			const monitoring = { path: { workspaceSlug }, query: { connectionId: statusConnectionId } };
+			void queryClient.invalidateQueries({
+				queryKey: getRepositoriesToMonitorQueryKey(monitoring),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: getStoppedGitLabProjectsQueryKey(monitoring),
+			});
 		}
 	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);
 

@@ -249,7 +249,7 @@ final class PersonErasureAllStoresFixture {
                 "C1",
                 "channel_name",
                 "shared-channel");
-        row("slack_participant_consent", "workspace_id", workspace, "slack_user_id", "UTARGET");
+        row("slack_participant_consent", "workspace_id", workspace, "slack_team_id", "T1", "slack_user_id", "UTARGET");
         row(
                 "slack_channel_consent_event",
                 "workspace_id",
@@ -1287,13 +1287,17 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** A monitored repository of the workspace whose last listing names the person as a reader. */
-    void seedResourceReader(long workspace, long provider, long readerNativeId, long base) {
+    void seedResourceReader(long workspace, long connection, long provider, long readerNativeId, long base) {
         row(
                 "repository_to_monitor",
                 "id",
                 base,
                 "workspace_id",
                 workspace,
+                "connection_id",
+                connection,
+                "provider_id",
+                provider,
                 "name_with_owner",
                 "readers/repository-" + base,
                 "native_id",
@@ -1342,6 +1346,9 @@ final class PersonErasureAllStoresFixture {
     }
 
     void seedOutline(long workspace, long connection, String subject, long collectionId) {
+        var mapper = new ObjectMapper();
+        String nativeCollection = UUID.randomUUID().toString();
+        String at = "2026-12-29T04:00:00Z";
         row(
                 "outline_collection",
                 "id",
@@ -1351,9 +1358,11 @@ final class PersonErasureAllStoresFixture {
                 "connection_id",
                 connection,
                 "collection_id",
-                UUID.randomUUID().toString(),
+                nativeCollection,
                 "state",
                 "ENABLED",
+                "reader_subject",
+                subject,
                 "sync_status",
                 "COMPLETE");
         row(
@@ -1365,7 +1374,45 @@ final class PersonErasureAllStoresFixture {
                 "document_id",
                 UUID.randomUUID().toString(),
                 "collection_id",
-                UUID.randomUUID().toString(),
+                nativeCollection,
+                "outline_comments",
+                mapper.writeValueAsString(Map.of(
+                        "registration",
+                        collectionId,
+                        "generation",
+                        1,
+                        "revision",
+                        3,
+                        "entries",
+                        Map.of(
+                                "comment",
+                                Map.of(
+                                        "id",
+                                        "comment",
+                                        "author",
+                                        subject,
+                                        "body",
+                                        CANARY,
+                                        "anchor",
+                                        CANARY,
+                                        "createdAt",
+                                        at,
+                                        "updatedAt",
+                                        at,
+                                        "resolvedAt",
+                                        at,
+                                        "resolver",
+                                        subject)))),
+                "outline_revisions",
+                mapper.writeValueAsString(Map.of(
+                        "registration",
+                        collectionId,
+                        "generation",
+                        1,
+                        "revision",
+                        3,
+                        "entries",
+                        Map.of("revision", Map.of("id", "revision", "author", subject, "createdAt", at)))),
                 "created_by_subject",
                 subject,
                 "created_by_name",
@@ -1602,7 +1649,19 @@ final class PersonErasureAllStoresFixture {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }
+                if (row.table().equals("outline_collection"))
+                    assertThat(data.path("reader_subject").isNull()).isTrue();
                 if (row.table().equals("outline_document")) {
+                    var comment = data.path("outline_comments").path("entries").path("comment");
+                    assertThat(comment.path("id").asString()).isEqualTo("comment");
+                    for (String field : List.of("author", "body", "anchor", "resolver"))
+                        assertThat(comment.has(field))
+                                .as("erased comment field %s", field)
+                                .isFalse();
+                    var revision =
+                            data.path("outline_revisions").path("entries").path("revision");
+                    assertThat(revision.path("id").asString()).isEqualTo("revision");
+                    assertThat(revision.has("author")).isFalse();
                     // The document is the team's work: the erasure takes the person off it and keeps its words.
                     for (String field : List.of("title", "slug", "body_markdown", "content_hash"))
                         assertThat(data.path(field).asString())

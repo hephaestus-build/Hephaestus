@@ -1,5 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -10,6 +11,7 @@ const status: ConnectionSyncStatus = {
 	connectionId: 7,
 	connectionState: "ACTIVE",
 	kind: "GITHUB",
+	reference: exampleReference({ provider: "GITHUB", kind: "tool", id: "7", title: "GitHub" }),
 	health: "HEALTHY",
 	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
 	backfillSupported: true,
@@ -38,6 +40,13 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		entry: {
 			kind: "GITHUB",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "7",
+				title: "GitHub",
+			}),
+			scope: { one: "repository", many: "repositories" },
 			displayName: "GitHub",
 			nextAction: "SYNC",
 			managedAtProvider: false,
@@ -78,7 +87,7 @@ export const WithErroredResources = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("3 errored");
-		canvas.getByText(/of 12 resources/iu);
+		canvas.getByText(/of 12 repositories/iu);
 	},
 });
 
@@ -164,7 +173,7 @@ export const NeverSynced = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText("Waiting for first sync")).toBeVisible();
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
-		await expect(canvas.getByText(/no events received yet/iu)).toBeVisible();
+		await expect(canvas.getByText(/no events processed yet/iu)).toBeVisible();
 	},
 });
 
@@ -249,7 +258,13 @@ export const CredentialRefused = meta.story({
 	},
 });
 
-const gitLabEntry = { ...meta.input.args.entry, kind: "GITLAB", displayName: "GitLab" };
+const gitLabEntry = {
+	...meta.input.args.entry,
+	kind: "GITLAB",
+	reference: exampleReference({ provider: "GITLAB", kind: "tool", id: "7", title: "GitLab" }),
+	scope: { one: "project", many: "projects" },
+	displayName: "GitLab",
+};
 
 /** The token still works, so a sync can run. */
 export const CredentialExpiring = meta.story({
@@ -258,7 +273,7 @@ export const CredentialExpiring = meta.story({
 			...gitLabEntry,
 			problem: { type: "CREDENTIAL_EXPIRING", action: "REPLACE_TOKEN", since: daysBefore(1) },
 		},
-		status: { ...status, health: "DEGRADED" },
+		status: { ...status, kind: "GITLAB", reference: gitLabEntry.reference, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -295,7 +310,7 @@ export const WebhookUnavailable = meta.story({
 			...gitLabEntry,
 			problem: { type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
 		},
-		status: { ...status, health: "DEGRADED" },
+		status: { ...status, kind: "GITLAB", reference: gitLabEntry.reference, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -310,7 +325,7 @@ export const WebhookConnectionError = meta.story({
 			...gitLabEntry,
 			problem: { type: "WEBHOOK_CONNECTION_ERROR", action: "ASK_OPERATOR" },
 		},
-		status: { ...status, health: "DEGRADED" },
+		status: { ...status, kind: "GITLAB", reference: gitLabEntry.reference, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -322,7 +337,7 @@ export const WebhookConnectionError = meta.story({
 export const WebhookHttpError = meta.story({
 	args: {
 		entry: { ...gitLabEntry, problem: { type: "WEBHOOK_HTTP_ERROR", action: "ASK_OPERATOR" } },
-		status: { ...status, health: "DEGRADED" },
+		status: { ...status, kind: "GITLAB", reference: gitLabEntry.reference, health: "DEGRADED" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -335,12 +350,29 @@ export const SlackTokenRefused = meta.story({
 		entry: {
 			...meta.input.args.entry,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
 			displayName: "Slack",
 			nextAction: "NONE",
 			noActionReason: "PROBLEM",
 			problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT" },
 		},
-		status: { ...status, kind: "SLACK", health: "DEGRADED" },
+		status: {
+			...status,
+			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			health: "DEGRADED",
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
@@ -352,6 +384,13 @@ export const ConnectionDisconnected = meta.story({
 	args: {
 		entry: {
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "9",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
 			displayName: "Slack",
 			nextAction: "CONNECT",
 			managedAtProvider: false,
@@ -362,7 +401,7 @@ export const ConnectionDisconnected = meta.story({
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/not connected/iu);
+		canvas.getByText(/disconnected/iu);
 		canvas.getByRole("link", { name: /connect slack/iu });
 		await expect(canvas.queryByText(/slack is disconnected/iu)).not.toBeInTheDocument();
 	},
@@ -373,6 +412,13 @@ export const DisconnectedGitLab = meta.story({
 	args: {
 		entry: {
 			kind: "GITLAB",
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "tool",
+				id: "9",
+				title: "GitLab",
+			}),
+			scope: { one: "project", many: "projects" },
 			displayName: "GitLab",
 			nextAction: "RECONNECT",
 			managedAtProvider: false,
@@ -387,7 +433,10 @@ export const DisconnectedGitLab = meta.story({
 		const reconnect = canvas.getByRole("link", { name: "Reconnect GitLab" });
 		await user.tab();
 		await expect(reconnect).toHaveFocus();
-		await expect(reconnect).toHaveAttribute("href", "/w/demo/admin/integrations/scm");
+		await expect(reconnect).toHaveAttribute(
+			"href",
+			"/w/demo/admin/integrations/scm?connectionId=9",
+		);
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 	},
 });
@@ -396,6 +445,13 @@ export const GitHubDisconnected = meta.story({
 	args: {
 		entry: {
 			kind: "GITHUB",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "9",
+				title: "GitHub",
+			}),
+			scope: { one: "repository", many: "repositories" },
 			displayName: "GitHub",
 			nextAction: "RECONNECT",
 			managedAtProvider: true,
@@ -408,30 +464,58 @@ export const GitHubDisconnected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Reconnect GitHub" })).toHaveAttribute(
 			"href",
-			"/w/demo/admin/integrations/scm",
+			"/w/demo/admin/integrations/scm?connectionId=9",
 		);
 	},
 });
 
-export const ScmNotConnected = meta.story({
+export const ConnectGitHub = meta.story({
 	args: {
 		entry: {
 			kind: "GITHUB",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "GITHUB",
+				title: "GitHub",
+			}),
 			displayName: "GitHub",
-			nextAction: "NONE",
-			noActionReason: "CHOSEN_WITH_WORKSPACE",
+			nextAction: "CONNECT",
 			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/keeps the source control that it was created with/iu);
-		await expect(canvas.getByRole("link", { name: "Create another workspace" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute(
 			"href",
-			"/workspaces/new",
+			"/w/demo/admin/integrations/scm?connect=GITHUB",
 		);
-		await expect(canvas.queryByRole("link", { name: /connect/iu })).not.toBeInTheDocument();
+	},
+});
+
+export const ConnectGitLab = meta.story({
+	args: {
+		entry: {
+			kind: "GITLAB",
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "tool",
+				id: "GITLAB",
+				title: "GitLab",
+			}),
+			displayName: "GitLab",
+			nextAction: "CONNECT",
+			managedAtProvider: false,
+			credentialsStored: false,
+		},
+		status: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Connect GitLab" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/integrations/scm?connect=GITLAB",
+		);
 	},
 });
 
@@ -439,6 +523,13 @@ export const Disconnected = meta.story({
 	args: {
 		entry: {
 			kind: "OUTLINE",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "7",
+				title: "Outline",
+			}),
+			scope: { one: "collection", many: "collections" },
 			displayName: "Outline",
 			nextAction: "CONNECT",
 			managedAtProvider: false,
@@ -453,6 +544,13 @@ export const NotEnabled = meta.story({
 	args: {
 		entry: {
 			kind: "OUTLINE",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "7",
+				title: "Outline",
+			}),
+			scope: { one: "collection", many: "collections" },
 			displayName: "Outline",
 			nextAction: "NONE",
 			noActionReason: "NOT_ENABLED",
@@ -472,6 +570,13 @@ export const ConnectedButNotEnabled = meta.story({
 	args: {
 		entry: {
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
 			displayName: "Slack",
 			nextAction: "NONE",
 			noActionReason: "NOT_ENABLED",
@@ -495,12 +600,29 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 		entry: {
 			...meta.input.args.entry,
 			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			scope: { one: "channel", many: "channels" },
 			displayName: "Slack",
 			nextAction: "NONE",
 			noActionReason: "NOT_ENABLED",
 			problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT", since: daysBefore(2) },
 		},
-		status: { ...status, kind: "SLACK", health: "DEGRADED" },
+		status: {
+			...status,
+			kind: "SLACK",
+			reference: exampleReference({
+				provider: "SLACK",
+				kind: "tool",
+				id: "7",
+				title: "Slack",
+			}),
+			health: "DEGRADED",
+		},
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -519,6 +641,13 @@ export const StillErasing = meta.story({
 	args: {
 		entry: {
 			kind: "OUTLINE",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "9",
+				title: "Outline",
+			}),
+			scope: { one: "collection", many: "collections" },
 			displayName: "Outline",
 			nextAction: "NONE",
 			noActionReason: "ERASING",
@@ -542,6 +671,13 @@ export const UnrecognizedNextAction = meta.story({
 	args: {
 		entry: {
 			kind: "OUTLINE",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "7",
+				title: "Outline",
+			}),
+			scope: { one: "collection", many: "collections" },
 			displayName: "Outline",
 			// @ts-expect-error A value that a newer server could send.
 			nextAction: "MIGRATE",
@@ -560,6 +696,13 @@ export const UnrecognizedNoActionReason = meta.story({
 	args: {
 		entry: {
 			kind: "OUTLINE",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "7",
+				title: "Outline",
+			}),
+			scope: { one: "collection", many: "collections" },
 			displayName: "Outline",
 			nextAction: "NONE",
 			// @ts-expect-error A value that a newer server could send.
@@ -605,6 +748,7 @@ export const UnrecognizedKind = meta.story({
 	args: {
 		entry: {
 			kind: "JIRA",
+			reference: exampleReference({ provider: "JIRA", kind: "tool", id: "9", title: "Jira" }),
 			displayName: "Jira",
 			nextAction: "SYNC",
 			managedAtProvider: false,
@@ -614,7 +758,83 @@ export const UnrecognizedKind = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Jira")).toBeVisible();
+		await expect(canvas.getByRole("heading")).toHaveTextContent("Jira");
 		await expect(canvas.queryByRole("link", { name: /View details/u })).toBeNull();
+	},
+});
+
+const selfHosted = exampleReference({
+	provider: "GITLAB",
+	id: "7",
+	kind: "tool",
+	title: "GitLab",
+	host: "engineering.example.org:8443",
+	place: exampleReference({
+		provider: "GITLAB",
+		kind: "account",
+		title: "acme/mobile",
+		id: "42",
+	}),
+});
+export const SelfHostedProject = meta.story({
+	args: {
+		entry: {
+			...gitLabEntry,
+			reference: selfHosted,
+		},
+		status: {
+			...status,
+			kind: "GITLAB",
+			reference: selfHosted,
+			resourceCounts: { total: 3, pending: 1, errored: 0, stale: 0 },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading")).toHaveTextContent("engineering.example.org:8443");
+		await expect(canvas.getByRole("heading")).toHaveTextContent("acme/mobile");
+		canvas.getByText("1 pending");
+		canvas.getByText("of 3 projects");
+		await expect(canvas.getByRole("link")).toHaveAttribute(
+			"href",
+			"/w/demo/admin/integrations/scm?connectionId=7",
+		);
+	},
+});
+
+export const StaleSelection = meta.story({
+	args: {
+		status: {
+			...status,
+			connectionId: 9,
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "9",
+				title: "GitHub",
+			}),
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Sync status unavailable");
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
+	},
+});
+
+export const ReplacedSource = meta.story({
+	args: {
+		status: {
+			...status,
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "tool",
+				id: "7",
+				title: "GitHub",
+				sourceKey: "previous",
+			}),
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Sync status unavailable");
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).toBeNull();
 	},
 });

@@ -1,8 +1,14 @@
-import type { EvidenceCitation, ItemRef, Problem, ResultDetail } from "@/api/types.gen";
+import type {
+	EvidenceCitation,
+	ItemRef,
+	Problem,
+	ResultDetail,
+	ProviderReference,
+} from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { ITEM_KIND, type ItemProvider } from "@/lib/item-kinds";
+import { exampleChanges, type ExampleOption } from "@/integrations/items/example-changes";
+import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that
@@ -12,7 +18,7 @@ import { ITEM_KIND, type ItemProvider } from "@/lib/item-kinds";
  */
 export interface FeedbackExample {
 	card: PracticeFeedbackCardEntry;
-	/** The pull request that the reader follows from the card. */
+	/** The change that the reader follows from the card. */
 	work: ItemRef;
 	/** The first review of that work, which found the missing test. */
 	found: ResultDetail;
@@ -22,21 +28,6 @@ export interface FeedbackExample {
 
 const DAY_MS = 86_400_000;
 
-/** How the provider names a piece of work: #34 on GitHub, !34 on GitLab. */
-function exampleWorkLabel(number: number, provider: ItemProvider | undefined): string {
-	return `${provider === "GITLAB" ? "!" : "#"}${number}`;
-}
-
-/** A made-up pull request or merge request, with no address: nothing in the example opens. */
-function exampleWork(number: number, provider: ItemProvider | undefined): ItemRef {
-	return {
-		id: `example-${number}`,
-		kind: ITEM_KIND.pullRequest,
-		provider: provider ?? "GITHUB",
-		label: exampleWorkLabel(number, provider),
-		container: "example/web-shop",
-	};
-}
 const PRACTICE = { slug: "example-tests", name: "Include tests with the change" };
 const TESTING = { slug: "example-testing", name: "Testing your changes", color: "amber" };
 
@@ -51,6 +42,7 @@ function cited(fields: Partial<EvidenceCitation>): EvidenceCitation {
 		endLine: null,
 		quote: null,
 		verification: null,
+		piece: null,
 		...fields,
 	};
 }
@@ -74,6 +66,8 @@ function result(
 		practiceVersionId: null,
 		practiceVersionNumber: null,
 		itemVersion: null,
+		reviewedHead: null,
+		followUps: [],
 		explanation: null,
 		evidence: null,
 		notRead: null,
@@ -87,18 +81,14 @@ function result(
 	};
 }
 
-/**
- * The example, dated a few days before `now` so it reads as recent. It takes the time and the provider
- * from its caller, so it reads no clock during render and names the work as the reader's forge does.
- */
-export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExample {
+/** The example is dated a few days before the reader opened it. */
+export function feedbackExample(
+	now: Date,
+	options: readonly ExampleOption[] = [],
+	sites: readonly ProviderReference[] = [],
+): FeedbackExample {
+	const { coupon, work, noun, place } = exampleChanges(options, sites);
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
-	const label = (number: number) => exampleWorkLabel(number, provider);
-	const coupon = exampleWork(28, provider);
-	const work = {
-		...exampleWork(34, provider),
-		title: "Fix rounding of discounts in the cart total",
-	};
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 
 	const missingTest: Problem = {
@@ -132,7 +122,7 @@ export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExa
 			practiceName: PRACTICE.name,
 			group: { ...TESTING, icon: Icon },
 			headline: "Bug fixes arrive without a test that would catch the bug again",
-			body: `${label(28)} fixed the coupon check and ${label(34)} fixed how discounts round. Neither added a test that fails without the fix, so the same bug can come back without anyone noticing.`,
+			body: `${coupon.reference.nativeLabel} fixed the coupon check and ${work.reference.nativeLabel} fixed how discounts round. Neither added a test that fails without the fix, so the same bug can come back without anyone noticing.`,
 			reviewedWork: [
 				{ ref: coupon, date: daysAgo(12), outcome: "NOT_MET" },
 				{ ref: work, date: daysAgo(5), outcome: "NOT_MET" },
@@ -153,8 +143,7 @@ export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExa
 			severity: "MAJOR",
 			recordedAt: daysAgo(5),
 			summary: "The fix has no test for the case that failed",
-			explanation:
-				"The change moves the rounding after the discount in `cartTotal`. No test in the pull request checks a discounted total.",
+			explanation: `The change moves the rounding after the discount in \`cartTotal\`. No test in the ${noun.one} checks a discounted total.`,
 			problems: [missingTest],
 			evidence: {
 				citations: [],
@@ -163,7 +152,7 @@ export function feedbackExample(now: Date, provider?: ItemProvider): FeedbackExa
 				search: {
 					lookedFor: "a test that checks a discounted cart total",
 					consulted: ["scm.pull-request.diff", "scm.repository.tree"],
-					boundary: "the test files in the pull request and the repository's test folder",
+					boundary: `the test files in the ${noun.one} and the ${place.noun.one}'s test folder`,
 				},
 			},
 		}),

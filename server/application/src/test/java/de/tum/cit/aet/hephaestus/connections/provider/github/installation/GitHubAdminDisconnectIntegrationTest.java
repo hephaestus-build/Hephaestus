@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +44,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -70,9 +68,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private RecordedConnections recordedConnections;
@@ -160,7 +155,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 installation.login(),
                 GitHubAccountType.ORGANIZATION,
                 null,
-                List.of());
+                List.of(),
+                null);
         assertThat(binding.report(reported).workspaceId())
                 .as("a returned workspace starts a synchronization")
                 .isNull();
@@ -174,16 +170,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithADisconnectedInstallation(
             IntegrationKind current) {
         var earlier = installation();
         var ended = connectedByAPerson(earlier);
         disconnect(ended);
         releaseRemoval(ended);
-        var connected = current == IntegrationKind.GITHUB
+        var connected = IntegrationKind.GITHUB.equals(current)
                 ? connect(workspace(ended), installation())
                 : connectGitLab(workspace(ended));
         var before = workspace(ended);
@@ -193,7 +187,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connected)).isEqualTo(ConnectionState.ACTIVE);
         assertThat(state(ended)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(workspace(ended)).extracting(Workspace::getAccountLogin).isEqualTo(before.getAccountLogin());
-        assertThat(workspace(ended).getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(workspace(ended))).isNull();
     }
 
     @Test
@@ -226,9 +220,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 installation.login(),
                 GitHubAccountType.ORGANIZATION,
                 null,
-                List.of())));
+                List.of(),
+                null)));
         lifecycle.handleAccountRename(
-                installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
+                installation.id(),
+                installation.accountId(),
+                installation.login(),
+                "renamed-" + installation.accountId(),
+                Instant.now());
 
         assertThat(workspace(connection))
                 .extracting(Workspace::getStatus, Workspace::getAccountLogin)
@@ -346,12 +345,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         restart(installation);
 
+        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(jdbc.queryForObject(
-                        "SELECT organization_id IS NULL FROM workspace WHERE id = ?",
-                        Boolean.class,
-                        connection.getWorkspaceId()))
+                        "SELECT count(*) FROM workspace_organization WHERE workspace_id = ? AND connection_id = ?",
+                        Long.class,
+                        connection.getWorkspaceId(),
+                        connection.getId()))
                 .as("the disconnect unlinked the organization with the data it erased")
-                .isTrue();
+                .isZero();
     }
 
     @Test
@@ -435,8 +436,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                                 ? installations
                                 : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
     }
 
     private Connection connectedByAPerson(Installation installation) {

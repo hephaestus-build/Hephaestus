@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactElement, useMemo, useRef, useState } from "react";
+import { refKey, referenceScope, describeText } from "@/integrations/items/ladder";
+import { isVisibleReference } from "@/lib/item-reference";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import type { TeamInfo } from "@/api/types.gen";
@@ -51,12 +53,15 @@ import {
 	requireSelection,
 	Select,
 	SelectContent,
+	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
 import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { formatDate } from "@/lib/dates";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
+
 import { hasText } from "@/lib/text";
 import {
 	hasMinimumWorkspaceRole,
@@ -107,17 +112,14 @@ interface WorkspaceMembersTableProps {
 	assignableRoles?: readonly WorkspaceRole[];
 	/** The member whose role change is in flight; only that member's role control waits. */
 	pendingRoleAccountId?: string;
+	/** Only a connected roster can set roles at the next sync. */
+	hasRoster?: boolean;
 	/**
-	 * The provider whose organization or group roster sets roles here, such as GitHub. Absent where
-	 * no provider sets roles, so the table names no source.
-	 */
-	providerLabel?: string;
-	/**
-	 * Present for an admin. Lets the provider set a role that someone set in Hephaestus; the role
+	 * Present for an admin. Lets the roster set a role that someone set in Hephaestus; the role
 	 * changes at the next sync.
 	 */
 	onFollowProvider?: (member: WorkspaceMemberRow) => void;
-	/** The member whose role is about to follow the provider; only that member's action waits. */
+	/** The member whose role is about to follow the roster; only that member's action waits. */
 	pendingFollowAccountId?: string;
 	/**
 	 * Present for a reader who may remove members. The server lets the reader remove exactly the
@@ -184,16 +186,15 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 
 interface RoleSourceNoteProps {
 	member: WorkspaceMemberRow;
-	providerLabel: string;
 	onFollowProvider?: (member: WorkspaceMemberRow) => void;
 	pending: boolean;
 }
 
-/** Who set a member's role, and for a role set in Hephaestus, the way back to the provider's. */
-function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: RoleSourceNoteProps) {
+/** Who set a member's role, and for a role set in Hephaestus, the way back to the roster role. */
+function RoleSourceNote({ member, onFollowProvider, pending }: RoleSourceNoteProps) {
 	const { role, roleSource } = member.membership;
 	if (roleSource === "PROVIDER") {
-		return <p className="text-xs text-muted-foreground">From {providerLabel}</p>;
+		return <p className="text-xs text-muted-foreground">From the connected roster</p>;
 	}
 	return (
 		<div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -203,12 +204,12 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 					pending={pending}
 					variant="link"
 					size="inline"
-					aria-label={`Use ${providerLabel} role for ${member.name}`}
+					aria-label={`Use roster role for ${member.name}`}
 					// A role is a grant: ADR 0170 decision 4 keeps it from page tools.
 					data-agent-hidden
 					onClick={() => onFollowProvider(member)}
 				>
-					Use {providerLabel} role
+					Use roster role
 				</Button>
 			)}
 		</div>
@@ -317,7 +318,7 @@ export function WorkspaceMembersTable({
 	onRoleChange,
 	assignableRoles = ALL_ROLES,
 	pendingRoleAccountId,
-	providerLabel,
+	hasRoster,
 	onFollowProvider,
 	pendingFollowAccountId,
 	onRemove,
@@ -352,24 +353,22 @@ export function WorkspaceMembersTable({
 				header: "Name",
 				cell: ({ row }) => <div className="font-medium">{row.original.name}</div>,
 			}),
-			columnHelper.accessor((row) => row.logins.join(" "), {
-				id: "username",
-				header: "Username",
-				cell: ({ row }) => (
-					<ul className="space-y-0.5">
-						{row.original.membership.account.identities
-							.filter((identity) => hasText(identity.login))
-							.map((identity) => (
-								<li key={`${identity.provider}:${identity.login ?? ""}`}>
-									{identity.login}{" "}
-									<span className="text-muted-foreground">
-										({getProviderLabel(identity.provider)})
-									</span>
+			columnHelper.accessor(
+				(row) => row.identities.map((identity) => refText(identity)).join(" "),
+				{
+					id: "username",
+					header: "Username",
+					cell: ({ row }) => (
+						<ul className="min-w-52 space-y-0.5 whitespace-normal">
+							{row.original.identities.map((identity, index) => (
+								<li key={isVisibleReference(identity) ? refKey(identity) : index}>
+									<ItemReference to={identity} level="placed" />
 								</li>
 							))}
-					</ul>
-				),
-			}),
+						</ul>
+					),
+				},
+			),
 			columnHelper.display({
 				id: "account",
 				header: () => "Account",
@@ -392,10 +391,10 @@ export function WorkspaceMembersTable({
 							) : (
 								WORKSPACE_ROLE_LABELS[role]
 							)}
-							{providerLabel !== undefined && (
+							{hasRoster === true && (
 								<RoleSourceNote
 									member={row.original}
-									providerLabel={providerLabel}
+
 									onFollowProvider={manages ? onFollowProvider : undefined}
 									pending={pendingFollowAccountId === account.id}
 								/>
@@ -488,7 +487,7 @@ export function WorkspaceMembersTable({
 		onToggleHidden,
 		onRoleChange,
 		assignableRoles,
-		providerLabel,
+		hasRoster,
 		onFollowProvider,
 		pendingFollowAccountId,
 		showsPublicActivity,
@@ -497,13 +496,19 @@ export function WorkspaceMembersTable({
 		readerAccountId,
 	]);
 
-	const sortedTeams = [...teams].sort((a, b) => a.name.localeCompare(b.name));
-
+	const teamReferences = teams.map((team) => team.reference);
+	const teamScope = referenceScope(teamReferences);
 	const teamFilterItems = [
-		{ value: "all", label: "All teams" },
-		...sortedTeams.map((team) => ({ value: team.id.toString(), label: team.name })),
+		{ value: "all", label: "All teams", reference: undefined },
+		...teams
+			.map((team) => ({
+				value: String(team.id),
+				label: describeText(team.reference, "named", undefined, teamScope),
+				reference: team.reference,
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label)),
 	];
-
+	const selectedTeam = teamFilterItems.find((item) => item.value === view.team)?.reference;
 	const pageSizeItems = [10, 20, 30, 40, 50].map((size) => ({
 		value: `${size}`,
 		label: `${size}`,
@@ -592,21 +597,42 @@ export function WorkspaceMembersTable({
 						value={view.q}
 						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
 					/>
-					<Select
-						value={view.team}
-						onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
-						items={teamFilterItems}
-					>
-						<SelectTrigger
-							id="member-team-filter"
-							className="w-full sm:w-[200px]"
-							aria-label="Filter members by team"
+					<ItemScope items={teamReferences}>
+						<Select
+							value={view.team}
+							onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
+							items={teamFilterItems}
 						>
-							<Filter />
-							<SelectValue placeholder="Filter by team" />
-						</SelectTrigger>
-						<SelectContent aria-label="Filter members by team" />
-					</Select>
+							<SelectTrigger
+								id="member-team-filter"
+								className="w-full sm:w-[200px]"
+								aria-label="Filter members by team"
+							>
+								{!selectedTeam && <Filter />}
+								<SelectValue placeholder="Filter by team">
+									{selectedTeam && (
+										<ItemReference to={selectedTeam} level="named" interactive={false} />
+									)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent aria-label="Filter members by team">
+								{teamFilterItems.map(({ reference, value, label }) => (
+									<SelectItem
+										key={value}
+										value={value}
+										label={label}
+										disabled={reference !== undefined && !isVisibleReference(reference)}
+									>
+										{reference ? (
+											<ItemReference to={reference} level="named" interactive={false} />
+										) : (
+											label
+										)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</ItemScope>
 				</div>
 				<div className="flex items-center gap-2">
 					<DropdownMenu>
@@ -635,22 +661,24 @@ export function WorkspaceMembersTable({
 				</div>
 			</div>
 
-			<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
-				<DataTableHeader table={table} />
-				{loading ? (
-					// A page of placeholder rows under the real header, one cell per visible column.
-					<TableSkeleton
-						columns={table
-							.getVisibleLeafColumns()
-							.map((column) => SKELETON_WIDTHS[column.id] ?? null)}
-						rows={view.size}
-					/>
-				) : (
-					<PendingMembers value={{ role: pendingRoleAccountId, removing: removingAccountIds }}>
-						<TableBody>{body}</TableBody>
-					</PendingMembers>
-				)}
-			</Table>
+			<ItemScope items={members.flatMap((member) => member.identities)}>
+				<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
+					<DataTableHeader table={table} />
+					{loading ? (
+						// A page of placeholder rows under the real header, one cell per visible column.
+						<TableSkeleton
+							columns={table
+								.getVisibleLeafColumns()
+								.map((column) => SKELETON_WIDTHS[column.id] ?? null)}
+							rows={view.size}
+						/>
+					) : (
+						<PendingMembers value={{ role: pendingRoleAccountId, removing: removingAccountIds }}>
+							<TableBody>{body}</TableBody>
+						</PendingMembers>
+					)}
+				</Table>
+			</ItemScope>
 
 			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
 				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">

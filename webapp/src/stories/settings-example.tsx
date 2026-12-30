@@ -64,7 +64,11 @@ const SHARING: ProductFeedbackSharingSettingProps["state"] = {
 const PANES = {
 	account: (
 		<>
-			<AccountProfile name={ada.name} username={ada.login} email="ada@example.org" />
+			<AccountProfile
+				name={ada.reference.title ?? ada.login}
+				username={ada.login}
+				email="ada@example.org"
+			/>
 			<LinkedAccountsSection
 				state={{ status: "ready" }}
 				identities={[
@@ -72,9 +76,10 @@ const PANES = {
 						id: 1,
 						providerType: "GITHUB",
 						use: "SIGN_IN",
+						reference: ada.reference,
 						subject: "583231",
 						username: ada.login,
-						displayName: ada.name,
+						displayName: ada.reference.title ?? ada.login,
 						lastLoginAt: new Date("2026-05-20T10:00:00Z"),
 					},
 				]}

@@ -11,7 +11,7 @@ import {
 } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
-import type { FirstReviewInput } from "@/components/practice-vocabulary/first-review";
+import type { FirstReviewInput } from "@/integrations/items/first-review";
 
 interface PracticeProfilePagePartsInput {
 	latestReview?: ProfileReviewRef;

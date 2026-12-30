@@ -1,12 +1,15 @@
 import { Link, linkOptions, useLocation, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
+import { AccountRef } from "@/integrations/items/AccountRef";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
+import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
 import { ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
 import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
@@ -44,7 +47,11 @@ export const ORBIT = {
 	workspaceAddress: "https://hephaestus.example/w/orbit",
 	id: 1,
 	status: "ACTIVE",
-	providerType: "GITHUB",
+	sites: [exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" })],
+	workSources: [],
+	activitySources: [
+		exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" }),
+	],
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
 	publishesPublicActivity: false,
@@ -69,7 +76,7 @@ export interface ShellExampleProps {
 	workspacesLoading?: boolean;
 	workspaceCreation?: WorkspaceCreation;
 	/** The workspace that an instance admin looks after without being a member. */
-	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType" | "workspaceSlug">;
+	administrationWorkspace?: Pick<Workspace, "displayName" | "workspaceSlug">;
 	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending: boolean };
 	/** The sidebar starts folded, as for a reader who folded it. */
 	startsFolded?: boolean;
@@ -157,6 +164,7 @@ export function ShellExample({
 			}
 			sidebar={
 				<AppSidebar
+					workspaceAccount={AccountRef}
 					brand={{
 						home,
 						environment: environmentName !== undefined && (
@@ -185,7 +193,7 @@ export function ShellExample({
 					account={
 						<AccountMenu
 							ref={narrow ? undefined : menuButton}
-							name={ada.name}
+							name={ada.reference.title}
 							username={ada.login}
 							email="ada@example.org"
 							workspaceSlug={slug}
@@ -345,6 +353,7 @@ function ExamplePage({
 }
 
 function ExampleWork({ entry }: { entry: NavigationEntry }) {
+	const [view, setView] = useState<PersonalActivityView>("timeline");
 	const title = entryLabel(entry.id);
 	const tabs = (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
@@ -358,15 +367,18 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	return (
 		<PageSectionContext value={{ title, tabs }}>
 			<ActivityPage
-				providerType="GITHUB"
-				account={{ status: "ready", login: ada.login }}
+				view={view}
+				onViewChange={setView}
+				account={{ status: "ready" }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}
-				openWork={{ status: "ready", openWork: OPEN_WORK, login: ada.login }}
+				openWork={{ status: "ready", openWork: OPEN_WORK }}
 				overview={readyOverview(OVERVIEW)}
 				timeline={{
 					status: "ready",
 					stale: false,
+					period: { kind: "preset", preset: "90d" },
+					workspaceSlug: "acme",
 					items: WORK_LOG,
 					hasMore: false,
 					isLoadingMore: false,

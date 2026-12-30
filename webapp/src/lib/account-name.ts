@@ -1,26 +1,18 @@
-import type { AccountRef, ProviderIdentityRef } from "@/api/types.gen";
+import type { AccountRef } from "@/api/types.gen";
+import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 
-/**
- * The identity a workspace knows an account by: the one from the workspace's provider, else the
- * first with a login. The server sends only identities from providers this workspace connects.
- */
-export function workspaceIdentity(
-	account: AccountRef,
-	provider?: ProviderIdentityRef["provider"],
-): ProviderIdentityRef | undefined {
-	const named = account.identities.filter(
-		(identity) => firstNonBlank(identity.login) !== undefined,
-	);
-	return named.find((identity) => identity.provider === provider) ?? named[0];
+// A workspace can have several accounts on the same tool. Order does not identify a person.
+export function workspaceIdentity(account: AccountRef) {
+	const identities = account.identities
+		.map((identity) => identity.reference)
+		.filter(isAvailableReference);
+	return identities.length === 1 ? identities[0] : undefined;
 }
 
-export function accountName(
-	account: AccountRef,
-	provider?: ProviderIdentityRef["provider"],
-): string {
-	const identity = workspaceIdentity(account, provider);
+export function accountName(account: AccountRef): string {
+	const identity = workspaceIdentity(account);
 	return (
-		firstNonBlank(account.displayName, identity?.displayName, identity?.login) ?? "Unnamed account"
+		firstNonBlank(account.displayName, identity?.title, identity?.nativeLabel) ?? "Unnamed account"
 	);
 }

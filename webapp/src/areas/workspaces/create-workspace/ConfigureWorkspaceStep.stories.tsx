@@ -6,6 +6,7 @@ import type { GitLabGroup } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ConfigureWorkspaceStep } from "./ConfigureWorkspaceStep";
 import { ProjectScopeField } from "./ProjectScopeField";
@@ -30,19 +31,17 @@ const allProjects = (
 );
 
 /**
- * Final configuration step of the GitLab workspace creation wizard.
- * Shows display name and slug inputs with live validation, the projects to monitor,
- * plus a summary panel of all prior selections.
+ * The GitLab project choice and summary. A new workspace also needs a name and a short name.
  */
 const meta = preview.meta({
 	component: ConfigureWorkspaceStep,
 	args: { projects: allProjects },
 	parameters: {
-		layout: "centered",
+		layout: "padded",
 		docs: {
 			description: {
 				component:
-					"Form step for workspace name, short name and the projects to monitor. Auto-generates slug from display name. Shows summary of instance, group, projects and token owner.",
+					"Choose the projects to monitor and review the group and token owner. An existing workspace keeps its name and address.",
 			},
 		},
 	},
@@ -53,7 +52,7 @@ const meta = preview.meta({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 		(Story) => (
-			<div className="w-96 max-w-full">
+			<div className="mx-auto w-full max-w-96">
 				<Story />
 			</div>
 		),
@@ -74,6 +73,7 @@ export const Default = meta.story({
  * Two projects chosen: the summary counts them, whichever page they were chosen on.
  */
 export const SelectedProjects = meta.story({
+	globals: { viewport: { value: "phone390" } },
 	args: {
 		projects: (
 			<ProjectScopeField
@@ -107,6 +107,7 @@ export const SelectedProjects = meta.story({
 		}),
 	],
 	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
 		await expect(canvas.getByText("2 selected projects", { selector: "dd" })).toBeVisible();
 		await expect(canvas.getByRole("checkbox", { name: "API" })).toBeChecked();
 	},
@@ -331,5 +332,24 @@ export const ConfirmAccess = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Display name" }), "{Enter}");
 		await expectCredentialChallenge();
+	},
+});
+
+export const ExistingWorkspace = meta.story({
+	args: { workspaceSlug: "harbor" },
+	globals: { viewport: { value: "reflow" } },
+	decorators: [
+		withWizardState({
+			serverUrl: "https://gitlab.example.org",
+			step: 3,
+			selectedGroup: makeGroup(17, "Navigation", "harbor/navigation"),
+			tokenValidationResult: { username: "harbor-bot", userId: 27 },
+		}),
+	],
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByText("harbor")).toBeVisible();
+		await expect(canvas.getByText("harbor/navigation")).toBeVisible();
+		await expect(canvas.queryByRole("textbox", { name: "Short name" })).not.toBeInTheDocument();
 	},
 });

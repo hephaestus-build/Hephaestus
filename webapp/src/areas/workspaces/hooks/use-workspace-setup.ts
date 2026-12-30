@@ -14,8 +14,10 @@ import type { Workspace } from "@/api/types.gen";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
-	type RepositoriesFact,
-	repositoriesFact,
+	type SyncFact,
+	progressConnection,
+	setupSources,
+	syncFact,
 	type ReviewModelFact,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
@@ -41,7 +43,7 @@ function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined 
 /** While the first sync is waiting or running, the summary reads the sync status again this often. */
 export const SETUP_SYNC_POLL_MS = 15_000;
 
-function inFlight(fact: RepositoriesFact): boolean {
+function inFlight(fact: SyncFact): boolean {
 	return fact.status === "waiting" || fact.status === "syncing";
 }
 
@@ -83,11 +85,9 @@ export function useWorkspaceSetup(
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
-	const connectionId = fresh(catalogQuery)?.find(
-		(candidate) =>
-			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
-			candidate.connectionState === "ACTIVE",
-	)?.connectionId;
+	const catalog = fresh(catalogQuery);
+	const sources = fresh(setupQuery)?.sources;
+	const connectionId = progressConnection(sources, catalog);
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
@@ -95,7 +95,7 @@ export function useWorkspaceSetup(
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
+			query.state.data !== undefined && inFlight(syncFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -144,8 +144,11 @@ export function useWorkspaceSetup(
 	const practices = fresh(practicesQuery);
 	const rollup = fresh(rollupQuery);
 	const facts: WorkspaceSetupFacts = {
-		sources: fresh(setupQuery)?.sources,
-		repositories: repositoriesFact(fresh(statusQuery)),
+		sources: setupSources(
+			sources,
+			catalog,
+			connectionId === undefined ? undefined : fresh(statusQuery),
+		),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

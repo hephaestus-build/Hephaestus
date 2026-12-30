@@ -50,6 +50,19 @@ public record HeadCheckRuns(
         if (limitation != null) complete = false;
     }
 
+    public enum Kind {
+        CHECK_RUN,
+        COMMIT_STATUS
+    }
+
+    /** Absent on observations stored before the provider supplied occurrence IDs. */
+    public record Occurrence(
+            Kind kind,
+            String nodeId,
+            @Nullable Long appId,
+            String status,
+            @Nullable String conclusion) {}
+
     /**
      * One check run, commit status or pipeline job.
      *
@@ -66,7 +79,19 @@ public record HeadCheckRuns(
             boolean finished,
             @Nullable String url,
             @Nullable Instant startedAt,
-            @Nullable Instant finishedAt) {
+            @Nullable Instant finishedAt,
+            @Nullable Occurrence occurrence) {
+
+        public Run(
+                String name,
+                @Nullable String group,
+                String state,
+                boolean finished,
+                @Nullable String url,
+                @Nullable Instant startedAt,
+                @Nullable Instant finishedAt) {
+            this(name, group, state, finished, url, startedAt, finishedAt, null);
+        }
 
         public Run {
             name = clip(name);
@@ -99,18 +124,27 @@ public record HeadCheckRuns(
                 .orElse(null);
     }
 
-    /**
-     * A digest of each run's name, group, state and end time, in a stable order: the same settled runs give the same
-     * digest, and a re-run, which ends at another time, gives another.
-     */
+    /** A replay can reorder contexts. A rerun can share every display field with its predecessor. */
     public String runsDigest() {
         var lines = runs.stream()
-                .map(run -> String.join(
-                        "\u0000",
-                        run.name(),
-                        Objects.requireNonNullElse(run.group(), ""),
-                        run.state(),
-                        String.valueOf(run.finishedAt())))
+                .map(run -> {
+                    var occurrence = run.occurrence();
+                    if (occurrence != null) {
+                        return String.join(
+                                "\u0000",
+                                occurrence.kind().name(),
+                                occurrence.nodeId(),
+                                occurrence.status(),
+                                String.valueOf(occurrence.conclusion()),
+                                String.valueOf(run.finishedAt()));
+                    }
+                    return String.join(
+                            "\u0000",
+                            run.name(),
+                            Objects.requireNonNullElse(run.group(), ""),
+                            run.state(),
+                            String.valueOf(run.finishedAt()));
+                })
                 .sorted()
                 .toList();
         try {

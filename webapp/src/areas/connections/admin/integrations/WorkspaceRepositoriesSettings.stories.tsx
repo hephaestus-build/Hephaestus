@@ -1,10 +1,27 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { WorkspaceRepositoriesSettings } from "./WorkspaceRepositoriesSettings";
 
+const github = {
+	kind: "GITHUB",
+	scope: { one: "repository", many: "repositories" },
+	reference: exampleReference({ kind: "tool", provider: "GITHUB", id: "7", title: "GitHub" }),
+};
+const gitlab = {
+	kind: "GITLAB",
+	scope: { one: "project", many: "projects" },
+	reference: exampleReference({
+		kind: "tool",
+		provider: "GITLAB",
+		id: "9",
+		host: "code.example.org",
+		title: "Platform",
+	}),
+};
 const meta = preview.meta({
 	component: WorkspaceRepositoriesSettings,
 	parameters: { layout: "padded" },
@@ -15,8 +32,7 @@ const meta = preview.meta({
 			{ nameWithOwner: "microsoft/vscode" },
 			{ nameWithOwner: "facebook/react" },
 		],
-		provider: "GITHUB",
-		providerLabel: "GitHub",
+		entry: github,
 		addState: { status: "idle" },
 		onAddRepository: fn(async () => true),
 		onRemoveRepository: fn(),
@@ -69,7 +85,7 @@ export const RemoveConfirm = meta.story({
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/stop monitoring octocat\/Hello-World/iu);
+		await expect(dialog).toHaveAccessibleName(/Stop monitoring GitHub octocat\/Hello-World/u);
 		const description = within(dialog).getByText(/repository on GitHub is not affected/iu);
 		await expect(description).toHaveTextContent(
 			/if no other workspace on this instance still monitors it, Hephaestus also erases/iu,
@@ -84,8 +100,7 @@ export const RemoveConfirm = meta.story({
 export const RemoveConfirmGitLab = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
-		provider: "GITLAB",
-		providerLabel: "GitLab",
+		entry: gitlab,
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -104,18 +119,14 @@ export const RemoveConfirmGitLab = meta.story({
 	},
 });
 
-export const RemoveConfirmUnknownProvider = meta.story({
-	args: { provider: undefined, providerLabel: undefined },
-	play: async ({ canvas }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Stop monitoring octocat/Hello-World" }),
-		);
-
-		const dialog = await screen.findByRole("alertdialog");
-		const description = within(dialog).getByText(
-			/repository on GitHub or GitLab is not affected/iu,
-		);
-		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
+export const AddGitLabProject = meta.story({
+	args: { entry: gitlab, repositories: [] },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas, userEvent: interaction }) => {
+		await expect(canvas.getByRole("heading", { name: "Manage projects" })).toBeVisible();
+		await expect(canvas.getByText("code.example.org")).toBeVisible();
+		await interaction.type(canvas.getByLabelText("Add a project"), "team/systems/console{Enter}");
+		await expect(args.onAddRepository).toHaveBeenCalledWith("team/systems/console");
 	},
 });
 
@@ -191,8 +202,7 @@ export const LoadError = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
-		provider: "GITLAB",
-		providerLabel: "GitLab",
+		entry: gitlab,
 		state: {
 			status: "ready",
 			refreshFailure: {
@@ -206,15 +216,15 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("The monitored repositories may be out of date");
+		canvas.getByText("The monitored projects may be out of date");
 		canvas.getByText(/GitLab is unavailable/u);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(
 			canvas.getByRole("button", { name: "Stop monitoring acme/platform/api" }),
 		).toBeEnabled();
-		await expect(canvas.getByLabelText("Add a repository")).toBeVisible();
+		await expect(canvas.getByLabelText("Add a project")).toBeVisible();
 		await expect(
-			canvas.queryByText(/could not load the monitored repositories/iu),
+			canvas.queryByText(/could not load the monitored projects/iu),
 		).not.toBeInTheDocument();
 	},
 });
@@ -247,8 +257,7 @@ export const RefreshRetrying = meta.story({
 export const ListRefused = meta.story({
 	args: {
 		repositories: [],
-		provider: "GITLAB",
-		providerLabel: "GitLab",
+		entry: gitlab,
 		state: {
 			status: "error",
 			pending: false,
@@ -260,9 +269,9 @@ export const ListRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("You do not have access to the monitored repositories");
+		canvas.getByText("You do not have access to the monitored projects");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
-		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
+		await expect(canvas.queryByLabelText("Add a project")).not.toBeInTheDocument();
 		await expect(
 			canvas.queryByRole("button", { name: /stop monitoring/iu }),
 		).not.toBeInTheDocument();
@@ -290,8 +299,7 @@ export const AddValidationError = meta.story({
 /** A failed add keeps the entered path, so the admin can retry without typing it again. */
 export const AddFailedKeepsPath = meta.story({
 	args: {
-		provider: "GITLAB",
-		providerLabel: "GitLab",
+		entry: gitlab,
 		onAddRepository: fn(async () => false),
 		addState: {
 			status: "error",
@@ -302,13 +310,13 @@ export const AddFailedKeepsPath = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const input = canvas.getByLabelText("Add a repository");
+		const input = canvas.getByLabelText("Add a project");
 		await userEvent.click(input);
 		await userEvent.paste("acme/platform/api");
-		await userEvent.click(canvas.getByRole("button", { name: /^add repository$/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /^add project$/iu }));
 
 		await expect(input).toHaveValue("acme/platform/api");
-		await expect(canvas.getByRole("button", { name: /^add repository$/iu })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: /^add project$/iu })).toBeEnabled();
 		canvas.getByText("GitLab is unavailable.");
 	},
 });

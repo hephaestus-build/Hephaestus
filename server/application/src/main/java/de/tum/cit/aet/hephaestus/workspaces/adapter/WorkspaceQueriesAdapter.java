@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProviderAccounts, ActiveWorkspaceIds {
     private final WorkspaceRepository workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final WorkspaceQueryService metadata;
 
     @Override
@@ -67,7 +69,7 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     @Override
     public Optional<Long> organizationId(long workspaceId) {
-        return workspaces.findOrganizationId(workspaceId);
+        return workspaces.findById(workspaceId).flatMap(links::organizationOf);
     }
 
     @Override
@@ -76,18 +78,32 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public Optional<ProviderAccount> providerAccount(long workspaceId, long connectionId) {
+        return workspaces.findRosterLogin(workspaceId, connectionId).map(ProviderAccount::new);
+    }
+
+    @Override
+    public Optional<Long> organizationId(long workspaceId, long connectionId) {
+        return workspaces
+                .findRosterConnection(workspaceId)
+                .filter(roster -> roster == connectionId)
+                .flatMap(roster -> links.organizationOf(workspaceId, roster));
+    }
+
+    @Override
     public boolean organizationBound(long organizationId) {
-        return workspaces.existsByOrganizationId(organizationId);
+        return links.workspaceOf(organizationId).isPresent();
     }
 
     @Override
     public boolean bindsOrganization(long workspaceId, long organizationId) {
-        return workspaces.existsByIdAndOrganizationId(workspaceId, organizationId);
+        return links.workspaceOf(organizationId).filter(id -> id == workspaceId).isPresent();
     }
 
     @Override
     public long otherActiveWorkspacesOfOrganization(long organizationId, long workspaceId) {
-        return workspaces.countOtherActiveWorkspacesForOrganization(organizationId, workspaceId);
+        return links.workspaceOf(organizationId).filter(id -> id != workspaceId).stream()
+                .count();
     }
 
     private static ReviewWorkspace snapshot(Workspace workspace) {

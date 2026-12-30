@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.Verifi
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -64,7 +63,6 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     private final GitHubInstallationBinding binding;
     private final StoredConnectionQuery connections;
     private final WorkspaceProviderAccounts accounts;
-    private final WorkspaceRoots workspaces;
 
     public GitHubConnectionStrategy(
             GitHubProperties gitHubProperties,
@@ -73,8 +71,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
             GitHubInstallationReader installations,
             GitHubInstallationBinding binding,
             StoredConnectionQuery connections,
-            WorkspaceProviderAccounts accounts,
-            WorkspaceRoots workspaces) {
+            WorkspaceProviderAccounts accounts) {
         this.app = gitHubProperties.app();
         this.oauthStates = oauthStates;
         this.userAuthorization = userAuthorization;
@@ -82,7 +79,6 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         this.binding = binding;
         this.connections = connections;
         this.accounts = accounts;
-        this.workspaces = workspaces;
     }
 
     @Override
@@ -126,12 +122,6 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
                     "This workspace has no disconnected GitHub connection that used a token. Install the GitHub App to connect it.");
         }
         return new ConnectInitiation.CheckDisconnected(disconnected);
-    }
-
-    /** The account can have another login since the disconnect, and sync asks GitHub for it by its login. */
-    @Override
-    public void reconnected(long workspaceId, String account) {
-        workspaces.renameAccount(workspaceId, account);
     }
 
     private ConnectInitiation.RedirectToVendor install(InitiateRequest request) {

@@ -70,11 +70,6 @@ public class PracticeDefinitionOptionsService {
                                         .map(value -> new StateDimensionDTO.Value(value.value(), value.displayName()))
                                         .toList()))
                         .toList(),
-                !capabilities.scanItemKinds().isEmpty(),
-                capabilities.scanItemKinds().stream()
-                        .map(kind -> kind.value())
-                        .sorted()
-                        .toList(),
                 capabilities.appliesWhenSupportedAspects().stream()
                         .sorted()
                         .map(ApplicabilityClauseKind::valueOf)

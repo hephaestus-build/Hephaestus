@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { address } from "@/lib/external-address";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
 import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
@@ -21,12 +24,13 @@ import {
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
+import { refText } from "@/integrations/items/sentence";
 import { formatDateTime } from "@/lib/dates";
-import { itemKindLabel, itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -36,9 +40,8 @@ import {
 	SheetStatusLine,
 	SheetTechnical,
 } from "./RecordSheet";
-import { RequestReviewAction } from "./RequestReviewAction";
-import { itemLevel, reviewLevel } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
+import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
+import { itemLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkReviewList, type WorkReviewListProps } from "./WorkReviewList";
 
@@ -47,7 +50,7 @@ const NO_REVIEWS: readonly ReviewRef[] = [];
 export interface WorkLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
-	path: LevelPath;
+	path?: LevelPath;
 	item: PanelState<{ item: ItemRef }>;
 	/** Absent where the reader cannot read the work's events: the sheet then has no history. */
 	events?: PanelState<{ events: ItemEvent[] }>;
@@ -86,9 +89,11 @@ export function WorkLevel({
 	const events = eventsState?.status === "ready" ? eventsState.events : [];
 	const latest = latestEvent(events);
 	const latestReview = reviews[0];
-	const factsFailed = factsState?.status === "error";
+
 	const eventsFailed = eventsState?.status === "error";
-	const header = (
+	const Body = path === undefined ? "div" : DrawerBody;
+	const Footer = path === undefined ? "div" : DrawerFooter;
+	const header = path !== undefined && (
 		<ReviewLevelHeader
 			nested={nested}
 			path={path}
@@ -111,7 +116,13 @@ export function WorkLevel({
 							flag={<StatusBadge def={definitionFor(REVIEW_ORIGIN_DEFS, latestReview.origin)} />}
 							figure={
 								<InlineLink
-									render={<DetailStackLink entry={reviewLevel(latestReview.id)} single />}
+									render={
+										<ReviewLink
+											workspaceSlug={workspaceSlug}
+											reviewId={latestReview.id}
+											view="workspace"
+										/>
+									}
 								>
 									Open review
 								</InlineLink>
@@ -132,15 +143,14 @@ export function WorkLevel({
 					)}
 				</div>
 			}
-			title={item && (item.title ?? item.label)}
-			description={item && <ReviewItemLink item={item} />}
+			title={item && <ItemReference to={item.reference} level="rich" />}
 		/>
 	);
 	if (state.status !== "ready" || item === undefined) {
 		return (
 			<>
 				{header}
-				<DrawerBody className="flex flex-col gap-8 pt-2">
+				<Body className="flex flex-col gap-8 pt-2">
 					{state.status === "error" ? (
 						<>
 							{/* A read that fails after an ask still leaves its answer, and the way to its review. */}
@@ -155,12 +165,13 @@ export function WorkLevel({
 					) : (
 						<LevelBodySkeleton />
 					)}
-				</DrawerBody>
+				</Body>
 			</>
 		);
 	}
+	const { reference } = item;
 	const history: SheetEvent[] = [
-		...reviews.map((review) => reviewEvent(review)),
+		...reviews.map((review) => reviewEvent(review, workspaceSlug)),
 		...events.map((event) => itemEvent(event, eventLabel, workspaceSlug)),
 		...(item.removedAt === undefined
 			? []
@@ -169,48 +180,10 @@ export function WorkLevel({
 	return (
 		<>
 			{header}
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<Body className="flex flex-col gap-8 pt-2">
 				{requestOutcome}
 				<SectionStack>
-					<SheetSection
-						part="what"
-						foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}
-					>
-						<DescriptionList variant="grid">
-							<DescriptionListRow label="Kind">
-								{itemKindLabel(item.kind, 1, item.provider)}
-							</DescriptionListRow>
-							{hasText(item.container) && !item.label.includes(item.container) && (
-								<DescriptionListRow label="Where">{item.container}</DescriptionListRow>
-							)}
-							{hasText(item.path) && (
-								<DescriptionListRow label="Path">
-									<code className="break-all">{item.path}</code>
-								</DescriptionListRow>
-							)}
-							{hasText(item.parentId) && (
-								<DescriptionListRow label="Part of">
-									<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
-										Open the work it belongs to
-									</InlineLink>
-								</DescriptionListRow>
-							)}
-							{factsState?.status === "ready" &&
-								factsState.facts.map((fact) => (
-									<DescriptionListRow key={fact.name} label={fact.name}>
-										<FactValue fact={fact} />
-									</DescriptionListRow>
-								))}
-						</DescriptionList>
-						{factsFailed && (
-							<QueryErrorAlert
-								error={factsState.error}
-								title="We could not load what the provider reports about this work"
-								pending={factsState.pending}
-								onRetry={factsState.onRetry}
-							/>
-						)}
-					</SheetSection>
+					<WorkFacts standalone={path !== undefined} item={item} factsState={factsState} />
 					<SheetSection
 						part="details"
 						title="Reviews"
@@ -262,19 +235,19 @@ export function WorkLevel({
 						]}
 					/>
 				</SectionStack>
-			</DrawerBody>
+			</Body>
 			{onRequestReview !== undefined && (
-				<DrawerFooter>
+				<Footer>
 					<RequestReviewAction
 						label="Request review"
 						request={{
-							work: itemName(item),
+							work: refText(reference, "short"),
 							onRequest: onRequestReview,
 							requesting,
-							blocked: requestBlocked,
+							blocked: isAvailableReference(reference) ? requestBlocked : REQUEST_BLOCKED.noWork,
 						}}
 					/>
-				</DrawerFooter>
+				</Footer>
 			)}
 		</>
 	);
@@ -300,12 +273,13 @@ function eventsFigure(events: readonly ItemEvent[]): string {
 
 function FactValue({ fact }: { fact: ItemFact }) {
 	const value = hasText(fact.value) ? fact.value : "None";
-	return hasText(fact.url) ? (
-		<InlineLink href={fact.url} external className="break-all">
+	const href = address(fact.url ?? undefined)?.href;
+	return href === undefined ? (
+		<span className="break-words">{value}</span>
+	) : (
+		<InlineLink href={href} external className="break-all">
 			{value}
 		</InlineLink>
-	) : (
-		<span className="break-words">{value}</span>
 	);
 }
 
@@ -343,12 +317,14 @@ function itemEvent(
 	};
 }
 
-function reviewEvent(review: ReviewRef): SheetEvent {
+function reviewEvent(review: ReviewRef, workspaceSlug: string): SheetEvent {
 	return {
 		key: `review:${review.id}`,
 		at: review.createdAt,
 		title: (
-			<InlineLink render={<DetailStackLink entry={reviewLevel(review.id)} single />}>
+			<InlineLink
+				render={<ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} view="workspace" />}
+			>
 				{definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label} review
 			</InlineLink>
 		),
@@ -366,4 +342,75 @@ function reviewEvent(review: ReviewRef): SheetEvent {
 			</>
 		),
 	};
+}
+
+function WorkLocation({ reference }: { reference: ItemRef["reference"] }) {
+	if (!isVisibleReference(reference)) {
+		return null;
+	}
+	return (
+		<>
+			{" "}
+			<DescriptionListRow label="Kind">{capitalise(reference.noun.one)}</DescriptionListRow>
+			{reference.place && (
+				<DescriptionListRow label="Where">
+					<ItemReference to={reference.place} level="named" />
+				</DescriptionListRow>
+			)}
+			{(reference.place === undefined || isVisibleReference(reference.place)) &&
+				hasText(reference.path) && (
+					<DescriptionListRow label="Path">
+						<code className="break-all">{reference.path}</code>
+					</DescriptionListRow>
+				)}
+		</>
+	);
+}
+
+function WorkFacts({
+	standalone,
+	item,
+	factsState,
+}: {
+	standalone: boolean;
+	item: ItemRef;
+	factsState: WorkLevelProps["facts"];
+}) {
+	const factsFailed = factsState?.status === "error";
+	if (
+		!standalone &&
+		!factsFailed &&
+		(factsState?.status !== "ready" || factsState.facts.length === 0)
+	) {
+		return null;
+	}
+	const { reference } = item;
+	return (
+		<SheetSection part="what" foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}>
+			<DescriptionList variant="grid">
+				{standalone && <WorkLocation reference={reference} />}
+				{standalone && hasText(item.parentId) && (
+					<DescriptionListRow label="Part of">
+						<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
+							Open the work it belongs to
+						</InlineLink>
+					</DescriptionListRow>
+				)}
+				{factsState?.status === "ready" &&
+					factsState.facts.map((fact) => (
+						<DescriptionListRow key={fact.name} label={fact.name}>
+							<FactValue fact={fact} />
+						</DescriptionListRow>
+					))}
+			</DescriptionList>
+			{factsFailed && (
+				<QueryErrorAlert
+					error={factsState.error}
+					title="We could not load what the provider reports about this work"
+					pending={factsState.pending}
+					onRetry={factsState.onRetry}
+				/>
+			)}
+		</SheetSection>
+	);
 }

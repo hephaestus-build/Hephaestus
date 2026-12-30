@@ -2,6 +2,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectAlertUpdate } from "@/stories/alert-update";
 import { withStandardPage } from "@/stories/decorators";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
@@ -36,6 +37,13 @@ const slack = {
 	connectionId: 1,
 	displayName: "Slack",
 	providerType: "SLACK",
+	reference: exampleReference({
+		provider: "SLACK",
+		kind: "tool",
+		id: "1",
+		sourceKey: "1",
+		title: "Slack",
+	}),
 	teamName: "Engineering",
 	required: true,
 	available: true,
@@ -45,6 +53,13 @@ const outline = {
 	connectionId: 2,
 	displayName: "Outline",
 	providerType: "OUTLINE",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "tool",
+		id: "2",
+		sourceKey: "2",
+		title: "Outline",
+	}),
 	required: false,
 	available: true,
 	linked: false,
@@ -169,6 +184,7 @@ export const Default = meta.story();
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No integrations to require")).toBeVisible();
+		await expect(canvas.getByText(/Connect Slack or Outline under Integrations/u)).toBeVisible();
 		// "Members connect these…" would point at cards that are not on screen.
 		await expect(canvas.queryByText(/Members connect these/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
@@ -337,3 +353,21 @@ export const NarrowViewport = meta.story({
 	},
 });
 export const Dark = meta.story({ ...Configured.input, globals: { theme: "dark" } });
+
+export const RemovedIntegration = meta.story({
+	args: {
+		state: {
+			...ready,
+			settings: { ...settings, requiredConnectionIds: [1] },
+			links: [{ ...slack, reference: { availability: "UNAVAILABLE" }, available: false }],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		const requirement = canvas.getByRole("checkbox", { name: "Unavailable integration" });
+		await expect(requirement).toBeChecked();
+		await expect(canvas.queryByText("Engineering")).toBeNull();
+		await userEvent.click(requirement);
+		await expect(requirement).not.toBeChecked();
+		await expectUnavailable(requirement);
+	},
+});

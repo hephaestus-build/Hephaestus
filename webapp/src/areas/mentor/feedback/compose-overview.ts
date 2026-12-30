@@ -12,6 +12,7 @@ import {
 	text,
 } from "@/components/practice-vocabulary/feedback-text";
 import { STANDING_LABEL, TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
+import { workKey } from "@/integrations/items/feedback-work-kind";
 import { asDate, formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 
@@ -473,5 +474,7 @@ function segmentKey(segment: FeedbackTextSegment): string {
 	if (segment.type === "text") {
 		return segment.text;
 	}
-	return segment.type === "work" ? `work:${segment.ref.id}` : `${segment.type}:${segment.slug}`;
+	return segment.type === "work"
+		? `work:${workKey(segment.ref)}`
+		: `${segment.type}:${segment.slug}`;
 }

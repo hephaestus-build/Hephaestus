@@ -179,7 +179,11 @@ test.describe("inline review activity", () => {
 				"Request a practice review",
 			);
 			// The exact work and workspace, read afresh from Hephaestus.
-			await expect(confirmation.getByRole("definition").first()).toContainText("!5");
+			const work = confirmation.getByRole("definition").first();
+			await expect(work).toContainText("ext/demo!5");
+			await expect(work).toContainText("GitLab");
+			await expect(work).toContainText("gitlab.example.test");
+			await expect(work).toContainText("Add the settings page");
 			await expect(confirmation.getByRole("definition").nth(1)).toContainText("Extension E2E");
 			const closed = confirmation.waitForEvent("close");
 			await confirmation.getByRole("button", { name: "Cancel" }).click();
@@ -405,8 +409,8 @@ test.describe("a developer who is not an admin", () => {
 		await expect(comments.getByRole("link")).toHaveCount(3);
 		for (const name of [
 			"Summary comment",
-			"\u2068README.md\u2069:12",
-			"\u2068README.md\u2069:18",
+			"\u2068README.md\u2069:12 · After",
+			"\u2068README.md\u2069:18 · After",
 		]) {
 			await expect(comments.getByRole("link", { name, exact: true })).toHaveCount(1);
 		}

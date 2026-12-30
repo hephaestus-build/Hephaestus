@@ -4,9 +4,17 @@ import preview from "#.storybook/preview";
 
 import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { Button } from "@/components/ui/button";
+import { WorkOptionsContext } from "@/lib/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
-import { mockDefinitionOptions, mockScan, practiceValueOf } from "./fixtures";
+import {
+	mockDocumentItemType,
+	mergeRequestOption,
+	mockPullRequestItemType,
+	mockDefinitionOptions,
+	mockScan,
+	practiceValueOf,
+} from "./fixtures";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
@@ -66,6 +74,39 @@ export const Create = meta.story({
 			"data-agent-confirm",
 			"Creates this practice.",
 		);
+	},
+});
+
+export const GitLabWorkspace = meta.story({
+	args: { mode: "create" },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[mergeRequestOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		const change = canvas.getByRole("radio", { name: /^Merge request\b/u });
+		await expect(change).toBeChecked();
+		await userEvent.click(canvas.getByRole("radio", { name: /^Issue\b/u }));
+		await userEvent.click(change);
+		await expect(change).toBeChecked();
+		const strip = within(canvas.getByRole("group", { name: "Review on" }));
+		await expect(strip.getByRole("checkbox", { name: /^Merged/u })).not.toBeChecked();
+	},
+});
+
+export const DocumentsFirst = meta.story({
+	args: {
+		mode: "create",
+		definitionOptions: {
+			...mockDefinitionOptions,
+			itemTypes: [mockDocumentItemType, mockPullRequestItemType],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radio", { name: /^Document/u })).toBeChecked();
 	},
 });
 

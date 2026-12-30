@@ -44,7 +44,11 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class ProviderEventErrorHandlerTest extends BaseUnitTest {
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final ProviderEventErrorHandler handler = new ProviderEventErrorHandler(
-            ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
+            ProviderEventConsumerPropertiesFixture.defaults(),
+            new SimpleMeterRegistry(),
+            store,
+            Clock.systemUTC(),
+            EventTraceContexts.subjects());
 
     @ParameterizedTest
     @ValueSource(longs = {1, 10, 100, 10000, Long.MAX_VALUE})
@@ -178,7 +182,11 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
     void shouldEndAProviderFailureThatOutlastsItsWindow() {
         var registry = new SimpleMeterRegistry();
         var atNoon = new ProviderEventErrorHandler(
-                ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.fixed(NOON, ZoneOffset.UTC));
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                registry,
+                store,
+                Clock.fixed(NOON, ZoneOffset.UTC),
+                EventTraceContexts.subjects());
         when(store.dead(anyLong(), anyInt(), anyString(), any(Duration.class))).thenReturn(true);
         var badGateway = badGateway();
 
@@ -196,7 +204,8 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 new SimpleMeterRegistry(),
                 store,
-                Clock.fixed(NOON, ZoneOffset.UTC));
+                Clock.fixed(NOON, ZoneOffset.UTC),
+                EventTraceContexts.subjects());
 
         atNoon.handleFailure(failingSince(NOON.minus(Duration.ofHours(6)).plusSeconds(1)), badGateway());
 
@@ -243,7 +252,8 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 new SimpleMeterRegistry(),
                 store,
-                Clock.fixed(NOON, ZoneOffset.UTC));
+                Clock.fixed(NOON, ZoneOffset.UTC),
+                EventTraceContexts.subjects());
     }
 
     private static final Instant NOON = Instant.parse("2026-12-20T12:00:00Z");

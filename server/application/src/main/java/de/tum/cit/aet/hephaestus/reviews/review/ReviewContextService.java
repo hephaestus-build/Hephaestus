@@ -12,6 +12,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -38,14 +39,18 @@ public class ReviewContextService {
             throw new IllegalArgumentException(MALFORMED_ADDRESS);
     }
 
-    public ReviewContextDTO resolve(long workspaceId, String url) {
-        return find(workspaceId, url).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
+    public ReviewContextDTO resolve(long workspaceId, String url, @Nullable String source) {
+        return find(workspaceId, url, source).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
     }
 
     /** Empty when the workspace has no reviewed work at the address; every failure to find that out propagates. */
     public Optional<ReviewContextDTO> find(long workspaceId, String url) {
+        return find(workspaceId, url, null);
+    }
+
+    private Optional<ReviewContextDTO> find(long workspaceId, String url, @Nullable String source) {
         requireAddress(url);
-        return items.atUrl(workspaceId, url).map(item -> context(workspaceId, item));
+        return items.atUrl(workspaceId, url, source).map(item -> context(workspaceId, item));
     }
 
     private ReviewContextDTO context(long workspaceId, ItemRef item) {

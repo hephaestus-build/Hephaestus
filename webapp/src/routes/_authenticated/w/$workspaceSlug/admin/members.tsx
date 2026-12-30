@@ -9,6 +9,7 @@ import { toast } from "@/lib/toast";
 
 import {
 	getWorkspaceJoinLinkOptions,
+	getWorkspaceOptions,
 	replaceWorkspaceJoinLinkMutation,
 	revokeWorkspaceJoinLinkMutation,
 	assignMemberRoleMutation,
@@ -44,7 +45,6 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
@@ -130,18 +130,12 @@ function AdminMembersContainer() {
 	const params = Route.useParams();
 	const setSearch = useSearchState();
 	const access = useWorkspaceAccess();
-	const {
-		adminWorkspaceSlug: workspaceSlug,
-		role: readerRole,
-		chromeWorkspace,
-		administrationWorkspace,
-	} = access;
-	// Only a GitHub organization or a GitLab group roster sets workspace roles; Slack and Outline set none.
-	const providerType = (administrationWorkspace ?? chromeWorkspace)?.providerType;
-	const providerLabel =
-		providerType === "GITHUB" || providerType === "GITLAB"
-			? getProviderLabel(providerType)
-			: undefined;
+	const { adminWorkspaceSlug: workspaceSlug, role: readerRole } = access;
+	const workspace = useQuery({
+		...getWorkspaceOptions({ path: params }),
+		enabled: hasText(workspaceSlug),
+	});
+	const hasRoster = workspace.isSuccess ? workspace.data.hasRoster : undefined;
 	const { getUserId } = useAuth();
 	const [roleChange, setRoleChange] = useState<WorkspaceRoleChange | null>(null);
 	// The Role menu the waiting change came from. The dialog opens while focus is still in that menu's
@@ -248,9 +242,9 @@ function AdminMembersContainer() {
 	const toggleHidden = useMutation({
 		...setMemberHiddenMutation(),
 		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => {
-			const workspace = { path: { workspaceSlug: submitted } };
-			void queryClient.invalidateQueries({ queryKey: listMembershipsQueryKey(workspace) });
-			void queryClient.invalidateQueries({ queryKey: getUsersWithTeamsQueryKey(workspace) });
+			const activeWorkspace = { path: { workspaceSlug: submitted } };
+			void queryClient.invalidateQueries({ queryKey: listMembershipsQueryKey(activeWorkspace) });
+			void queryClient.invalidateQueries({ queryKey: getUsersWithTeamsQueryKey(activeWorkspace) });
 			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
 			void resetWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
 		},
@@ -334,10 +328,9 @@ function AdminMembersContainer() {
 	const followProvider = useMutation({
 		...followProviderRoleMutation(),
 		onSuccess: (updated) => {
-			toast.success(
-				`${accountName(updated.account)}’s role now comes from ${providerLabel ?? "the provider"}`,
-				{ description: "It changes at the next sync." },
-			);
+			toast.success(`${accountName(updated.account)}’s role now follows the roster`, {
+				description: "It changes at the next sync.",
+			});
 			void queryClient.invalidateQueries({ queryKey: membersKey });
 		},
 		onError: (error) => {
@@ -436,7 +429,7 @@ function AdminMembersContainer() {
 				pendingRoleAccountId={
 					assignRole.isPending ? assignRole.variables.body.accountId : undefined
 				}
-				providerLabel={providerLabel}
+				hasRoster={hasRoster}
 				onFollowProvider={handleFollowProvider}
 				pendingFollowAccountId={
 					followProvider.isPending ? followProvider.variables.path.accountId : undefined
@@ -477,7 +470,7 @@ function AdminMembersContainer() {
 			/>
 			<WorkspaceRemoveMemberDialog
 				member={removal}
-				providerLabel={providerLabel}
+				hasRoster={hasRoster}
 				onConfirm={confirmRemoval}
 				onClose={() => setRemoval(null)}
 				finalFocus={() => removalTrigger.current}

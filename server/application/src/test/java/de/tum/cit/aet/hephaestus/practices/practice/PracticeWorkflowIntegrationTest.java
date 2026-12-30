@@ -183,7 +183,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.reviewedBy(),
                 DEFINITION.criteria(),
                 DEFINITION.script(),
-                DEFINITION.scan(),
                 DEFINITION.lineNotes(),
                 DEFINITION.guidance());
         assertThatThrownBy(() -> versions.create(

@@ -1,37 +1,23 @@
 import { type RefObject, useRef } from "react";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
-import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+import { loginProvider } from "@/integrations/login";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
 import type { LoadState } from "@/lib/panel-state";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { SettingsGroup, type SettingsGroupProps, SettingsRow } from "./SettingsGroup";
-
-/**
- * Providers an instance can run more than one deployment of, each its own registration. An account
- * linked to one deployment is not linked to another, so these are matched by origin, not by type. An
- * OIDC provider is matched by its issuer, path included, which the server sends on both sides.
- */
-const PER_INSTANCE_PROVIDER_TYPES = new Set(["GITLAB", "OUTLINE", "OIDC"]);
-
-/**
- * Why each link-only account is worth connecting. These accounts are linked, never signed in with, so the copy
- * has to earn the click on its own — the account it links to is not a way into Hephaestus.
- */
-const LINK_ONLY_RATIONALE: Record<string, string> = {
-	SLACK: "Ask Hephaestus questions in Slack.",
-	OUTLINE: "Match the documents you write to you.",
-};
 
 export interface LinkedAccountsSectionProps {
 	identities: IdentityView[];
@@ -111,7 +97,7 @@ export function LinkedAccountsSection({
 		if (!hasText(type)) {
 			return true;
 		}
-		if (PER_INSTANCE_PROVIDER_TYPES.has(type)) {
+		if (loginProvider(type).perInstance) {
 			// An origin, or an OIDC provider's exact issuer, on both sides.
 			const instance = provider.baseUrl;
 			return !(
@@ -135,82 +121,76 @@ export function LinkedAccountsSection({
 	const signInCount = identities.filter((identity) => identity.use === "SIGN_IN").length;
 	const canConnectSignIn = offeredProviders.some(isSignInProvider);
 
+	const references = identities.map(({ reference }) => reference);
 	return (
 		<LinkedAccountsFrame headingRef={headingRef} list>
-			{identities.map((identity) => {
-				const Icon = getProviderIcon(identity.providerType);
-				const providerLabel = getProviderLabel(identity.providerType, "Another provider");
-				// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
-				const figma = identity.providerType === "FIGMA";
-				const ownName = figma
-					? undefined
-					: firstNonBlank(
-							identity.displayName,
-							identity.username,
-							identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
-						);
-				const linkedAt = asDate(identity.linkedAt);
-				const lastLogin = asDate(identity.lastLoginAt);
-				const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
-				const details = [
-					ownName,
-					figma && linkedAt && `Connected ${formatDate(linkedAt)}`,
-					!figma && lastLogin && `Last sign-in ${formatDate(lastLogin)}`,
-				].filter(Boolean);
-
-				return (
-					<SettingsRow
-						key={identity.id}
-						ref={focusHeading}
-						role="listitem"
-						media={<Icon />}
-						label={providerLabel}
-						description={
-							<>
-								{details.length > 0 && <p>{details.join(" · ")}</p>}
-								{isOnlySignIn && (
-									// The server refuses to disconnect it. A disabled button's reason would be out of
-									// reach of the keyboard, so a sentence stands in for the control.
-									<p>
-										{canConnectSignIn
-											? "This is your only way to sign in. Connect another one to disconnect it."
-											: "This is your only way to sign in, so it stays connected."}
-									</p>
-								)}
-							</>
-						}
-					>
-						{!isOnlySignIn && (
-							<UnlinkControl
-								headingRef={headingRef}
-								name={ownName ?? providerLabel}
-								providerType={identity.providerType}
-								use={identity.use}
-								unlink={{
-									pending: unlinkingId === identity.id,
-									onConfirm: () => onUnlink(identity.id),
-								}}
-							/>
-						)}
-					</SettingsRow>
-				);
-			})}
+			<ItemScope items={references}>
+				{identities.map((identity) => {
+					const { reference } = identity;
+					const linkedAt = asDate(identity.linkedAt);
+					const lastLogin = asDate(identity.lastLoginAt);
+					const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
+					const name = isVisibleReference(reference)
+						? refText(reference, "named", undefined, references)
+						: "unavailable account";
+					return (
+						<SettingsRow
+							key={identity.id}
+							ref={focusHeading}
+							role="listitem"
+							label={
+								isVisibleReference(reference) ? (
+									<ItemReference to={reference} level="placed" />
+								) : (
+									"Account unavailable"
+								)
+							}
+							description={
+								<>
+									{linkedAt && <p>Connected {formatDate(linkedAt)}</p>}
+									{lastLogin && <p>Last sign-in {formatDate(lastLogin)}</p>}
+									{isOnlySignIn && (
+										// The server refuses to disconnect it. A disabled button's reason would be out of
+										// reach of the keyboard, so a sentence stands in for the control.
+										<p>
+											{canConnectSignIn
+												? "This is your only way to sign in. Connect another one to disconnect it."
+												: "This is your only way to sign in, so it stays connected."}
+										</p>
+									)}
+								</>
+							}
+						>
+							{!isOnlySignIn && (
+								<UnlinkControl
+									headingRef={headingRef}
+									name={name}
+									use={identity.use}
+									unlink={{
+										pending: unlinkingId === identity.id,
+										onConfirm: () => onUnlink(identity.id),
+									}}
+								/>
+							)}
+						</SettingsRow>
+					);
+				})}
+			</ItemScope>
 			{offeredProviders.map((provider) => {
-				const type = provider.providerType?.toUpperCase() ?? "";
-				const Icon = getProviderIcon(type);
+				const { mark: Icon, name, rationale } = loginProvider(provider.providerType);
 				const label =
 					firstNonBlank(
 						provider.displayName,
 						provider.use === "LINK_ONLY" ? undefined : provider.registrationId,
-					) ?? getProviderLabel(type, "Another provider");
+					) ?? name;
 				const { registrationId } = provider;
 				return (
 					<SettingsRow
 						key={registrationId ?? label}
 						role="listitem"
-						media={<Icon />}
+						media={Icon && <Icon aria-hidden />}
 						label={label}
-						description={LINK_ONLY_RATIONALE[type]}
+						description={provider.use === "LINK_ONLY" ? rationale : undefined}
 					>
 						<Button
 							variant="outline"
@@ -252,20 +232,20 @@ function LinkedAccountsFrame({
 interface UnlinkControlProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 	name: string;
-	providerType: string;
 	use: IdentityView["use"];
 	unlink: { pending: boolean; onConfirm: () => void };
 }
 
-function UnlinkControl({ headingRef, name, providerType, use, unlink }: UnlinkControlProps) {
+function UnlinkControl({ headingRef, name, use, unlink }: UnlinkControlProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
 
-	const provider = getProviderLabel(providerType);
 	let description: string | undefined;
 	if (use === "LINK_ONLY") {
-		description = `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time.`;
+		description =
+			"Hephaestus will stop attributing work from this account to you. You can connect it again at any time.";
 	} else if (use === "SIGN_IN") {
-		description = `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again at any time.`;
+		description =
+			"You’ll no longer be able to sign in to Hephaestus with this account. You can connect it again at any time.";
 	}
 	return (
 		<AlertDialog>

@@ -1,0 +1,304 @@
+{
+	"accepted": [
+		{
+			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx",
+			"growthBytes": 27393,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/integrations/citations/EvidenceExcerpt.tsx",
+			"growthBytes": 139221,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/integrations/github/components/Preview.tsx",
+			"growthBytes": 20089,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/integrations/gitlab/components/Preview.tsx",
+			"growthBytes": 8692,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/integrations/outline/items/document/Preview.tsx",
+			"growthBytes": 3573,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/integrations/slack/items/thread/Preview.tsx",
+			"growthBytes": 9830,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 12259,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
+			"growthBytes": 19140,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.github-installations.tsx?tsr-split=component",
+			"growthBytes": 19894,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.provider-resource-cleanup.tsx?tsr-split=component",
+			"growthBytes": 20387,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.workspaces.tsx?tsr-split=component",
+			"growthBytes": 27406,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"growthBytes": 26461,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 26624,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
+			"growthBytes": 25816,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 28288,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 30565,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
+			"growthBytes": 19140,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 30153,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 47972,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 48859,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 35443,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"growthBytes": 26742,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 27062,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
+			"growthBytes": 26743,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 13319,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"growthBytes": 27634,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
+			"growthBytes": 24484,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 26036,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 28072,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 25413,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 26756,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 22299,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 23642,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 27476,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/teams.tsx?tsr-split=component",
+			"growthBytes": 28109,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 35709,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 35504,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"growthBytes": 31481,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
+			"growthBytes": 26774,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
+			"growthBytes": 27709,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 25543,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/github.tsx?tsr-split=component",
+			"growthBytes": 19749,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"growthBytes": 2141,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The GitLab setup page shares the group and project picker with Integrations. It sends the selected group path so an admin can distinguish groups on the same server."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/index.tsx?tsr-split=component",
+			"growthBytes": 18132,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/-GetStartedContainer.tsx",
+			"growthBytes": 28215,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 35739,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/about.tsx?tsr-split=component",
+			"growthBytes": 12190,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 35292,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/index.tsx?tsr-split=component",
+			"growthBytes": 13095,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 25688,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+		}
+	]
+}

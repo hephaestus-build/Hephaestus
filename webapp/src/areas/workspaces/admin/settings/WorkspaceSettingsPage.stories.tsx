@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
@@ -15,7 +16,6 @@ import {
 
 const publicActivity = {
 	workspaceName: "AET",
-	providerType: "GITHUB",
 	address: "https://hephaestus.build/w/ase",
 	state: {
 		status: "ready",
@@ -33,7 +33,18 @@ const publicActivity = {
 const hiddenPeople = {
 	state: {
 		status: "ready",
-		people: [{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" }],
+		people: [
+			{
+				id: 11,
+				reference: exampleReference({
+					kind: "person",
+					provider: "GITHUB",
+					id: "11",
+					nativeLabel: "ada",
+					title: "Ada Lovelace",
+				}),
+			},
+		],
 	},
 	restoring: undefined,
 	onShowAgain: fn(),
@@ -103,7 +114,7 @@ export const HiddenPeople = meta.story({
 		await expect(target).toHaveAttribute("tabindex", "-1");
 		const hidden = within(section);
 		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
-		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
+		await expect(hidden.getByRole("button", { name: /^Show again/u })).toBeEnabled();
 	},
 });
 

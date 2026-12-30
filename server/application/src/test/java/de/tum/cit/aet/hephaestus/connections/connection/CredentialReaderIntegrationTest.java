@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -45,7 +46,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
-    private ActiveConnections sources;
+    private ConnectionStatus sources;
 
     @Autowired
     private CredentialBundleConverter credentialBundleConverter;

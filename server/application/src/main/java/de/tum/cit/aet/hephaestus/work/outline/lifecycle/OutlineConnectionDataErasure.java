@@ -28,7 +28,7 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return kind == IntegrationKind.OUTLINE;
+        return IntegrationKind.OUTLINE.equals(kind);
     }
 
     @Override
@@ -53,16 +53,16 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(WorkspaceConnectionRef ref) {
-        collections.lockWorkspaceForRemoval(ref.workspaceId());
-        documents.lockWorkspace(ref.workspaceId());
+        collections.findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(ref.workspaceId(), ref.connectionId());
+        documents.lockConnection(ref.workspaceId(), ref.connectionId());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
-        long erased = documents.eraseWorkspace(ref.workspaceId());
-        long registrations = collections.deleteByWorkspaceId(ref.workspaceId());
+        long erased = documents.eraseConnection(ref.workspaceId(), ref.connectionId());
+        long registrations = collections.deleteByWorkspaceIdAndConnectionId(ref.workspaceId(), ref.connectionId());
         if (erased > 0 || registrations > 0) {
             log.info(
                     "outline.audit: disconnect erase — actor={} erased {} mirrored document(s) and {} collection registration(s) for workspace={}",

@@ -2,6 +2,8 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -91,6 +93,7 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 		endLine: quote.includes("\n") ? 13 : 12,
 		side: isDiff ? "NEW" : null,
 		commit: null,
+		piece: null,
 		verification: null,
 		...overrides,
 	};
@@ -115,6 +118,13 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	decorators: [
+		(Story) => (
+			<EvidenceOrigin value={gitlabMergeRequest.reference}>
+				<Story />
+			</EvidenceOrigin>
+		),
+	],
 	play: async ({ canvas }) => {
 		canvas.getByText("3 passages from 2 sources.");
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });
@@ -125,7 +135,7 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: "Copy passage from ReviewRow.tsx" }),
 		).toBeVisible();
-		// An object passage has no header, so its copy button floats over the quote.
+		await expect(canvas.getByRole("blockquote")).toHaveTextContent("This row is doing two jobs");
 		await expect(canvas.getByRole("button", { name: "Copy passage" })).toBeEnabled();
 	},
 });
@@ -219,6 +229,7 @@ export const UnknownSource = meta.story({
 				endLine: 4,
 				side: null,
 				commit: null,
+				piece: null,
 				verification: null,
 			},
 		],

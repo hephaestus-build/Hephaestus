@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
@@ -17,6 +18,7 @@ beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
 
 const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
+	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
 	nextAction: "CONNECT",
 	managedAtProvider: false,
@@ -32,6 +34,9 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 	const listed = workspaceListItem("acme");
 	const workspace = {
 		...listed,
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

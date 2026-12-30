@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
+import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,6 +12,7 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -55,14 +58,14 @@ public class OutlineDocument {
     @Column(name = "version", nullable = false)
     private Long version;
 
-    @Column(name = "workspace_id", nullable = false)
+    @Column(name = "workspace_id", updatable = false, nullable = false)
     private Long workspaceId;
 
-    @Column(name = "connection_id", nullable = false)
+    @Column(name = "connection_id", updatable = false, nullable = false)
     private Long connectionId;
 
     /** Outline document id (UUID). */
-    @Column(name = "document_id", nullable = false, length = 64)
+    @Column(name = "document_id", updatable = false, nullable = false, length = 64)
     private String documentId;
 
     /** Outline collection id (UUID) the document belongs to. */
@@ -90,6 +93,34 @@ public class OutlineDocument {
     /** Hash of the exported body; lets a sync skip re-exporting an unchanged document. */
     @Column(name = "content_hash", length = 64)
     private @Nullable String contentHash;
+
+    @Column(name = "reader_registration")
+    private @Nullable Long readerRegistration;
+
+    @Column(name = "reader_generation")
+    private @Nullable Long readerGeneration;
+
+    /** Present only when the same response supplied the Markdown. */
+    @Column(name = "outline_revision")
+    private @Nullable Long outlineRevision;
+
+    // OutlineActivityQueries reads and updates these pages separately from the document body.
+    @Basic(fetch = FetchType.LAZY)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outline_comments", columnDefinition = "jsonb", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String outlineComments;
+
+    @Basic(fetch = FetchType.LAZY)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outline_revisions", columnDefinition = "jsonb", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String outlineRevisions;
+
+    @Column(name = "published_at")
+    private @Nullable Instant publishedAt;
 
     /** Upstream {@code updatedAt}; the incremental cursor a sync diffs against. */
     @Column(name = "outline_updated_at")
@@ -163,6 +194,12 @@ public class OutlineDocument {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** A delivery or metadata change cannot grant the next version the previous listing's audience. */
+    public void withdrawListing() {
+        readerRegistration = null;
+        readerGeneration = null;
+    }
 
     /** Whether the document has been tombstoned (removed upstream). */
     public boolean isDeleted() {

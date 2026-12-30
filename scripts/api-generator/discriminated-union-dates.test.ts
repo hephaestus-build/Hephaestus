@@ -45,6 +45,23 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 		const { listReviewReportItemsResponseTransformer: transform } = generated;
 		assert.ok(isTransformer(transform));
 		const at = "2026-10-14T12:00:00Z";
+		assert.match(emitted, /['"]state['"] in value\.source/u);
+		assert.ok("getOwnEvidenceResponseTransformer" in generated);
+		const evidence = generated.getOwnEvidenceResponseTransformer;
+		assert.ok(isTransformer(evidence));
+		const turns = [{ message: { availability: "UNAVAILABLE" } }];
+		assert.deepEqual(
+			await evidence({
+				kind: "THREAD",
+				source: { availability: "AVAILABLE", state: { observedAt: at } },
+				turns,
+			}),
+			{
+				kind: "THREAD",
+				source: { availability: "AVAILABLE", state: { observedAt: new Date(at) } },
+				turns: [{ message: { availability: "UNAVAILABLE" } }],
+			},
+		);
 		for (const status of ["JUDGED", "WITHHELD", "LISTED", "NOT_REVIEWED"]) {
 			for (const nullable of [false, true]) {
 				const value = {

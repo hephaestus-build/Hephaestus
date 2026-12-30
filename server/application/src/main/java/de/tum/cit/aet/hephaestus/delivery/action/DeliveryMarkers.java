@@ -42,7 +42,7 @@ public interface DeliveryMarkers {
      * @param serverUrl the address of the provider instance that owns the work
      * @param path the path of the repository there now
      */
-    record WorkItem(String providerTarget, String serverUrl, String path) implements MarkerTarget {}
+    record WorkItem(long connectionId, String providerTarget, String serverUrl, String path) implements MarkerTarget {}
 
     /** A Slack DM or channel thread, read from {@code oldestTs} up to {@code latestTs} (open when null), all pages. */
     record SlackConversation(

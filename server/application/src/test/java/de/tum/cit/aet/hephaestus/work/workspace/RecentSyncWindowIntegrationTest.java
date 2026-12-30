@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
@@ -68,6 +69,7 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/recent-window");
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         return Objects.requireNonNull(monitors.save(monitor).getId());
     }
 }

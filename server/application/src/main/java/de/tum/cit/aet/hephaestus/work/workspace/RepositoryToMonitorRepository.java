@@ -23,7 +23,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
                     + " which expose only counts and the longest wait")
     @NativeQuery("""
-            SELECT m.workspace_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
+            SELECT m.workspace_id, m.connection_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
                 proof.proof_reason, proof.proof_changed_at, proof.readers_synced_at
             FROM repository_to_monitor m
             JOIN repository_proof proof ON proof.monitor_id = m.id
@@ -34,8 +34,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
      * Writes the proofs of this workspace as they count now. The proof of an earlier access ends, and its reader rows
      * go with it. A proof of the current access stays, so a repeated or late call changes nothing.
      */
-    @Query(value = "SELECT public.settle_repository_proofs(:workspaceId, NULL)", nativeQuery = true)
-    int settleProofs(@Param("workspaceId") long workspaceId);
+    @Query(value = "SELECT public.settle_repository_proofs(:workspaceId, NULL, :connectionId)", nativeQuery = true)
+    int settleProofs(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** Whether this monitor of the workspace has no complete listing of its readers since {@code renewBefore}. */
     @Query(value = """
@@ -49,11 +49,22 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("monitorId") long monitorId,
             @Param("renewBefore") Instant renewBefore);
 
-    boolean existsByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
+    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+            Long workspaceId, Long connectionId, String nameWithOwner);
 
-    Optional<RepositoryToMonitor> findByWorkspaceIdAndNameWithOwner(Long workspaceId, String nameWithOwner);
+    Optional<RepositoryToMonitor> findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+            Long workspaceId, Long connectionId, String nameWithOwner);
 
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
+
+    List<RepositoryToMonitor> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
+
+    @Query(value = """
+            SELECT m.* FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
+            WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId
+            """, nativeQuery = true)
+    List<RepositoryToMonitor> findActiveMonitors(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the
     // native id order of connection changes, reader removal and manual rechecks.
@@ -90,13 +101,13 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(value = """
         WITH locked AS MATERIALIZED (
             SELECT id FROM repository_to_monitor
-            WHERE workspace_id = :workspaceId AND unavailable_since IS NOT NULL
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND unavailable_since IS NOT NULL
             ORDER BY native_id, id FOR NO KEY UPDATE
         )
         UPDATE repository_to_monitor SET unavailable_retry_at = NULL
         WHERE workspace_id = :workspaceId AND id IN (SELECT id FROM locked)
         """, nativeQuery = true)
-    int recheckUnavailable(Long workspaceId);
+    int recheckUnavailable(Long workspaceId, long connectionId);
 
     @Modifying
     @Transactional
@@ -107,19 +118,23 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     boolean existsByWorkspaceIdAndIdAndUnavailableSinceIsNotNull(Long workspaceId, Long id);
 
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that monitors its repository")
-    @Query("SELECT m.workspaceId FROM RepositoryToMonitor m WHERE m.nameWithOwner = :nameWithOwner"
-            + " ORDER BY m.workspaceId")
+    @NativeQuery("""
+            SELECT DISTINCT m.workspace_id FROM repository_to_monitor m
+            JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
+            WHERE m.name_with_owner=:nameWithOwner ORDER BY m.workspace_id
+            """)
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(
             "A provider event and the commit link correction reach every workspace that monitors a repository, by its"
                     + " provider-stable id")
-    @Query(
-            value = "SELECT rtm.* FROM repository_to_monitor rtm WHERE rtm.native_id IN (:nativeIds)"
-                    + " AND "
-                    + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER,
-            nativeQuery = true)
+    @Query(value = """
+            SELECT rtm.* FROM repository_to_monitor rtm
+            JOIN workspace_source_provider source ON rtm.workspace_id = source.workspace_id
+                AND rtm.connection_id = source.connection_id AND rtm.provider_id = source.provider_id
+            WHERE source.provider_id = :providerId AND rtm.native_id IN (:nativeIds)
+            """, nativeQuery = true)
     List<RepositoryToMonitor> findByNativeIdsOnSourceProvider(
             @Param("nativeIds") Collection<Long> nativeIds, @Param("providerId") Long providerId);
 
@@ -128,42 +143,14 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(value = """
             SELECT DISTINCT monitor.workspace_id FROM (
                 SELECT rtm.workspace_id, rtm.native_id, source.provider_id FROM repository_to_monitor rtm
-                JOIN workspace_source_provider source ON source.workspace_id = rtm.workspace_id
+                JOIN workspace_source_provider source ON source.workspace_id = rtm.workspace_id AND source.connection_id = rtm.connection_id
+                    AND source.provider_id = rtm.provider_id
                 JOIN repository_proof proof ON proof.monitor_id = rtm.id
                 WHERE proof.public_observation_at IS NOT NULL) monitor
             WHERE monitor.native_id = :nativeId AND monitor.provider_id = :providerId
             ORDER BY monitor.workspace_id
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") Long providerId, @Param("nativeId") Long nativeId);
-
-    /**
-     * A stored id is foreign only with a verified own-provider replacement and no own-provider
-     * owner of the old id.
-     */
-    @WorkspaceAgnostic("Keyed by a monitor id that the caller already holds from its own workspace")
-    @Query(
-            value = """
-                    SELECT EXISTS (SELECT 1 FROM repository_to_monitor rtm JOIN repository r ON r.native_id = :resolvedNativeId
-                                   WHERE rtm.id = :monitorId AND
-                    """
-                    + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_OF_R
-                    + """
-                    ) AND EXISTS (SELECT 1 FROM repository_to_monitor rtm JOIN repository r
-                                   ON r.name_with_owner = rtm.name_with_owner AND r.native_id = rtm.native_id
-                                   WHERE rtm.id = :monitorId AND NOT
-                    """
-                    + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_OF_R
-                    + """
-                    ) AND NOT EXISTS (SELECT 1 FROM repository_to_monitor rtm JOIN repository r ON r.native_id = rtm.native_id
-                                   WHERE rtm.id = :monitorId AND
-                    """
-                    + MonitoredRepositoryScope.NATIVE_RTM_SOURCE_OF_R
-                    + """
-                    )
-                    """,
-            nativeQuery = true)
-    boolean monitorHoldsAnotherInstancesId(
-            @Param("monitorId") Long monitorId, @Param("resolvedNativeId") Long resolvedNativeId);
 
     /** Exact mirrored repository ids covered by one workspace, before its monitors are removed. */
     @Query(
@@ -196,9 +183,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     /** A removal must also reach the mirror when the monitor and mirror disagree after a rename. */
     @WorkspaceAgnostic("Keyed by the monitor being removed, restricted to its provider and native repository id")
     @Query(
-            value = "SELECT r.id FROM repository_to_monitor rtm JOIN repository r ON"
-                    + " r.native_id = rtm.native_id WHERE rtm.id = :monitorId AND "
-                    + MonitoredRepositoryScope.NATIVE_RTM_R,
+            value = "SELECT r.id FROM repository_to_monitor rtm JOIN repository r ON "
+                    + MonitoredRepositoryScope.RETAINED_RTM_R + " WHERE rtm.id = :monitorId",
             nativeQuery = true)
     List<Long> findSourceRepositoryIdsForRemoval(@Param("monitorId") Long monitorId);
 
@@ -209,26 +195,30 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @WorkspaceAgnostic("A shared mirror repository is deleted only when no workspace monitors it, so the deletion"
             + " counts the monitors of every workspace")
     @Query(
-            value = "SELECT COUNT(*) FROM repository_to_monitor rtm JOIN repository r ON"
-                    + " r.native_id = rtm.native_id WHERE r.id = :repositoryId AND "
-                    + MonitoredRepositoryScope.NATIVE_RTM_R,
+            value = "SELECT COUNT(*) FROM repository_to_monitor rtm JOIN repository r ON "
+                    + MonitoredRepositoryScope.RETAINED_RTM_R + " WHERE r.id = :repositoryId",
             nativeQuery = true)
     long countForRepository(@Param("repositoryId") Long repositoryId);
 
-    /** Every workspace with a monitor of this id, at any provider: a monitor of a disconnected workspace names none. */
+    /** Includes retained monitors after a disconnect. Only the provider that issued the ID counts. */
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
-    @Query("SELECT m.workspaceId FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspaceId")
-    List<Long> findWorkspaceIdsByNativeId(@Param("nativeId") long nativeId);
+    @Query(value = """
+            SELECT DISTINCT m.workspace_id FROM repository_to_monitor m
+            WHERE m.provider_id = :providerId AND m.native_id = :nativeId
+            ORDER BY m.workspace_id
+            """, nativeQuery = true)
+    List<Long> findWorkspaceIdsByProviderIdAndNativeId(long providerId, long nativeId);
 
     /** One workspace's monitors of the repository with the given provider-stable id. */
-    List<RepositoryToMonitor> findByWorkspaceIdAndNativeId(Long workspaceId, Long nativeId);
+    List<RepositoryToMonitor> findByWorkspaceIdAndConnectionIdAndNativeId(
+            Long workspaceId, Long connectionId, Long nativeId);
 
-    /** The workspace's monitor of the repository with the given provider-stable id; a workspace holds at most one. */
-    Optional<RepositoryToMonitor> findOneByWorkspaceIdAndNativeId(Long workspaceId, Long nativeId);
+    /** One connection can follow the repository only once. */
+    Optional<RepositoryToMonitor> findOneByWorkspaceIdAndConnectionIdAndNativeId(
+            Long workspaceId, Long connectionId, Long nativeId);
 
-    boolean existsByWorkspaceIdAndNativeIdAndIdNot(Long workspaceId, Long nativeId, Long id);
-
-    boolean existsByWorkspaceIdAndNameWithOwnerAndIdNot(Long workspaceId, String nameWithOwner, Long id);
+    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
+            Long workspaceId, Long connectionId, String nameWithOwner, Long id);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -255,14 +245,28 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
         long getNativeId();
 
         boolean getConfirmedPublic();
+
+        long getConnectionId();
+
+        long getGeneration();
+
+        @Nullable
+        Instant getPublicAt();
+
+        @Nullable
+        Instant getReadersAt();
     }
 
     /** The workspace's available monitors, with whether each confirmed its repository public recently. */
     @Query(
-            value = "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", coalesce(("
-                    + PublicRepositoryVisibility.MONITOR
-                    + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
-                    + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL",
+            value =
+                    "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", m.connection_id AS \"connectionId\","
+                            + " m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
+                            + " m.readers_synced_at AS \"readersAt\", coalesce(("
+                            + PublicRepositoryVisibility.MONITOR
+                            + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
+                            + " JOIN repository_proof current_proof ON current_proof.monitor_id=m.id AND current_proof.workspace_id=m.workspace_id"
+                            + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL AND current_proof.is_current",
             nativeQuery = true)
     List<AvailableMonitorRow> findAvailable(
             @Param("workspaceId") long workspaceId, @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);

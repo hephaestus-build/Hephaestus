@@ -1,15 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import mockwebserver3.Dispatcher;
@@ -30,6 +34,7 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
 
     private MockWebServer gitlab;
     private GitLabDiffVersionSource reader;
+    private final ActiveConnections sources = mock();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -37,7 +42,10 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
         gitlab.start();
         var calls = GitLabCallsFixture.over(
                 GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret"), WebClient::builder);
-        reader = new GitLabDiffVersionSource(calls);
+        lenient()
+                .when(sources.findForRequests(1L, 5L))
+                .thenReturn(Optional.of(gitLab(5L, 41L, gitlab.url("/").toString())));
+        reader = new GitLabDiffVersionSource(calls, sources);
     }
 
     @AfterEach
@@ -48,7 +56,7 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
     @Test
     void shouldCaptureTheNewestMatchingVersionWithoutFetchingItsFileContents() {
         answer("[" + entry(9, OTHER) + "," + entry(8, HEAD) + "," + entry(7, HEAD) + "]");
-        var version = reader.capture(1L, "group/project", 42, BASE, HEAD);
+        var version = reader.capture(1L, 5L, "group/project", 42, BASE, HEAD);
         assertThat(version.id()).isEqualTo(8);
         assertThat(version.base()).isEqualTo(BASE);
         assertThat(version.start()).isEqualTo(START);
@@ -71,7 +79,8 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
             }
         });
 
-        assertThatThrownBy(() -> new GitLabDiffVersionSource(calls).capture(1L, "group/project", 42, BASE, HEAD))
+        assertThatThrownBy(() ->
+                        new GitLabDiffVersionSource(calls, sources).capture(1L, 5L, "group/project", 42, BASE, HEAD))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
@@ -80,10 +89,10 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingWithoutAnActiveGitLabConnection() {
-        var reader =
-                new GitLabDiffVersionSource(GitLabCallsFixture.over(mock(StoredCredentials.class), WebClient::builder));
+        var reader = new GitLabDiffVersionSource(
+                GitLabCallsFixture.over(mock(StoredCredentials.class), WebClient::builder), mock());
 
-        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+        assertThatThrownBy(() -> reader.capture(1L, 5L, "group/project", 42, BASE, HEAD))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
@@ -93,7 +102,7 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnIncompleteStartShaAtCapture() {
         answer("[" + entry(7, HEAD).replace(START, "incomplete") + "]");
-        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+        assertThatThrownBy(() -> reader.capture(1L, 5L, "group/project", 42, BASE, HEAD))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
@@ -106,7 +115,7 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
         answer("[" + entry(0, HEAD) + "]");
         answer("[" + entry(1, OTHER) + "]");
         for (int attempt = 0; attempt < 4; attempt++) {
-            assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+            assertThatThrownBy(() -> reader.capture(1L, 5L, "group/project", 42, BASE, HEAD))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
@@ -116,7 +125,7 @@ class GitLabDiffVersionSourceTest extends BaseUnitTest {
     @Test
     void shouldStopAtThePageBudget() {
         for (int page = 0; page < 50; page++) answer(page(100, OTHER));
-        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+        assertThatThrownBy(() -> reader.capture(1L, 5L, "group/project", 42, BASE, HEAD))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));

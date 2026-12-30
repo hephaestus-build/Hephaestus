@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
@@ -185,7 +184,6 @@ class ResultFreshnessTest {
                 List.of(),
                 new JsonMapper(),
                 List.of(reader),
-                ScanScopesFixtures.repositories(),
                 mock(ReviewWriters.class));
         var occasion = UUID.randomUUID();
         var base = "a".repeat(40);

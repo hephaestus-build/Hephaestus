@@ -17,7 +17,7 @@ import {
 	MessagesSquareIcon,
 } from "lucide-react";
 
-import type { ItemEventOption, PracticeItemTypeOption } from "@/api/types.gen";
+import type { ItemEventOption, PracticeItemTypeOption, WorkOption } from "@/api/types.gen";
 
 /**
  * Where an event sits in the life of one item.
@@ -87,6 +87,18 @@ const UNKNOWN_EVENT: EventDef = { icon: CircleDashedIcon, phase: "during", repea
 
 export function eventDef(name: string): EventDef {
 	return EVENTS[name] ?? UNKNOWN_EVENT;
+}
+
+export function eventProvider(option: ItemEventOption, sources: readonly WorkOption[]) {
+	if (option.raisedBy.length === 1) {
+		return option.raisedBy[0];
+	}
+	const matches = sources.filter(
+		(source) =>
+			option.raisedBy.includes(source.provider) &&
+			source.events.some((event) => event.key === option.name),
+	);
+	return matches.length === 1 ? matches[0]?.provider : undefined;
 }
 
 export const WITHDRAWN_EVENT_LABEL = "An event this version no longer offers";

@@ -27,12 +27,12 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListMembersTool implements McpTool {
 
-    static final int PAGE_SIZE = 15;
+    static final int PAGE_SIZE = 9;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 15 members"}}}
-            """;
+             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of %d members"}}}
+            """.formatted(PAGE_SIZE);
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["members", "page", "hasMore"], "additionalProperties": false,
@@ -54,7 +54,7 @@ class ListMembersTool implements McpTool {
                 jsonMapper,
                 "list_members",
                 "List members",
-                "Lists the members of this workspace, 15 to a page, with their name, provider logins and role, and"
+                "Lists the members of this workspace with their name, provider logins and role, and"
                         + " whether the review scope includes them."
                         + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,

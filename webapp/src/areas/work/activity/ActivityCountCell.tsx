@@ -1,22 +1,21 @@
-import { PeopleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import { GitLabUsersIcon } from "@/components/icons/gitlab-icons";
-import type { IconComponent } from "@/components/icons/provider-icons";
-import { definitionFor } from "@/components/patterns/status/status-def";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
+import { UsersIcon } from "lucide-react";
+import type { Glyph } from "@/integrations/define-integration";
+import { count } from "@/integrations/items/phrasing";
 import { capitalise } from "@/lib/text";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { formatNumber } from "@/lib/numbers";
 import { CountChip, NoneMark } from "./ActionChip";
 import {
-	UNKNOWN_ACTIVITY_KIND_DEF,
-	ACTIVITY_CATEGORY_DEFS,
-	ACTIVITY_KIND_DEFS,
+	type ActivityGrammar,
+	activityCategory,
+	activityKind,
 	type ActivityKind,
 	countPhrase,
 } from "./activity-kind-defs";
 import type { PersonCounts } from "./activity-people-rows";
-import { type ActivityTone, providerIcon } from "./activity-tones";
+import type { ActivityTone } from "./activity-tones";
 
 /** The table columns that count one category, each with the parts its cell shows. */
 export type CountedCategory = "pull-requests" | "reviews" | "issues";
@@ -24,21 +23,18 @@ export type CountedCategory = "pull-requests" | "reviews" | "issues";
 export interface ActivityCountCellProps {
 	category: CountedCategory;
 	counts: PersonCounts;
-	providerType: ProviderType;
 }
 
-const PEOPLE_ICON = providerIcon(PeopleIcon, GitLabUsersIcon);
-
 /**
- * One category's figures in a table row, in the provider's icons and colours: what the column sorts
- * by first, then what it holds — pull requests opened and merged, pull requests reviewed and whose
+ * One category's figures in a table row, in sort order: what the column sorts
+ * by first, then what it holds — code changes opened and merged, code changes reviewed and whose
  * work, issues opened. Each part has a slot of its own width, right-aligned, so a column of rows
  * lines up part by part. A part with nothing in it leaves its slot empty, and a cell with nothing
  * at all is one dash. Below `sm` the parts stack, so a column is as wide as one part, and an empty
  * part leaves no slot.
  */
-export function ActivityCountCell({ category, counts, providerType }: ActivityCountCellProps) {
-	const parts = PARTS[category](counts, providerType);
+export function ActivityCountCell({ category, counts }: ActivityCountCellProps) {
+	const parts = PARTS[category](counts, useActivityGrammar());
 	if (parts.every((part) => part.count === 0)) {
 		return <NoneMark />;
 	}
@@ -68,87 +64,66 @@ export function ActivityCountCell({ category, counts, providerType }: ActivityCo
 	);
 }
 
-/** A column's icon and name: the provider's icon for its category, in the header's own colour. */
-export function ActivityCountHeader({
-	category,
-	providerType,
-}: {
-	category: CountedCategory;
-	providerType: ProviderType;
-}) {
-	const Icon = HEADER_ICONS[category](providerType);
-	const label = ACTIVITY_CATEGORY_DEFS[category].label(providerType);
+export function ActivityCountHeader({ category }: { category: CountedCategory }) {
+	const grammar = useActivityGrammar();
+	const Icon =
+		category === "pull-requests"
+			? activityKind("PULL_REQUEST_OPENED", grammar).icon
+			: activityCategory(category, grammar).icon;
 	return (
-		<span className="inline-flex items-center gap-1.5">
-			<Icon size={16} className="shrink-0" />
-			{category === "pull-requests" ? (
-				// The visible short form starts the accessible name.
-				<>
-					<span className="sm:hidden">
-						{getProviderTerms(providerType).pullRequestsShort}
-						<span className="sr-only"> ({label})</span>
-					</span>
-					<span className="hidden sm:inline">{label}</span>
-				</>
-			) : (
-				label
-			)}
+		// The sort button must reveal a four-digit figure past the pinned name on a phone.
+		<span className="inline-flex min-w-[8ch] items-center justify-end gap-1.5 wrap-normal whitespace-normal sm:min-w-0 sm:whitespace-nowrap">
+			<Icon aria-hidden size={16} className="hidden shrink-0 sm:block" />
+			{activityCategory(category, grammar).label}
 		</span>
 	);
 }
 
-/** Each column's icon is that of what it sorts by: a pull request opened, not a merge. */
-const HEADER_ICONS: Record<CountedCategory, (provider: ProviderType) => IconComponent> = {
-	"pull-requests": ACTIVITY_KIND_DEFS.PULL_REQUEST_OPENED.icon,
-	reviews: ACTIVITY_CATEGORY_DEFS.reviews.icon,
-	issues: ACTIVITY_KIND_DEFS.ISSUE_OPENED.icon,
-};
-
 interface Part {
 	key: string;
 	count: number;
-	icon: IconComponent;
+	icon: Glyph;
 	tone: ActivityTone;
 	phrase: string;
 }
 
-function kindPart(kind: ActivityKind, count: number, provider: ProviderType): Part {
-	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
+function kindPart(kind: ActivityKind, total: number, grammar: ActivityGrammar): Part {
+	const def = activityKind(kind, grammar);
 	return {
 		key: kind,
-		count,
-		icon: def.icon(provider),
+		count: total,
+		icon: def.icon,
 		tone: def.tone,
-		phrase: capitalise(countPhrase(kind, count, provider)),
+		phrase: capitalise(countPhrase(kind, total, grammar)),
 	};
 }
 
-const PARTS: Record<CountedCategory, (counts: PersonCounts, provider: ProviderType) => Part[]> = {
-	"pull-requests": (counts, provider) => [
-		kindPart("PULL_REQUEST_OPENED", counts.pullRequestsOpened, provider),
-		kindPart("PULL_REQUEST_MERGED", counts.pullRequestsMerged, provider),
+const PARTS: Record<CountedCategory, (counts: PersonCounts, grammar: ActivityGrammar) => Part[]> = {
+	"pull-requests": (counts, grammar) => [
+		kindPart("PULL_REQUEST_OPENED", counts.pullRequestsOpened, grammar),
+		kindPart("PULL_REQUEST_MERGED", counts.pullRequestsMerged, grammar),
 	],
-	reviews: (counts, provider) => {
-		const def = ACTIVITY_CATEGORY_DEFS.reviews;
-		const { one, many } = def.headline.noun(provider);
+	reviews: (counts, grammar) => {
+		const def = activityCategory("reviews", grammar);
+
 		const reviewed = counts.pullRequestsReviewed;
 		const helped = counts.peopleHelped;
 		return [
 			{
 				key: "reviewed",
 				count: reviewed,
-				icon: def.icon(provider),
+				icon: def.icon,
 				tone: def.tone,
-				phrase: capitalise(`${reviewed} ${reviewed === 1 ? one : many}`),
+				phrase: capitalise(count(reviewed, def.headline.noun)),
 			},
 			{
 				key: "helped",
 				count: helped,
-				icon: PEOPLE_ICON(provider),
+				icon: UsersIcon,
 				tone: "muted",
-				phrase: `Reviewed the work of ${helped} ${helped === 1 ? "person" : "people"}`,
+				phrase: `Reviewed the work of ${count(helped, { one: "person", many: "people" })}`,
 			},
 		];
 	},
-	issues: (counts, provider) => [kindPart("ISSUE_OPENED", counts.issuesOpened, provider)],
+	issues: (counts, grammar) => [kindPart("ISSUE_OPENED", counts.issuesOpened, grammar)],
 };

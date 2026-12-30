@@ -10,6 +10,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
 	type CopyOnlyFeedbackCardEntry,
 	type FeedbackRatingProps,
@@ -18,8 +19,7 @@ import {
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+} from "@/integrations/items/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 
 import { MessageSquareTextIcon } from "lucide-react";

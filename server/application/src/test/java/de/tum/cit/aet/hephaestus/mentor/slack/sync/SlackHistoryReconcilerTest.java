@@ -45,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
 
 /** What proves that Slack no longer holds a stored message, and what must not. */
 class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract {
@@ -145,7 +146,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 slack,
                 ingest,
                 connections,
-                new SlackHistoryReconciler(messages, writes, channels, slack, ingest, properties, clock),
+                new SlackHistoryReconciler(
+                        messages, writes, channels, slack, ingest, properties, clock, new ObjectMapper()),
                 properties,
                 clock);
     }
@@ -156,6 +158,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         channel.setId(51L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId(TEAM);
+        channel.setConnectionId(17L);
         channel.setSlackChannelId(channelId);
         channel.setConsentState(ConsentState.ACTIVE);
         channel.setConsentAnnouncedAt(ANNOUNCED);
@@ -185,13 +188,13 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
     private void storedInWindow(SlackLiveMessage... rows) {
         lenient()
-                .when(messages.findLiveInThreadRange(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString()))
+                .when(messages.findLiveInThreadRange(eq(WS), eq("T1"), eq(CHANNEL), eq(WATERMARK), anyString()))
                 .thenReturn(List.of(rows));
     }
 
     private void storedOlder(String channelId, SlackLiveMessage... rows) {
         lenient()
-                .when(messages.findLiveInThreadRange(WS, channelId, OLDER_FROM, WATERMARK))
+                .when(messages.findLiveInThreadRange(WS, "T1", channelId, OLDER_FROM, WATERMARK))
                 .thenReturn(List.of(rows));
     }
 
@@ -286,7 +289,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
             return 1;
         });
         lenient()
-                .when(messages.findLiveInThreadRange(eq(WS), eq(CHANNEL), eq(OLDER_FROM), anyString()))
+                .when(messages.findLiveInThreadRange(eq(WS), eq(TEAM), eq(CHANNEL), eq(OLDER_FROM), anyString()))
                 .thenReturn(List.of(row(DAY_ONE)));
         inSlack(DAY_ONE);
 
@@ -552,8 +555,20 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
-        verify(ingest, never()).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
+        verify(ingest)
+                .refreshEdit(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq(new SlackIngestService.Edit(DAY_ONE, null, "U1", "edited", DAY_TWO)),
+                        any());
+        verify(ingest, never())
+                .refreshEdit(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq(new SlackIngestService.Edit(DAY_TWO, null, "U1", "text", DAY_TWO)),
+                        any());
     }
 
     @Test
@@ -562,16 +577,16 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         var summary = syncWorkspace();
 
-        verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
+        verify(messages, never()).findLiveInThreadRange(WS, "T1", CHANNEL, OLDER_FROM, WATERMARK);
         assertThat(summary.budgetExhausted()).isFalse();
     }
 
     @Test
     void shouldKeepAConsentKickToItsChannelsWindow() {
-        when(channels.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(CHANNEL, null, null)));
+        when(channels.findWaiting(WS, 17L, TEAM, null)).thenReturn(List.of(channel(CHANNEL, null, null)));
         service.syncWorkspace(REF, () -> false, null, true);
         verify(slack).fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt());
 
-        verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
+        verify(messages, never()).findLiveInThreadRange(WS, "T1", CHANNEL, OLDER_FROM, WATERMARK);
     }
 }

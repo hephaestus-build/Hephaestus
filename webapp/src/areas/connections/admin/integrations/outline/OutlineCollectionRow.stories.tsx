@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { Table, TableBody } from "@/components/ui/table";
@@ -38,7 +39,12 @@ const meta = preview.meta({
 const base: OutlineCollection = {
 	id: "1",
 	collectionId: "col-engineering",
-	name: "Engineering",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.collection",
+		id: "col-engineering",
+		title: "Engineering",
+	}),
 	description: null,
 	urlId: "engineering-4nZ3x",
 	icon: null,
@@ -76,7 +82,12 @@ export const Paused = meta.story({
 			...base,
 			id: "2",
 			collectionId: "col-handbook",
-			name: "Handbook",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "docs.collection",
+				id: "col-handbook",
+				title: "Handbook",
+			}),
 			state: "PAUSED",
 		},
 	},
@@ -96,7 +107,12 @@ export const DeletedInOutline = meta.story({
 			...base,
 			id: "6",
 			collectionId: "col-onboarding",
-			name: "Onboarding",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "docs.collection",
+				id: "col-onboarding",
+				title: "Onboarding",
+			}),
 			urlId: "onboarding-2kR7s",
 			state: "DELETED",
 			documentCount: 0,
@@ -122,7 +138,12 @@ export const Syncing = meta.story({
 			...base,
 			id: "3",
 			collectionId: "col-decisions",
-			name: "Architecture Decisions",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "docs.collection",
+				id: "col-decisions",
+				title: "Architecture Decisions",
+			}),
 			urlId: null,
 			icon: "📐",
 			syncStatus: "PENDING",
@@ -146,7 +167,12 @@ export const SyncError = meta.story({
 			...base,
 			id: "4",
 			collectionId: "col-legacy",
-			name: "Legacy Wiki",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "docs.collection",
+				id: "col-legacy",
+				title: "Legacy Wiki",
+			}),
 			urlId: null,
 			syncStatus: "PENDING",
 			documentCount: 3,
@@ -170,7 +196,12 @@ export const BudgetSkipped = meta.story({
 			...base,
 			id: "5",
 			collectionId: "col-research",
-			name: "Research Notes",
+			reference: exampleReference({
+				provider: "OUTLINE",
+				kind: "docs.collection",
+				id: "col-research",
+				title: "Research Notes",
+			}),
 			urlId: "research-8pL4m",
 			documentCount: 480,
 			documentsUpstream: 512,
@@ -187,5 +218,13 @@ export const BudgetSkipped = meta.story({
 			canvas.getByRole("button", { name: /32 documents skipped in research notes/iu }),
 		);
 		await expectSettledVisible(await screen.findByText(/next sync picks up anything skipped/iu));
+	},
+});
+
+export const Unavailable = meta.story({
+	args: { collection: { ...base, reference: { availability: "UNAVAILABLE" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("engineering-4nZ3x")).toBeNull();
+		await expect(canvas.queryByText(base.collectionId)).toBeNull();
 	},
 });

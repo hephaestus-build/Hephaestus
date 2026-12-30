@@ -1,21 +1,29 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @ConditionalOnServerRole
 @WorkspaceScopedController
@@ -23,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 public class RunHistoryController {
     private final RunHistory history;
+    private final RunPageAccess pages;
+    private final RunUpdates updates;
 
     private static RunHistory.Reader reader(WorkspaceContext ws, @Nullable UUID review) {
         return new RunHistory.Reader(
@@ -83,5 +93,51 @@ public class RunHistoryController {
     public RunDetailDTO ownStep(
             WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, @PathVariable String path) {
         return history.step(reader(ws, review), run, path);
+    }
+
+    @Hidden
+    @GetMapping(value = "/my-reviews/{review}/runs/{run}/live", produces = "text/event-stream")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    public SseEmitter ownLive(
+            WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, HttpServletResponse response) {
+        return live(reader(ws, review), run, response);
+    }
+
+    @Hidden
+    @GetMapping(value = "/runs/{run}/live", produces = "text/event-stream")
+    @RequireWorkspaceAdminMembership
+    public SseEmitter adminLive(WorkspaceContext ws, @PathVariable UUID run, HttpServletResponse response) {
+        return live(reader(ws, null), run, response);
+    }
+
+    private SseEmitter live(RunHistory.Reader reader, UUID run, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Accel-Buffering", "no");
+        return updates.subscribe(reader, run);
+    }
+
+    @GetMapping("/my-reviews/{review}/runs/{run}/page")
+    @PreAuthorize("@workspaceSecure.isMember()")
+    @Operation(operationId = "getMyRunPage", summary = "Read the workflow pinned to your run")
+    public RunPageDataDTO ownPage(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
+        return pages.page(reader(ws, review), run);
+    }
+
+    @PostMapping("/my-reviews/{review}/runs/{run}/stop")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "stopMyReview", summary = "Stop a review of your work")
+    public void stopMyReview(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
+        PersonAct.fromPrincipal().requireSelf();
+        pages.stop(reader(ws, review), run);
+    }
+
+    @PostMapping("/my-reviews/{review}/runs/{run}/targets/{target}/again")
+    @RateLimited(RateLimit.REVIEW_REQUEST)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "repeatMyCheck", summary = "Check one practice again on the current work")
+    public ReviewRequestOutcomeDTO repeatMyCheck(
+            WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, @PathVariable UUID target) {
+        PersonAct.fromPrincipal().requireSelf();
+        return pages.again(reader(ws, review), run, target);
     }
 }

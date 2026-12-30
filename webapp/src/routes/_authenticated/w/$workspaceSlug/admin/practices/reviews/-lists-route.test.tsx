@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { refText } from "@/integrations/items/sentence";
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
@@ -17,7 +18,6 @@ import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-fo
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -111,15 +111,17 @@ const [FIRST_PAGE, SECOND_PAGE] = twoCompleteReviews();
 function twoCompleteReviews(): [ReviewSummary, ReviewSummary] {
 	const complete = reviews.filter((review) => review.status === "COMPLETE");
 	const first = complete[0];
-	const second = complete.find((review) => review.item.label !== first?.item.label);
+	const second = complete.find((review) => review.item.id !== first?.item.id);
 	if (!first || !second) {
 		throw new Error("The fixture has fewer than two complete reviews of different items");
 	}
 	return [first, second];
 }
 
-function reviewLinkName(review: ReviewSummary): RegExp {
-	return new RegExp(`^Open review of ${review.item.label},`, "u");
+function reviewLinkName(review: ReviewSummary) {
+	const peers = reviews.map(({ item }) => item.reference);
+	const name = refText(review.item.reference, "short", undefined, peers);
+	return (label: string) => label.startsWith(`Open review of ${name},`);
 }
 
 /**
@@ -520,7 +522,11 @@ describe("practice review list routes", () => {
 		);
 
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
-		await screen.findByText(name, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole(
+			"link",
+			{ name: (label) => label.includes(`Feedback for ${name}`) },
+			ROUTE_RENDER_WAIT,
+		);
 
 		expect(screen.queryByRole("link", { name: `All feedback for ${name}` })).toBeNull();
 	});
@@ -595,7 +601,11 @@ describe("practice review list routes", () => {
 		);
 		await screen.findByText("No reviews match these filters", undefined, ROUTE_RENDER_WAIT);
 		// The scope names the review it narrows to by its work.
-		await screen.findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			refText(scopedReview.item.reference, "short"),
+			{ exact: false },
+			ROUTE_RENDER_WAIT,
+		);
 
 		const requested = reviewUrls.at(-1);
 		expect(requested?.searchParams.has("personId")).toBe(false);
@@ -760,10 +770,8 @@ describe("practice review list routes", () => {
 		);
 
 		await waitFor(() => {
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				`review:${requestedReview.id}`,
-			]);
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${requestedReview.id}`);
+			expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
 		});
-		expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews");
 	});
 });

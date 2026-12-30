@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
@@ -118,12 +119,12 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     """, id)).isEqualTo(before);
             assertThat(jdbc.queryForObject("SELECT handler_key FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo(new EventTypeKey(
-                                    IntegrationKind.valueOf(added.tool().toUpperCase(Locale.ROOT)), added.eventName())
+                                    IntegrationKind.fromName(added.tool().toUpperCase(Locale.ROOT)), added.eventName())
                             .handlerKey());
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC());
-            new ProviderEventBacklogSampler(events, gauges);
+            new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
             gauges.sample();
             assertThat(older.meters
                             .get("integration.inbox.oldest.due.seconds")
@@ -220,7 +221,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         String subject = "github.?.?.installation";
         try (var server = server(existing)) {
             long id = accept(server, workspace.getId(), subject);
-            var expected = new Event.Processed(workspace.getId(), "github", "installation.installation");
+            var expected = new Event.Processed(workspace.getId(), "github", "installation.installation", null);
             doAnswer(call -> {
                         assertThat(jdbc.queryForObject(
                                         "SELECT state FROM provider_event WHERE id = ?", String.class, id))
@@ -284,7 +285,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     jdbc,
                     List.of("github"),
                     List.of(new EventTypeKey(
-                                    IntegrationKind.valueOf(existing.tool().toUpperCase(Locale.ROOT)),
+                                    IntegrationKind.fromName(existing.tool().toUpperCase(Locale.ROOT)),
                                     existing.eventName())
                             .handlerKey()),
                     Duration.ofMinutes(2),

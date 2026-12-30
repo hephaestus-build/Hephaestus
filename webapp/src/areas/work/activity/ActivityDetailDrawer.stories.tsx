@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { expect, fn, type screen, type userEvent as storyUserEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -9,9 +9,10 @@ import {
 } from "@/stories/activity-drawer-reflow";
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
+
 import { settledDrawerPanel } from "@/stories/overlay";
 
-import { parseActivityStack, WORKSPACE_ACTIVITY_LEVEL_KINDS } from "./activity-search";
+import { activityLevels, WORKSPACE_ACTIVITY_LEVEL_KINDS } from "./activity-search";
 import { ActivityDetailDrawer } from "./ActivityDetailDrawer";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 
@@ -24,14 +25,17 @@ const workLog = {
 	onLoadMore: fn(),
 } satisfies ActivityWorkLogState;
 
-function WorkspaceActivityDrawerStory(args: ComponentProps<typeof ActivityDetailDrawer>) {
+function WorkspaceActivityDrawerStory({
+	children,
+	...args
+}: ComponentProps<typeof ActivityDetailDrawer> & { children?: ReactNode }) {
 	const { detail, close } = useActivityDrawerStory();
 	return (
 		<>
-			<ActivityPersonLink />
+			{children ?? <ActivityPersonLink />}
 			<ActivityDetailDrawer
 				{...args}
-				stack={parseActivityStack(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS)}
+				stack={activityLevels(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS)}
 				onClose={(depth) => {
 					args.onClose(depth);
 					close(depth);
@@ -54,12 +58,11 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	args: {
 		stack: [],
+
 		onClose: fn(),
 		pageLabel: "Work",
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		owner: {
-			login: ada.login,
 			user: ada,
 			overview: readyOverview(OVERVIEW),
 			workLog,
@@ -80,7 +83,7 @@ async function openPerson(
 	canvas: Pick<typeof screen, "getByRole">,
 	userEvent: Pick<typeof storyUserEvent, "click">,
 ) {
-	await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+	await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 	return within(await settledDrawerPanel());
 }
 
@@ -88,7 +91,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "Ada Lovelace" }));
+		await userEvent.click(canvas.getByRole("link", { name: /Ada Lovelace/u }));
 		await expectActivityDrawerReflow(userEvent);
 	},
 });
@@ -96,7 +99,6 @@ export const Reflow = meta.story({
 export const Loading = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			overview: unread,
 			workLog: unread,
 			categoryWorkLog: unread,
@@ -114,7 +116,6 @@ export const Loading = meta.story({
 export const Failed = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			user: ada,
 			overview: failed,
 			workLog: failed,
@@ -133,7 +134,6 @@ export const Failed = meta.story({
 export const Absent = meta.story({
 	args: {
 		owner: {
-			login: ada.login,
 			absent: true,
 			overview: readyOverview(OVERVIEW),
 			workLog,
@@ -144,5 +144,17 @@ export const Absent = meta.story({
 		const panel = await openPerson(canvas, userEvent);
 		await expect(panel.getByText("No activity in this range")).toBeVisible();
 		await expect(panel.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
+	},
+});
+
+export const Unavailable = meta.story({
+	args: {
+		owner: { absent: "unavailable", overview: unread, workLog: unread, categoryWorkLog: unread },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const panel = await openPerson(canvas, userEvent);
+		await expect(panel.getByText("This person’s activity is unavailable")).toBeVisible();
+		await expect(panel.queryByText("Loading the summary…")).not.toBeInTheDocument();
+		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });

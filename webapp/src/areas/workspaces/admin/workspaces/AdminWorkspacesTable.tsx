@@ -10,6 +10,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -31,7 +32,6 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { asDate, formatDate } from "@/lib/dates";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -41,6 +41,22 @@ export interface AdminWorkspacesTableProps {
 	hasSearch: boolean;
 	/** Opens the appointment of an owner for an active or closed workspace that has none. */
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
+}
+
+function WorkspaceAccount({ workspace }: { workspace: AdminWorkspaceView }) {
+	if (!hasText(workspace.accountLogin)) {
+		return null;
+	}
+
+	return (
+		<div className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
+			<AccountRef
+				provider={workspace.providerType}
+				name={workspace.accountLogin}
+				kind="installation"
+			/>
+		</div>
+	);
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -92,7 +108,7 @@ function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	return date ? formatDate(date) : "–";
 }
 
-const SKELETON_COLUMNS = ["w-28", "w-24", "w-16", "w-14", "w-20", "w-8", "w-20", null];
+const SKELETON_COLUMNS = ["w-28", "w-24", "w-16", "w-20", "w-8", "w-20", null];
 
 function WorkspacesTableHeader() {
 	return (
@@ -101,7 +117,6 @@ function WorkspacesTableHeader() {
 				<TableHead scope="col">Name</TableHead>
 				<TableHead scope="col">Short name</TableHead>
 				<TableHead scope="col">Status</TableHead>
-				<TableHead scope="col">Provider</TableHead>
 				<TableHead scope="col">Owner</TableHead>
 				<TableHead scope="col" className="text-right">
 					Members
@@ -179,7 +194,10 @@ export function AdminWorkspacesTable({
 				<TableBody>
 					{workspaces.map((ws) => (
 						<TableRow key={ws.id}>
-							<TableCell className="font-medium">{ws.displayName}</TableCell>
+							<TableCell className="font-medium">
+								{ws.displayName}
+								<WorkspaceAccount workspace={ws} />
+							</TableCell>
 							<TableCell className="font-mono text-xs text-muted-foreground">
 								{ws.workspaceSlug}
 							</TableCell>
@@ -193,18 +211,9 @@ export function AdminWorkspacesTable({
 									wrap
 								/>
 							</TableCell>
-							<TableCell>
-								{hasText(ws.providerType) ? (
-									<Badge variant="outline">
-										{getProviderLabel(ws.providerType, "Another provider")}
-									</Badge>
-								) : (
-									<span className="text-muted-foreground">—</span>
-								)}
-							</TableCell>
 							<TableCell className="text-muted-foreground">
 								{ws.hasOwner || ws.status === "PURGED" ? (
-									(ws.ownerLogin ?? "—")
+									<AccountRef name={ws.ownerLogin ?? "—"} />
 								) : (
 									<Badge variant="warning">No active owner</Badge>
 								)}

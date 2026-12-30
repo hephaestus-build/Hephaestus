@@ -119,20 +119,7 @@ export function combineReadFailures(
 	preferError?: (error: unknown) => boolean,
 ) {
 	const failed = reads.filter((read): read is QueryLike => read?.isError === true);
-	const failure = combineFailures(failed.map(failedReadState), preferError);
-	if (failure === undefined) {
-		return;
-	}
-	return {
-		...failure,
-		waitForRetry: async () => {
-			if (!failure.pending) {
-				await Promise.allSettled(
-					failed.map(async (read) => read.refetch({ cancelRefetch: false })),
-				);
-			}
-		},
-	};
+	return combineFailures(failed.map(failedReadState), preferError);
 }
 
 function combineFailures(

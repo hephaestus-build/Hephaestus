@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -12,23 +14,23 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab.
- * {@link #findActiveId}, {@link #hasToken} and {@link #hasWebhook} answer for every tool.
+ * {@link ActiveConnections.ConnectionStatus} reports the connection settings of every tool.
  * {@link RecordedConnections} answers for the ended connections too.
  */
 @SourceControlContract
 @NamedInterface(name = "connection", propagate = false)
 public interface ActiveConnections {
-    /**
-     * The active connection of the workspace. Empty when it has none.
-     *
-     * @throws IllegalStateException when two are active, which the database refuses
-     */
+    /** All active repository sources with matching settings. No source is preferred. */
+    List<ActiveConnection> activeSources(long workspaceId);
+
+    /** The sole active source. Empty when a choice is required. */
     Optional<ActiveConnection> findActive(long workspaceId);
 
-    /** The same connection for a caller that serves one provider. Empty when the active one is of another kind. */
-    default Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId).filter(source -> source.kind() == kind);
-    }
+    /** The sole active source of this kind. */
+    Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind);
+
+    /** The named source while it is active in this workspace. */
+    Optional<ActiveConnection> findActive(long workspaceId, long connectionId);
 
     /** Whether the provider suspends the access of the active connection. The rest of the workspace goes on. */
     default boolean providerSuspended(long workspaceId) {
@@ -43,25 +45,15 @@ public interface ActiveConnections {
      */
     Optional<ActiveConnection> findForRequests(long workspaceId);
 
+    /** The named source if it can serve requests now. */
+    Optional<ActiveConnection> findForRequests(long workspaceId, long connectionId);
+
     /** Whether requests of the workspace still run on this connection and this credential. */
     default boolean isCurrent(long workspaceId, ConnectionFencingToken fencingToken) {
-        return findForRequests(workspaceId)
+        return findForRequests(workspaceId, fencingToken.connectionId())
                 .filter(source -> source.fencingToken().equals(fencingToken))
                 .isPresent();
     }
-
-    /**
-     * Whether the active connection of this kind has a stored token. The workspace itself can be suspended.
-     *
-     * @throws CredentialUnreadableException if the keys of this server cannot read the token
-     */
-    boolean hasToken(long workspaceId, IntegrationKind kind);
-
-    /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
-    Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
-
-    /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
-    boolean hasWebhook(long workspaceId, long connectionId);
 
     /** The message teams that are connected now, also when the operator has disabled calls to the tool. */
     @NamedInterface(name = "connection", propagate = false)
@@ -77,6 +69,9 @@ public interface ActiveConnections {
          * when the answer here is no.
          */
         MessageUse findUse(long workspaceId);
+
+        /** The named import only. A refusal of a different credential cannot pause it. */
+        MessageUse findUse(long workspaceId, long connectionId);
     }
 
     /**
@@ -106,7 +101,17 @@ public interface ActiveConnections {
             String teamId,
             @Nullable String botUserId,
             ConnectionFencingToken connection,
-            @Nullable Instant since) {
+            @Nullable Instant since,
+            @Nullable String teamUrl) {
+        public MessageTeam(
+                long workspaceId,
+                String teamId,
+                @Nullable String botUserId,
+                ConnectionFencingToken connection,
+                @Nullable Instant since) {
+            this(workspaceId, teamId, botUserId, connection, since, null);
+        }
+
         public WorkspaceConnectionRef ref() {
             return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
         }
@@ -157,5 +162,28 @@ public interface ActiveConnections {
         public boolean isBot(@Nullable String userId) {
             return userId != null && userId.equals(botUserId);
         }
+    }
+
+    /** Connection status for setup, sync and monitoring. No credential leaves this reader. */
+    @NamedInterface(name = "connection", propagate = false)
+    interface ConnectionStatus {
+        /** Confirmed source paths by connection ID for the repository proof gauges. */
+        Map<Long, String> activeSourcePaths();
+
+        /**
+         * Whether the active connection of this kind has a stored token. The workspace itself can be suspended.
+         *
+         * @throws CredentialUnreadableException if the keys of this server cannot read the token
+         */
+        boolean hasToken(long workspaceId, IntegrationKind kind);
+
+        /** Whether this active connection has a stored token, also while the workspace is suspended. */
+        boolean hasToken(long workspaceId, long connectionId);
+
+        /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
+        Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
+
+        /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
+        boolean hasWebhook(long workspaceId, long connectionId);
     }
 }

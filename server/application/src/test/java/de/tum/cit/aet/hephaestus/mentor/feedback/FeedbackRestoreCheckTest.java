@@ -469,7 +469,7 @@ class FeedbackRestoreCheckTest {
     }
 
     private static DeliveryMarkers.WorkItem work(String target) {
-        return new DeliveryMarkers.WorkItem(target, "https://github.com", "group/project");
+        return new DeliveryMarkers.WorkItem(11L, target, "https://github.com", "group/project");
     }
 
     private static DeliveryMarkers workReader() {

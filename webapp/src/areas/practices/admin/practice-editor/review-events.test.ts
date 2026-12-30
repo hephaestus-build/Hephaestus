@@ -4,10 +4,12 @@ import {
 	eventBands,
 	eventDef,
 	eventLabel,
+	eventProvider,
 	withdrawnEvents,
 } from "@/areas/practices/admin/practice-editor/review-events";
 
 import {
+	mergeRequestOption,
 	mockDefinitionOptions,
 	mockDocumentItemType,
 	mockIssueItemType,
@@ -30,6 +32,23 @@ describe("eventDef", () => {
 
 		expect(def.phase).toBe("during");
 		expect(def.repeats).toBe(false);
+	});
+});
+
+describe("eventProvider", () => {
+	it("uses only the source that offers the event and keeps a shared event neutral", () => {
+		const [opened] = mockPullRequestItemType.events;
+		assert(opened);
+		const peer = { ...mergeRequestOption, provider: "GITHUB" };
+		expect(eventProvider(opened, [peer, mergeRequestOption])).toBeUndefined();
+		expect(eventProvider(opened, [{ ...peer, events: [] }, mergeRequestOption])).toBe("GITLAB");
+		expect(eventProvider({ ...opened, raisedBy: [] }, [mergeRequestOption])).toBeUndefined();
+	});
+
+	it("keeps an event’s declared tool in an instance catalog without workspace options", () => {
+		const [settled] = mockThreadItemType.events;
+		assert(settled);
+		expect(eventProvider(settled, [])).toBe("SLACK");
 	});
 });
 

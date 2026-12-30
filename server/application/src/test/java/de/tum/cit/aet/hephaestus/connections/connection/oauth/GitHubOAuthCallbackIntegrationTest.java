@@ -149,8 +149,10 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 1L, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
-        assertThat(connected.getAccountLogin()).isEqualTo(login);
+        assertThat(location).hasParameter("connectionId", connection.getId().toString());
+        assertThat(Objects.requireNonNull(connection.getRoot()).path()).isEqualTo(login);
+        assertThat(WorkspaceTestFixtures.organizationOf(connected)).isNull();
+        assertThat(connected.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
         assertThat(WorkspaceTestFixtures.selectionOf(connected.getId()))
                 .as("GitHub keeps the choice")
                 .isNull();
@@ -209,12 +211,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("setup_action", "install"));
 
         var reported = binding.report(new InstallationData(
-                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of()));
+                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of(), null));
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
-        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
-                .extracting(Workspace::getId)
-                .containsExactly(workspace.getId());
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).isEmpty();
+        assertThat(recordedWorkspace()).containsExactly(workspace.getId());
     }
 
     @Test
@@ -232,9 +233,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("setup_action", "install"));
 
         assertThat(location).hasParameter("status", "success");
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getOrganizationId())
+        assertThat(WorkspaceTestFixtures.organizationOf(
+                        workspaceRepository.findById(workspace.getId()).orElseThrow()))
                 .isNull();
-        assertThat(workspaceRepository.findById(other.getId()).orElseThrow().getOrganizationId())
+        assertThat(WorkspaceTestFixtures.organizationOf(
+                        workspaceRepository.findById(other.getId()).orElseThrow()))
                 .isEqualTo(organizationId());
     }
 
@@ -307,7 +310,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connectionRepository.findById(held.getId()).orElseThrow().getState())
                 .isEqualTo(ConnectionState.ACTIVE);
         var refused = workspaceRepository.findById(target.getId()).orElseThrow();
-        assertThat(refused.getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(refused)).isNull();
         assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
         assertThat(recordedWorkspace()).isEmpty();
         assertThat(recordedConnections
@@ -318,15 +321,52 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldRefuseASecondInstallationWithoutDeletingOrFencingItsUnadoptedResource() {
+    void shouldConnectTwoVerifiedInstallationsWithoutChangingTheFirstOrTheRoster() {
+        User admin = accountHolder("multiple-installations");
+        Workspace workspace = workspaceOwnedBy(admin, "Two accounts");
+        givenOwnedByTheAuthorizingPerson();
+        var firstLanding = installed(state(workspace, admin), installationId);
+        var first = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        assertThat(firstLanding).hasParameter("connectionId", first.getId().toString());
+        long firstAccount = organization;
+        installationId++;
+        organization++;
+        login = "other-" + organization;
+        givenOwnedByTheAuthorizingPerson();
+
+        var secondLanding = installed(state(workspace, admin), installationId);
+
+        var active = connectionRepository.findByWorkspaceIdAndStateAndKindIn(
+                workspace.getId(), ConnectionState.ACTIVE, List.of(IntegrationKind.GITHUB));
+        assertThat(active)
+                .extracting(row -> Objects.requireNonNull(row.getRoot()).nativeId())
+                .containsExactlyInAnyOrder(firstAccount, organization);
+        assertThat(active).extracting(Connection::fencingToken).contains(first.fencingToken());
+        assertThat(active)
+                .filteredOn(row -> !row.getId().equals(first.getId()))
+                .singleElement()
+                .satisfies(second -> assertThat(secondLanding)
+                        .hasParameter("status", "success")
+                        .hasParameter("connectionId", second.getId().toString()));
+        assertThat(connectionRepository.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+        var unchanged = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(unchanged.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
+        assertThat(WorkspaceTestFixtures.organizationOf(unchanged)).isNull();
+    }
+
+    @Test
+    void shouldRefuseAnUnconfirmedAccountWithoutDeletingOrFencingItsUnadoptedResource() {
         User admin = accountHolder("different-installation");
         Workspace workspace = workspaceOwnedBy(admin, "Existing installation");
         Connection first = connectInstallation(workspace, ConnectionState.ACTIVE);
         long firstId = installationId;
         installationId++;
-        ProblemDetail refused = jsonCallback(workspace, admin, 409);
-        assertThat(refused.getProperties()).containsEntry("callbackError", "transition_conflict");
-        verifyNoInteractions(userAuthorization);
+        givenOwnedByTheAuthorizingPerson();
+        ProblemDetail refused = jsonCallback(workspace, admin, 400);
+        assertThat(refused.getProperties()).containsEntry("callbackError", "other_account");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_resource_operation WHERE kind = 'GITHUB' AND resource_id = ?",
                         Long.class,
@@ -359,7 +399,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(problem.getDetail()).contains(workspace.getAccountLogin(), login);
         var unchanged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(unchanged.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
-        assertThat(unchanged.getOrganizationId()).isNull();
+        assertThat(WorkspaceTestFixtures.organizationOf(unchanged)).isNull();
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()
                 .satisfies(connection -> {
@@ -378,7 +418,6 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         givenOwnedByTheAuthorizingPerson();
         long firstInstallation = installationId;
         String firstState = state(workspace, admin);
-        String firstLogin = login;
         installationId++;
         organization++;
         login = "other-" + organization;
@@ -415,10 +454,10 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(landings)
                 .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("status", "success"))
-                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("reason", "other_account"));
+                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("reason", "transition_conflict"));
         boolean firstWon = landings.getFirst().getQuery().contains("status=success");
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
-                .isEqualTo(firstWon ? firstLogin : login);
+                .isEqualTo(workspace.getAccountLogin());
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .singleElement()
                 .extracting(Connection::getProviderAccountId)
@@ -442,8 +481,10 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("setup_action", "install"));
 
         assertThat(location).hasParameter("status", "success");
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
-                .isEqualTo(login);
+        var active = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        assertThat(Objects.requireNonNull(active.getRoot()).path()).isEqualTo(login);
         assertThat(recordedWorkspace()).containsExactly(workspace.getId());
     }
 
@@ -473,7 +514,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldFindTheAccountByItsLoginWhenNoConnectionStoredItsId() {
+    void shouldRejectTheSameLoginWhenNoConnectionStoredItsId() {
         User admin = accountHolder("no-account-id");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         connectInstallation(workspace, ConnectionState.DISCONNECTED);
@@ -487,7 +528,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("installation_id", installationId)
                         .queryParam("setup_action", "install"));
 
-        assertThat(location).hasParameter("status", "success");
+        assertThat(location).hasParameter("reason", "other_account");
     }
 
     @Test
@@ -540,7 +581,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         installationId, "Organization", new UserInstallation.Account(organization, login))));
         when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(true);
         doReturn(new AppInstallation(
-                        installationId, "Organization", new AppInstallation.Account(organization, login, null), null))
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(organization, login, null),
+                        null,
+                        null))
                 .when(appTokens)
                 .installation(installationId);
     }
@@ -576,13 +621,15 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private void bindOrganization(Workspace workspace) {
-        workspace.setOrganizationId(organizations
-                .upsertIdentity(
-                        organization,
-                        login,
-                        Objects.requireNonNull(ensureGitHubProvider().getId()))
-                .getId());
         workspaceRepository.saveAndFlush(workspace);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace,
+                organizations
+                        .upsertIdentity(
+                                organization,
+                                login,
+                                Objects.requireNonNull(ensureGitHubProvider().getId()))
+                        .getId());
     }
 
     private @Nullable Long organizationId() {

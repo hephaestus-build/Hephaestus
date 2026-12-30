@@ -5,6 +5,7 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
  * that it opened with: the page behind it refreshes, and another admin can connect the integration again meanwhile.
  */
 export interface DisconnectTarget {
+	reference: IntegrationCatalogEntry["reference"];
 	connectionId: number;
 	etag: string;
 }
@@ -13,8 +14,9 @@ export interface DisconnectTarget {
 export function disconnectTargetOf({
 	connectionId,
 	connectionEtag,
+	reference,
 }: IntegrationCatalogEntry): DisconnectTarget | undefined {
 	return connectionId === undefined || connectionEtag === undefined
 		? undefined
-		: { connectionId, etag: connectionEtag };
+		: { connectionId, reference, etag: connectionEtag };
 }

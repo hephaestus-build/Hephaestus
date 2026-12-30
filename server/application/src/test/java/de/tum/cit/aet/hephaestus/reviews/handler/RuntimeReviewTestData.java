@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -62,8 +61,7 @@ public final class RuntimeReviewTestData {
                                 true),
                         developer == null ? null : AboutRole.AUTHOR),
                 "a".repeat(64),
-                method,
-                PracticeLevel.ITEM);
+                method);
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(REVIEW, 31, 2),
                 ITEM,
@@ -73,18 +71,6 @@ public final class RuntimeReviewTestData {
                 practice);
     }
 
-    /** {@code assignment} with its practice at {@code level}: a file of a scan, or the item itself. */
-    public static ReviewAssignmentSnapshot atLevel(ReviewAssignmentSnapshot assignment, PracticeLevel level) {
-        var p = assignment.practice();
-        return new ReviewAssignmentSnapshot(
-                assignment.id(),
-                assignment.item(),
-                assignment.version(),
-                assignment.people(),
-                assignment.practiceSlug(),
-                new PinnedPractice(
-                        p.practiceId(), p.practiceVersionId(), p.definition(), p.reviewDigest(), p.method(), level));
-    }
 
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(

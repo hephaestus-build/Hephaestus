@@ -1,9 +1,18 @@
-import type { FeedbackCard, FeedbackCopySummary } from "@/api/types.gen";
+import type { FeedbackCard, FeedbackCopySummary, OwnFeedbackCopyRef } from "@/api/types.gen";
 import type {
 	CopyOnTheWork,
 	CopyState,
 	CopySummary,
 } from "@/components/practice-vocabulary/copy-on-the-work";
+import { address } from "@/lib/external-address";
+
+/** Several receipts can point at one comment. Keep them in their original order, by receipt ID. */
+export function linkedCopies(copies: readonly OwnFeedbackCopyRef[]) {
+	return copies.flatMap((copy) => {
+		const url = address(copy.externalUrl)?.href;
+		return url === undefined ? [] : [{ id: copy.id, url }];
+	});
+}
 
 /** The state that the page shows for each state of the summary. Any other code reads as unknown. */
 const SUMMARY_STATE = new Map<string, CopyState>(

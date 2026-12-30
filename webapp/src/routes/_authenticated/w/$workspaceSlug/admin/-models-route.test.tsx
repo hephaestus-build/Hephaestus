@@ -84,7 +84,14 @@ const USAGE = {
 	byDay: [],
 };
 
-const WORKSPACE_LIST_ITEM = { ...WORKSPACE, workspaceSlug: "acme", accountLogin: "acme" };
+const WORKSPACE_LIST_ITEM = {
+	...WORKSPACE,
+	workspaceSlug: "acme",
+	accountLogin: "acme",
+	sites: [],
+	workSources: [],
+	activitySources: [],
+};
 const ACME = { path: { workspaceSlug: "acme" } };
 const MODEL_ASSIGNMENTS_QUERY_KEY = listModelAssignmentsQueryKey(ACME);
 

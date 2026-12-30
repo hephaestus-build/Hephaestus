@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -73,6 +74,8 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().id()).isEqualTo(workspace.getId());
+        assertThat(read.value().hasRoster()).isTrue();
+        assertThat(read.value().hasScmIdentity()).isFalse();
         assertThat(read.value().kind()).isEqualTo("GITHUB");
         assertThat(read.value().serverUrl()).isEqualTo("https://api.github.com");
         assertThat(read.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
@@ -85,15 +88,22 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var github = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        ConnectionFixtures.reachState(github, ConnectionState.DISCONNECTED);
-        connections.saveAndFlush(github);
         var gitlab = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
         ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
         connections.saveAndFlush(gitlab);
 
+        var both = reads.measure(() -> queries.toWorkspaceDTO(workspace));
+        assertThat(both.value().hasRoster()).isTrue();
+        assertThat(both.value().kind()).isNull();
+        assertThat(both.cost()).isEqualTo(new SqlReadMeasurement.Cost(1, 0));
+
+        ConnectionFixtures.reachState(github, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(github);
+
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
+        assertThat(read.value().hasRoster()).isFalse();
         assertThat(read.value().kind()).isEqualTo("GITLAB");
         assertThat(read.value().providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(read.value().serverUrl()).isEqualTo("https://gitlab.example.test");
@@ -118,8 +128,12 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 .containsExactlyElementsOf(expected)
                 .doesNotContain(foreign.getId());
         assertThat(larger.value())
-                .extracting(WorkspaceListItemDTO::providerType)
-                .containsOnly(IdentityProviderType.GITHUB);
+                .allSatisfy(workspace -> assertThat(workspace.sites())
+                        .singleElement()
+                        .satisfies(site -> assertThat(((ProviderReference.Visible) site)
+                                        .origin()
+                                        .provider())
+                                .isEqualTo("GITHUB")));
         assertThat(larger.cost().statements())
                 .as("small=%s, larger=%s", small.cost(), larger.cost())
                 .isEqualTo(small.cost().statements());
@@ -229,8 +243,8 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems)
                         .value()
                         .getFirst()
-                        .providerType())
-                .isNull();
+                        .sites())
+                .isEmpty();
     }
 
     @Test
@@ -264,7 +278,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, "https://api.github.com"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
-        return workspace;
+        workspace.setMembershipConnectionId(connections.saveAndFlush(connection).getId());
+        return workspaces.saveAndFlush(workspace);
     }
 }

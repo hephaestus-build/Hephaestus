@@ -10,7 +10,7 @@ import { STORY_NOW } from "@/stories/story-clock";
 import { feedbackExample } from "./feedback-example";
 import { FeedbackExamplePage, type FeedbackExampleView } from "./FeedbackExamplePage";
 
-const EXAMPLE = feedbackExample(new Date(STORY_NOW), "GITHUB");
+const EXAMPLE = feedbackExample(new Date(STORY_NOW));
 
 /**
  * A made-up piece of feedback that a new member follows before their own first review: the card, the
@@ -74,6 +74,50 @@ export const Card = meta.story({
 	},
 });
 
+export const GitLab = meta.story({
+	args: {
+		example: feedbackExample(new Date(STORY_NOW), [
+			{
+				kind: "scm.pull_request",
+				provider: "GITLAB",
+				name: { one: "merge request", many: "merge requests" },
+			},
+		]),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/!28 fixed.*!34 fixed/u)).toBeVisible();
+		await expect(canvas.getByText("Recurring in two merge requests")).toBeVisible();
+	},
+});
+
+/** The site is already known while the workspace loads the list of work kinds. */
+export const GitLabEvidence = meta.story({
+	args: {
+		view: "evidence",
+		example: feedbackExample(
+			new Date(STORY_NOW),
+			[],
+			[
+				{
+					availability: "AVAILABLE",
+					kind: "site",
+					id: "gitlab-shop",
+					origin: { provider: "GITLAB", name: "GitLab", sourceKey: "gitlab-shop" },
+					noun: { one: "site", many: "sites" },
+					title: "GitLab",
+				},
+			],
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "What the review found on !34" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/A made-up merge request/u)).toBeVisible();
+		await expect(canvas.queryByText(/pull request|#34/u)).toBeNull();
+	},
+});
+
 /** What the review found: the problem, the lines it cites, and where the review looked for a test. */
 export const Evidence = meta.story({
 	args: { view: "evidence" },
@@ -112,6 +156,13 @@ export const KeyboardAt320 = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
+		const sentence = canvas.getByText(/Two reviews found missing tests in separate changes/u);
+		const label = within(sentence).getByText("web-shop#34");
+		await expect(label.getClientRects()).toHaveLength(1);
+		const mark = within(sentence).getByRole("img").getBoundingClientRect();
+		const bounds = label.getBoundingClientRect();
+		await expect(mark.bottom).toBeGreaterThan(bounds.top);
+		await expect(mark.top).toBeLessThan(bounds.bottom);
 		for (const [next, heading] of [
 			["Next: What the review found", "What the review found on #34"],
 			["Next: The revised work", "The revised work: #34 after the new commit"],

@@ -2,6 +2,10 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getOwnResultQueryKey } from "@/api/@tanstack/react-query.gen";
+import { refText } from "@/integrations/items/sentence";
+import { articleRef } from "@/integrations/items/token-examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	PracticeGuidanceDto,
@@ -16,6 +20,11 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
+import {
+	clearDrafts,
+	mainConversationDraftKey,
+	readDraft,
+} from "@/areas/mentor/lib/composer-drafts";
 import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
@@ -37,7 +46,7 @@ import {
 	openProfileReviewDetail,
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
-import { STORY_NOW } from "@/stories/story-clock";
+import { STORY_NOW, daysBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
@@ -108,6 +117,43 @@ const observation: ResultDetail = {
 	practiceName: practice.name,
 	explanation,
 };
+
+const laterObservation: ResultDetail = {
+	...observation,
+	id: "00000000-0000-4000-8000-000000000311",
+	reviewId: "00000000-0000-4000-8000-000000000312",
+	recordedAt: daysBefore(1),
+	itemVersion: "revision-2",
+	outcome: "MET",
+	summary: "The package move and caching change now have separate commits.",
+	explanation: "The package move comes first. The next commit adds the cache.",
+	problems: [],
+	severity: null,
+	feedback: [],
+	evidence: null,
+};
+const [originalProblem] = observation.problems;
+if (!originalProblem) {
+	throw new Error("The observation fixture needs a problem.");
+}
+const earlierObservation: ResultDetail = {
+	...observation,
+	currentness: "STALE",
+	itemVersion: "revision-1",
+	followUps: [
+		{
+			priorProblemId: originalProblem.id,
+			resultId: laterObservation.id,
+			comparison: "ABSENT",
+			recordedAt: laterObservation.recordedAt,
+			itemVersion: "revision-2",
+		},
+	],
+};
+const linkedObservations = (later: () => Response) =>
+	http.get(RESULT, ({ params }) =>
+		params.resultId === laterObservation.id ? later() : HttpResponse.json(earlierObservation),
+	);
 
 const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) => ({
 	slug: standing.slug,
@@ -199,6 +245,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	clearDrafts();
 	vi.useRealTimers();
 });
 
@@ -226,9 +273,13 @@ async function askForAnotherReview(label: string) {
 	);
 }
 
-/** The words of the button that opens this review from the list. */
+const profilePeers = profileReviews.map(({ review }) => review.item.reference);
+const profileWorkName = (item: ReviewRef["item"]) =>
+	refText(item.reference, "short", undefined, profilePeers);
+
+/** The words of the link that opens this review from the list. */
 const openReviewName = ({ item, completedAt, createdAt }: ReviewRef) =>
-	`See the reviewed practices for ${item.label}, ${formatDayTime(completedAt ?? createdAt, new Date(STORY_NOW))}`;
+	`See the reviewed practices for ${profileWorkName(item)}, ${formatDayTime(completedAt ?? createdAt, new Date(STORY_NOW))}`;
 
 /** Opens the copy of the card with this name, and returns its section. */
 async function openCopyOf(name: string) {
@@ -280,6 +331,59 @@ const feedback: PracticePageFeedback = {
  * its stories, and what each hook does with an answer is in its own tests.
  */
 describe("practice profile route", () => {
+	it("opens the document from the review's stored source beside an identically numbered Outline document", async () => {
+		const item = { id: "42", kind: articleRef.kind, reference: articleRef };
+		const review = { ...openProfileReview.review, item };
+		const peer = {
+			...earlier.review,
+			item: {
+				id: "41",
+				kind: item.kind,
+				reference: exampleReference({
+					provider: "OUTLINE",
+					id: articleRef.id,
+					kind: item.kind,
+					title: articleRef.title,
+					path: articleRef.path,
+					host: "other.example.org",
+					url: "https://other.example.org/page",
+				}),
+			},
+		};
+		const entry = { ...openProfileReview, review, results: [], feedback: [] };
+		const detail: ProfileReviewDetail = {
+			...openProfileReviewDetail,
+			...entry,
+			practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+			trace: { review, item, events: [], results: [] },
+		};
+		server.use(
+			http.get(REVIEWS, () => HttpResponse.json(pageOf([{ ...entry, review: peer }, entry]))),
+			http.get(`*/workspaces/:workspaceSlug/practice-profile/reviews/${review.id}`, () =>
+				HttpResponse.json(detail),
+			),
+		);
+		const { router } = await renderProfile(pageWith(["reviews:all"]));
+		const open = await screen.findByRole(
+			"link",
+			{
+				name: /^See the reviewed practices for .*seminar\.example\.org/u,
+			},
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("link", { name: /^See the reviewed practices for .*other\.example\.org/u });
+		fireEvent.click(open);
+		await waitFor(() =>
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${review.id}`),
+		);
+		const title = await screen.findByRole(
+			"heading",
+			{ name: /Whose names appear on a map.*Quillroom.*seminar\.example\.org/u },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(within(title).getByRole("link").getAttribute("href")).toBe(articleRef.url);
+	});
+
 	it("sends a reader away when this workspace does not review practices, without delivering feedback", async () => {
 		const practicePage = vi.fn(() => HttpResponse.json([]));
 		server.use(
@@ -450,7 +554,9 @@ describe("practice profile route", () => {
 
 	it("filters the reviews, asks for another one once, and opens it only from its own work", async () => {
 		holdTheDay();
-		const row = profileReviews.find((entry) => entry.review.item.label === "#890");
+		const row = profileReviews.find((entry) =>
+			refText(entry.review.item.reference, "short").endsWith("#890"),
+		);
 		assert(row, "The fixtures carry a review of #890");
 		const { item } = row.review;
 		const tracked = openProfileReview.review.item.id;
@@ -521,18 +627,18 @@ describe("practice profile route", () => {
 			}),
 		);
 
-		await askForAnotherReview(item.label);
+		await askForAnotherReview(profileWorkName(item));
 		await screen.findByText("Answer not recognized", undefined, SETTLE_WAIT);
 		expect(screen.queryByText("Review requested")).toBeNull();
 		expect(screen.queryByRole("note")).toBeNull();
 
-		await askForAnotherReview(item.label);
+		await askForAnotherReview(profileWorkName(item));
 		const note = await screen.findByRole("note", undefined, SETTLE_WAIT);
 		expect(asked).toStrictEqual([{ itemId: item.id }, { itemId: item.id }]);
 		expect(stack(router)).toStrictEqual(["reviews:all"]);
 		fireEvent.click(within(note).getByRole("link", { name: "View requested review" }));
 		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${requestedId}`]),
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${requestedId}`),
 		);
 		await screen.findByText(
 			"Observations appear here as the review reaches each practice.",
@@ -541,18 +647,18 @@ describe("practice profile route", () => {
 		);
 		await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
 
-		// One step over the list: Back closes it onto the list and its note.
+		// Back returns to the list with its filters.
 		router.history.back();
 		await waitFor(() => expect(stack(router)).toStrictEqual(["reviews:all"]));
-		await screen.findByRole("note", undefined, SETTLE_WAIT);
+		expect(router.state.location.search.reviewSince).toBe("30d");
 
 		// A review of other work is not where this ask was made.
 		const opened = openProfileReview.review;
 		fireEvent.click(
-			await screen.findByRole("button", { name: openReviewName(opened) }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", { name: openReviewName(opened) }, ROUTE_RENDER_WAIT),
 		);
 		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${opened.id}`]),
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${opened.id}`),
 		);
 		await reviewTable();
 		await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
@@ -596,7 +702,7 @@ describe("practice profile route", () => {
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
 			observation: selected.id,
-			observationQuery: selected.item.label,
+			observationQuery: refText(selected.item.reference, "short"),
 			observationWork: selected.item.id,
 		});
 		expect(results).toStrictEqual([selected.id]);
@@ -605,6 +711,46 @@ describe("practice profile route", () => {
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
 		expect(router.state.location.search.observation).toBeUndefined();
+	});
+
+	it("opens a private draft with the observation ID and keeps the question out of the address", async () => {
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
+		// The feed replaces the standalone observation with its row when it arrives.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		fireEvent.click(await screen.findByRole("button", { name: "Ask Hephaestus" }, SETTLE_WAIT));
+		await waitFor(
+			() => expect(router.state.location.href).toBe("/w/acme/conversation"),
+			SETTLE_WAIT,
+		);
+		expect(readDraft(mainConversationDraftKey("acme"))).toBe(
+			`What can I learn from my observation ${observation.id}?`,
+		);
+	});
+
+	it("offers the matching practice guide without a conversation when the member chose No AI", async () => {
+		const reason = "A small change gives reviewers time to check each branch.";
+		server.use(
+			onboardingAnswers({ getStartedHidden: true, conversationRefusal: "NO_AI" }),
+			http.get(STANDINGS, () => HttpResponse.json([{ ...practice, whyItMatters: reason }])),
+		);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
+		// The feed replaces the standalone observation with its row when it arrives.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+		const guide = await screen.findByText(new RegExp(reason, "u"), undefined, SETTLE_WAIT);
+		fireEvent.click(within(guide).getByRole("button", { name: practice.name }));
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				practiceTab: "guide",
+				observation: observation.id,
+			}),
+		);
 	});
 
 	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
@@ -736,6 +882,45 @@ describe("practice profile route", () => {
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
 	});
 
+	it("opens the author's later observation from the problem it checked", async () => {
+		server.use(linkedObservations(() => HttpResponse.json(laterObservation)));
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		const problemRow = screen.getByRole("list", { name: "Problems" }).children[0];
+		assert(problemRow instanceof HTMLElement);
+		fireEvent.click(within(problemRow).getByRole("link", { name: "Open later observation" }));
+		await waitFor(
+			() => expect(router.state.location.search.observation).toBe(laterObservation.id),
+			SETTLE_WAIT,
+		);
+		await screen.findByText(String(laterObservation.explanation), undefined, SETTLE_WAIT);
+	});
+
+	it("removes the later observation when even an admin loses access to that work", async () => {
+		server.use(
+			membership("ADMIN"),
+			linkedObservations(() => HttpResponse.json(laterObservation)),
+		);
+		const { queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		server.use(
+			linkedObservations(() =>
+				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+			),
+		);
+		await act(async () => queryClient.invalidateQueries());
+		await waitFor(() => expect(screen.queryByText(String(laterObservation.summary))).toBeNull());
+		expect(screen.queryByRole("link", { name: "Open later observation" })).toBeNull();
+		expect(screen.queryByText("This review did not report the same problem.")).toBeNull();
+		screen.getByText(explanation);
+	});
+
 	it("shows nothing of an observation that belongs elsewhere or that the reader may not open", async () => {
 		const canary = "UNRELATED_OBSERVATION_CANARY";
 		const answers = (identity: Partial<ResultDetail>) =>
@@ -761,6 +946,8 @@ describe("practice profile route", () => {
 		await screen.findByText(elsewhere, undefined, SETTLE_WAIT);
 		expect(screen.queryByText(canary)).toBeNull();
 
+		const key = getOwnResultQueryKey({ path: { workspaceSlug: "acme", resultId: observation.id } });
+		expect(queryClient.getQueryData(key)).toMatchObject({ explanation: canary });
 		server.use(
 			http.get(RESULT, () =>
 				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
@@ -770,6 +957,7 @@ describe("practice profile route", () => {
 		await screen.findByText("You do not have access to this observation", undefined, SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
+		expect(queryClient.getQueryData(key)).toBeUndefined();
 	});
 
 	it("drops what an address does not know, and says that a practice never applied to the reader's work", async () => {
@@ -856,7 +1044,16 @@ describe("a feedback card", () => {
 
 	it("reads a copy only when its card is opened, and shows it without a command", async () => {
 		const COPY_ONLY = "00000000-0000-4000-8000-000000000403";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
+		const item = {
+			id: "pr-42",
+			kind: "scm.pull_request",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "pr-42",
+				nativeLabel: "#42",
+			}),
+		} as const;
 		const summary = { state: "WITHDRAWN", deadline: null, removable: false };
 		const cardReads: string[] = [];
 		server.use(
@@ -896,18 +1093,27 @@ describe("a feedback card", () => {
 		const onCard = await openCopyOf(feedback.headline);
 		await onCard.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
 		expect(cardReads).toStrictEqual([feedback.id]);
-		expect(onCard.queryByRole("button")).toBeNull();
+		expect(onCard.queryByRole("button", { name: /remove|retry|take .*off/iu })).toBeNull();
 
 		// A card whose feedback the page no longer shows is under All only.
 		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
 		const onCopyOnly = await openCopyOf(copyOnlyHeading);
 		await onCopyOnly.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
-		expect(onCopyOnly.queryByRole("button")).toBeNull();
+		expect(onCopyOnly.queryByRole("button", { name: /remove|retry|take .*off/iu })).toBeNull();
 	});
 
 	it("answers the feedback on the work from a card that shows only its copy", async () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
-		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
+		const item = {
+			id: "pr-42",
+			kind: "scm.pull_request",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: "pr-42",
+				nativeLabel: "#42",
+			}),
+		} as const;
 		const recorded = { usefulness: "HELPFUL", comment: "Said before", adminsMayRead: true };
 		const answerId = "00000000-0000-4000-8000-000000000404";
 		const written: unknown[] = [];
@@ -1122,7 +1328,13 @@ describe("Get started", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", { practicesEnabled: true }),
-					workspaceListItem("lab", { id: 2, providerType: "GITLAB", practicesEnabled: true }),
+					workspaceListItem("lab", {
+						id: 2,
+						sites: [
+							exampleReference({ provider: "GITLAB", kind: "site", id: "2", host: "gitlab.com" }),
+						],
+						practicesEnabled: true,
+					}),
 				]),
 			),
 		);
@@ -1156,7 +1368,7 @@ describe("Get started", () => {
 			});
 			await waitFor(() => expect(document.activeElement).toBe(found));
 
-			// The route stays mounted in another workspace, and the words follow that workspace's provider.
+			// The example uses the new workspace’s source and switches back with the browser history.
 			await act(async () =>
 				router.navigate({
 					to: "/w/$workspaceSlug/example",
@@ -1169,8 +1381,9 @@ describe("Get started", () => {
 				{ level: 2, name: /^What the review found on !34/u },
 				ROUTE_RENDER_WAIT,
 			);
-			screen.getByText(/A made-up merge request/u);
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/lab/example"));
 			router.history.back();
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/example"));
 			await screen.findByRole(
 				"heading",
 				{ level: 2, name: /^What the review found on #34/u },
@@ -1228,6 +1441,12 @@ describe("Get started", () => {
 							displayName: "Slack",
 							linked: false,
 							providerType: "SLACK",
+							reference: exampleReference({
+								provider: "SLACK",
+								kind: "tool",
+								id: "8",
+								title: "Slack",
+							}),
 							required: true,
 						},
 					],

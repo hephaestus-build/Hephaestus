@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -67,13 +68,26 @@ public class SourceWrites implements SyncRunWriteCheck {
      * has no active connection of the kind.
      */
     public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind) {
-        return sources.findActive(workspaceId, kind)
-                .filter(source -> workspaces
+        return grant(workspaceId, ScmReadTarget.active(sources, workspaceId, kind));
+    }
+
+    public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind, long connectionId) {
+        WorkReadTarget.requireTarget(workspaceId, connectionId);
+        return grant(
+                workspaceId,
+                sources.findActive(workspaceId, connectionId).filter(source -> kind.equals(source.kind())));
+    }
+
+    private Optional<SourceGrant> grant(long workspaceId, Optional<ActiveConnection> active) {
+        return active.filter(source -> workspaces
                         .findState(workspaceId)
                         .filter(WorkspaceState::active)
                         .isPresent())
                 .map(ActiveConnection::fencingToken)
-                .map(grant -> new SourceGrant(workspaceId, grant));
+                .map(grant -> {
+                    SyncRunFence.requireSource(workspaceId, grant);
+                    return new SourceGrant(workspaceId, grant);
+                });
     }
 
     /**
@@ -85,7 +99,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      */
     public SourceGrant renewed(SourceGrant start) {
         var began = start.connection();
-        return find(start.workspaceId(), began.kind())
+        return find(start.workspaceId(), began.kind(), began.connectionId())
                 .filter(now -> now.connection().connectionId() == began.connectionId()
                         && now.connection().lifecycleGeneration() == began.lifecycleGeneration())
                 .orElseThrow(() -> new ConnectionEndedException(start.workspaceId()));
@@ -115,6 +129,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      * @throws ConnectionEndedException when the grant ended; nothing is written
      */
     public <T extends @Nullable Object> T write(SourceGrant grant, Supplier<T> write) {
+        SyncRunFence.requireSource(grant.workspaceId(), grant.connection());
         return transactions.execute(status -> {
             if (!locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
@@ -130,6 +145,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      * The change must keep the server address because a move would take the copy fence after the workspace lock.
      */
     public void writeSettings(SourceGrant grant, Runnable change) {
+        SyncRunFence.requireSource(grant.workspaceId(), grant.connection());
         transactions.executeWithoutResult(status -> {
             if (!workspaceLocks.holdActive(grant.workspaceId()))
                 throw new ConnectionEndedException(grant.workspaceId());

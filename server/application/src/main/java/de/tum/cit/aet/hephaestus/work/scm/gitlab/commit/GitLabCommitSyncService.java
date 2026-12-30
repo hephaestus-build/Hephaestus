@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -109,7 +110,7 @@ public class GitLabCommitSyncService {
         }
 
         Long providerId = Objects.requireNonNull(repository.getProviderId());
-        var access = gitlab.ofWorkspace(scopeId);
+        var access = GitLabReadTarget.access(gitlab, scopeId);
         long nativeId = repository.getNativeId();
 
         int totalSynced = 0;

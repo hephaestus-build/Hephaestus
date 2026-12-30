@@ -24,11 +24,17 @@ public class ConnectAttempts {
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectAttempt start(long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
         var sameKind = ofKind(workspaceId, kind);
-        return sameKind.stream()
+        // A source control redirect identifies the installation only after the person chooses it.
+        if (selectsInstallation(kind)) {
+            return new ConnectAttempt(workspaceId, kind, issuedAt, actorAccountId, null, generations(sameKind));
+        }
+        var active = sameKind.stream()
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .findFirst()
-                .map(active -> new ConnectAttempt(
-                        workspaceId, kind, issuedAt, actorAccountId, active.getId(), active.getLifecycleGeneration()))
+                .toList();
+        if (active.size() > 1) throw superseded();
+        return ConnectionRepository.unique(active)
+                .map(row -> new ConnectAttempt(
+                        workspaceId, kind, issuedAt, actorAccountId, row.getId(), row.getLifecycleGeneration()))
                 .orElseGet(() ->
                         new ConnectAttempt(workspaceId, kind, issuedAt, actorAccountId, null, generations(sameKind)));
     }
@@ -39,14 +45,16 @@ public class ConnectAttempts {
         if (attempt.connectionId() == null) {
             var sameKind = ofKind(attempt.workspaceId(), attempt.kind());
             // Which instance the person chose is not known yet. An active one can be the same.
-            if (sameKind.stream().noneMatch(connection -> connection.getState() == ConnectionState.ACTIVE))
+            if (selectsInstallation(attempt.kind())
+                    || sameKind.stream().noneMatch(connection -> connection.getState() == ConnectionState.ACTIVE))
                 requireUnchanged(attempt, sameKind);
             return null;
         }
         Connection owner = connections
                 .findByIdAndWorkspaceId(attempt.connectionId(), attempt.workspaceId())
                 .orElseThrow(ConnectAttempts::superseded);
-        if (owner.getKind() != attempt.kind() || owner.getLifecycleGeneration() != attempt.lifecycleGeneration()) {
+        if (!owner.getKind().equals(attempt.kind())
+                || owner.getLifecycleGeneration() != attempt.lifecycleGeneration()) {
             throw superseded();
         }
         return owner;
@@ -60,8 +68,20 @@ public class ConnectAttempts {
         if (generations(sameKind) != attempt.lifecycleGeneration()) throw superseded();
     }
 
+    static boolean selectsInstallation(IntegrationKind kind) {
+        var provider = kind.providerType();
+        return provider != null && provider.installationOrigin().isPresent();
+    }
+
     private static long generations(List<Connection> sameKind) {
-        return sameKind.stream().mapToLong(Connection::getLifecycleGeneration).sum();
+        // An installation webhook can add the chosen installation before the callback arrives.
+        // Its first activation is harmless. Every subsequent change must invalidate the old state.
+        return sameKind.stream()
+                .filter(row -> row.getLifecycleGeneration() != 1
+                        || row.getState() != ConnectionState.ACTIVE
+                        || !selectsInstallation(row.getKind()))
+                .mapToLong(Connection::getLifecycleGeneration)
+                .sum();
     }
 
     private static IllegalStateException superseded() {

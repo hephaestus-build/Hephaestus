@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,11 +42,33 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
         String getPath();
     }
 
-    @Query(
-            value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
-            nativeQuery = true)
-    Optional<Item> findSource(
+    @Query(value = """
+            SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
+            AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
+                 OR (i.kind LIKE 'scm.%' AND EXISTS (
+                     SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id)))
+            LIMIT 2
+            """, nativeQuery = true)
+    List<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
+
+    @Query(value = """
+            SELECT * FROM item WHERE workspace_id=:workspaceId AND kind=:kind AND source_id=:sourceId
+              AND connection_id IS NOT DISTINCT FROM CAST(:connectionId AS bigint)
+            """, nativeQuery = true)
+    Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, @Nullable Long connectionId);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool AND kind=:kind AND source_id=ANY(CAST(:ids AS bigint[])) ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool, String kind, Long[] ids);
 
     /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
     @Query(
@@ -67,12 +91,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("nativeId") long nativeId);
 
     /**
-     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. A kind and a source
-     * id name at most one item of a workspace ({@code uk_item_source}).
+     * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. Each connection
+     * that imported a source has its own row, including after removal.
      */
     @Query(
             value =
-                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\", connection_id AS \"connectionId\" FROM item"
                             + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id=ANY(CAST(:sourceIds AS bigint[]))",
             nativeQuery = true)
     List<SourceItem> findSources(
@@ -81,6 +105,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("sourceIds") Long[] sourceIds);
 
     interface SourceItem {
+        @Nullable
+        Long getConnectionId();
+
         long getId();
 
         String getKind();
@@ -108,23 +135,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds)"
-                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))",
+                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))"
+                    + " AND (kind<>'docs.document' OR id = ANY(CAST(:documentItems AS bigint[])))",
             nativeQuery = true)
     List<Long> findWorkspaceIdsWithSources(
-            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);
+            @Param("kinds") Collection<String> kinds,
+            @Param("sourceIds") Long[] sourceIds,
+            @Param("documentItems") Long[] documentItems);
 
     @Modifying
-    @Query(
-            value =
-                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
-            nativeQuery = true)
+    @Query(value = """
+            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, path, created_at)
+            VALUES (:#{#registration.workspaceId()}, :connectionId, :sourceTool, :#{#registration.kind().value()},
+                    :#{#registration.sourceId()}, :#{#registration.parentId()}, :#{#registration.path()}, :at)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
     int insertIfAbsent(
-            @Param("workspaceId") long workspaceId,
-            @Param("kind") String kind,
-            @Param("sourceId") @Nullable Long sourceId,
-            @Param("parentId") @Nullable Long parentId,
-            @Param("path") @Nullable String path,
-            @Param("at") Instant at);
+            ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool, Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);
@@ -135,7 +162,10 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     int remove(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("at") Instant at);
 
     @Modifying
-    @Query(
-            "UPDATE Item i SET i.removedAt = NULL WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NOT NULL")
+    // A restore may revive an import only on the connection that owns it. Legacy orphans have none.
+    @Query(value = """
+            UPDATE item SET removed_at=NULL WHERE workspace_id=:workspaceId AND id=:itemId AND removed_at IS NOT NULL
+              AND (connection_id IS NOT NULL OR (kind NOT LIKE 'scm.%' AND kind<>'docs.document'))
+            """, nativeQuery = true)
     int restore(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 }

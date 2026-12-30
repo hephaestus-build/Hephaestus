@@ -1,9 +1,10 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { OVERVIEW } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
-import { settledPopup } from "@/stories/overlay";
+import { withStandardPage } from "@/stories/decorators";
+import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ActivityRepositoryTable } from "./ActivityRepositoryTable";
@@ -15,10 +16,9 @@ const meta = preview.meta({
 	args: {
 		repositories: OVERVIEW.repositories.map(({ repository, counts }) => ({
 			rowKey: String(repository.id),
-			repository: { key: repository.key, name: repository.name },
+			repository,
 			counts,
 		})),
-		providerType: "GITHUB",
 	},
 });
 
@@ -63,14 +63,6 @@ export const Default = meta.story({
 	},
 });
 
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Merge requests" })).toBeVisible();
-	},
-});
-
 export const Empty = meta.story({
 	args: { repositories: [] },
 	play: async ({ canvas }) => {
@@ -85,7 +77,7 @@ export const Reflow = meta.story({
 	args: { repositories: busyRepositories },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
-		await expect(canvas.getByRole("columnheader", { name: "PRs (Pull requests)" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Pull requests" })).toBeVisible();
 		const [, busy, quiet] = canvas.getAllByRole("row");
 		const [opened, merged] = pullRequestChips(busy);
 		if (!opened || !merged) {
@@ -104,23 +96,26 @@ export const Reflow = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
-
 const NESTED_PATH = "engineering/platform/data-integrations/mobile-review-tooling/registry-alpha";
 const OTHER_NESTED_PATH =
 	"engineering/platform/data-integrations/mobile-review-tooling/registry-beta";
 const nestedRepositories = busyRepositories.map((entry, index) => {
+	const path = index === 0 ? NESTED_PATH : OTHER_NESTED_PATH;
 	const issuesOpened = index === 0 ? 9876 : entry.counts.issuesOpened;
 	return {
 		...entry,
 		repository: {
 			...entry.repository,
-			key: index === 0 ? NESTED_PATH : OTHER_NESTED_PATH,
-			name: index === 0 ? "registry-alpha" : "registry-beta",
+			key: path,
+			reference: exampleReference({
+				provider: "GITLAB",
+				host: "gitlab.example.com",
+				kind: "scm.repository",
+				id: entry.rowKey,
+				nativeLabel: path,
+				path,
+				url: `https://gitlab.example.com/${path}`,
+			}),
 		},
 		counts: {
 			...entry.counts,
@@ -143,9 +138,17 @@ const nestedRepositories = busyRepositories.map((entry, index) => {
 	};
 });
 
+export const GitLabDark = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Merge requests" })).toBeVisible();
+		await expect(canvas.getByText(/active weeks? · 0 comments/u)).toBeVisible();
+	},
+	args: { repositories: nestedRepositories },
+	globals: { theme: "dark" },
+});
+
 export const LongRepositoryPath = meta.story({
 	decorators: [
-		withProvider("GITLAB"),
 		(Story) => (
 			<div className="max-w-sm">
 				<Story />
@@ -154,24 +157,24 @@ export const LongRepositoryPath = meta.story({
 	],
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	args: { repositories: nestedRepositories, providerType: "GITLAB" },
+	args: { repositories: nestedRepositories },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
-		const table = canvas.getByRole("table", { name: "Repositories" });
+		const table = canvas.getByRole("table", { name: "Projects" });
 		const scroller = table.closest<HTMLElement>("[data-slot='table-container']");
 		if (!scroller) {
 			throw new Error("The repository table has no scroll region");
 		}
-		const name = within(table).getByRole("cell", { name: NESTED_PATH });
-		const otherName = within(table).getByRole("cell", { name: OTHER_NESTED_PATH });
+		const name = within(table).getByRole("cell", { name: new RegExp(NESTED_PATH, "u") });
+		const otherName = within(table).getByRole("cell", { name: new RegExp(OTHER_NESTED_PATH, "u") });
 		const row = name.closest("tr");
 		if (!row) {
 			throw new Error("The repository identity has no row");
 		}
-		const issue = within(row).getByRole("img", { name: "9876 issues opened" });
+		const issue = within(row).getByRole("img", { name: "9,876 issues opened" });
 		await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 		await userEvent.tab();
-		await expect(scroller).toHaveFocus();
+		await expect(within(name).getByRole("link")).toHaveFocus();
 		scroller.scrollLeft = scroller.scrollWidth;
 		await waitFor(() => {
 			void expect(scroller.scrollLeft).toBeGreaterThan(0);
@@ -200,7 +203,9 @@ export const LongRepositoryPath = meta.story({
 			issue.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
 		).toBe(true);
 		await userEvent.hover(issue);
-		await expect(await settledPopup()).toHaveTextContent("9876 issues opened");
+		const tooltip = await screen.findByRole("tooltip");
+		await expectSettledVisible(tooltip);
+		await expect(tooltip).toHaveTextContent("9,876 issues opened");
 		await userEvent.unhover(issue);
 		await waitFor(() => {
 			void expect(screen.queryByRole("tooltip")).toBeNull();
@@ -209,11 +214,10 @@ export const LongRepositoryPath = meta.story({
 });
 
 export const WideRepositoryPath = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { repositories: nestedRepositories, providerType: "GITLAB" },
+	args: { repositories: nestedRepositories },
 	play: async ({ canvas }) => {
-		const table = canvas.getByRole("table", { name: "Repositories" });
-		const identity = within(table).getByRole("cell", { name: NESTED_PATH });
+		const table = canvas.getByRole("table", { name: "Projects" });
+		const identity = within(table).getByRole("cell", { name: new RegExp(NESTED_PATH, "u") });
 		const path = within(identity).getByText(NESTED_PATH);
 		await expect(path.getBoundingClientRect().width).toBeGreaterThan(224);
 		await expect(path.getBoundingClientRect().height).toBeLessThanOrEqual(

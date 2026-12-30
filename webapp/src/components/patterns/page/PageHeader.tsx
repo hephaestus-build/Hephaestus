@@ -8,7 +8,7 @@ import { PageSectionContext } from "./page-section";
 export interface PageHeaderProps {
 	/** PageBack for history, or PageBackLink for a fixed destination. */
 	back?: ReactNode;
-	title: string;
+	title: string | ReactElement;
 	/** A short state or timestamp that belongs to the title. */
 	status?: ReactNode;
 	/** One sentence of guidance. Put forms and filters below the header. */

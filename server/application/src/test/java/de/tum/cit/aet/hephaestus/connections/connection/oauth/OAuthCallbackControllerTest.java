@@ -768,13 +768,14 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
             IntegrationKind kind,
             @Nullable String providerAccountId,
             ConnectionState state) {
-        ConnectionConfig cfg = switch (kind) {
-            case GITHUB ->
+        ConnectionConfig cfg = switch (kind.name()) {
+            case "GITHUB" ->
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig(providerAccountId, null, null);
-            case FIGMA -> new TestTool.Settings(providerAccountId);
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case "SLACK" -> new SlackConfig(providerAccountId, null, null);
+            case "FIGMA" -> new TestTool.Settings(providerAccountId);
+            case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);

@@ -188,10 +188,10 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(testOrganization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         deliveryWorkspace = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, testOrganization.getId());
     }
 
     private void createTestTeam(Long teamId, String name) {

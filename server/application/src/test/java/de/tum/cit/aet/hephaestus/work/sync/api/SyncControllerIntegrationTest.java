@@ -449,17 +449,23 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(catalog).isNotNull();
         IntegrationCatalogEntryDTO github = catalog.stream()
-                .filter(e -> e.kind() == IntegrationKind.GITHUB)
+                .filter(e -> IntegrationKind.GITHUB.equals(e.kind()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
         assertThat(github.nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        assertThat(catalog).noneMatch(entry -> entry.kind() == IntegrationKind.GITLAB);
         assertThat(github.managedAtProvider()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
+        assertThat(catalog)
+                .filteredOn(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
+                .singleElement()
+                .satisfies(gitlab -> {
+                    assertThat(gitlab.nextAction()).isEqualTo(IntegrationNextAction.CONNECT);
+                    assertThat(gitlab.connectionId()).isNull();
+                });
         // Outline is off unless the operator enables it, so this deployment cannot connect it.
         IntegrationCatalogEntryDTO outline = catalog.stream()
-                .filter(e -> e.kind() == IntegrationKind.OUTLINE)
+                .filter(e -> IntegrationKind.OUTLINE.equals(e.kind()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("OUTLINE missing from catalog"));
         assertThat(outline.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);

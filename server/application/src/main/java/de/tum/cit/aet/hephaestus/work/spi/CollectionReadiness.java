@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.function.LongPredicate;
 
 public interface CollectionReadiness {
-    List<State> active(long workspaceId, Predicate<IntegrationKind> readable);
+    List<State> active(long workspaceId, LongPredicate readable);
 
-    record State(IntegrationKind kind, boolean usable, boolean selected, boolean firstRead, boolean failed) {}
+    record State(long connectionId, boolean usable, boolean selected, boolean firstRead, boolean failed) {}
 }

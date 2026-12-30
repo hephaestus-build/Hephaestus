@@ -2,19 +2,16 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +22,7 @@ import org.springframework.stereotype.Component;
 /**
  * Admits a review request against its workspace, or returns the review that an earlier request with the same request
  * key or event already recorded. It refuses a request with a conflicting body, one that the request policy, the
- * workspace state, the gate, an active scan, or the budget refuses.
+ * workspace state, the gate, or the budget refuses.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,7 +71,7 @@ class ReviewRequestAdmission {
 
     Optional<UUID> replay(long workspaceId, UUID key, @Nullable String digest, ReviewKind kind) {
         return reviews.findByWorkspaceIdAndRequestKey(workspaceId, key).map(existing -> {
-            if (!Objects.equals(existing.getRequestDigest(), digest)) throw replayConflict(existing, kind);
+            if (!Objects.equals(existing.getRequestDigest(), digest)) throw replayConflict(kind);
             return existing.getId();
         });
     }
@@ -122,32 +119,16 @@ class ReviewRequestAdmission {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
-        if (request.kind() == ReviewKind.SCAN) {
-            var active = reviews.findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
-                    request.workspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING));
-            if (active.isPresent()) {
-                var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.SCAN_ACTIVE,
-                        "A repository review is already active in this workspace.");
-                refusal.getBody()
-                        .setProperty("activeReviewId", active.orElseThrow().getId());
-                throw refusal;
-            }
-            var cap = request.budgetUsd();
-            if (cap == null || cap.signum() <= 0) throw ReviewRequestRejected.budgetUnavailable();
-        }
-        boolean available = budget.canRequest(request.workspaceId(), request.kind(), request.budgetUsd());
+        boolean available = budget.canRequest(request.workspaceId());
         if (!available
-                && (request.kind() == ReviewKind.SCAN || request.kind() == ReviewKind.ITEM)
+                && request.kind() == ReviewKind.ITEM
                 && !planner.hasProgramPractice(request.workspaceId())) throw ReviewRequestRejected.budgetUnavailable();
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
     }
 
-    private static ReviewRequestRejected replayConflict(Review prior, ReviewKind kind) {
+    private static ReviewRequestRejected replayConflict(ReviewKind kind) {
         if (kind == ReviewKind.TRIAL) return ReviewRequestRejected.trialRefused(TrialRefusal.REQUEST_CONFLICT);
-        var refusal = new ReviewRequestRejected(
+        return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key has a different body.");
-        if (prior.getKind() == ReviewKind.SCAN) refusal.getBody().setProperty("reviewId", prior.getId());
-        return refusal;
     }
 }

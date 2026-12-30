@@ -74,6 +74,18 @@ public class PracticeModelTestFixtures {
     /** As above, reviewed for {@code audience}. */
     @Transactional
     public Work work(Workspace workspace, String slug, String kind, long sourceId, ReviewAudience audience) {
+        return work(workspace, slug, kind, sourceId, audience, null);
+    }
+
+    /** Persist the importing connection with the item when the source has one. */
+    @Transactional
+    public Work work(
+            Workspace workspace,
+            String slug,
+            String kind,
+            long sourceId,
+            ReviewAudience audience,
+            @Nullable Long connectionId) {
         var manager = Objects.requireNonNull(entities);
         var itemKind = new ItemKind(kind);
         var definition = DefinitionTestFixtures.withLineNotes(
@@ -87,6 +99,14 @@ public class PracticeModelTestFixtures {
         item.setWorkspaceId(workspace.getId());
         item.setKind(itemKind);
         item.setSourceId(sourceId);
+        item.setConnectionId(connectionId);
+        if (connectionId != null) {
+            item.setSourceTool(jdbc.queryForObject(
+                    "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
+                    String.class,
+                    workspace.getId(),
+                    connectionId));
+        }
         item.setCreatedAt(Instant.now());
         manager.persist(item);
         manager.flush();

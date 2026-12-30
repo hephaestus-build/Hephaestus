@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -68,9 +67,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Mock
     private WorkspaceProviderAccounts accounts;
 
-    @Mock
-    private WorkspaceRoots workspaces;
-
     private GitHubConnectionStrategy strategy() {
         return strategy(INSTALL_URL);
     }
@@ -87,8 +83,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 installations,
                 binding,
                 connections,
-                accounts,
-                workspaces);
+                accounts);
     }
 
     @Test
@@ -164,13 +159,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         List.of(new ConnectionStrategy.ConnectInitiation.Disconnected(
                                 11L,
                                 new Question("https://github.com", "ghp_new", "42", "acme", List.of(), Set.of())))));
-    }
-
-    @Test
-    void shouldGiveTheWorkspaceThePresentLoginOfItsAccountAfterAReconnect() {
-        strategy().reconnected(7L, "acme-labs");
-
-        verify(workspaces).renameAccount(7L, "acme-labs");
     }
 
     @Test
@@ -400,7 +388,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     private static GitHubInstallationReader.Installation live(long accountId, String login, GitHubAccountType kind) {
-        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null);
+        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null, null);
     }
 
     private static UserInstallation organizationInstallation(long id, String login) {

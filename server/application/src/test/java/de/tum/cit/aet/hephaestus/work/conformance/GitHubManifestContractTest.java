@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.work.provider.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -57,7 +57,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(WORKSPACE)).thenReturn(access);
+        when(gitHub.ofWorkspace(WORKSPACE, 11L)).thenReturn(access);
         when(access.graphQl(any(), any())).thenReturn(client);
         return new Summary(
                 GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),

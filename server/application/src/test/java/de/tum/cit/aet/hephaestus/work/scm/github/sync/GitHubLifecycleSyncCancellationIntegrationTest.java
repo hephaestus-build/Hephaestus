@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -217,8 +218,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "initial-group",
                 AccountType.ORG,
                 persistUser("initial-owner"));
-        first = monitoredRepository("initial-group/a", 901L);
-        second = monitoredRepository("initial-group/b", 902L);
+        first = repository("initial-group/a", 901L);
+        second = repository("initial-group/b", 902L);
         when(metadata.syncRepository(any(), any(), anyLong(), any(), any())).thenAnswer(invocation -> {
             String name = invocation.getArgument(1);
             confirm(observations, invocation.getArgument(4), false);
@@ -448,7 +449,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 })
                 .doNothing()
                 .when(pullRequests)
-                .readUnknownCounts(workspace.getId(), first);
+                .rereadPullRequests(workspace.getId(), first);
 
         run.start(waitingOnly);
 
@@ -549,7 +550,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     return null;
                 })
                 .when(pullRequests)
-                .readUnknownCounts(eq(workspace.getId()), any());
+                .rereadPullRequests(eq(workspace.getId()), any());
 
         run.start(waitingOnly);
 
@@ -840,11 +841,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var connection = new Connection(other.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(124L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
-        var sibling = new RepositoryToMonitor();
-        sibling.setWorkspaceId(other.getId());
-        sibling.setNativeId(first.getNativeId());
-        sibling.setNameWithOwner(first.getNameWithOwner());
-        sibling = monitorRepository.saveAndFlush(sibling);
+        var sibling = monitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                other, connection.getId(), first.getNameWithOwner(), first.getNativeId()));
         for (var monitor : List.of(active, sibling)) {
             var read = syncTargets.beginReadersProof(
                     monitor.getWorkspaceId(), monitor.getId(), first.getNativeId(), first.getProviderId());
@@ -914,7 +912,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitHubIssueTypeSyncService issueTypeReader(RequestSpec page) {
         long id = workspace.getId();
         var scopes = mock(SyncTargetProvider.class);
-        when(scopes.getSyncMetadata(id))
+        when(scopes.getSyncMetadata(eq(id), any()))
                 .thenReturn(Optional.of(new SyncTargetProvider.SyncMetadata(id, "Acme", "acme", 7L, null, null, null)));
         var org = new Organization();
         org.setNativeId(1234L);
@@ -1001,9 +999,15 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Run connect(boolean app, SyncJobService serverJobs, int cooldownMinutes) {
         ConnectionConfig config = app ? new GitHubAppConfig(123L, null) : new GitHubPatConfig(null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(900L, AccountType.ORG, "initial-group", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
-        assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);
+        for (var repository : List.of(first, second)) {
+            monitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
+        }
+        assertThat(syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
+                .hasSize(2);
         new StoredSyncJob(requests, jobs, transactions)
                 .run(
                         new SyncJobRequest(
@@ -1135,16 +1139,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         return repositoryRepository.saveAndFlush(repository);
-    }
-
-    private Repository monitoredRepository(String name, long nativeId) {
-        Repository repository = repository(name, nativeId);
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        monitor.setNativeId(nativeId);
-        monitor.setNameWithOwner(name);
-        assertThat(monitorRepository.saveAndFlush(monitor).getId()).isNotNull();
-        return repository;
     }
 
     private void requestCancellation(Connection connection) {

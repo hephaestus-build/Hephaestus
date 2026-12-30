@@ -1,10 +1,11 @@
 import { HttpResponse, http } from "msw";
+import { exampleWireReference, exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	AccountAiChoice,
-	ActivityCounts,
 	ActivityWork,
 	ActivityWorkList,
+	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
@@ -13,7 +14,6 @@ import type {
 	PasskeyStatus,
 	ProductFeedbackSharing,
 	SlackUserPreferences,
-	ActivityPersonDetail,
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
@@ -84,6 +84,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
+import { activityFor } from "@/mocks/fixtures/activity";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import {
@@ -96,6 +97,7 @@ import {
 	WORK_LOG,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { issue, pull } from "@/stories/integrations/examples";
 import {
 	groupStandings,
 	OVERVIEW_FIXTURE,
@@ -126,6 +128,13 @@ export const GITLAB_WORKSPACE = "lrz";
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+
+export const WORK_ITEM_DETAIL = {
+	history: [],
+	item: { id: "901", kind: pull.kind, reference: pull },
+	asOf: minutesBefore(1),
+	relations: [{ kind: "CLOSES", item: { id: "902", kind: issue.kind, reference: issue } }],
+} satisfies AdmittedWorkDetail;
 
 export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
 /** One row of each kind: more of them would only repeat the same controls. */
@@ -234,6 +243,9 @@ export const instanceHandlers = [
 	http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 	http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/practice-catalog/definition-options", () =>
+		HttpResponse.json(mockDefinitionOptions),
+	),
 	http.get("*/admin/practice-catalog", () =>
 		HttpResponse.json({
 			groups: [
@@ -311,7 +323,9 @@ export const accountHandlers = [
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
 				displayName: "LRZ",
-				providerType: "GITLAB",
+				sites: [],
+				workSources: [],
+				activitySources: [],
 				practicesEnabled: true,
 			}),
 		]),
@@ -379,6 +393,12 @@ export const accountHandlers = [
 				id: 3,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
+				reference: exampleWireReference({
+					provider: "SLACK",
+					kind: "person",
+					id: "U0OCTO",
+					title: "Octo in Slack",
+				}),
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
 			},
@@ -441,7 +461,9 @@ const workspace = {
 	workspaceAddress: `https://hephaestus.build/w/${WORKSPACE}`,
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
-	providerType: "GITHUB",
+	hasScmIdentity: true,
+	ownActivitySources: [],
+	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
 	status: "ACTIVE",
@@ -456,6 +478,7 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
+		reference: exampleWireReference({ provider: "GITHUB", kind: "tool", title: "GitHub", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
 		credentialsStored: false,
@@ -465,6 +488,7 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
+		reference: exampleWireReference({ provider: "SLACK", kind: "tool", title: "Slack", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -474,6 +498,12 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			title: "Outline",
+			id: "3",
+		}),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -498,6 +528,12 @@ const gitLabIntegrations = integrations.map((entry) =>
 	entry.kind === "GITHUB"
 		? {
 				...entry,
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				displayName: "GitLab",
 				managedAtProvider: false,
@@ -512,9 +548,10 @@ const INTEGRATION_FAMILY: Record<string, string> = {
 };
 
 const connections = integrations.map(
-	({ kind, displayName, connectionId, connectionState }) =>
+	({ kind, displayName, connectionId, connectionState, reference }) =>
 		({
 			id: connectionId,
+			reference,
 			kind,
 			family: INTEGRATION_FAMILY[kind] ?? "SCM",
 			displayName,
@@ -527,12 +564,26 @@ const connections = integrations.map(
 
 const appRepository = {
 	id: 300,
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "300",
+		path: "acme/app",
+		title: "app",
+		url: "https://github.com/acme/app",
+	}),
 	name: "app",
 	nameWithOwner: "acme/app",
 	htmlUrl: "https://github.com/acme/app",
 	hiddenFromContributions: false,
 };
-const bugLabel = { id: 9, name: "bug", color: "d73a4a", repository: appRepository };
+const bugLabel = {
+	id: 9,
+	reference: exampleWireReference({ provider: "GITHUB", kind: "scm.label", id: "9", title: "bug" }),
+	name: "bug",
+	color: "d73a4a",
+	repository: appRepository,
+};
 const teams: TeamInfo[] = mockTeams.map((team, index) =>
 	index === 0
 		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
@@ -544,7 +595,13 @@ const slackChannels = [
 		id: "s1",
 		slackChannelId: "C0DEV",
 		slackTeamId: "T0ACME",
-		channelName: "dev",
+		reference: exampleWireReference({
+			provider: "SLACK",
+			kind: "chat.channel",
+			id: "C0DEV",
+			nativeLabel: "#dev",
+			title: "dev",
+		}),
 		consentState: "ACTIVE",
 		consentAnnouncedAt: CREATED,
 		createdAt: CREATED,
@@ -553,7 +610,13 @@ const slackChannels = [
 		id: "s2",
 		slackChannelId: "C0OPS",
 		slackTeamId: "T0ACME",
-		channelName: "ops",
+		reference: exampleWireReference({
+			provider: "SLACK",
+			kind: "chat.channel",
+			id: "C0OPS",
+			nativeLabel: "#ops",
+			title: "ops",
+		}),
 		consentState: "PAUSED",
 		consentAnnouncedAt: CREATED,
 		createdAt: CREATED,
@@ -565,7 +628,12 @@ const outlineCollections = [
 		id: "o1",
 		collectionId: "col-1",
 		urlId: "handbook",
-		name: "Handbook",
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "docs.collection",
+			id: "col-1",
+			title: "Handbook",
+		}),
 		description: null,
 		color: null,
 		icon: null,
@@ -582,7 +650,12 @@ const outlineCollections = [
 		id: "o2",
 		collectionId: "col-2",
 		urlId: "archive",
-		name: "Archive",
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "docs.collection",
+			id: "col-2",
+			title: "Archive",
+		}),
 		description: null,
 		color: null,
 		icon: null,
@@ -645,35 +718,7 @@ function wholeRange(content: ActivityWork[]): ActivityWorkList {
 	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
 }
 
-const quiet = {
-	activeWeeks: 4,
-	comments: 6,
-	contributions: 5,
-	issuesOpened: 1,
-	peopleHelped: 2,
-	pullRequestsMerged: 2,
-	pullRequestsOpened: 3,
-	pullRequestsReviewed: 1,
-} satisfies ActivityCounts;
-const breakdown = {
-	approvals: 1,
-	changeRequests: 0,
-	codeComments: 2,
-	commentReviews: 0,
-	discussionComments: 4,
-	issuesClosed: 0,
-	pullRequestsClosed: 0,
-};
-export const ownActivity = {
-	from: people.from,
-	to: people.to,
-	kind: "PERSON",
-	person: ada,
-	counts: quiet,
-	breakdown,
-	weeks: [],
-	repositories: [],
-} satisfies ActivityPersonDetail;
+export const ownActivity = activityFor(ada, people.from, people.to);
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
@@ -703,6 +748,12 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
 			HttpResponse.json({
 				id: Number(params.connectionId),
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
@@ -718,6 +769,8 @@ export function workspaceHandlers() {
 			HttpResponse.json({
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
+				reference: integrations.find((entry) => entry.connectionId === Number(params.connectionId))
+					?.reference ?? { availability: "UNAVAILABLE" },
 				health: "HEALTHY",
 				kind:
 					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
@@ -739,7 +792,19 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([{ slackChannelId: "C0NEW", channelName: "design", member: true }]),
+			HttpResponse.json([
+				{
+					slackChannelId: "C0NEW",
+					reference: exampleWireReference({
+						provider: "SLACK",
+						kind: "chat.channel",
+						id: "C0NEW",
+						nativeLabel: "#design",
+						title: "design",
+					}),
+					member: true,
+				},
+			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/outline/collections", () =>
 			HttpResponse.json(outlineCollections),
@@ -785,6 +850,12 @@ export function workspaceHandlers() {
 				{
 					connectionId: 1,
 					displayName: "GitHub",
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "tool",
+						title: "GitHub",
+						id: "1",
+					}),
 					providerType: "GITHUB",
 					available: true,
 					linked: true,
@@ -922,6 +993,12 @@ export function workspaceHandlers() {
 			HttpResponse.json(OPEN_WORK),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
+		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
+			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
+		),
+		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
+			HttpResponse.json(WORK_ITEM_DETAIL),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
 		),

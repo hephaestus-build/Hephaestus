@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -33,8 +34,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
@@ -51,10 +53,13 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -62,6 +67,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -74,6 +80,10 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -137,6 +147,14 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private TransactionTemplate transactions;
 
     @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private JdbcTemplate proof;
+
+    private long readerId;
+
+    @Autowired
     private CredentialBundleConverter credentialConverter;
 
     @MockitoBean
@@ -165,16 +183,19 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         answerGitLab(refused, origin, request -> Mono.just(ok("{\"data\":{\"project\":null}}")));
 
         // The inverse: A's own authority reuses the shared mirror at its native identity and lists its work.
-        monitorService.addRepositoryToMonitor(authorized.getWorkspaceSlug(), path);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(authorized.getId(), path))
+        monitorService.addRepositoryToMonitor(
+                authorized.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(authorized.getId()), path);
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        authorized.getId(), WorkspaceTestFixtures.sourceId(authorized.getId()), path))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(nativeId));
         assertThat(repositories.findAllByWorkspaceMonitors(authorized.getId()))
                 .extracting(Repository::getId)
                 .containsExactly(shared.getId());
+        allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
 
-        Throwable refusal =
-                catchThrowable(() -> monitorService.addRepositoryToMonitor(refused.getWorkspaceSlug(), path));
+        Throwable refusal = catchThrowable(() -> monitorService.addRepositoryToMonitor(
+                refused.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(refused.getId()), path));
 
         assertNothingLent(refusal, refused, authorized, shared, issue, pull);
         assertThat(WorkspaceTestFixtures.selectionOf(refused.getId()))
@@ -194,11 +215,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(authorized.getId());
+        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(authorized.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
-        transactions.executeWithoutResult(status -> publisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(authorized.getId(), List.of(shared.getId()))));
+        transactions.executeWithoutResult(status -> publisher.publishEvent(new RepositoryMonitoringChangedEvent(
+                authorized.getId(), held.getConnectionId(), List.of(shared.getId()))));
+        allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
         when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused)), any()))
@@ -207,8 +230,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
                 """.formatted(path)));
 
-        Throwable refusal =
-                catchThrowable(() -> monitorService.addRepositoryToMonitor(refused.getWorkspaceSlug(), path));
+        Throwable refusal = catchThrowable(() -> monitorService.addRepositoryToMonitor(
+                refused.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(refused.getId()), path));
 
         assertNothingLent(refusal, refused, authorized, shared, issue, pull);
     }
@@ -224,6 +247,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         pullRequest(shared);
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(holder.getId());
+        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(holder.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -231,16 +255,20 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed)), any()))
                 .thenReturn(answering(gitHubRepository(9201L, path)));
 
-        monitorService.addRepositoryToMonitor(confirmed.getWorkspaceSlug(), path);
+        monitorService.addRepositoryToMonitor(
+                confirmed.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(confirmed.getId()), path);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(confirmed.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        confirmed.getId(), WorkspaceTestFixtures.sourceId(confirmed.getId()), path))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9201L));
         assertThat(repositories.findAllByWorkspaceMonitors(confirmed.getId()))
                 .as("the shared mirror is reused, not copied")
                 .extracting(Repository::getId)
                 .containsExactly(shared.getId());
+        allowReader(confirmed, shared);
         assertThat(directoryText(confirmed)).contains(ISSUE_TITLE, PULL_TITLE);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(holder.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), path))
                 .isPresent();
     }
 
@@ -254,14 +282,15 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         Repository mirrored = repository(source, 9401L, path);
         issue(mirrored);
 
-        Throwable refusal =
-                catchThrowable(() -> monitorService.addRepositoryToMonitor(onServer.getWorkspaceSlug(), path));
+        Throwable refusal = catchThrowable(() -> monitorService.addRepositoryToMonitor(
+                onServer.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(onServer.getId()), path));
 
         assertThat(refusal).isInstanceOf(RepositoryOriginNotSupportedException.class);
         // Nothing reached GitHub's client: neither for the scope nor for its connection.
         verify(gitHubClients, never()).forScope(anyLong(), any());
         verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        onServer.getId(), WorkspaceTestFixtures.sourceId(onServer.getId()), path))
                 .isEmpty();
         assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.getId()))
                 .isEmpty();
@@ -287,7 +316,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     void shouldAddOnlyOnAProviderAnswerForTheConnectionStillActive(IntegrationKind kind, String change)
             throws Exception {
         boolean changed = !change.equals("NONE");
-        boolean gitLab = kind == IntegrationKind.GITLAB;
+        boolean gitLab = IntegrationKind.GITLAB.equals(kind);
         String path = "shared-org/held-repository";
         long nativeId = gitLab ? 7301L : 9301L;
         IdentityProvider source = gitLab
@@ -319,7 +348,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     .thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
-            Future<?> add = threads.submit(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), path));
+            Future<?> add = threads.submit(
+                    () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connectionId, path));
             try {
                 assertThat(asked.await(20, SECONDS))
                         .as("the Add's lookup reached the provider transport")
@@ -336,6 +366,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 answer.complete(confirmation);
                 Throwable outcome = catchThrowable(() -> add.get(20, SECONDS));
                 Connection after = connections.findById(connectionId).orElseThrow();
+                if (!changed) allowReader(own, shared);
                 String listed = directoryText(own);
                 if (changed) {
                     assertSoftly(softly -> {
@@ -349,7 +380,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                                         assertThat(active.getId()).isNotEqualTo(connectionId);
                                     else assertThat(active.getId()).isEqualTo(connectionId);
                                 });
-                        softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), path))
+                        softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), path))
                                 .isEmpty();
                         softly.assertThat(items.findSource(own.getId(), "scm.repository", shared.getId()))
                                 .isEmpty();
@@ -364,7 +396,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 } else {
                     assertSoftly(softly -> {
                         softly.assertThat(outcome).isNull();
-                        softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), path))
+                        softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), path))
                                 .hasValueSatisfying(monitor ->
                                         assertThat(monitor.getNativeId()).isEqualTo(nativeId));
                         softly.assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
@@ -442,7 +475,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(refusal)
                     .as("the provider read nothing for this workspace's credential, so its Add is refused")
                     .isNotNull();
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(refused.getId(), path))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            refused.getId(), WorkspaceTestFixtures.sourceId(refused.getId()), path))
                     .as("no monitor of the refused workspace")
                     .isEmpty();
             softly.assertThat(repositories.findAllByWorkspaceMonitors(refused.getId()))
@@ -460,7 +494,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(disclosed)
                     .as("the refused workspace's item directory names none of the shared work")
                     .doesNotContain(MARKER, Objects.requireNonNull(shared.getHtmlUrl()));
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(authorized.getId(), path))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            authorized.getId(), WorkspaceTestFixtures.sourceId(authorized.getId()), path))
                     .as("the authorized workspace keeps its monitor")
                     .isPresent();
             softly.assertThat(repositories.findById(shared.getId()))
@@ -474,25 +509,45 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         });
     }
 
-    /** Every title, label and URL the workspace's admin item directory shows. */
-    private String directoryText(Workspace workspace) {
-        return directory.list(workspace.getId(), null, PageRequest.of(0, 100)).getContent().stream()
-                .map(ManualRepositoryAuthorityIntegrationTest::text)
-                .reduce("", (left, right) -> left + "\n" + right);
+    private void allowReader(Workspace workspace, Repository repository) {
+        var provider =
+                gitProviderRepository.findById(repository.getProviderId()).orElseThrow();
+        var user = userRepository.saveAndFlush(TestUserFactory.createUser(89107L, "directory-reader", provider));
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        ensureMembership(workspace, user, Membership.WorkspaceRole.ADMIN);
+        readerId = accountId(user);
+        var permission = provider.getType() == IdentityProviderType.GITLAB ? Permission.TRIAGE : Permission.READ;
+        transactions.executeWithoutResult(status -> WorkspaceTestFixtures.completeListing(
+                proof, repository.getId(), Duration.ZERO, Map.of(user.getId(), permission)));
     }
 
-    private static String text(ItemRefDTO item) {
-        return item.label() + " | " + item.title() + " | " + item.url();
+    private String directoryText(Workspace workspace) {
+        var previous = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
+        if (readerId > 0)
+            context.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("member")
+                    .header("alg", "none")
+                    .subject(Long.toString(readerId))
+                    .build()));
+        SecurityContextHolder.setContext(context);
+        try {
+            return directory.list(workspace.getId(), null, PageRequest.of(0, 100)).getContent().stream()
+                    .map(item -> item.reference().toString())
+                    .collect(Collectors.joining("\n"));
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
     }
 
     private Workspace gitLabWorkspace(String slug, User owner, IdentityProvider source) {
         Workspace workspace = createWorkspace(slug, slug, "shared-org", AccountType.ORG, owner);
-        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         Connection unsaved = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(source.getServerUrl(), 42L, null));
+        ConnectionFixtures.confirmRoot(unsaved, new Connection.Root(42L, AccountType.ORG, "shared-org", null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
         ConnectionFixtures.connect(connectionLifecycle, connection);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         return workspace;
     }
 

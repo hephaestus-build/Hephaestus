@@ -50,7 +50,7 @@ class GitLabFirstSourceRules implements FirstSourceRules {
         if (links != 1) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Connect exactly one GitLab account on this instance before creating a workspace.");
+                    "Connect exactly one GitLab account on this instance before you connect a group.");
         }
     }
 

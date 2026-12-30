@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
@@ -14,18 +15,10 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { formatCalendarDate } from "@/lib/dates";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
-import type { ProviderType } from "@/lib/provider/provider-terms";
-import { capitalise } from "@/lib/text";
-import {
-	ACTIVITY_CATEGORY_DEFS,
-	ACTIVITY_KIND_DEFS,
-	type ActivityCategory,
-	type ActivityCategoryDef,
-} from "./activity-kind-defs";
+import { activityCategory, requestNoun, type ActivityCategoryDef } from "./activity-kind-defs";
 import { contributionsNote, type PeopleRow } from "./activity-people-rows";
-import { categoryLevel } from "./activity-search";
+import { type ActivityCategory, categoryLevel } from "./activity-search";
 import { contributionWeekRows } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
 import { publicActivitySpanLabel } from "./public-person-activity";
@@ -43,44 +36,43 @@ interface Total {
 /** The seven published totals and exact weekly contribution values, with work-kind drilldowns. */
 export function PublicPersonSummary({
 	row,
-	providerType,
 	stale,
 	span,
 }: {
 	row: Pick<PeopleRow, "counts" | "weeks">;
-	providerType: ProviderType;
 	stale: boolean;
 	span: { from: Date; to: Date };
 }) {
-	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
+	const grammar = useActivityGrammar();
+	const change = requestNoun(grammar);
 	const { counts } = row;
 	const spanLabel = publicActivitySpanLabel(span.from, span.to);
 	const others: Total[] = [
 		{
-			title: capitalise(pullRequests),
+			title: activityCategory("pull-requests", grammar).label,
 			category: "pull-requests",
 			value: counts.pullRequestsMerged,
-			qualifier: ACTIVITY_CATEGORY_DEFS["pull-requests"].headline.qualifier,
+			qualifier: "merged",
 			secondary: { count: counts.pullRequestsOpened, label: "opened" },
-			mark: ACTIVITY_CATEGORY_DEFS["pull-requests"],
+			mark: activityCategory("pull-requests", grammar),
 		},
 		{
 			title: "Reviews",
 			category: "reviews",
 			value: counts.pullRequestsReviewed,
-			qualifier: `distinct ${pullRequests}`,
+			qualifier: `distinct ${change.many}`,
 			secondary: {
 				count: counts.peopleHelped,
 				label: `${counts.peopleHelped === 1 ? "person" : "people"} helped`,
 			},
-			mark: ACTIVITY_CATEGORY_DEFS.reviews,
+			mark: activityCategory("reviews", grammar),
 		},
 		{
 			title: "Issues",
 			category: "issues",
 			value: counts.issuesOpened,
 			qualifier: "opened",
-			mark: ACTIVITY_KIND_DEFS.ISSUE_OPENED,
+			mark: activityCategory("issues", grammar),
 		},
 	];
 	return (
@@ -113,18 +105,18 @@ export function PublicPersonSummary({
 									bucket="WEEK"
 									span={span}
 									name="Contributions"
-									fill={ACTIVITY_TONES.accent.fill}
+									fill="var(--color-chart-3)"
 								/>
 							)}
 						</StatTile>
 					</li>
 					{others.map((total) => (
 						<li key={total.title} className="flex">
-							<TotalTile total={total} providerType={providerType} />
+							<TotalTile total={total} />
 						</li>
 					))}
 				</ul>
-				<p className="text-xs text-muted-foreground">{contributionsNote(providerType)}</p>
+				<p className="text-xs text-muted-foreground">{contributionsNote(requestNoun(grammar))}</p>
 			</div>
 			<Collapsible>
 				<CollapsibleSummary>Show weekly contributions</CollapsibleSummary>
@@ -150,9 +142,8 @@ export function PublicPersonSummary({
 						</Table>
 					)}
 					<p className="text-xs text-muted-foreground">
-						Only active weeks appear. If you review the same{" "}
-						{itemKindNoun(ITEM_KIND.pullRequest, 1, providerType)} in several weeks, it counts once
-						per week and once in the total.
+						Only active weeks appear. If you review the same {change.one} in several weeks, it
+						counts once per week and once in the total.
 					</p>
 				</CollapsibleContent>
 			</Collapsible>
@@ -161,10 +152,10 @@ export function PublicPersonSummary({
 }
 
 /** One total's tile, muted at zero as a member's tile with nothing behind it is. */
-function TotalTile({ total, providerType }: { total: Total; providerType: ProviderType }) {
+function TotalTile({ total }: { total: Total }) {
 	const { title, value, qualifier, secondary, mark, category } = total;
 	const active = value > 0 || (secondary !== undefined && secondary.count > 0);
-	const Icon = mark?.icon(providerType);
+	const Icon = mark?.icon;
 	const card = (
 		<StatTile
 			variant={active ? "interactive" : "muted"}
@@ -173,10 +164,7 @@ function TotalTile({ total, providerType }: { total: Total; providerType: Provid
 				mark !== undefined && (
 					<Icon
 						size={16}
-						className={cn(
-							"shrink-0",
-							active ? ACTIVITY_TONES[mark.tone].text : "text-muted-foreground",
-						)}
+						className={cn("shrink-0", active ? ACTIVITY_TONES[mark.tone] : "text-muted-foreground")}
 					/>
 				)
 			}

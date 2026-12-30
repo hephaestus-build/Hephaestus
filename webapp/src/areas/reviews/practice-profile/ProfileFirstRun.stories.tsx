@@ -2,8 +2,8 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
-import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
-import { WorkProviderContext } from "@/lib/work-provider-context";
+import { firstReviewLinks } from "@/integrations/items/first-review-links";
+import { WorkOptionsContext } from "@/lib/work-options";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
@@ -70,7 +70,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
 		await expect(canvas.getByText("A review of your work can start when:")).toBeVisible();
 		await expect(canvas.getByText(/ready for review$/u)).toBeVisible();
-		await expect(canvas.getByText(/also depend on repository/u)).toBeVisible();
+		await expect(canvas.getByText(/also depend on workspace/u)).toBeVisible();
 		await expect(
 			canvas.getByText(/problems with the same practice in at least two pieces of your work/u),
 		).toBeVisible();
@@ -81,11 +81,11 @@ export const Default = meta.story({
 	},
 });
 
-/** An event this build does not know says nothing, rather than its wire name. */
+/** A server event without a label stays visible without exposing its wire name. */
 export const UnknownEventsOnly = meta.story({
 	args: { readiness: { ...READY, events: ["scm.release.published"] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("A review of your work can start when:")).toBeNull();
+		await expect(canvas.getByText("another configured event occurs")).toBeVisible();
 		await expect(canvas.queryByText(/scm\./u)).toBeNull();
 	},
 });
@@ -170,7 +170,7 @@ export const FirstReviewRunning = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /#12/u })).toHaveAttribute(
 			"href",
-			pullRequest(12).url ?? "",
+			pullRequest(12).reference.url ?? "",
 		);
 	},
 });
@@ -237,9 +237,24 @@ export const NotEligible = meta.story({
 export const GitLabWork = meta.story({
 	decorators: [
 		(Story) => (
-			<WorkProviderContext value="GITLAB">
+			<WorkOptionsContext
+				value={[
+					{
+						provider: "GITLAB",
+						kind: "scm.pull_request",
+						group: "Code changes",
+						sources: [],
+						events: [],
+						roles: [],
+						peopleRoles: [],
+						onWork: [],
+						name: { one: "merge request", many: "merge requests" },
+						part: { one: "line", many: "lines" },
+					},
+				]}
+			>
 				<Story />
-			</WorkProviderContext>
+			</WorkOptionsContext>
 		),
 	],
 	play: async ({ canvas }) => {

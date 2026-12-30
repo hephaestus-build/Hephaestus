@@ -671,7 +671,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldAdmitOnlyProgramsWhenTheBudgetIsSpent() {
         var review = itemReview();
         long program = another(review, List.of());
-        when(budget.canRequest(review.workspace(), ReviewKind.ITEM, null)).thenReturn(false);
+        when(budget.canRequest(review.workspace())).thenReturn(false);
         var request = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
@@ -814,8 +814,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .version(new ItemVersion("selected-version", null))
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
-        when(budget.canRequest(workspace, ReviewKind.TRIAL, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -843,7 +843,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -984,7 +983,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         row = repositories.saveAndFlush(row);
         monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, row.getNameWithOwner(), row.getNativeId()));
-        return writer.upsert(new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, row.getId(), null, null));
+        return writer.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, row.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
     }
 
     private ReviewRequest scan(UUID key) {

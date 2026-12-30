@@ -8,8 +8,22 @@
         "item": {
           "id": "4711",
           "kind": "scm.repository",
-          "label": "acme/shop",
-          "title": "acme/shop"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "4711",
+            "kind": "scm.repository",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop",
+            "title": "acme/shop"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "REQUEST",
@@ -116,8 +130,22 @@
         "item": {
           "id": "4711",
           "kind": "scm.repository",
-          "label": "acme/shop",
-          "title": "acme/shop"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "4711",
+            "kind": "scm.repository",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop",
+            "title": "acme/shop"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "REQUEST",
@@ -263,8 +291,22 @@
         "item": {
           "id": "4711",
           "kind": "scm.repository",
-          "label": "acme/shop",
-          "title": "acme/shop"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "4711",
+            "kind": "scm.repository",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop",
+            "title": "acme/shop"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "SCHEDULE",
@@ -375,8 +417,22 @@
         "item": {
           "id": "4711",
           "kind": "scm.repository",
-          "label": "acme/shop",
-          "title": "acme/shop"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "4711",
+            "kind": "scm.repository",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop",
+            "title": "acme/shop"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "SCHEDULE",
@@ -528,8 +584,22 @@
           "id": "5150",
           "kind": "scm.pull_request",
           "parentId": "4711",
-          "label": "acme/shop#42",
-          "title": "Pay with a saved card"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "5150",
+            "kind": "scm.pull_request",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop#42",
+            "title": "Pay with a saved card"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "EVENT",
@@ -602,8 +672,22 @@
           "id": "5150",
           "kind": "scm.pull_request",
           "parentId": "4711",
-          "label": "acme/shop#42",
-          "title": "Pay with a saved card"
+          "reference": {
+            "availability": "AVAILABLE",
+            "id": "5150",
+            "kind": "scm.pull_request",
+            "origin": {
+              "sourceKey": "1",
+              "provider": "GITHUB",
+              "name": "GitHub"
+            },
+            "noun": {
+              "one": "work",
+              "many": "work"
+            },
+            "nativeLabel": "acme/shop#42",
+            "title": "Pay with a saved card"
+          }
         },
         "itemVersion": "4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b",
         "origin": "EVENT",
@@ -700,7 +784,9 @@
         "item": {
           "id": "9001",
           "kind": "design.board",
-          "label": "Captured board"
+          "reference": {
+            "availability": "UNAVAILABLE"
+          }
         },
         "itemVersion": null,
         "origin": "REQUEST",
@@ -755,7 +841,9 @@
         "item": {
           "id": "9001",
           "kind": "design.board",
-          "label": "Captured board"
+          "reference": {
+            "availability": "UNAVAILABLE"
+          }
         },
         "itemVersion": null,
         "origin": "REQUEST",
@@ -834,7 +922,9 @@
         "item": {
           "id": "9001",
           "kind": "design.board",
-          "label": "Captured board"
+          "reference": {
+            "availability": "UNAVAILABLE"
+          }
         },
         "itemVersion": null,
         "origin": "REQUEST",
@@ -889,7 +979,9 @@
         "item": {
           "id": "9001",
           "kind": "design.board",
-          "label": "Captured board"
+          "reference": {
+            "availability": "UNAVAILABLE"
+          }
         },
         "itemVersion": null,
         "origin": "REQUEST",

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { integrationRoute } from "@/areas/workspaces/vocabulary/work-source-setup";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 
 import {
 	getMemberOnboardingOptions,
@@ -9,12 +11,12 @@ import {
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStartedList";
-import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
-import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { firstReviewContent } from "@/integrations/items/first-review";
+import { firstReviewLinks } from "@/integrations/items/first-review-links";
 import { queryLoadState } from "@/lib/panel-state";
-import { useWorkProvider } from "@/lib/work-provider-context";
+import { useWorkOptions } from "@/lib/work-options";
 
 /**
  * Get started for the reader in one workspace, from the member onboarding read, where practices are
@@ -31,7 +33,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	const workspaceName = workspace?.displayName ?? workspaceSlug;
 	// From the reader's own membership: a read of an admin page would ask an admin for a passkey step-up.
 	const { isAdmin } = useWorkspaceAccess();
-	const provider = useWorkProvider();
+	const options = useWorkOptions();
 	// The workspace layout holds this read already.
 	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	// No poll of its own: the Practice profile polls the same read, and the list follows it there.
@@ -74,7 +76,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 										reviewed: false,
 										...firstReviewLinks({ workspaceSlug, isAdmin, returnTo: here }),
 									},
-									provider,
+									options,
 								),
 				}
 			: undefined,
@@ -97,25 +99,18 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 			...(isAdmin
 				? {
 						adminSetup: <Link to="/w/$workspaceSlug/admin/settings" params={{ workspaceSlug }} />,
-						adminIntegration: (providerType: string) =>
-							adminIntegrationLink(workspaceSlug, providerType),
+						adminIntegration: (reference: ProviderReference) => (
+							<Link
+								to={
+									isVisibleReference(reference)
+										? (integrationRoute(reference) ?? "/w/$workspaceSlug/admin/integrations")
+										: "/w/$workspaceSlug/admin/onboarding"
+								}
+								params={{ workspaceSlug }}
+							/>
+						),
 					}
 				: {}),
 		},
 	});
-}
-
-/** Where an admin repairs a required integration: its own page, or member onboarding for one that is gone. */
-function adminIntegrationLink(workspaceSlug: string, providerType: string) {
-	switch (providerType) {
-		case "SLACK": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={{ workspaceSlug }} />;
-		}
-		case "OUTLINE": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={{ workspaceSlug }} />;
-		}
-		default: {
-			return <Link to="/w/$workspaceSlug/admin/onboarding" params={{ workspaceSlug }} />;
-		}
-	}
 }

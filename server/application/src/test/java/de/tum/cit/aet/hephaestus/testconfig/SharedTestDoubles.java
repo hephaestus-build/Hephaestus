@@ -120,7 +120,8 @@ public class SharedTestDoubles {
             case "collectionDeleted" -> OutlineContent.Deletion.UNKNOWN;
             case "text" ->
                 switch ((OutlineContent.Part) call.getArgument(1)) {
-                    case ARCHIVE, DOCUMENTS, TREE -> new OutlineContent.Text("[]");
+                    case ARCHIVE, DOCUMENTS -> new OutlineContent.Listing(List.of());
+                    case TREE -> new OutlineContent.Text("[]");
                     case null, default -> OutlineContent.Absent.INSTANCE;
                 };
             default -> Answers.RETURNS_DEFAULTS.answer(call);

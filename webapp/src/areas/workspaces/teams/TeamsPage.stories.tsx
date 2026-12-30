@@ -1,5 +1,6 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -12,9 +13,13 @@ import { TeamsPage } from "./TeamsPage";
 const mockTeams: TeamInfo[] = [
 	{
 		id: 1,
-		name: "Frontend",
-		description: "",
-		htmlUrl: "https://github.com/orgs/example/teams/frontend",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "1",
+			title: "Frontend",
+			url: "https://github.com/orgs/example/teams/frontend",
+		}),
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 2,
@@ -27,25 +32,41 @@ const mockTeams: TeamInfo[] = [
 			{
 				id: 1,
 				login: "johndoe",
-				name: "John Doe",
-				avatarUrl: storyAvatar(1),
-				htmlUrl: "https://github.com/johndoe",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "1",
+					nativeLabel: "johndoe",
+					title: "John Doe",
+					url: "https://github.com/johndoe",
+					avatarUrl: storyAvatar(1),
+				}),
 			},
 			{
 				id: 2,
 				login: "janedoe",
-				name: "Jane Doe",
-				avatarUrl: storyAvatar(2),
-				htmlUrl: "https://github.com/janedoe",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "2",
+					nativeLabel: "janedoe",
+					title: "Jane Doe",
+					url: "https://github.com/janedoe",
+					avatarUrl: storyAvatar(2),
+				}),
 			},
 		],
 		hidden: false,
 	},
 	{
 		id: 2,
-		name: "Backend",
-		description: "",
-		htmlUrl: "https://github.com/orgs/example/teams/backend",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "2",
+			title: "Backend",
+			url: "https://github.com/orgs/example/teams/backend",
+		}),
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 1,
@@ -58,18 +79,28 @@ const mockTeams: TeamInfo[] = [
 			{
 				id: 3,
 				login: "bobsmith",
-				name: "Bob Smith",
-				avatarUrl: storyAvatar(3),
-				htmlUrl: "https://github.com/bobsmith",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "3",
+					nativeLabel: "bobsmith",
+					title: "Bob Smith",
+					url: "https://github.com/bobsmith",
+					avatarUrl: storyAvatar(3),
+				}),
 			},
 		],
 		hidden: false,
 	},
 	{
 		id: 3,
-		name: "DevOps",
-		description: "",
-		htmlUrl: "https://github.com/orgs/example/teams/devops",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "3",
+			title: "DevOps",
+			url: "https://github.com/orgs/example/teams/devops",
+		}),
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 0,
@@ -83,9 +114,13 @@ const mockTeams: TeamInfo[] = [
 	},
 	{
 		id: 4,
-		name: "Hidden Team",
-		description: "",
-		htmlUrl: "https://github.com/orgs/example/teams/hidden",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "4",
+			title: "Hidden Team",
+			url: "https://github.com/orgs/example/teams/hidden",
+		}),
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 1,
@@ -98,18 +133,29 @@ const mockTeams: TeamInfo[] = [
 			{
 				id: 4,
 				login: "hiddenuser",
-				name: "Hidden User",
-				avatarUrl: storyAvatar(4),
-				htmlUrl: "https://github.com/hiddenuser",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "4",
+					nativeLabel: "hiddenuser",
+					title: "Hidden User",
+					url: "https://github.com/hiddenuser",
+					avatarUrl: storyAvatar(4),
+				}),
 			},
 		],
 		hidden: true,
 	},
 	{
 		id: 5,
-		name: "Platform",
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "team",
+			id: "5",
+			title: "Platform",
+			url: "https://github.com/orgs/example/teams/platform",
+		}),
 		description: "Shared platform engineering",
-		htmlUrl: "https://github.com/orgs/example/teams/platform",
 		organization: "example",
 		privacy: "SECRET",
 		membershipCount: 1,
@@ -122,9 +168,15 @@ const mockTeams: TeamInfo[] = [
 			{
 				id: 5,
 				login: "plat-dev",
-				name: "Platform Dev",
-				avatarUrl: storyAvatar(5),
-				htmlUrl: "https://github.com/plat-dev",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: "5",
+					nativeLabel: "plat-dev",
+					title: "Platform Dev",
+					url: "https://github.com/plat-dev",
+					avatarUrl: storyAvatar(5),
+				}),
 			},
 		],
 		hidden: false,
@@ -191,7 +243,7 @@ export const RefreshFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
-		await expect(canvas.getByRole("heading", { level: 2, name: "Frontend" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: /Frontend/u })).toBeVisible();
 	},
 });
 
@@ -209,7 +261,7 @@ export const RetryingRefresh = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("heading", { level: 2, name: "Frontend" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: /Frontend/u })).toBeVisible();
 	},
 });
 
@@ -219,7 +271,12 @@ export const MobileHierarchy = meta.story({
 			team.id === 5
 				? {
 						...team,
-						name: "Developer experience and platform enablement",
+						reference: exampleReference({
+							kind: "team",
+							provider: "GITHUB",
+							id: "5",
+							title: "Developer experience and platform enablement",
+						}),
 					}
 				: team,
 		),
@@ -245,7 +302,7 @@ export const TeamLinkGlides = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
-		await followTeamLink(canvas.getByRole("heading", { name: "Platform" }), "smooth");
+		await followTeamLink(canvas.getByRole("heading", { name: /Platform/u }), "smooth");
 	},
 });
 
@@ -254,7 +311,7 @@ export const TeamLinkUnderReducedMotion = meta.story({
 	beforeEach: teamScroll.beforeEach(true),
 	play: async ({ canvas }) => {
 		// The root scroll-behavior e2e test proves that auto jumps under reduced motion.
-		await followTeamLink(canvas.getByRole("heading", { name: "Platform" }), "auto");
+		await followTeamLink(canvas.getByRole("heading", { name: /Platform/u }), "auto");
 	},
 });
 

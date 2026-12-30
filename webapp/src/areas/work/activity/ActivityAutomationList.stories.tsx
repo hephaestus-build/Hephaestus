@@ -16,10 +16,9 @@ const meta = preview.meta({
 /** In name order, with no position, and each says why it is automation. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
-			"dependabot[bot]",
-			"Release Robot",
-		]);
+		await expect(
+			canvas.getAllByRole("link").map((link) => link.querySelector("bdi")?.textContent),
+		).toStrictEqual(["dependabot[bot]", "Release Robot"]);
 		await expect(canvas.getByText("Bot")).toBeVisible();
 		await expect(canvas.getByText("Treated as automation")).toBeVisible();
 	},

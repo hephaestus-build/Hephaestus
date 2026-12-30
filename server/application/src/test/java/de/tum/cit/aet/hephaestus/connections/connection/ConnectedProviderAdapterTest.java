@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -16,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SettingsRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
@@ -23,25 +23,27 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.LinkableConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.Listing;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 5L;
-    private static final Set<IntegrationKind> KINDS = Set.of(IntegrationKind.values());
+    private static final Set<IntegrationKind> KINDS = IntegrationKind.linked().collect(Collectors.toSet());
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
     @Mock
@@ -56,21 +58,26 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     @Mock
     private IntegrationCatalog tools;
 
+    private final SystemSecrets secrets = TestSystemSecrets.systemSecrets(TestSystemSecrets.DEFAULT_KEY);
     private ConnectedProviderAdapter adapter;
 
     @BeforeEach
     void setUp() {
         adapter = new ConnectedProviderAdapter(
-                sources, new RepositorySourceQuery(sources, identityProviders), connections, tools);
+                sources,
+                new RepositorySourceQuery(sources, identityProviders, connections, tools),
+                connections,
+                tools,
+                secrets);
         lenient().when(tools.readableKinds()).thenReturn(KINDS);
     }
 
     @Test
     void aGitHubAppNamesItsServer() {
-        active(gitHubApp(1L, 7L));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
 
-        assertThat(adapter.find(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://github.com"));
+        assertThat(adapter.activeSources(WORKSPACE))
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"));
     }
 
     @Test
@@ -78,39 +85,116 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(connections.findActiveWorkspaceConfigs(List.of(5L, 6L, 7L), KINDS))
                 .thenReturn(List.of(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(6L, IntegrationKind.GITHUB)));
 
-        assertThat(adapter.findAll(List.of(5L, 6L, 7L)))
-                .containsOnlyKeys(5L, 6L, 7L)
-                .extractingFromEntries(entry -> entry.getValue().kind())
-                .containsExactlyInAnyOrder(IntegrationKind.GITLAB, null, null);
+        var listings = adapter.findAll(List.of(5L, 6L, 7L));
+        assertThat(listings).containsOnlyKeys(5L, 6L, 7L);
+        assertThat(Objects.requireNonNull(listings.get(5L)).soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
+        assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
-    /** Settings of another provider name no source, but the row still counts as a second active connection. */
-    @ParameterizedTest
-    @EnumSource(names = {"GITHUB", "GITLAB"})
-    void shouldChooseNoneOfTwoActiveSourcesOfOneWorkspace(IntegrationKind second) {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L), KINDS))
-                .thenReturn(List.of(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(5L, second)));
+    @Test
+    void shouldNameEachConnectionWhenSeveralAreActive() {
+        when(sources.activeSources(WORKSPACE))
+                .thenReturn(List.of(gitHubApp(1L, 7L), gitLab(2L, 3L, SELF_HOSTED_GITLAB)));
+        assertThat(adapter.activeSources(WORKSPACE))
+                .containsExactly(
+                        new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"),
+                        new ConnectedProvider.Provider(2L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB));
+    }
 
-        assertThatThrownBy(() -> adapter.findAll(List.of(5L)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(SourceConnectionReader.TWO_ACTIVE);
+    @Test
+    void shouldListBothSourcesWithoutPickingOneForTheInstanceOverview() {
+        when(connections.findActiveWorkspaceConfigs(List.of(5L), KINDS))
+                .thenReturn(List.of(
+                        gitLabRow(5L, IntegrationKind.GITLAB),
+                        new WorkspaceConfigRow(
+                                12L,
+                                5L,
+                                IntegrationKind.GITHUB,
+                                null,
+                                new GitHubPatConfig("https://code.example.org:8443"))));
+        var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
+        assertThat(listing.soleScmKind()).isNull();
+        assertThat(listing.scmKinds()).containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.GITHUB);
+        assertThat(listing.sites())
+                .containsExactlyInAnyOrder(
+                        ProviderReference.Origin.connection(11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                .tool(null, false),
+                        ProviderReference.Origin.connection(
+                                        12L, IntegrationKind.GITHUB, "https://code.example.org:8443")
+                                .tool(null, false));
+        verify(connections).findActiveWorkspaceConfigs(any(), any());
+    }
+
+    @Test
+    void shouldKeepTheGroupNamesOnTwoSourcesAtTheSameHost() {
+        when(connections.findActiveWorkspaceConfigs(List.of(WORKSPACE), KINDS))
+                .thenReturn(List.of(
+                        new WorkspaceConfigRow(
+                                11L,
+                                WORKSPACE,
+                                IntegrationKind.GITLAB,
+                                "lab/robotics",
+                                new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null)),
+                        new WorkspaceConfigRow(
+                                12L,
+                                WORKSPACE,
+                                IntegrationKind.GITLAB,
+                                "lab/graphics",
+                                new GitLabConfig(SELF_HOSTED_GITLAB, 43L, null))));
+        var listing = Objects.requireNonNull(adapter.findAll(List.of(WORKSPACE)).get(WORKSPACE));
+        assertThat(listing.activitySources())
+                .containsExactlyInAnyOrder(
+                        ProviderReference.Origin.connection(11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                .activityTool("lab/robotics", secrets),
+                        ProviderReference.Origin.connection(12L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                .activityTool("lab/graphics", secrets));
+    }
+
+    @Test
+    void shouldKeepAnActiveSourceWithoutGrantingBrowserAccessToAnHttpSite() {
+        when(connections.findActiveWorkspaceConfigs(List.of(5L), KINDS))
+                .thenReturn(List.of(new WorkspaceConfigRow(
+                        12L,
+                        5L,
+                        IntegrationKind.GITLAB,
+                        null,
+                        new GitLabConfig("http://gitlab.example.org", 42L, null))));
+        var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
+        assertThat(listing.soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
+        assertThat(listing.sites()).isEmpty();
+        assertThat(listing.activitySources())
+                .containsExactly(
+                        ProviderReference.Origin.connection(12L, IntegrationKind.GITLAB, "http://gitlab.example.org")
+                                .activityTool(null, secrets));
     }
 
     @Test
     void shouldKeepTheLinkHostsOfAWorkspaceWithoutAProvider() {
         when(connections.findActiveWorkspaceConfigs(List.of(1L, 2L), KINDS))
                 .thenReturn(List.of(
-                        new WorkspaceConfigRow(11L, 1L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null)),
                         new WorkspaceConfigRow(
-                                11L, 1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", null)),
-                        new WorkspaceConfigRow(11L, 2L, IntegrationKind.FIGMA, new TestTool.Settings(null))));
+                                11L, 1L, IntegrationKind.SLACK, null, new SlackConfig("T1", "Team", null)),
+                        new WorkspaceConfigRow(
+                                11L,
+                                1L,
+                                IntegrationKind.OUTLINE,
+                                null,
+                                new OutlineConfig("https://docs.example.org", null)),
+                        new WorkspaceConfigRow(11L, 2L, IntegrationKind.FIGMA, null, new TestTool.Settings(null))));
 
         assertThat(adapter.findAll(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         1L,
-                        new Listing(null, Set.of("slack.com", ".slack.com", "docs.example.org")),
+                        new Listing(
+                                Set.of("slack.com", ".slack.com", "docs.example.org"),
+                                Set.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(new ConnectedProvider.TeamSource(
+                                        11L, IntegrationKind.SLACK, "https://slack.com", "T1", "Team"))),
                         2L,
-                        new Listing(null, Set.of())));
+                        new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any(), any());
     }
 
@@ -119,15 +203,33 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(connections.findActiveWorkspaceConfigs(List.of(3L, 4L), KINDS))
                 .thenReturn(List.of(
                         new WorkspaceConfigRow(
-                                11L, 3L, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com")),
+                                11L, 3L, IntegrationKind.GITHUB, null, new GitHubPatConfig("https://github.com")),
                         gitLabRow(4L, IntegrationKind.GITLAB)));
 
         assertThat(adapter.findAll(List.of(3L, 4L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         3L,
-                        new Listing(IntegrationKind.GITHUB, Set.of("github.com")),
+                        new Listing(
+                                Set.of("github.com"),
+                                Set.of(IntegrationKind.GITHUB),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITHUB, "https://github.com")
+                                        .tool(null, false)),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITHUB, "https://github.com")
+                                        .activityTool(null, secrets)),
+                                List.of()),
                         4L,
-                        new Listing(IntegrationKind.GITLAB, Set.of("gitlab.example.org"))));
+                        new Listing(
+                                Set.of("gitlab.example.org"),
+                                Set.of(IntegrationKind.GITLAB),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                        .tool(null, false)),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                        .activityTool(null, secrets)),
+                                List.of())));
     }
 
     @Test
@@ -137,15 +239,15 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     }
 
     private static WorkspaceConfigRow gitLabRow(long workspaceId, IntegrationKind kind) {
-        return new WorkspaceConfigRow(11L, workspaceId, kind, new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null));
+        return new WorkspaceConfigRow(11L, workspaceId, kind, null, new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null));
     }
 
     @Test
     void aTokenConnectionNamesItsServer() {
-        active(gitHubToken(1L, "https://ghe.example.org"));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubToken(1L, "https://ghe.example.org")));
 
-        assertThat(adapter.find(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://ghe.example.org"));
+        assertThat(adapter.activeSources(WORKSPACE))
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://ghe.example.org"));
     }
 
     @Test
@@ -159,20 +261,19 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldSayWhenOnlyTheActiveSourceConnectionWasMade() {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
-        assertThat(adapter.findConnectedAt(WORKSPACE)).isEmpty();
+        assertThat(adapter.findConnectedAt(WORKSPACE, 2L)).isEmpty();
 
-        active(gitHubApp(1L, 7L));
+        when(sources.findActive(WORKSPACE, 1L)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
         var made = Instant.parse("2026-03-01T00:00:00Z");
         when(connections.findCreatedAt(1L, WORKSPACE)).thenReturn(Optional.of(made));
-        assertThat(adapter.findConnectedAt(WORKSPACE)).contains(made);
+        assertThat(adapter.findConnectedAt(WORKSPACE, 1L)).contains(made);
     }
 
     @Test
     void aWorkspaceWithoutASourceNamesNothing() {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        assertThat(adapter.find(WORKSPACE)).isEmpty();
+        assertThat(adapter.activeSources(WORKSPACE)).isEmpty();
         assertThat(adapter.findIdentityProviderId(WORKSPACE)).isEmpty();
         verifyNoInteractions(identityProviders);
     }

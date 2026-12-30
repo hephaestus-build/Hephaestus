@@ -1,6 +1,8 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewAccounts } from "./fixtures";
 
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { SheetHistory, SheetStatusLine, SheetTechnical } from "./RecordSheet";
@@ -17,7 +19,7 @@ const meta = preview.meta({
 		events: [
 			{ key: "delivered", at: minutesBefore(5), title: "Delivered as a summary comment" },
 			{ key: "created", at: minutesBefore(60), title: "Review created" },
-			{ key: "unknown", at: undefined, title: "Marked incorrect", by: "Ada Lovelace" },
+			{ key: "unknown", at: undefined, title: "Marked incorrect", by: reviewAccounts.ada },
 		],
 		now: "The feedback stands as delivered.",
 	},
@@ -33,7 +35,7 @@ export const History = meta.story({
 		for (const [index, title] of titles.entries()) {
 			await expect(events[index]).toHaveTextContent(title);
 		}
-		canvas.getByText("by Ada Lovelace");
+		await expect(events[2]).toHaveTextContent(/by Ada Lovelace.*ada.*ada\.lovelace/u);
 		canvas.getByText("The feedback stands as delivered.");
 	},
 });
@@ -57,16 +59,23 @@ export const StatusLine = meta.story({
 
 /** A fact that carries text to copy gets a button named for it; one without gets none. */
 export const Technical = meta.story({
+	beforeEach: () => {
+		forgetSectionFold("record-sheet-story");
+		return () => forgetSectionFold("record-sheet-story");
+	},
 	render: () => (
 		<SheetTechnical
 			foldKey="record-sheet-story"
+			defaultOpen={false}
 			facts={[
 				{ label: "Review ID", value: <code>8f2c0d1e</code>, copy: "8f2c0d1e" },
 				{ label: "Runner", value: "agent-3" },
 			]}
 		/>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy review id" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Technical" }));
 		canvas.getByRole("button", { name: "Copy review id" });
 		await expect(canvas.getAllByRole("button", { name: /^Copy/u })).toHaveLength(1);
 	},

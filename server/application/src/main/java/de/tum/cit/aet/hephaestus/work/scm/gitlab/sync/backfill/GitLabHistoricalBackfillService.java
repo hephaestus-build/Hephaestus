@@ -4,7 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -23,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,7 +67,7 @@ public class GitLabHistoricalBackfillService {
     private final GitLabProjectAdmission admission;
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
-    private final WorkspaceActorSelector actorSelector;
+    private final RepositorySources repositorySources;
     private final @Nullable GitLabIssueSyncService issueSync;
     private final @Nullable GitLabMergeRequestSyncService mrSync;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -82,7 +83,7 @@ public class GitLabHistoricalBackfillService {
     public GitLabHistoricalBackfillService(
             SyncTargetProvider syncTargetProvider,
             RepositoryRepository repositoryRepository,
-            WorkspaceActorSelector actorSelector,
+            RepositorySources repositorySources,
             @Nullable GitLabIssueSyncService issueSync,
             @Nullable GitLabMergeRequestSyncService mrSync,
             SyncSchedulerProperties syncSchedulerProperties,
@@ -92,7 +93,7 @@ public class GitLabHistoricalBackfillService {
             GitLabProjectAdmission admission) {
         this.syncTargetProvider = syncTargetProvider;
         this.repositoryRepository = repositoryRepository;
-        this.actorSelector = actorSelector;
+        this.repositorySources = repositorySources;
         this.issueSync = issueSync;
         this.mrSync = mrSync;
         this.syncSchedulerProperties = syncSchedulerProperties;
@@ -127,11 +128,13 @@ public class GitLabHistoricalBackfillService {
             try {
                 if (syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) continue;
                 var repo = repositoryRepository
-                        .findByNameWithOwnerAndProviderId(target.repositoryNameWithOwner(), providerId)
+                        .findByNativeIdAndProviderId(target.nativeId(), providerId)
                         .orElseThrow(() -> new IllegalStateException("Stored repository not found"));
                 var read = admission
                         .capture(workspaceId, repo, providers)
-                        .filter(captured -> captured.monitorId() == target.id())
+                        .filter(captured -> captured.connection().connectionId()
+                                        == session.get().connectionId()
+                                && captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
                 admission.runWrite(read, () -> activityLedgerRepair.reconcileRepository(workspaceId, repo.getId()));
@@ -226,15 +229,16 @@ public class GitLabHistoricalBackfillService {
                     continue;
                 }
 
-                Optional<Repository> repoOpt = repositoryRepository.findByNameWithOwnerAndProviderId(
-                        target.repositoryNameWithOwner(), providerId);
+                Optional<Repository> repoOpt =
+                        repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
 
                 if (repoOpt.isEmpty()) continue;
                 Repository repo = repoOpt.get();
 
                 var read = admission
                         .capture(session.scopeId(), repo, providers)
-                        .filter(captured -> captured.monitorId() == target.id())
+                        .filter(captured -> captured.connection().connectionId() == session.connectionId()
+                                && captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
                 boolean worked;
@@ -255,7 +259,7 @@ public class GitLabHistoricalBackfillService {
                     // batch is bounded by ITEM count (batch-size = 25 items), not page count, so one
                     // repository's batch is a page or two of vendor I/O — seconds, not the minutes a
                     // 25-page GitHub batch takes.
-                    tally.refresh(syncTargetProvider.getSyncTargetsForScope(session.scopeId()));
+                    tally.refresh(syncTargetProvider.getSyncTargetsForScope(session.scopeId(), IntegrationKind.GITLAB));
                     handle.progress(
                             tally.itemsProcessed(),
                             tally.itemsTotal(),
@@ -549,6 +553,7 @@ public class GitLabHistoricalBackfillService {
 
     /** The provider of the active connection, including workspaces with no mirrored organization. */
     private @Nullable Long getGitLabProviderId(long workspaceId) {
-        return actorSelector.connectedProviderId(workspaceId).orElse(null);
+        return ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                .orElse(null);
     }
 }

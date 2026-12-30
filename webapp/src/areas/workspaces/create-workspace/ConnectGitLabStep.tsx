@@ -1,5 +1,6 @@
 import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -12,6 +13,7 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
+import { Mark as GitLabMark } from "@/integrations/gitlab/components/Mark";
 import { problemDetailOf, problemKindOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { useWizard } from "./wizard-context";
@@ -46,7 +48,10 @@ export function ConnectGitLabStep({
 	return (
 		<div className="flex flex-col gap-4">
 			<Field>
-				<FieldLabel>GitLab instance</FieldLabel>
+				<FieldLabel>
+					<GitLabMark aria-hidden size={16} className="shrink-0" />
+					GitLab instance
+				</FieldLabel>
 				<Input value={state.serverUrl} disabled />
 				<FieldDescription>
 					The GitLab instance Hephaestus reads from, set by an instance admin.
@@ -92,7 +97,12 @@ export function ConnectGitLabStep({
 						<CircleCheckIcon aria-hidden="true" className="text-success" />
 						<AlertTitle>Token valid</AlertTitle>
 						<AlertDescription>
-							Authenticated as <strong>{state.tokenValidationResult.username}</strong>
+							Authenticated as{" "}
+							<AccountRef
+								provider="GITLAB"
+								name={state.tokenValidationResult.username}
+								className="font-semibold"
+							/>
 						</AlertDescription>
 					</Alert>
 				)}

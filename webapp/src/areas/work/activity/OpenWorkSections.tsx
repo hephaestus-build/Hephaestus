@@ -1,36 +1,42 @@
-import { CheckCircleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import { CircleCheckIcon } from "lucide-react";
 import { ItemGroup } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
 import type { OpenWork, WorkItem, WorkItemList } from "@/api/types.gen";
-import { GitLabCheckCircleIcon } from "@/components/icons/gitlab-icons";
 import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { groupCount } from "@/integrations/items/phrasing";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { useWorkGlyph } from "@/integrations/registry";
+import { ITEM_KIND, workNames } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 import { andList } from "@/lib/text";
 
-import { ACTIVITY_TONES, providerIcon } from "./activity-tones";
+import { ACTIVITY_TONES } from "./activity-tones";
 import {
 	AUTHORED_GROUPS,
+	bySource,
 	groupOpenWork,
 	OPEN_WORK_GROUP_DEFS,
 	OPEN_WORK_GROUPS,
 	type OpenWorkGroup,
+	type OpenWorkSource,
 } from "./open-work-groups";
 import { WorkItemRow } from "./WorkItemRow";
 
-/** One person's open work, with the login that decides which reviewer entry is theirs. */
-export type OpenWorkState = PanelState<{ openWork: OpenWork; login: string }>;
+/** One person's open work, with the viewer ID that identifies their own reviews. */
+export type OpenWorkState = PanelState<{ openWork: OpenWork }>;
 
 /**
- * "Request review" on the person's own pull requests and assigned issues, the work they may ask a
+ * "Request review" on the person's own pieces of work and assigned issues, the work they may ask a
  * review of; a request to review someone else's work never offers it.
  */
 export interface OpenWorkReviewNow {
@@ -41,23 +47,15 @@ export interface OpenWorkReviewNow {
 
 export interface OpenWorkSectionsProps {
 	state: OpenWorkState;
-	providerType: ProviderType;
 	reviewNow?: OpenWorkReviewNow;
 }
 
-const NOTHING_ICON = providerIcon(CheckCircleIcon, GitLabCheckCircleIcon);
-
 const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].counted);
 const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
+const grammar = providerGrammar({ kinds: [] });
 
-/**
- * What is open right now, grouped by the action it needs, as GitHub's pull request inbox and
- * GitLab's merge request homepage group it: review requests and pull requests returned or approved
- * first; then, folded away, what waits on someone else — a request other reviewers already covered
- * sits there, never among the work to do. Assigned issues are their own section.
- */
-export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSectionsProps) {
-	const NothingIcon = NOTHING_ICON(providerType);
+/** Review requests that other reviewers covered stay available under Waiting on others. */
+export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 	if (state.status === "error") {
 		return (
 			<Section size="lg" title="Needs you">
@@ -71,44 +69,39 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 		);
 	}
 	const ready =
-		state.status === "ready"
-			? { ...state, groups: groupOpenWork(state.openWork, state.login) }
-			: undefined;
+		state.status === "ready" ? { ...state, groups: groupOpenWork(state.openWork) } : undefined;
 	return (
-		<>
+		<ItemScope
+			items={
+				ready
+					? [...Object.values(ready.groups).flat(), ...ready.openWork.issues.content].map(
+							(work) => work.reference,
+						)
+					: []
+			}
+		>
 			<Section size="lg" title="Needs you">
 				{ready ? (
 					<div className="space-y-4">
-						<GroupLists
-							groups={COUNTED}
-							items={ready.groups}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-						/>
+						<GroupLists groups={COUNTED} items={ready.groups} reviewNow={reviewNow} />
 						{COUNTED.every((group) => ready.groups[group].length === 0) && (
 							<div className="space-y-1 text-sm text-muted-foreground">
 								<p className="flex items-center gap-2">
-									<NothingIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success.text)} />
+									<CircleCheckIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success)} />
 									Nothing needs you
 								</p>
 								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus checks your access to each repository before showing its work.</p>
+								<p>Hephaestus checks which work you can access before showing it here.</p>
 							</div>
 						)}
-						<WaitingOnOthers
-							items={ready.groups}
-							providerType={providerType}
-							login={ready.login}
-							reviewNow={reviewNow}
-						/>
+						<WaitingOnOthers items={ready.groups} reviewNow={reviewNow} />
 						<Truncation
 							lists={[
 								{ list: ready.openWork.reviewRequests, of: "your review requests" },
-								{ list: ready.openWork.teamReviewRequests, of: "your teams’ review requests" },
+								{ list: ready.openWork.teamReviewRequests, of: "your shared review requests" },
 								{
 									list: ready.openWork.pullRequests,
-									of: `your open ${itemKindNoun(ITEM_KIND.pullRequest, 2, providerType)}`,
+									of: "your open work",
 								},
 							]}
 						/>
@@ -122,8 +115,6 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 					<div className="space-y-4">
 						<WorkList
 							items={ready.openWork.issues.content}
-							providerType={providerType}
-							login={ready.login}
 							reviewNow={reviewNow}
 							empty="No assigned issues to show"
 						/>
@@ -133,42 +124,28 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 					<GroupSkeleton rows={1} />
 				)}
 			</Section>
-		</>
+		</ItemScope>
 	);
 }
 
 interface GroupListsProps {
 	groups: readonly OpenWorkGroup[];
 	items: Record<OpenWorkGroup, WorkItem[]>;
-	providerType: ProviderType;
-	login: string;
 	reviewNow?: OpenWorkReviewNow;
 }
 
 /** Each group that holds anything, as a subsection heading over its bordered list. */
-function GroupLists({ groups, items, providerType, login, reviewNow }: GroupListsProps) {
+function GroupLists({ groups, items, reviewNow }: GroupListsProps) {
 	return groups
 		.filter((group) => items[group].length > 0)
-		.map((group) => {
-			const def = OPEN_WORK_GROUP_DEFS[group];
-			const Icon = def.icon(providerType);
-			const count = items[group].length;
-			return (
-				<div key={group} className="space-y-2">
-					<h3 className={cn(sectionTitleVariants({ size: "sm" }), "flex items-center gap-2")}>
-						<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[def.tone].text)} />
-						{def.label}
-						<Badge variant="secondary">{count}</Badge>
-					</h3>
-					<WorkList
-						items={items[group]}
-						providerType={providerType}
-						login={login}
-						reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
-					/>
-				</div>
-			);
-		});
+		.map((group) => (
+			<WorkList
+				key={group}
+				group={group}
+				items={items[group]}
+				reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
+			/>
+		));
 }
 
 /**
@@ -188,8 +165,10 @@ function Truncation({ lists }: { lists: readonly { list: WorkItemList; of: strin
 
 /** What waits on someone else, folded under one count until the reader asks for it. */
 function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
-	const count = WAITING.reduce((sum, group) => sum + items[group].length, 0);
-	if (count === 0) {
+	const waiting = WAITING.flatMap((group) => items[group]);
+	const count =
+		bySource(waiting).size > 1 ? groupCount(waiting.map((item) => item.reference)) : waiting.length;
+	if (waiting.length === 0) {
 		return null;
 	}
 	return (
@@ -206,15 +185,13 @@ function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
 }
 
 function WorkList({
+	group,
 	items,
-	providerType,
-	login,
 	reviewNow,
 	empty,
 }: {
+	group?: OpenWorkGroup;
 	items: WorkItem[];
-	providerType: ProviderType;
-	login: string;
 	reviewNow?: OpenWorkReviewNow;
 	/** What an empty list says in one line; a group with nothing in it is not drawn at all. */
 	empty?: string;
@@ -222,23 +199,61 @@ function WorkList({
 	if (items.length === 0) {
 		return <p className="text-sm text-muted-foreground">{empty}</p>;
 	}
-	return (
-		<ItemGroup variant="outline" render={<ul />}>
-			{items.map((work) => (
-				<WorkItemRow
-					key={work.id}
-					work={work}
-					providerType={providerType}
-					login={login}
-					reviewNow={
-						reviewNow && {
-							onReviewNow: () => reviewNow.onReviewNow(work),
-							asking: reviewNow.requesting?.has(work.id) === true,
+	const lists = bySource(items);
+	return Array.from(lists, ([key, list]) => (
+		<div key={key} className="space-y-2">
+			<WorkHeading group={group} list={list} showSource={lists.size > 1} />
+			<ItemGroup variant="outline" render={<ul />}>
+				{list.items.map((work) => (
+					<WorkItemRow
+						key={work.id}
+						work={work}
+						reviewNow={
+							reviewNow && {
+								onReviewNow: () => reviewNow.onReviewNow(work),
+								asking: reviewNow.requesting?.has(work.id) === true,
+							}
 						}
-					}
-				/>
-			))}
-		</ItemGroup>
+					/>
+				))}
+			</ItemGroup>
+		</div>
+	));
+}
+
+function WorkHeading({
+	group,
+	list: { origin, items, ordinal },
+	showSource,
+}: {
+	group?: OpenWorkGroup;
+	list: OpenWorkSource;
+	showSource: boolean;
+}) {
+	const def = group && OPEN_WORK_GROUP_DEFS[group];
+	const Icon = useWorkGlyph(def?.kind ?? ITEM_KIND.issue, origin?.provider, def?.state);
+	let label = def?.label;
+	if (group === "team-requested" && origin) {
+		const teams = items.flatMap((item) => item.requestedTeams ?? []).map((team) => team.reference);
+		if (teams.every(isAvailableReference)) {
+			const team = workNames(teams.map(({ kind, noun }) => ({ key: kind, name: noun })));
+			if (team.one !== "work") {
+				label = `Requested from your ${team.one}`;
+			}
+		}
+	}
+	return (
+		<h3 className={cn(sectionTitleVariants({ size: "sm" }), "flex flex-wrap items-center gap-2")}>
+			{origin && (
+				<Icon aria-hidden size={16} className={cn("shrink-0", def && ACTIVITY_TONES[def.tone])} />
+			)}
+			{label}
+			<Badge variant="secondary">{groupCount(items.map((item) => item.reference))}</Badge>
+			{showSource && origin && <SourceLabel source={grammar.source(origin)} />}
+			{ordinal !== undefined && (
+				<span className="text-xs font-normal text-muted-foreground">{ordinal}</span>
+			)}
+		</h3>
 	);
 }
 

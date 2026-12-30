@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ScmDeliveryMarkersTest {
@@ -92,14 +92,12 @@ class ScmDeliveryMarkersTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
-        String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var connection = kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
+        String origin = IntegrationKind.GITHUB.equals(kind) ? "https://github.com" : "https://gitlab.example.com";
+        var connection = IntegrationKind.GITHUB.equals(kind) ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
         var connections = mock(ActiveConnections.class);
-        when(connections.findForRequests(42L)).thenReturn(Optional.of(connection));
+        when(connections.findForRequests(42L, 1L)).thenReturn(Optional.of(connection));
         when(connections.isCurrent(42L, connection.fencingToken())).thenReturn(true);
         var adapter = mock(WorkMarkerReader.class);
         when(adapter.kind()).thenReturn(kind);
@@ -126,8 +124,8 @@ class ScmDeliveryMarkersTest {
                         any());
         var reader = new ScmDeliveryMarkers(connections, List.of(adapter));
 
-        String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
-        var target = new DeliveryMarkers.WorkItem(provider + ":123#31", origin, "group/project");
+        String provider = IntegrationKind.GITHUB.equals(kind) ? "github" : "gitlab";
+        var target = new DeliveryMarkers.WorkItem(1L, provider + ":123#31", origin, "group/project");
         assertThat(reader.read(42L, target))
                 .isEqualTo(new DeliveryMarkers.Complete(List.of(new DeliveryMarkers.Marker(
                         KEY,
@@ -142,7 +140,8 @@ class ScmDeliveryMarkersTest {
                         DeliveryMarkers.NoteForm.FILE))));
         assertThat(reader.read(
                         42L,
-                        new DeliveryMarkers.WorkItem(provider + ":123#31", "https://other.example", "group/project")))
+                        new DeliveryMarkers.WorkItem(
+                                1L, provider + ":123#31", "https://other.example", "group/project")))
                 .isEqualTo(new DeliveryMarkers.Incomplete("no-binding"));
 
         for (String body :
@@ -155,6 +154,11 @@ class ScmDeliveryMarkersTest {
         authorKnown.set(false);
         assertThat(reader.read(42L, target)).isEqualTo(new DeliveryMarkers.Incomplete("author-unknown:comment"));
         assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("author-unknown:comment"));
+        when(connections.findForRequests(42L, 1L)).thenReturn(Optional.empty());
+        when(connections.findForRequests(42L, 2L))
+                .thenReturn(
+                        Optional.of(IntegrationKind.GITHUB.equals(kind) ? gitHubApp(2L, 2L) : gitLab(2L, 42L, origin)));
+        assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("no-binding"));
     }
 
     private static DeliveryMarkers.Marker marker(String nativeRef, String part) {

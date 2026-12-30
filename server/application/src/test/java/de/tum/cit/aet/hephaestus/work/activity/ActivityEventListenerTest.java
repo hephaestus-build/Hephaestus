@@ -433,7 +433,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
             ActivityTargetType targetType,
             Long targetId) {
         verify(activityEventService)
-                .record(
+                .capture(
                         eq(workspaceId),
                         eq(type),
                         any(Instant.class),

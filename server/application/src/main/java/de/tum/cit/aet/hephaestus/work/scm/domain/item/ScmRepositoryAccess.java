@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -36,8 +38,8 @@ public class ScmRepositoryAccess {
     private final GitRepositoryManager git;
     private final IdentityProviderLookup providers;
 
-    public WorkspaceConnectionRef authorize(long workspaceId, Repository repository) {
-        return authorize(workspaceId, repository, provider(repository));
+    public WorkspaceConnectionRef authorize(long workspaceId, long connectionId, Repository repository) {
+        return authorize(workspaceId, connectionId, repository, provider(repository));
     }
 
     Map<Long, IdentityProviderLookup.Provider> providersFor(Collection<Repository> rows) {
@@ -52,22 +54,23 @@ public class ScmRepositoryAccess {
     }
 
     WorkspaceConnectionRef authorize(
-            long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
-        var connection = connection(workspaceId, repository, provider);
+            long workspaceId, long connectionId, Repository repository, IdentityProviderLookup.Provider provider) {
+        var connection = connection(workspaceId, connectionId, repository, provider);
         return new WorkspaceConnectionRef(
                 connection.kind(), workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
     private ActiveConnection connection(
-            long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
+            long workspaceId, long connectionId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
         var kind = IntegrationKind.of(provider.type());
-        if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
+        if (kind == null || kind.family() != IntegrationFamily.SCM)
             throw unavailable("Repository does not belong to an SCM provider");
-        if (!repositories.isMonitored(workspaceId, repository.getId()))
+        if (!repositories.monitors(workspaceId, connectionId, repository.getId()))
             throw unavailable("Workspace does not monitor this repository identity");
         var connection = connections
-                .findActive(workspaceId, kind)
+                .findActive(workspaceId, connectionId)
+                .filter(source -> source.kind().equals(kind))
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         if (!connection.isAt(provider.serverUrl()))
             throw unavailable("Repository belongs to another provider instance");
@@ -75,7 +78,7 @@ public class ScmRepositoryAccess {
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the provider it is fetched from. */
-    public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind) {}
+    public record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, long connectionId) {}
 
     /** Whether an item of {@code kind} reads a repository mirror: a repository or a file does, work does not. */
     public static boolean readsMirror(ItemKind kind) {
@@ -94,17 +97,17 @@ public class ScmRepositoryAccess {
         if (file ? item.path() == null : item.sourceId() == null) throw ScmItemAccess.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
         Repository repository = require(Objects.requireNonNull(holder.sourceId()));
-        return remote(item.workspaceId(), repository);
+        return remote(item.workspaceId(), ScmItemAccess.connectionId(item), repository);
     }
 
     /** The mirror of {@code repository} behind the same checks as {@link #authorize}; reads only the database. */
-    public Remote remote(long workspaceId, Repository repository) {
-        var connection = connection(workspaceId, repository, provider(repository));
+    public Remote remote(long workspaceId, long connectionId, Repository repository) {
+        var connection = connection(workspaceId, connectionId, repository, provider(repository));
         if (!git.isEnabled())
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Git capture is disabled");
         String clone = GitCloneUrl.of(connection.serverUrl(), repository.getNameWithOwner())
                 .orElseThrow(() -> unavailable("Repository path is invalid"));
-        return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind());
+        return new Remote(new RepositoryKey(workspaceId, repository.getId()), clone, connection.kind(), connectionId);
     }
 
     /** Whether the mirror was fetched and holds the commit that {@code version} of a repository or a file reads. */
@@ -124,7 +127,7 @@ public class ScmRepositoryAccess {
         GitCredential credential;
         try {
             credential = credentials
-                    .find(key.workspaceId(), remote.kind(), remote.cloneUrl())
+                    .find(key.workspaceId(), remote.connectionId(), remote.kind(), remote.cloneUrl())
                     .orElseThrow(() -> new ItemCaptureException(
                             ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"));
         } catch (RepositoryFetchException e) {
@@ -134,7 +137,10 @@ public class ScmRepositoryAccess {
             git.ensureRepository(key, remote.cloneUrl(), credential);
         } catch (RepositoryFetchException e) {
             // The token can be a cached one that the provider refuses since it suspended the access: the reader waits.
-            if (connections.providerSuspended(key.workspaceId()))
+            if (connections
+                    .findActive(key.workspaceId(), remote.connectionId())
+                    .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                    .isPresent())
                 throw new ItemCaptureException(
                         ItemCaptureCode.SOURCE_NOT_READY, "The provider suspends access to the repository", e);
             throw e;

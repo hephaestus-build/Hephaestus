@@ -17,8 +17,6 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
-import { outcomeLabel, trialSummary } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -37,6 +35,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
@@ -121,11 +120,7 @@ export function TrialResult({
 	}
 	return (
 		<div data-agent-hidden="">
-			<p className="font-medium">
-				{title} · {outcomeLabel(outcome.outcome, outcome.problems.length)}
-			</p>
-			<p className="whitespace-pre-wrap">{trialSummary(outcome.summary)}</p>
-			<NotReadNote notRead={outcome.notRead ?? null} />
+			<PracticeTestResult title={title} outcome={outcome} />
 		</div>
 	);
 }

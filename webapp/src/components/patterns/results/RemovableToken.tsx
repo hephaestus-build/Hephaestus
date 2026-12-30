@@ -1,10 +1,13 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 
 export interface RemovableTokenProps {
 	label: string;
+	/** Noninteractive display of the label. Keep the text for search and accessible names. */
+	content?: ReactNode;
 	removeLabel: string;
 	onRemove: () => void;
 	disabled?: boolean;
@@ -13,6 +16,7 @@ export interface RemovableTokenProps {
 
 export function RemovableToken({
 	label,
+	content,
 	removeLabel,
 	onRemove,
 	disabled = false,
@@ -20,15 +24,15 @@ export function RemovableToken({
 }: RemovableTokenProps) {
 	return (
 		<ButtonGroup>
-			<ButtonGroupText className={cn("h-8 max-w-[60vw] min-w-0 sm:max-w-xs", className)}>
-				<span className="truncate" title={label}>
-					{label}
+			<ButtonGroupText className={cn("min-h-8 max-w-xs min-w-0 py-1", className)}>
+				<span className="line-clamp-2 wrap-anywhere whitespace-normal" title={label}>
+					{content ?? label}
 				</span>
 			</ButtonGroupText>
 			<Button
 				variant="outline"
 				size="sm"
-				className="h-8"
+				className="shrink-0!"
 				aria-label={removeLabel}
 				disabled={disabled}
 				onClick={onRemove}

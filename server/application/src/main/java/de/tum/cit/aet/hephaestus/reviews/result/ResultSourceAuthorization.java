@@ -557,7 +557,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             var key = new SourceKey(item.itemId(), purpose, audience);
             if (!ownerOffered.contains(key)) {
                 var known = knownItems(item.workspaceId()).stream()
-                        .filter(ref -> owner.kinds().contains(ref.kind()))
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
                         .filter(ref -> ownerOffered.add(new SourceKey(ref.itemId(), purpose, audience)))
                         .toList();
                 if (!known.isEmpty())
@@ -574,7 +574,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             var key = new PartKey(item.itemId(), audience);
             if (!partlyWithheld.containsKey(key)) {
                 var unread = knownItems(item.workspaceId()).stream()
-                        .filter(ref -> owner.kinds().contains(ref.kind()))
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
                         .filter(ref -> !partlyWithheld.containsKey(new PartKey(ref.itemId(), audience)))
                         .toList();
                 var withheld = owner.partlyWithheld(unread, audience);
@@ -588,7 +588,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         public boolean partlyErased(ItemSourceAccess owner, ItemRef item) {
             if (!partlyErased.containsKey(item.itemId())) {
                 var unread = knownItems(item.workspaceId()).stream()
-                        .filter(ref -> owner.kinds().contains(ref.kind()))
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
                         .filter(ref -> !partlyErased.containsKey(ref.itemId()))
                         .toList();
                 var erased = owner.partlyErased(unread);

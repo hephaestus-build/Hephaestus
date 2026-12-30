@@ -1,6 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -18,6 +19,7 @@ beforeAll(
 function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	return {
 		kind,
+		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
 		nextAction: "NONE",
 		noActionReason: "ERASING",
@@ -29,10 +31,13 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 }
 
 function serve(readEntry: () => IntegrationCatalogEntry) {
-	const listed = workspaceListItem("acme", { providerType: "GITLAB" });
+	const listed = workspaceListItem("acme");
 	const workspace = {
 		...listed,
 		kind: "GITLAB",
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

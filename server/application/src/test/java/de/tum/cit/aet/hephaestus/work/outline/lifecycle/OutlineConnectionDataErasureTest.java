@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
@@ -37,9 +37,9 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
     private OutlineConnectionDataErasure erasure;
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldCoverOnlyOutline(IntegrationKind kind) {
-        assertThat(erasure.covers(kind)).isEqualTo(kind == IntegrationKind.OUTLINE);
+        assertThat(erasure.covers(kind)).isEqualTo(IntegrationKind.OUTLINE.equals(kind));
     }
 
     /** A mirror write shares a registration before it writes a document. */
@@ -48,8 +48,8 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
         erasure.hold(REF);
 
         var order = inOrder(collections, documents);
-        order.verify(collections).lockWorkspaceForRemoval(5L);
-        order.verify(documents).lockWorkspace(5L);
+        order.verify(collections).findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(5L, 7L);
+        order.verify(documents).lockConnection(5L, 7L);
         verifyNoMoreInteractions(collections, documents);
         verifyNoInteractions(context);
     }
@@ -60,8 +60,8 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
 
         var order = inOrder(context, documents, collections);
         order.verify(context).requireExcluded(5L);
-        order.verify(documents).eraseWorkspace(5L);
-        order.verify(collections).deleteByWorkspaceId(5L);
+        order.verify(documents).eraseConnection(5L, 7L);
+        order.verify(collections).deleteByWorkspaceIdAndConnectionId(5L, 7L);
     }
 
     @Test

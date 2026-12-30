@@ -89,7 +89,7 @@ public class GitHubClosedWorkspaceErasure {
         long workspaceId = due.workspaceId();
         // A malformed installation ID must stop erasure just as an unavailable provider does.
         List<Long> used = connections.findAll(workspaceId).stream()
-                .filter(connection -> connection.kind() == IntegrationKind.GITHUB
+                .filter(connection -> IntegrationKind.GITHUB.equals(connection.kind())
                         && connection.authMode() == AuthMode.INSTALLATION_APP)
                 .map(RecordedConnection::providerAccountId)
                 .filter(Objects::nonNull)

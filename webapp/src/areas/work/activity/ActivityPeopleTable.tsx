@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-table";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its column and row models on the identity of `columns`, `data` and controlled state, which the compiler memoises as an optimisation rather than a promise.
 import { type ReactElement, useMemo, useState } from "react";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
 import type { ActivityPeople } from "@/api/types.gen";
@@ -26,13 +27,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 import { nameOrder } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import { PersonAvatar } from "@/components/ui/avatar";
+import { ItemReference, ItemScope, useRefScope } from "@/integrations/items/ItemReference";
+import { describeText, refText, refKey } from "@/integrations/items/ladder";
 import { NoneMark } from "./ActionChip";
-import type { PeopleRow, PeopleRows } from "./activity-people-rows";
+import { ambiguousKeys, repositoryNoun } from "./activity-options";
+import { activityPersonName, type PeopleRow, type PeopleRows } from "./activity-people-rows";
 import { type PeopleSort, PEOPLE_SORTS } from "./activity-search";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
 import { ActivityEmpty } from "./ActivityEmpty";
@@ -64,7 +66,6 @@ export interface PeopleOrder {
 
 export interface ActivityPeopleTableProps {
 	state: PeopleTableState;
-	providerType: ProviderType;
 	/**
 	 * Members see each person's last work first, and weeks in the person's level. The public page
 	 * names no work in its list, and shows the weeks there.
@@ -97,7 +98,9 @@ const fold = (text: string): string =>
 
 /** A person, with all that `PersonCell` shows: that cell is one function and reads only its row. */
 interface TableRowData extends PeopleRow {
-	link: ActivityPeopleTableProps["personLink"];
+	name: string;
+	searchable: string;
+	link?: ActivityPeopleTableProps["personLink"];
 	removedFocusId: string;
 	/** Their first contribution to the workspace is in the range. */
 	first: boolean;
@@ -119,7 +122,6 @@ const CATEGORY_COUNTS = {
  */
 export function ActivityPeopleTable({
 	state,
-	providerType,
 	audience,
 	order,
 	onOrderChange,
@@ -133,6 +135,7 @@ export function ActivityPeopleTable({
 	const people = state.status === "ready" ? state.people.people : undefined;
 	const from = state.status === "ready" ? state.people.from : undefined;
 	const to = state.status === "ready" ? state.people.to : undefined;
+	const automation = state.status === "ready" ? state.people.automation : undefined;
 	const firstContributorIds =
 		state.status === "ready" ? state.people.highlights.firstContributors : undefined;
 	const unnamedNotCounted = state.status === "ready" && state.people.unnamedNotCounted === true;
@@ -141,15 +144,25 @@ export function ActivityPeopleTable({
 	// people with the same count stay in name order in either direction.
 	const data = useMemo(() => {
 		const firstContributors = new Set(firstContributorIds);
+		const repeated = ambiguousKeys(
+			[...(people ?? []), ...(automation ?? [])].map(({ person }) => person.login),
+		);
 		return (people ?? [])
 			.map((row): TableRowData => ({
 				...row,
-				link: personLink,
+				name: activityPersonName(row.person),
+				searchable: fold(refText(row.person.reference, "placed")),
+				link:
+					repeated.has(row.person.login) || !isAvailableReference(row.person.reference)
+						? undefined
+						: personLink,
 				removedFocusId,
-				first: firstContributors.has(row.person.id),
+				first:
+					firstContributors.has(row.person.id) &&
+					(typeof row.person.id === "number" || !repeated.has(row.person.login)),
 			}))
-			.sort((a, b) => nameOrder.compare(a.person.name, b.person.name));
-	}, [people, firstContributorIds, personLink, removedFocusId]);
+			.sort((a, b) => nameOrder.compare(a.name, b.name));
+	}, [people, automation, firstContributorIds, personLink, removedFocusId]);
 	const sorting = useMemo<SortingState>(
 		() => [{ id: order.sort, desc: order.desc }],
 		[order.sort, order.desc],
@@ -158,21 +171,15 @@ export function ActivityPeopleTable({
 		const countColumn = (category: CountedCategory) =>
 			columnHelper.accessor(CATEGORY_COUNTS[category], {
 				id: category,
-				header: () => <ActivityCountHeader category={category} providerType={providerType} />,
+				header: () => <ActivityCountHeader category={category} />,
 				meta: { numeric: true },
-				cell: ({ row }) => (
-					<ActivityCountCell
-						category={category}
-						counts={row.original.counts}
-						providerType={providerType}
-					/>
-				),
+				cell: ({ row }) => <ActivityCountCell category={category} counts={row.original.counts} />,
 			});
-		const person = columnHelper.accessor((row) => row.person.name, {
+		const person = columnHelper.accessor((row) => row.name, {
 			id: "name" satisfies PeopleSort,
 			header: "Person",
 			sortDescFirst: false,
-			sortFn: (a, b) => nameOrder.compare(a.original.person.name, b.original.person.name),
+			sortFn: (a, b) => nameOrder.compare(a.original.name, b.original.name),
 			meta: {
 				// The person stays in place while the figures scroll, above the `z-10` chips and lines. The
 				// edge marks where the figures pass under.
@@ -209,7 +216,7 @@ export function ActivityPeopleTable({
 					sortDescFirst: true,
 					cell: ({ row }) =>
 						row.original.lastWork ? (
-							<PersonLastWork lastWork={row.original.lastWork} providerType={providerType} />
+							<PersonLastWork lastWork={row.original.lastWork} />
 						) : (
 							<NoneMark />
 						),
@@ -246,7 +253,7 @@ export function ActivityPeopleTable({
 					from && to && <ActivitySparkline weeks={row.original.weeks} span={{ from, to }} />,
 			}),
 		]);
-	}, [audience, providerType, from, to]);
+	}, [audience, from, to]);
 
 	const table = useTable({
 		features: dataTableFeatures,
@@ -254,7 +261,14 @@ export function ActivityPeopleTable({
 		columns,
 		// By person, not by index: a person who leaves the list must not hand their link, and the
 		// focus on it, to the next person.
-		getRowId: ({ person }) => String(person.id),
+		getRowId: ({ person }, index) => {
+			if (typeof person.id === "number") {
+				return String(person.id);
+			}
+			return isVisibleReference(person.reference)
+				? refKey(person.reference)
+				: `unavailable-${index}`;
+		},
 		enableSortingRemoval: false,
 		onSortingChange: (updater) => {
 			const [next] = functionalUpdate(updater, sorting);
@@ -269,11 +283,8 @@ export function ActivityPeopleTable({
 		},
 		globalFilterFn: (row: Row<DataTableFeatures, TableRowData>, _columnId, filterValue) => {
 			const needle: unknown = filterValue;
-			const { name, login } = row.original.person;
-			return (
-				typeof needle === "string" &&
-				[name, login].some((text) => fold(text).includes(fold(needle.trim())))
-			);
+
+			return typeof needle === "string" && row.original.searchable.includes(fold(needle.trim()));
 		},
 		state: {
 			sorting,
@@ -326,45 +337,57 @@ export function ActivityPeopleTable({
 			{empty && (
 				<div aria-busy={stale || undefined} data-stale={stale}>
 					<ActivityEmpty
-						providerType={providerType}
-						peopleTitle={emptyTitle(repo.length > 0, unnamedNotCounted)}
+						peopleTitle={emptyTitle(
+							repo.length > 0,
+							unnamedNotCounted,
+							repositoryNoun(state.people.repositories ?? []).many,
+						)}
 						syncing={syncing}
 					/>
 				</div>
 			)}
 			{state.status !== "error" && !empty && (
 				<>
-					<Table
-						bordered
-						aria-label="People"
-						aria-busy={state.status === "loading" || stale || undefined}
-						className="sm:min-w-200"
-						data-stale={stale}
-						// Reserve the pinned person column in the browser's logical scroll region.
-						containerClassName="scroll-ps-41 sm:scroll-ps-63"
-						// Native focus skips a button already inside the scrollport, even when a pinned cell covers it.
-						onFocusCapture={(event) => {
-							const { target } = event;
-							if (!(target instanceof HTMLButtonElement)) {
-								return;
-							}
-							const head = target.closest("th");
-							if (head === null || getComputedStyle(head).position === "sticky") {
-								return;
-							}
-							target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-						}}
+					<ItemScope
+						items={[
+							...(automation ?? []).map(({ person }) => person.reference),
+							...data.flatMap(({ person, lastWork }) =>
+								lastWork?.work ? [person.reference, lastWork.work.reference] : [person.reference],
+							),
+						]}
 					>
-						<DataTableHeader table={table} />
-						<TableBody>
-							{state.status === "loading" && <PeopleSkeletonRows colSpan={columnCount} />}
-							{table.getRowModel().rows.map((row) => (
-								<TableRow key={row.id} className="relative">
-									<DataTableCells cells={row.getVisibleCells()} />
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+						<Table
+							bordered
+							aria-label="People"
+							aria-busy={state.status === "loading" || stale || undefined}
+							className="sm:min-w-200"
+							data-stale={stale}
+							// Reserve the pinned person column in the browser's logical scroll region.
+							containerClassName="scroll-ps-41 sm:scroll-ps-63"
+							// Native focus skips a button already inside the scrollport, even when a pinned cell covers it.
+							onFocusCapture={(event) => {
+								const { target } = event;
+								if (!(target instanceof HTMLButtonElement)) {
+									return;
+								}
+								const head = target.closest("th");
+								if (head === null || getComputedStyle(head).position === "sticky") {
+									return;
+								}
+								target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+							}}
+						>
+							<DataTableHeader table={table} />
+							<TableBody>
+								{state.status === "loading" && <PeopleSkeletonRows colSpan={columnCount} />}
+								{table.getRowModel().rows.map((row) => (
+									<TableRow key={row.id} className="relative">
+										<DataTableCells cells={row.getVisibleCells()} />
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</ItemScope>
 					{/* Keep the empty state outside the table's horizontal scroll. */}
 					{state.status === "ready" && found === 0 && (
 						<EmptyState
@@ -388,9 +411,6 @@ export function ActivityPeopleTable({
  * The name is the row's link and its keyboard stop, stretched over its pinned cell so the identity is
  * the pointer target. A person whose first contribution to the workspace is in the range is new here.
  *
- * The identity has a set width, so a long name wraps to two lines and is then cut, instead of widening
- * the pinned column; the New marker sits on the login line, so it never takes room from the name.
- *
  * The column names this function as its cell, not an inline one. `FlexRender` renders the cell function
  * as a component, so a new function mounts every name again, and a focused link leaves. An inline cell
  * that reads the first contributors is a new function when they change, as when a new person is hidden.
@@ -398,23 +418,22 @@ export function ActivityPeopleTable({
 function PersonCell({ row }: { row: Row<DataTableFeatures, TableRowData> }) {
 	const { person, link, removedFocusId, first } = row.original;
 	const linkRef = useFocusOnLeave(removedFocusId);
+	const scope = useRefScope();
 	return (
-		<div className="flex w-36 items-center gap-3 sm:w-56">
-			<PersonAvatar person={person} />
-			<div className="min-w-0 flex-1 font-medium">
+		<div className="w-36 font-medium wrap-anywhere whitespace-normal sm:w-56">
+			{link ? (
 				<InlineLink
 					ref={linkRef}
 					render={link(person)}
-					lines={2}
-					className="after:absolute after:inset-0"
+					aria-label={describeText(person.reference, "named", undefined, scope)}
+					className="block after:absolute after:inset-0"
 				>
-					{person.name}
+					<ItemReference to={person.reference} level="named" interactive={false} />
 				</InlineLink>
-				<p className="flex min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
-					<span className="truncate">{person.login}</span>
-					{first && <NewBadge />}
-				</p>
-			</div>
+			) : (
+				<ItemReference to={person.reference} level="named" />
+			)}
+			{first && <NewBadge />}
 		</div>
 	);
 }
@@ -448,13 +467,15 @@ function Figure({ count, strong = false }: { count: number; strong?: boolean }) 
  * What the list says when it has no row: where it may leave contributors out uncounted, it does not
  * say there was no activity.
  */
-function emptyTitle(filtered: boolean, unnamedNotCounted: boolean): string {
+function emptyTitle(filtered: boolean, unnamedNotCounted: boolean, repositories: string): string {
 	if (unnamedNotCounted) {
 		return filtered
-			? "No one named in these repositories in this range"
+			? `No one named in these ${repositories} in this range`
 			: "No one named in this range";
 	}
-	return filtered ? "No activity in these repositories in this range" : "No activity in this range";
+	return filtered
+		? `No activity in these ${repositories} in this range`
+		: "No activity in this range";
 }
 
 /** "12 people", or what a search leaves of them: "3 of 12 people". */

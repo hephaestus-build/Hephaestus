@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The consent-safety invariants of the nightly history reconciliation: fail-closed floors, per-request consent
@@ -130,7 +131,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         slackMessageService,
                         ingestService,
                         properties,
-                        CLOCK),
+                        CLOCK,
+                        new ObjectMapper()),
                 properties,
                 CLOCK);
     }
@@ -145,6 +147,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = new SlackMonitoredChannel();
         c.setWorkspaceId(WS);
         c.setSlackTeamId(TEAM);
+        c.setConnectionId(17L);
         c.setSlackChannelId(CHANNEL);
         c.setConsentState(ConsentState.ACTIVE);
         c.setConsentAnnouncedAt(announcedAt);
@@ -408,7 +411,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldDeferAWaitingChannelWhenTheWatermarkDoesNotAdvance() {
-        when(monitoredChannelRepository.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
+        when(monitoredChannelRepository.findWaiting(WS, 17L, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
         when(slackMessageService.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), any(), any(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), null));
         when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any()))
@@ -423,7 +426,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void shouldCloseTheFirstWindowWithAGapWhenTheRepliesBudgetIsZero() {
         service = serviceWith(new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 0, true, 0));
-        when(monitoredChannelRepository.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
+        when(monitoredChannelRepository.findWaiting(WS, 17L, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(1);
         when(slackMessageService.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), any(), any(), any(), anyInt()))
@@ -475,7 +478,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         stubChannels(channel(ANNOUNCED, null));
         // A stored message that the unread pages can still hold.
         lenient()
-                .when(messageRepository.findLiveInThreadRange(eq(WS), eq(CHANNEL), anyString(), anyString()))
+                .when(messageRepository.findLiveInThreadRange(eq(WS), eq("T1"), eq(CHANNEL), anyString(), anyString()))
                 .thenReturn(List.of(new SlackLiveMessage("1783000001.000050", null)));
         when(slackMessageService.fetchHistoryPage(
                         eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
@@ -682,7 +685,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         thread.setLastTs(lastTs);
         thread.setMessageCount(messageCount);
         lenient()
-                .when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
+                .when(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        WS, TEAM, CHANNEL, parent.getTs()))
                 .thenReturn(Optional.of(thread));
     }
 
@@ -895,7 +899,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         SlackThread thread = new SlackThread();
         thread.setLastTs("1783000011.000000"); // aggregate already caught up
         thread.setMessageCount(2);
-        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, "1783000010.000000"))
+        when(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        WS, TEAM, CHANNEL, "1783000010.000000"))
                 .thenReturn(Optional.of(thread));
         when(slackMessageService.fetchHistoryPage(
                         eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))

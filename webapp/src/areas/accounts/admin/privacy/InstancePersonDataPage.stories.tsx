@@ -138,8 +138,8 @@ export const Preview = meta.story({
 		const identities = within(canvas.getByRole("region", { name: "Identities" }));
 		await expect(identities.getByText(/^Account/u)).toHaveTextContent("Account 42: Ada Lovelace");
 		await expect(
-			canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u),
-		).toHaveTextContent("user 314, login ada");
+			canvas.getByText(/GitLab · https:\/\/gitlab\.example\.com: user/u),
+		).toHaveTextContent("user 314, login GitLab ada");
 		await expect(canvas.queryByRole("cell", { name: "slack_message" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
@@ -150,7 +150,9 @@ export const Preview = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByText("Ada Lovelace")).toBeVisible();
-		await expect(dialog.getByText("ada (GITLAB · https://gitlab.example.com)")).toBeVisible();
+		await expect(dialog.getByRole("region", { name: "Person" })).toHaveTextContent(
+			"GitLab ada (GitLab · https://gitlab.example.com)",
+		);
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(onErase).toHaveBeenCalledWith("none");
@@ -167,7 +169,7 @@ export const UnknownPerson = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/GITLAB · https:\/\/gitlab\.example\.com: user/u),
+			canvas.getByText(/GitLab · https:\/\/gitlab\.example\.com: user/u),
 		).toHaveTextContent("user 314, login not known");
 		await expect(canvas.getByText(/compare those IDs with the ones in the request/u)).toBeVisible();
 	},

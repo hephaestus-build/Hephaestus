@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 
 import {
 	type DetailStackEntry,
@@ -9,17 +10,20 @@ import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
 
-import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-kind-defs";
 import { ACTIVITY_PRESETS, DEFAULT_ACTIVITY_PRESET, EARLIEST_CUSTOM_DAY } from "./activity-period";
 
-/** Your Activity opens one category of your own activity: `activity:reviews`. */
-export const SELF_ACTIVITY_LEVEL_KINDS = ["activity"] as const;
+export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "issues"] as const;
+
+export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
+
+/** A member can open an item from the timeline or from a category's timeline. */
+export const SELF_ACTIVITY_LEVEL_KINDS = ["activity", "item"] as const;
 
 /**
  * Workspace activity opens a person by login, `person:ada`, and one category of that person's
  * activity over it: `[person:ada, activity:reviews]` is Ada's reviews.
  */
-export const WORKSPACE_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
+export const WORKSPACE_ACTIVITY_LEVEL_KINDS = ["person", ...SELF_ACTIVITY_LEVEL_KINDS] as const;
 
 export type ActivityLevel = DetailStackEntry<(typeof WORKSPACE_ACTIVITY_LEVEL_KINDS)[number]>;
 
@@ -43,20 +47,39 @@ type ActivityLevelTarget =
 /** A level of the stack, with what it shows. */
 export type ActivityStackEntry = ActivityLevel & { target: ActivityLevelTarget };
 
+type WorkStackEntry =
+	| ActivityStackEntry
+	| (DetailStackEntry<"item"> & { target: { kind: "item"; itemId: string } });
+
 /**
  * The levels the URL opens on a page with these kinds, up to the first a hand-edited URL could not
  * have reached: a category the page does not know, a second person, a second category level for
  * the same owner, or a category with no owner on a page that opens people. A level past that point
  * would open a drawer with nothing true to fill it.
  */
-export function parseActivityStack(
+export function activityLevels(
 	raw: string[] | undefined,
 	kinds: readonly ActivityLevel["kind"][],
 ): ActivityStackEntry[] {
-	const entries: ActivityStackEntry[] = [];
+	return parseActivityStack(raw, kinds).filter(
+		(entry): entry is ActivityStackEntry => entry.kind !== "item",
+	);
+}
+export function parseActivityStack(
+	raw: string[] | undefined,
+	kinds: readonly ActivityLevel["kind"][],
+): WorkStackEntry[] {
+	const entries: WorkStackEntry[] = [];
 	const owners = new Set<string>();
 	let person: string | undefined;
 	for (const level of parseDetailStack(raw, kinds)) {
+		if (level.kind === "item") {
+			// Following a link from the drawer opens the item's page.
+			if (WORK_ITEM_ID.test(level.id)) {
+				entries.push({ kind: "item", id: level.id, target: { kind: "item", itemId: level.id } });
+			}
+			break;
+		}
 		const target = levelTarget(level, person);
 		const owner = level.kind === "person" ? "person" : `activity:${person ?? ""}`;
 		const ownerless =
@@ -86,7 +109,7 @@ function levelTarget(
 }
 
 function isActivityCategory(value: string): value is ActivityCategory {
-	return (ACTIVITY_CATEGORIES as readonly string[]).includes(value);
+	return ACTIVITY_CATEGORIES.some((category) => category === value);
 }
 
 /** A day of a custom range, as the calendar offers them; any other day drops to the preset. */
@@ -132,11 +155,11 @@ const peopleSearchSchema = periodSearchSchema.extend({
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
-/** Public people open only their published pull request, review and issue details. */
+/** Public people open only their published code change, review and issue details. */
 export const PUBLIC_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
 
 export function parsePublicActivityStack(raw: string[] | undefined): ActivityStackEntry[] {
-	const stack = parseActivityStack(raw, PUBLIC_ACTIVITY_LEVEL_KINDS);
+	const stack = activityLevels(raw, PUBLIC_ACTIVITY_LEVEL_KINDS);
 	const unsupported = stack.findIndex(
 		({ target }) => target.kind === "activity" && target.category === "comments",
 	);
@@ -159,8 +182,8 @@ export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
 /** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
-	// "view" names the tab of Work, so this one is the list on its Workspace tab.
-	list: z.enum(["people", "timeline"]).default("people").catch("people"),
+	// Both views open by item. The workspace also lists people and Yours lists open work.
+	list: z.enum(["timeline", "trends", "people", "open"]).default("timeline").catch("timeline"),
 	// Members have the weeks in a person's level, not as a column.
 	sort: z
 		.enum(PEOPLE_SORTS)
@@ -176,11 +199,14 @@ export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
+	// An invalid source must fail the route's connection lookup. Absence would widen the read.
+	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
 });
 
 export type WorkSearch = z.infer<typeof workSearchSchema>;
-export type WorkspaceActivityView = WorkSearch["list"];
+export type WorkspaceActivityView = Exclude<WorkSearch["list"], "open">;
+export type PersonalActivityView = Exclude<WorkSearch["list"], "people">;
 
 /** Whether a column first lists newest or most first: only a name runs A to Z. */
 function sortsDescFirst(sort: PeopleSort): boolean {

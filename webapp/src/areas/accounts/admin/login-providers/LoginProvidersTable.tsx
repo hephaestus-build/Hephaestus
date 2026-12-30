@@ -36,7 +36,8 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { loginProvider } from "@/integrations/login";
 
 /** The open confirmation. It names its provider by id, so it reads the row of the current list. */
 export interface ProviderConfirm {
@@ -162,9 +163,7 @@ export function LoginProvidersTable({
 										<div className="text-xs text-muted-foreground">{provider.baseUrl}</div>
 									</TableHead>
 									<TableCell label="Type">
-										<Badge variant="secondary">
-											{getProviderLabel(provider.type, "Another provider")}
-										</Badge>
+										<SourceLabel source={loginProvider(provider.type)} />
 										{provider.use === "LINK_ONLY" && (
 											<div className="mt-1 text-xs text-muted-foreground">Connect only</div>
 										)}

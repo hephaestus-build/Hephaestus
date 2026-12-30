@@ -283,7 +283,10 @@ public class ProviderEventConsumer {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
             try {
                 events.publishEvent(new Event.Processed(
-                        workspaceId, result.handler().tool(), result.handler().eventName()));
+                        workspaceId,
+                        result.handler().tool(),
+                        result.handler().eventName(),
+                        event.details().connectionId()));
             } catch (RuntimeException readerFailure) {
                 log.warn(
                         "Could not report completed event: eventId={}, error.type={}",
@@ -323,7 +326,7 @@ public class ProviderEventConsumer {
                 log.info(
                         "Skipped event: reason=routeNotAdmitted, scopeId={}, route={}",
                         claimed.workspaceId(),
-                        ProviderEvent.routeLabel(event.subject()));
+                        resolver.routeLabel(event.subject()));
             }
             return outcome;
         });
@@ -369,7 +372,7 @@ public class ProviderEventConsumer {
                 .addKeyValue("event.name", "integration.event.attempt_failed")
                 .addKeyValue("integration.operation", "handle")
                 .addKeyValue("integration.event.id", claimed.id())
-                .addKeyValue("integration.route", ProviderEvent.routeLabel(event.subject()))
+                .addKeyValue("integration.route", resolver.routeLabel(event.subject()))
                 .addKeyValue("integration.delivery", claimed.attempt())
                 .addKeyValue("error.type", thrown.getClass().getName());
         if (claimed.workspaceId() != null) logged = logged.addKeyValue("workspace.id", claimed.workspaceId());
@@ -446,8 +449,7 @@ public class ProviderEventConsumer {
         var logged = (stopped ? log.atWarn() : log.atError())
                 .addKeyValue("event.name", "integration.event.timed_out")
                 .addKeyValue(
-                        "integration.route",
-                        ProviderEvent.routeLabel(claimed.event().subject()))
+                        "integration.route", resolver.routeLabel(claimed.event().subject()))
                 .addKeyValue("integration.delivery", claimed.attempt())
                 .addKeyValue(
                         "integration.handler_timeout",

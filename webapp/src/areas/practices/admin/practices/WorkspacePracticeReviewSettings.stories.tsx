@@ -1,10 +1,12 @@
 import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
+import { RefGroup } from "@/integrations/items/ItemReference";
+import { accounts } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
 import { expectGenuinelyDisabled } from "@/test/controls";
-import { reviewSettings } from "./review/fixtures";
+import { repository, reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
 
 const settings = reviewSettings();
@@ -41,8 +43,8 @@ const scope = {
 	repositories: {
 		status: "ready" as const,
 		options: [
-			{ itemId: "101", name: "acme/widgets" },
-			{ itemId: "102", name: "acme/gadgets" },
+			repository("101", "acme/widgets", "GITHUB"),
+			repository("102", "acme/gadgets", "GITHUB"),
 		],
 	},
 	people: {
@@ -87,8 +89,36 @@ export const Configured = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Review changes" }));
+		await expect(
+			canvas.getByRole("switch", { name: "Start requested reviews" }),
+		).toHaveAccessibleDescription(
+			/\/hephaestus review.*a GitHub pull request or a GitLab merge request.*FigJam board reviews/u,
+		);
+		await expect(
+			canvas.getByText(
+				/Slack threads.*monitored channels.*Outline documents.*selected collections/u,
+			),
+		).toBeVisible();
 		// Sending feedback lives in the Feedback mode tab.
 		await expect(canvas.queryByRole("switch", { name: "Send feedback" })).not.toBeInTheDocument();
+		await expectNoPageOverflow();
+	},
+});
+
+export const NarrowScope = meta.story({
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	decorators: [
+		(Story) => (
+			<div className="max-w-72">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const label = document.createRange();
+		label.selectNodeContents(canvas.getByText("Repositories"));
+		await expect(label.getClientRects()).toHaveLength(1);
+		await expect(canvas.getByText("3 selected · 3 monitored repositories")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -120,6 +150,65 @@ export const SelectedScope = meta.story({
 	args: { policy: { ...policy, settings: selectedSettings } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 selected · 3 monitored repositories")).toBeVisible();
+		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
+	},
+});
+
+export const ConnectedAccounts = meta.story({
+	args: {
+		policy: { ...policy, settings: selectedSettings },
+		scope: {
+			...scope,
+			people: {
+				status: "ready",
+				options: [
+					{
+						value: "7",
+						label: "Ari Rowan",
+						description: "@ari-r, @arowan",
+						descriptionContent: <RefGroup items={accounts} level="placed" interactive={false} />,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const token = canvas.getByTitle("Ari Rowan");
+		await expect(token).toHaveTextContent(/ari-r.*arowan/u);
+		await userEvent.click(canvas.getByRole("combobox", { name: "Choose people" }));
+		const option = await screen.findByRole("option", { name: /Ari Rowan/u });
+		await expect(option).toHaveTextContent(/ari-r.*arowan/u);
+		await expect(within(option).queryByRole("link")).toBeNull();
+	},
+});
+
+export const SelectedNamesakes = meta.story({
+	args: {
+		policy: {
+			...policy,
+			settings: {
+				...selectedSettings,
+				reviewScope: { ...selectedSettings.reviewScope, accountIds: ["7", "8"] },
+				scopeSummary: { ...selectedSettings.scopeSummary, selectedPeople: 2 },
+			},
+		},
+		scope: {
+			...scope,
+			people: {
+				status: "ready",
+				options: [
+					{ value: "7", label: "Robin Ward", description: "robin · GitLab · east.example.org" },
+					{ value: "8", label: "Robin Ward", description: "robin · GitLab · west.example.org" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas, userEvent: interaction }) => {
+		const east = canvas.getByRole("button", { name: /Remove Robin Ward .*east\.example\.org/u });
+		await interaction.click(
+			canvas.getByRole("button", { name: /Remove Robin Ward .*west\.example\.org/u }),
+		);
+		await expect(east).toBeVisible();
 		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
 	},
 });
@@ -168,7 +257,7 @@ export const LongRepositoryAndBranchAtReflow = meta.story({
 			...scope,
 			repositories: {
 				status: "ready",
-				options: [{ itemId: "103", name: longRepository }],
+				options: [repository("103", longRepository, "GITLAB")],
 			},
 		},
 	},

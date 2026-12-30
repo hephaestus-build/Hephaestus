@@ -1,12 +1,28 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { AppointOwnerDialog, type OwnerCandidate } from "./AppointOwnerDialog";
 
 const candidates: OwnerCandidate[] = [
-	{ accountId: "11", name: "Ada Lovelace", logins: ["ada"], role: "Admin" },
-	{ accountId: "12", name: "Grace Hopper", logins: ["grace", "ghopper"], role: "Member" },
+	{
+		accountId: "11",
+		name: "Ada Lovelace",
+		identities: [
+			exampleReference({ kind: "account", provider: "GITHUB", id: "1", nativeLabel: "ada" }),
+		],
+		role: "Admin",
+	},
+	{
+		accountId: "12",
+		name: "Grace Hopper",
+		identities: [
+			exampleReference({ kind: "account", provider: "GITHUB", id: "2", nativeLabel: "grace" }),
+			exampleReference({ kind: "account", provider: "GITLAB", id: "3", nativeLabel: "ghopper" }),
+		],
+		role: "Member",
+	},
 ];
 
 const meta = preview.meta({

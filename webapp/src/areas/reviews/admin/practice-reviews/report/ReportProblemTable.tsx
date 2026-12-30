@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon, HourglassIcon, SearchXIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { CitationEvidence, CitationLocation } from "@/integrations/citations/CitationEvidence";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { hasText } from "@/lib/text";
 
 import type { ProblemChanges, ScanReportProblem } from "@/api/types.gen";
 import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
@@ -28,7 +31,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { itemName } from "@/lib/item-kinds";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import type { ReportProgress } from "./report-display";
@@ -66,15 +70,38 @@ function changeCount(changes: ProblemChanges, state: ProblemBaselineState): numb
 	}
 }
 
-// A code citation without a path of its own stands in the reviewed file; any other citation's
-// coordinates point into captured input, so the row names the reviewed file without lines.
-function citationText(entry: ScanReportProblem): string {
+function citationText(entry: ScanReportProblem) {
 	const citation = entry.problem.citations[0];
-	const located =
-		citation === undefined
-			? undefined
-			: citationLocation({ ...citation, path: citation.path ?? entry.item.path ?? null });
-	return located ?? entry.item.path ?? itemName(entry.item);
+	const { reference } = entry.item;
+	if (
+		!isVisibleReference(reference) ||
+		(reference.place !== undefined && !isVisibleReference(reference.place)) ||
+		!citation
+	) {
+		return;
+	}
+	return citationLocation({ ...citation, path: citation.path ?? reference.path ?? null });
+}
+
+function ReportEvidence({ entry }: { entry: ScanReportProblem }) {
+	const { reference } = entry.item;
+	if (
+		!isAvailableReference(reference) ||
+		(reference.place !== undefined && !isAvailableReference(reference.place))
+	) {
+		return null;
+	}
+	const citations = entry.problem.citations.filter(
+		(citation) => citation.piece !== null || hasText(citation.quote),
+	);
+	if (citations.length === 0) {
+		return null;
+	}
+	return (
+		<div className="mt-2 max-w-md cursor-auto" data-row-actions>
+			<CitationEvidence citations={citations} reference={reference} />
+		</div>
+	);
 }
 
 // Absence proves a fix only after another review under the same standard and method.
@@ -198,55 +225,73 @@ function ReportProblemResults({
 				{state.status === "loading" ? (
 					<TableSkeleton columns={SKELETON_COLUMNS} />
 				) : (
-					<TableBody>
-						{state.rows.map((entry) => {
-							const comparison =
-								entry.baselineState === null
-									? undefined
-									: baselineDef(entry.baselineState, entry.absentReason);
-							return (
-								<PracticeTableRow
-									key={entry.problem.id}
-									link={{
-										text: "Open problem",
-										name: `${entry.problem.summary}, ${citationText(entry)}, ${entry.practiceName}`,
-										render: (
-											<Link
-												to="/w/$workspaceSlug/admin/practices/reviews/problems"
-												params={{ workspaceSlug }}
-												search={detailSearch(problemLevel(entry.problem.id))}
-											/>
-										),
-									}}
-								>
-									<TableCell className="max-w-md min-w-64 whitespace-normal">
-										<div className="flex flex-wrap items-start gap-2">
-											<StatusBadge def={definitionFor(SEVERITY_DEFS, entry.problem.severity)} />
-											<span className="min-w-0 flex-1 wrap-anywhere">{entry.problem.summary}</span>
-										</div>
-									</TableCell>
-									<TableCell className="max-w-xs">
-										<span className="block truncate font-mono text-xs">{citationText(entry)}</span>
-									</TableCell>
-									<TableCell className="max-w-48 text-sm">
-										<span className="block truncate">{entry.practiceName}</span>
-									</TableCell>
-									<TableCell className="max-w-56 min-w-40 text-sm whitespace-normal">
-										{comparison === undefined ? (
-											<span className="text-muted-foreground">Not compared</span>
-										) : (
-											<div className="space-y-1">
-												<StatusBadge def={comparison} />
-												{entry.baselineState === "ABSENT" && (
-													<p className="text-xs text-muted-foreground">{comparison.description}</p>
-												)}
+					<ItemScope items={state.rows.map(({ item }) => item.reference)}>
+						<TableBody>
+							{state.rows.map((entry) => {
+								const location = citationText(entry);
+								const comparison =
+									entry.baselineState === null
+										? undefined
+										: baselineDef(entry.baselineState, entry.absentReason);
+								return (
+									<PracticeTableRow
+										key={entry.problem.id}
+										link={{
+											text: "Open problem",
+											name: `${entry.problem.summary}, ${location ?? refText(entry.item.reference, "placed")}, ${entry.practiceName}`,
+											render: (
+												<Link
+													to="/w/$workspaceSlug/admin/practices/reviews/problems"
+													params={{ workspaceSlug }}
+													search={detailSearch(problemLevel(entry.problem.id))}
+												/>
+											),
+										}}
+									>
+										<TableCell className="max-w-md min-w-64 whitespace-normal">
+											<div className="flex flex-wrap items-start gap-2">
+												<StatusBadge def={definitionFor(SEVERITY_DEFS, entry.problem.severity)} />
+												<span className="min-w-0 flex-1 wrap-anywhere">
+													{entry.problem.summary}
+												</span>
 											</div>
-										)}
-									</TableCell>
-								</PracticeTableRow>
-							);
-						})}
-					</TableBody>
+											<ReportEvidence entry={entry} />
+										</TableCell>
+										<TableCell className="max-w-xs">
+											<span className="block truncate font-mono text-xs">
+												{location === undefined ? (
+													<ItemReference
+														to={entry.item.reference}
+														level="named"
+														interactive={false}
+													/>
+												) : (
+													<CitationLocation reference={entry.item.reference} location={location} />
+												)}
+											</span>
+										</TableCell>
+										<TableCell className="max-w-48 text-sm">
+											<span className="block truncate">{entry.practiceName}</span>
+										</TableCell>
+										<TableCell className="max-w-56 min-w-40 text-sm whitespace-normal">
+											{comparison === undefined ? (
+												<span className="text-muted-foreground">Not compared</span>
+											) : (
+												<div className="space-y-1">
+													<StatusBadge def={comparison} />
+													{entry.baselineState === "ABSENT" && (
+														<p className="text-xs text-muted-foreground">
+															{comparison.description}
+														</p>
+													)}
+												</div>
+											)}
+										</TableCell>
+									</PracticeTableRow>
+								);
+							})}
+						</TableBody>
+					</ItemScope>
 				)}
 				{state.status === "ready" && state.isLoadingMore && (
 					<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />

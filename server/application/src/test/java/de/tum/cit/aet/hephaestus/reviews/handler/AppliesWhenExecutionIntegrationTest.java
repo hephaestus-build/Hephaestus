@@ -84,6 +84,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
@@ -99,7 +100,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -126,8 +126,10 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -227,6 +229,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     IdentityProviderRepository providers;
 
     @Autowired
+    ItemIndexService itemIndex;
+
+    @Autowired
     ItemRepository items;
 
     @Autowired
@@ -284,7 +289,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
     }
@@ -487,7 +491,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     private ReviewAdmissionData.Pending pendingScm(
-            PracticeDefinition definition, IdentityProviderType providerType, @Nullable Boolean whole) {
+            PracticeDefinition definition,
+            IdentityProviderType providerType,
+            @Nullable Boolean whole,
+            boolean monitored) {
         var scenario = data.scenario(definition);
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
@@ -510,40 +517,30 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         mirroredPullRequests.saveAndFlush(pullRequest);
         long sourceId = Objects.requireNonNull(pullRequest.getId());
         if (whole != null) mirroredPullRequests.recordDiscussionRead(sourceId, whole);
-        var parent = new Item();
-        parent.setWorkspaceId(scenario.workspace().getId());
-        parent.setKind(new ItemKind("scm.repository"));
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(Instant.now());
-        items.saveAndFlush(parent);
-        var item = new Item();
-        item.setWorkspaceId(scenario.workspace().getId());
-        item.setKind(scenario.item().getKind());
-        item.setSourceId(sourceId);
-        item.setParentId(parent.getId());
-        item.setCreatedAt(Instant.now());
-        items.saveAndFlush(item);
+        long workspace = scenario.workspace().getId();
+        var root = new ItemRegistration(workspace, new ItemKind("scm.repository"), repository.getId(), null, null);
+        var parent = monitored
+                ? itemIndex.importRoot(root, monitorScm(scenario.workspace(), provider, repository))
+                : itemIndex.upsert(root);
+        var child = itemIndex.upsert(
+                new ItemRegistration(workspace, scenario.item().getKind(), sourceId, parent.itemId(), null));
+        var item = items.findByIdAndWorkspaceId(child.itemId(), workspace).orElseThrow();
         return pending(new ReviewIntegrationData.Scenario(
                 scenario.workspace(), scenario.account(), scenario.practice(), item));
     }
 
-    private void monitorScm(ReviewAdmissionData.Pending pending) {
-        var work = mirroredPullRequests
-                .findByIdWithRepository(
-                        Objects.requireNonNull(pending.scenario().item().getSourceId()))
-                .orElseThrow();
-        var repository = Objects.requireNonNull(work.getRepository());
-        var provider = providers.findById(repository.getProviderId()).orElseThrow();
-        var kind = IntegrationKind.valueOf(provider.getType().name());
+    private long monitorScm(Workspace workspace, IdentityProvider provider, Repository repository) {
+        var kind = IntegrationKind.fromName(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
                 ? new GitHubPatConfig(provider.getServerUrl())
                 : new GitLabConfig(provider.getServerUrl(), 1L, null);
-        var connection = new Connection(pending.scenario().workspace().getId(), kind, config);
+        var connection = new Connection(workspace.getId(), kind, config);
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                pending.scenario().workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+                workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
+        return connection.getId();
     }
 
     private DefaultReviewExecutionHandler bundledHandler(ReviewJob job, boolean inlineCommentPresent) {
@@ -590,7 +587,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var fixture = ScmCaptureFixtures.context(metadata, assignment.item().workspaceId(), false);
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
                 .integration(new WorkspaceConnectionRef(
-                        IntegrationKind.valueOf(providers
+                        IntegrationKind.fromName(providers
                                 .findById(repository.getProviderId())
                                 .orElseThrow()
                                 .getType()
@@ -644,7 +641,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldStopWithItsReasonInsteadOfDoesNotApplyWhenTheDiscussionWasNotReadWhole(
             IdentityProviderType providerType, @Nullable Boolean whole) {
         var definition = discussionPractice();
-        var pending = pendingScm(definition, providerType, whole);
+        var pending = pendingScm(definition, providerType, whole, false);
         var job = jobs.findById(pending.jobId()).orElseThrow();
         var handler = bundledHandler(job, false);
 
@@ -696,7 +693,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldEvaluateTheBundledCommentPracticeThroughCapture(
             IdentityProviderType providerType, boolean inlineCommentPresent) {
         var definition = discussionPractice();
-        var pending = pendingScm(definition, providerType, true);
+        var pending = pendingScm(definition, providerType, true, false);
         // A GitLab discussion needs proof that the mirror stored every note.
         if (providerType == IdentityProviderType.GITLAB)
             jdbc.update(
@@ -741,8 +738,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     @CsvSource({"GITHUB,", "GITHUB,false", "GITHUB,true", "GITLAB,", "GITLAB,false", "GITLAB,true"})
     void shouldIncludeUnreadDiscussionsInRepositoryRepairChecks(
             IdentityProviderType providerType, @Nullable Boolean whole) {
-        var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, whole);
-        monitorScm(pending);
+        var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, whole, true);
         long id = Objects.requireNonNull(pending.scenario().item().getSourceId());
         var mirror = mirroredPullRequests.findByIdWithRepository(id).orElseThrow();
         Instant readAt = Instant.now();
@@ -769,8 +765,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .isFalse();
         var otherProvider =
                 providerType == IdentityProviderType.GITHUB ? IdentityProviderType.GITLAB : IdentityProviderType.GITHUB;
-        var other = pendingScm(DefinitionTestFixtures.definition(), otherProvider, whole);
-        monitorScm(other);
+        var other = pendingScm(DefinitionTestFixtures.definition(), otherProvider, whole, true);
         long otherProviderWorkspace = other.scenario().workspace().getId();
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
                         otherProviderWorkspace, repositoryId, readAt.minusSeconds(1)))
@@ -895,7 +890,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance()));
         var practiceRow = practiceRows.findById(scenario.practice().getId()).orElseThrow();
@@ -983,7 +977,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance()));
         var row = practiceRows.findById(unsupported.getId()).orElseThrow();
@@ -1085,7 +1078,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
     }

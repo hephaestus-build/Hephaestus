@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -34,11 +37,32 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
         gate = new SlackChannelConsentGate(teams, monitoredChannelRepository);
     }
 
+    private void connectOriginalTeam() {
+        when(teams.findActive(7L))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 1L))
+                        .allowed());
+    }
+
     @Test
     void activeChannel_allowsIngest() {
-        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.of(ConsentState.ACTIVE));
+        connectOriginalTeam();
+        when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1"))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
 
         assertThat(gate.ingestAllowed(7L, "T1", "C1")).isTrue();
+    }
+
+    @Test
+    void shouldRequireNewConsentAfterAConnectionToTheSameTeamReplacesTheOriginal() {
+        connectOriginalTeam();
+        when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1"))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
+        assertThat(gate.ingestAllowed(7L, "T1", "C1")).isTrue();
+        when(teams.findActive(7L))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 2L))
+                        .allowed());
+        assertThat(gate.ingestAllowed(7L, "T1", "C1")).isFalse();
+        assertThat(gate.ingestAllowed(7L, "T2", "C1")).isFalse();
     }
 
     /**
@@ -52,14 +76,16 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
             value = ConsentState.class,
             names = {"PENDING", "PAUSED", "REVOKED"})
     void nonActiveChannel_blocksIngest(ConsentState blockedState) {
-        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.of(blockedState));
+        connectOriginalTeam();
+        when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1")).thenReturn(Optional.of(blockedState));
 
         assertThat(gate.ingestAllowed(7L, "T1", "C1")).isFalse();
     }
 
     @Test
     void absentRow_failsClosed() {
-        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.empty());
+        connectOriginalTeam();
+        when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1")).thenReturn(Optional.empty());
 
         assertThat(gate.ingestAllowed(7L, "T1", "C1")).isFalse();
     }
@@ -67,7 +93,8 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
     @Test
     void shouldFindTheOwnerOfTheTeamOnlyWhileTheChannelIsActive() {
         when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1"))
+        connectOriginalTeam();
+        when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1"))
                 .thenReturn(Optional.of(ConsentState.ACTIVE))
                 .thenReturn(Optional.of(ConsentState.PAUSED));
 

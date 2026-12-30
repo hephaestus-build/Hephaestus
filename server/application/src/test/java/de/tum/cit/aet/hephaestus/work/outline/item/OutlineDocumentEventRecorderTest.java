@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -44,7 +45,8 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     void shouldReturnTheDurableEventIdentityWhenTheProviderPublishesADocument() {
         when(locks.share(5L, ConnectionFencingToken.from(grant.grant()))).thenReturn(true);
         UUID id = UUID.randomUUID();
-        when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null));
+        when(items.importRoot(any(), eq(71L)))
+                .thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null, 71L, "OUTLINE"));
         when(items.record(any())).thenReturn(id);
         assertThat(recorder.record(
                         grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventSteps.untracked()))
@@ -82,6 +84,8 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
                 null,
                 contentHash == null ? null : 128,
                 1L,
-                null);
+                null,
+                2L,
+                AT);
     }
 }

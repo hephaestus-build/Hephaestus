@@ -218,7 +218,11 @@ public class LinkedWorkItemContentSource {
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
             references.recordOccurrences(root);
-            var unread = references.record(root, monitors, capture.workspaceId());
+            var unread = references.record(
+                    root,
+                    monitors,
+                    capture.workspaceId(),
+                    Objects.requireNonNull(capture.pinned().integration()).connectionId());
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
             List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));

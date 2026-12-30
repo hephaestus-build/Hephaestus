@@ -71,3 +71,14 @@ A pattern combines controls for a task that several features share.
 The folder under `src/components/patterns/` names the task and sets its group in Storybook.
 Practice terms stay in `src/components/practice-vocabulary/`.
 Production controls cannot import patterns or practice terms.
+
+## Update — 2026-12-29 — Integrations
+
+Several areas show the same work. A workspace can connect two servers that use the same work numbers.
+The reference on the item identifies its source. The workspace alone cannot identify it.
+
+The integration layer sits between shared components and product areas.
+Shared components and libraries cannot import integrations.
+A tool can use the shared item and citation components. It cannot import another tool.
+The area check enforces these boundaries. Routes and hooks own the reads.
+The [design guide](../../webapp/DESIGN.md#layers) lists the layers.

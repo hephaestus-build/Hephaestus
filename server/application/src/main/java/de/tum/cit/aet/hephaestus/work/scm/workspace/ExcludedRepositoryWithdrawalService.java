@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -58,12 +59,15 @@ public class ExcludedRepositoryWithdrawalService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onExcludedFromWorkspaces(RepositoryExcludedFromWorkspacesEvent event) {
         // Each workspace in its own transaction: one that fails must not keep the repository in all the others.
-        int failed = withdrawHoldings(event);
-        for (long workspaceId : monitors.workspacesMonitoring(event.nativeId())) {
+        var provider = identityProviders.findId(
+                IdentityProviderType.valueOf(event.kind().name()), event.serverUrl());
+        if (provider.isEmpty()) return;
+        int failed = withdrawHoldings(event, provider.get());
+        for (long workspaceId : monitors.workspacesMonitoring(provider.get(), event.nativeId())) {
             try {
                 ownTransaction()
                         .executeWithoutResult(
-                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, event.nativeId()));
+                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, event));
             } catch (RuntimeException failure) {
                 failed++;
                 log.error(
@@ -83,11 +87,8 @@ public class ExcludedRepositoryWithdrawalService {
      * from, also in a workspace whose source is another provider now. This runs before the monitors go, because the
      * last one deletes the mirror row, and Activity then loses the repository id that finds it.
      */
-    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event) {
-        List<Long> repositoryIds = identityProviders
-                .findId(IdentityProviderType.valueOf(event.kind().name()), event.serverUrl())
-                .map(providerId -> repositories.findIdsByProvider(providerId, Set.of(event.nativeId())))
-                .orElseGet(List::of);
+    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
+        List<Long> repositoryIds = repositories.findIdsByProvider(providerId, Set.of(event.nativeId()));
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));
@@ -98,7 +99,7 @@ public class ExcludedRepositoryWithdrawalService {
                 ownTransaction().executeWithoutResult(status -> {
                     if (workspaces.findByIdForUpdate(workspaceId).isEmpty()) return;
                     // Asked again under the workspace lock: the destination may have been replaced since.
-                    if (scopeFilter.exclusionsOf(event.nativeId()).isEmpty()) return;
+                    if (!stillExcluded(scopeFilter, event)) return;
                     eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, repositoryIds));
                     for (long repositoryId : repositoryIds) {
                         journal.record(
@@ -117,6 +118,12 @@ public class ExcludedRepositoryWithdrawalService {
             }
         }
         return failed;
+    }
+
+    static boolean stillExcluded(WorkspaceScopeFilter filter, RepositoryExcludedFromWorkspacesEvent event) {
+        return filter.exclusionsOf(event.nativeId()).stream()
+                .anyMatch(excluded -> excluded.kind().equals(event.kind())
+                        && ScmOrigin.same(excluded.serverUrl(), event.serverUrl()));
     }
 
     /** A transaction of its own, even when a caller publishes the event inside one. */

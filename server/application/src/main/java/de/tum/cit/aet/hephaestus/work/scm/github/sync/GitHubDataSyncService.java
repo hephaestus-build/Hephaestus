@@ -248,7 +248,7 @@ public class GitHubDataSyncService {
         String nameWithOwner = syncTarget.repositoryNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "null");
 
-        if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+        if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
             log.debug("Skipped sync: reason=scopeNotActive, scopeId={}, repoName={}", scopeId, safeNameWithOwner);
             return false;
         }
@@ -424,7 +424,7 @@ public class GitHubDataSyncService {
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
             if (prResult.isCompleted()) {
-                pullRequestSyncService.readUnknownCounts(scopeId, repository);
+                pullRequestSyncService.rereadPullRequests(scopeId, repository);
                 // Before the two enrichments below, which bring the people and the text of each new commit.
                 readPullRequestCommits(syncTarget, repository);
             }
@@ -590,12 +590,12 @@ public class GitHubDataSyncService {
      * The job checks for cancellation between repositories and while it waits for the rate limit to reset.
      */
     public void syncAllRepositories(Long scopeId, SyncExecutionHandle handle) {
-        if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+        if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
             log.debug("Skipped scope sync: reason=scopeNotActive, scopeId={}", scopeId);
             return;
         }
 
-        var syncTargets = new ArrayList<>(syncTargetProvider.getSyncTargetsForScope(scopeId));
+        var syncTargets = new ArrayList<>(syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB));
         if (syncTargets.isEmpty()) {
             // DEBUG level: empty sync targets is expected for newly created or PAT workspaces
             // without repositories configured yet. Not an error condition.
@@ -644,7 +644,7 @@ public class GitHubDataSyncService {
                 }
                 // It stops when GitHub suspends the installation or refuses the token, and when an admin suspends the
                 // workspace, whichever server learns it.
-                if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+                if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
                     log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
                     if (syncTargets.stream().skip(reposProcessed).anyMatch(this::shouldSync))
                         reportIncomplete(target, handle);
@@ -744,7 +744,8 @@ public class GitHubDataSyncService {
      * @param scopeId the scope ID
      */
     private void syncOrganizationAndMemberships(Long scopeId) {
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        var source = syncTargetProvider.beginListing(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, source);
         if (metadataOpt.isEmpty()) {
             log.debug("Skipped organization sync: reason=noMetadata, scopeId={}", scopeId);
             return;
@@ -763,6 +764,7 @@ public class GitHubDataSyncService {
             if (synced != null) {
                 log.debug("Synced organization: scopeId={}", scopeId);
                 organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
+                        synced.grant().connection(),
                         synced.organization().getId(),
                         organizationLogin,
                         synced.rosterComplete(),
@@ -771,7 +773,10 @@ public class GitHubDataSyncService {
                 sourceWrites.writeSettings(
                         synced.grant(),
                         () -> tokenAccounts.recordAccount(
-                                scopeId, synced.organization().getNativeId()));
+                                scopeId,
+                                synced.grant().connection().connectionId(),
+                                synced.organization().getNativeId(),
+                                synced.organization().getLogin()));
             }
         } catch (Exception e) {
             rethrowIfStopped(e);
@@ -832,7 +837,8 @@ public class GitHubDataSyncService {
      * @param scopeId the scope ID
      */
     private void syncTeams(Long scopeId) {
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        var source = syncTargetProvider.beginListing(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, source);
         if (metadataOpt.isEmpty()) {
             log.debug("Skipped team sync: reason=noMetadata, scopeId={}", scopeId);
             return;
@@ -851,7 +857,7 @@ public class GitHubDataSyncService {
                     again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin));
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
             if (teams.isPresent() && !Thread.currentThread().isInterrupted())
-                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, source, Instant.now());
         } catch (Exception e) {
             rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
@@ -1007,7 +1013,9 @@ public class GitHubDataSyncService {
 
         int count = collaboratorSyncService.storeCollaborators(repositoryId, listing);
 
-        syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.COLLABORATORS, Instant.now());
+        if (listing.outcome() == CollaboratorListing.Outcome.COMPLETE
+                || listing.outcome() == CollaboratorListing.Outcome.NOT_LISTABLE)
+            syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.COLLABORATORS, Instant.now());
 
         return count;
     }

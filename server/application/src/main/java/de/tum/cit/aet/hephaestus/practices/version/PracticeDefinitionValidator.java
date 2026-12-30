@@ -58,12 +58,8 @@ public class PracticeDefinitionValidator {
                 throw new InvalidInputException("Choose values offered for this review state dimension.");
             }
         });
-        // Every reviewer keeps the reads and scan, so a reviewer change can be undone; only Hephaestus uses
-        // them.
         boolean automated = definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
         validateReads(kind, definition.reads(), automated);
-        var scan = definition.scan();
-        if (scan != null) validateScan(kind, scan, automated);
         if (definition.appliesWhen() != null) {
             for (var clause : definition.appliesWhen().anyOf()) {
                 String aspect = clause.changedPath() != null
@@ -92,13 +88,6 @@ public class PracticeDefinitionValidator {
             PracticeGuidanceRules.validate(guidance.guide());
             guidance(guidance.guide().markdown());
         }
-    }
-
-    private void validateScan(ItemKind kind, ScanDefinition scan, boolean automated) {
-        if (!items.require(kind).reviewCapabilities().scanItemKinds().contains(scan.itemKind())) {
-            throw new InvalidInputException("This item kind does not support the selected scan item kind.");
-        }
-        validateReads(scan.itemKind(), scan.reads(), automated);
     }
 
     private void validateReads(ItemKind kind, PracticeReads reads, boolean automated) {

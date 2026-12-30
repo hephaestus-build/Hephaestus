@@ -62,7 +62,7 @@ public class MentorCallbacks implements SessionCallbacks {
     private final ResultRepository rows;
     private final WorkflowFeedbackStore feedback;
     private final PinnedEvidence evidence;
-    private final ActiveConnections connections;
+    private final ActiveConnections.ConnectionStatus connections;
     private final List<ConnectableTool> providers;
 
     @Override

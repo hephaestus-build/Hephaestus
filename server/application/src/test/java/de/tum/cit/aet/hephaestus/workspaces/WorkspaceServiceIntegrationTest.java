@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -47,6 +49,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ActiveConnections sources;
+
+    @Autowired
+    private ConnectionStatus connectionStatus;
 
     @Autowired
     private OrganizationService organizationService;
@@ -83,13 +88,16 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 kind == GitHubAccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
         if (kind == GitHubAccountType.ORGANIZATION) {
-            existing.setOrganizationId(organizationService
-                    .upsertIdentity(
-                            998880L,
-                            "former-organization-name",
-                            Objects.requireNonNull(ensureGitHubProvider().getId()))
-                    .getId());
             workspaceRepository.saveAndFlush(existing);
+            WorkspaceTestFixtures.linkOrganization(
+                    existing,
+                    organizationService
+                            .upsertIdentity(
+                                    998880L,
+                                    "former-organization-name",
+                                    Objects.requireNonNull(
+                                            ensureGitHubProvider().getId()))
+                            .getId());
         }
 
         Workspace incoming = installationReported(998881L, 998882L, "reused-personal-account", kind, null);
@@ -210,13 +218,15 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void patWorkspaceWithoutTokenIsPromoted() {
         User owner = persistUser("ls1intum-owner");
         Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
-        workspace.setOrganizationId(organizationService
-                .upsertIdentity(
-                        95711018L,
-                        "ls1intum",
-                        Objects.requireNonNull(ensureGitHubProvider().getId()))
-                .getId());
         workspaceRepository.saveAndFlush(workspace);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace,
+                organizationService
+                        .upsertIdentity(
+                                95711018L,
+                                "ls1intum",
+                                Objects.requireNonNull(ensureGitHubProvider().getId()))
+                        .getId());
 
         // No PAT Connection on the workspace — this mirrors the legacy
         // "PAT_ORG without token" shape the migration replaces. The lifecycle listener
@@ -231,7 +241,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB)
                         .flatMap(InstallationFacts::installationOf))
                 .contains(95711017L);
-        assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(connectionStatus.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
         assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))

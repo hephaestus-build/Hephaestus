@@ -192,7 +192,7 @@ public class RunHistory {
                         }));
     }
 
-    private Review require(Reader reader, UUID run) {
+    Review require(Reader reader, UUID run) {
         long ws = reader.workspace();
         long account = reader.account();
         var id = runs.review(ws, run).orElseThrow(RunHistory::missing);
@@ -217,7 +217,7 @@ public class RunHistory {
         return review;
     }
 
-    private String availability(Reader reader, UUID run, Review review) {
+    String availability(Reader reader, UUID run, Review review) {
         var pin = review.getRuntimePin();
         if (pin == null) return "unavailable";
         return evidence.availability(

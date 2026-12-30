@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -150,10 +151,10 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("erased-text");
         workspace.setDisplayName("Erased text");
         workspace.resume();
-        workspace.setOrganizationId(organization.getId());
         workspace.setAccountLogin("erased-text-org");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
     }
 
     /**
@@ -768,7 +769,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                true)));
+                true,
+                null)));
     }
 
     private ProcessingContext context() {

@@ -4,7 +4,6 @@ import {
 	getConsentStatus,
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
-	getWorkspace,
 	listIdentityProviders,
 	listOwnResults,
 	listWorkspaces,
@@ -23,7 +22,6 @@ import type {
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
-	Workspace,
 	WorkspaceListItem,
 } from "~/api/types.gen";
 import {
@@ -246,12 +244,6 @@ export class AuthenticatedApi {
 
 	async workspaces(): Promise<WorkspaceListItem[]> {
 		return body(await this.#call(async (client) => listWorkspaces({ client })));
-	}
-
-	async workspace(workspaceSlug: string): Promise<Workspace | undefined> {
-		return bodyOrMissing(
-			await this.#call(async (client) => getWorkspace({ client, path: { workspaceSlug } })),
-		);
 	}
 
 	/**

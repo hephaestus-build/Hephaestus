@@ -1,3 +1,4 @@
+import { exampleWireReference } from "@/stories/integrations/test-data";
 // Realistic fixtures for the native-auth endpoints (ADR 0017), shared by the MSW
 // handlers and available for per-story overrides. Shapes mirror the generated
 // `src/api/types.gen.ts` views so stories render against the real component code
@@ -59,6 +60,13 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 		use: "SIGN_IN",
 		username: "octocat",
 		displayName: "The Octocat",
+		reference: exampleWireReference({
+			provider: "GITHUB",
+			kind: "person",
+			id: "583231",
+			nativeLabel: "octocat",
+			title: "The Octocat",
+		}),
 		subject: "583231",
 		avatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
 		lastLoginAt: "2026-05-20T10:00:00Z",
@@ -69,6 +77,13 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 		use: "SIGN_IN",
 		username: "octocat-lrz",
 		displayName: "Octo (LRZ)",
+		reference: exampleWireReference({
+			provider: "GITLAB",
+			kind: "person",
+			id: "991122",
+			nativeLabel: "octocat-lrz",
+			title: "Octo (LRZ)",
+		}),
 		subject: "991122",
 		lastLoginAt: "2026-04-02T08:30:00Z",
 	},

@@ -139,8 +139,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         long ws = workspace.getId();
         installer.install(ws);
         var source = catalog.effectiveCatalog().installablePractices().stream()
-                .filter(offer -> offer.effective().workflow() == null
-                        && offer.effective().definition().scan() == null)
+                .filter(offer -> offer.effective().workflow() == null)
                 .findFirst()
                 .orElseThrow();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);

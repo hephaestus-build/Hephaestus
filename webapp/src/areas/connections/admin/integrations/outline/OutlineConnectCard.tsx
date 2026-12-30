@@ -1,16 +1,17 @@
 import { differenceInCalendarDays, format } from "date-fns";
 import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
-import { type Ref, useState } from "react";
+import { type Ref as ReactRef, useState } from "react";
+import { isVisibleReference } from "@/lib/item-reference";
 import type { LoadState } from "@/lib/panel-state";
 
 import type {
+	ConnectionSummary,
 	DisconnectEffects,
 	IntegrationNextAction,
 	IntegrationNoActionReason,
 	OutlineApiKeyStatus,
 } from "@/api/types.gen";
 import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
-import type { ConnectionState } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "@/areas/connections/admin/integrations/WorkspaceIntegrationNotEnabled";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
@@ -35,6 +36,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useNow } from "@/hooks/use-now";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -46,19 +48,13 @@ export interface OutlineConnectInput {
 export interface OutlineConnectCardProps {
 	/** The address the same admin entered before confirming access. */
 	initialServerUrl?: string;
-	connected: boolean;
-	/**
-	 * The connection's lifecycle state. A newer server can name a state that this build does not know:
-	 * the card then says that the status is unknown.
-	 */
-	connectionState?: ConnectionState;
-	connectionLabel?: string;
+	connection?: Pick<ConnectionSummary, "displayName" | "reference" | "state">;
 	apiKeyStatus?: OutlineApiKeyStatus;
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
 	/** The caller reports a refusal in a toast if the form has gone away. */
-	connectFormRef?: Ref<HTMLFormElement>;
+	connectFormRef?: ReactRef<HTMLFormElement>;
 	errorMessage?: string;
 	/** What the server offers next. A disconnected card shows its connect form only for `CONNECT`. */
 	nextAction?: IntegrationNextAction;
@@ -101,9 +97,7 @@ export const OUTLINE_HEADING_ID = "outline-connection-heading";
  */
 export function OutlineConnectCard({
 	initialServerUrl = "",
-	connected,
-	connectionState,
-	connectionLabel,
+	connection,
 	apiKeyStatus,
 	tokenState,
 	connectPending = false,
@@ -123,9 +117,13 @@ export function OutlineConnectCard({
 	const [serverUrl, setServerUrl] = useState(initialServerUrl);
 	const [token, setToken] = useState("");
 	const notEnabled = noActionReason === "NOT_ENABLED";
+	const connected = connection !== undefined;
+	const connectionState = connection?.state;
+	const connectionLabel = isVisibleReference(connection?.reference)
+		? connection.displayName
+		: undefined;
 	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;
-	const stateLabel =
-		connectionState === undefined || connectionState === "ACTIVE" ? "connected" : "status unknown";
+	const stateLabel = connectionState === "ACTIVE" ? "connected" : "status unknown";
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
@@ -153,8 +151,7 @@ export function OutlineConnectCard({
 				<CardContent className="space-y-4">
 					{connected && (
 						<>
-							{/* Which Outline instance is linked — the one fact the connection plane above doesn't
-							    carry. The green check is a claim that syncing works, so it is spent only on ACTIVE. */}
+							<ItemReference to={connection.reference} level="placed" interactive={false} />
 							<div className="flex items-center gap-2 text-sm">
 								{isConnectionActive ? (
 									<CheckIcon className="size-4 text-success" aria-hidden />

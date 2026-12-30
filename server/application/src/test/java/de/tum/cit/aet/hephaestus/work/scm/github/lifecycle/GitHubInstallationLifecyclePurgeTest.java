@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -23,7 +24,9 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +40,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private RecordedConnections installations;
+    private RecordedConnections recorded;
 
     @Mock
     private ActiveConnections connections;
@@ -48,21 +51,28 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @Mock
     private IdentityProviderLookup identityProviders;
 
+    @Mock
+    private InstallationConnections installations;
+
     private GitHubInstallationLifecycle listener;
+
+    @Mock
+    private WorkspaceRoots workspaceRoots;
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         listener = new GitHubInstallationLifecycle(
-                roots,
-                installations,
+                workspaceRoots,
+                recorded,
                 roots,
                 mock(),
                 mock(),
                 repositoryRepository,
                 mock(RepositoryObservationStore.class),
                 identityProviders,
-                connections);
+                connections,
+                installations);
     }
 
     @Test
@@ -82,7 +92,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.setAccountLogin("acme");
         connected(workspace, ConnectionState.DISCONNECTED);
 
-        listener.handleAccountRename(INSTALLATION_ID, "acme", "renamed", Instant.EPOCH);
+        listener.handleAccountRename(INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH);
 
         assertThat(workspace.getAccountLogin()).isEqualTo("acme");
         verify(workspaceRepository, never()).save(workspace);
@@ -94,13 +104,21 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.resume();
         workspace.setAccountLogin("acme");
         connected(workspace, ConnectionState.ACTIVE);
+        when(installations.renameInstallation(
+                        11L,
+                        ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID).fencingToken(),
+                        31L,
+                        "acme",
+                        "renamed"))
+                .thenReturn(true);
         when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> listener.handleAccountRename(INSTALLATION_ID, "acme", "renamed", Instant.EPOCH))
+        assertThatThrownBy(() -> listener.handleAccountRename(INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("IdentityProvider for GitHub not found");
 
+        verify(workspaceRoots).renameAccount(11L, 1L, "renamed");
         verifyNoInteractions(repositoryRepository);
     }
 
@@ -112,12 +130,12 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     /** The connection of the workspace names the installation. A purge ends it. */
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
-        when(installations.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-        when(connections.findActive(workspace.getId()))
+        when(recorded.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
+        when(connections.activeSources(workspace.getId()))
                 .thenReturn(
                         state == ConnectionState.ACTIVE
-                                ? Optional.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
-                                : Optional.empty());
+                                ? List.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
+                                : List.of());
     }
 
     private static Workspace workspace(long id, String slug) {

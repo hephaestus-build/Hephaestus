@@ -186,7 +186,8 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
     private void receiveCreated(String login) {
         var account = new GitHubAccountDTO(99L, login, "Organization", "https://avatars.test/99");
-        var installation = new GitHubInstallationDTO(INSTALLATION, APP, "Organization", Map.of(), List.of(), account);
+        var installation =
+                new GitHubInstallationDTO(INSTALLATION, APP, "Organization", Map.of(), List.of(), account, null);
         handle(
                 new GitHubInstallationEventHandler(binding, appTokens),
                 new GitHubInstallationEventDTO("created", installation, List.of()));
@@ -214,8 +215,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         ExchangeFilterFunction github = (request, _) -> request.url().getPath().endsWith("/installations")
                 ? answer(status, installations)
                 : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
     }
 
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {

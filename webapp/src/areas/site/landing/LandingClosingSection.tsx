@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { REPOSITORY_URL } from "@/lib/source-links";
 
 interface LandingClosingSectionProps {
 	onSignIn: () => void;
@@ -33,12 +34,7 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 							<ArrowRight data-icon="inline-end" />
 						</Button>
 						<p className="flex flex-col gap-2 text-base sm:items-end">
-							<InlineLink
-								href="https://github.com/hephaestus-build/Hephaestus"
-								external
-								tone="prose"
-								className="inline-block"
-							>
+							<InlineLink href={REPOSITORY_URL} external tone="prose" className="inline-block">
 								Code on GitHub
 							</InlineLink>
 							<InlineLink

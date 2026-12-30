@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -14,16 +14,5 @@ public record ItemRefDTO(
         @Schema(type = "string", pattern = "^[1-9][0-9]*$") @Nullable
         String parentId,
 
-        @Nullable IntegrationKind provider,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String label,
-
-        @Nullable String title,
-
-        @Nullable String url,
-
-        @Nullable String container,
-
-        @Nullable String path,
-
-        @Nullable Instant removedAt) {}
+        @Nullable Instant removedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProviderReference reference) {}

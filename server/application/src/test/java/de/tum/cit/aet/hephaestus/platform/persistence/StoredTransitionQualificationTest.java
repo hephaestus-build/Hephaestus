@@ -28,8 +28,8 @@ class StoredTransitionQualificationTest {
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                 VALUES(997112,997112,'GITHUB','997112','ACTIVE','https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
-            INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
-                VALUES(997112,997112,'[]','repo/w997112',997112);
+            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                VALUES(997112,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
             """;
 
     /** An erased GitHub person whose provider row still has its profile. */
@@ -136,9 +136,11 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
-                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id,
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
+                        VALUES(997110,997110,'GITHUB','997110','ACTIVE','https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
+                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
-                        VALUES(997110,997110,'[]','course/w997110',997110,997110,1)""",
+                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""",
                     """
                     UPDATE repository_to_monitor
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
@@ -152,10 +154,12 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
+                        VALUES(997111,997111,'GITHUB','997111','ACTIVE','https://github.com','https://github.com',997111,'{"mode":"GITHUB_APP"}');
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
-                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id,
+                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
-                        VALUES(997111,997111,'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
+                        VALUES(997111,997111,997111,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
                     INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
                         VALUES(997111,997111,997111,1)""",
                     """
@@ -180,11 +184,13 @@ class StoredTransitionQualificationTest {
                     MONITORED_REPOSITORY + """
                         UPDATE connection SET problems = '{"CREDENTIAL_REFUSED":{"revision":1}}' WHERE id = 997112;
                         INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                            VALUES(997113,'w997113','W997113','w997113','ORG','ACTIVE')\
+                            VALUES(997113,'w997113','W997113','w997113','ORG','ACTIVE');
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
+                        VALUES(997113,997113,'GITHUB','997113','ACTIVE','https://github.com','https://github.com',997113,'{"mode":"GITHUB_APP"}')\
                         """,
                     """
-                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
-                        VALUES(997113,997112,'[]','course/w997113',997113),(997114,997113,'[]','course/w997113',997113)""",
+                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                        VALUES(997113,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113),(997114,997113,997113,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113)""",
                     """
                     SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY monitor_id)
                         = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']

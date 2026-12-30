@@ -1,8 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { linkAvailable, onboardingNames } from "@/areas/workspaces/lib/onboarding-links";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { connectLater } from "@/integrations/setup";
+import { isVisibleReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
@@ -153,6 +157,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 		}
 	};
 
+	const linkName = onboardingNames(links);
 	return (
 		<>
 			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
@@ -209,7 +214,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						<EmptyState
 							icon={<Link2Icon />}
 							title="No integrations to require"
-							description="Connect Slack or Outline under Integrations. If an integration is active but still unavailable here, ask your instance admin to allow connecting accounts for it."
+							description={`Connect ${connectLater} under Integrations. If an active integration is missing here, ask your instance admin to let members connect their accounts.`}
 							action={
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"
@@ -222,44 +227,56 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						/>
 					) : (
 						<div className="grid gap-3">
-							{links.map((link) => {
-								const required = draft.requiredConnectionIds.includes(link.connectionId);
-								// Clearing a broken link's requirement must stay possible, so only an unavailable
-								// link that is not yet required is out of reach.
-								const unavailable = !link.available && !required;
-								let detail = link.teamName;
-								if (!link.available) {
-									detail = required
-										? "Unavailable. Repair it under Integrations or clear this requirement."
-										: "Unavailable. Repair it under Integrations before requiring it.";
-								}
-								const controlId = `${id}-link-${link.connectionId}`;
-								return (
-									<FieldLabel key={link.connectionId} htmlFor={controlId}>
-										<Field orientation="horizontal" disabled={unavailable}>
-											<Checkbox
-												id={controlId}
-												checked={required}
-												disabled={saving || unavailable}
-												aria-labelledby={`${controlId}-title`}
-												onCheckedChange={(checked) =>
-													edit({
-														requiredConnectionIds: checked
-															? [...draft.requiredConnectionIds, link.connectionId]
-															: draft.requiredConnectionIds.filter(
-																	(value) => value !== link.connectionId,
-																),
-													})
-												}
-											/>
-											<FieldContent>
-												<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
-												{hasText(detail) && <FieldDescription>{detail}</FieldDescription>}
-											</FieldContent>
-										</Field>
-									</FieldLabel>
-								);
-							})}
+							<ItemScope items={links.map((link) => link.reference)}>
+								{links.map((link) => {
+									const required = draft.requiredConnectionIds.includes(link.connectionId);
+									// Clearing a broken link's requirement must stay possible, so only an unavailable
+									// link that is not yet required is out of reach.
+									const unavailable = !linkAvailable(link) && !required;
+									let detail = link.teamName;
+									if (!linkAvailable(link)) {
+										detail = required
+											? "Unavailable. Repair it under Integrations or clear this requirement."
+											: "Unavailable. Repair it under Integrations before requiring it.";
+									}
+									const controlId = `${id}-link-${link.connectionId}`;
+									return (
+										<FieldLabel key={link.connectionId} htmlFor={controlId}>
+											<Field orientation="horizontal" disabled={unavailable}>
+												<Checkbox
+													id={controlId}
+													checked={required}
+													disabled={saving || unavailable}
+													aria-label={linkName(link)}
+													onCheckedChange={(checked) =>
+														edit({
+															requiredConnectionIds: checked
+																? [...draft.requiredConnectionIds, link.connectionId]
+																: draft.requiredConnectionIds.filter(
+																		(value) => value !== link.connectionId,
+																	),
+														})
+													}
+												/>
+												<FieldContent>
+													<FieldTitle>
+														{isVisibleReference(link.reference) ? (
+															<ItemReference
+																to={link.reference}
+																level="named"
+																interactive={false}
+															/>
+														) : (
+															"Unavailable integration"
+														)}
+													</FieldTitle>
+													{hasText(detail) && <FieldDescription>{detail}</FieldDescription>}
+												</FieldContent>
+											</Field>
+										</FieldLabel>
+									);
+								})}
+							</ItemScope>
 						</div>
 					)}
 				</Section>

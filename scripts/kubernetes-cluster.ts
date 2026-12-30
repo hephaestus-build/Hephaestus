@@ -1045,11 +1045,10 @@ async function runtimePod(release: string) {
 	return runtime;
 }
 
-/** The name and UID of each ready, nonterminating Pod of one component of the release. */
-async function runningPods(
+async function componentPods(
 	component: string,
 	release: string,
-): Promise<{ name: string; uid: string }[]> {
+): Promise<Record<string, unknown>[]> {
 	const { items } = asRecord(
 		parseJson(
 			await kubectl([
@@ -1065,8 +1064,16 @@ async function runningPods(
 		),
 		"Pod list",
 	);
-	return (Array.isArray(items) ? items : [])
-		.map((item) => asRecord(item, "Pod"))
+	return asArray(items, "Pod list items").map((item) => asRecord(item, "Pod"));
+}
+
+/** The name and UID of each ready, nonterminating Pod of one component of the release. */
+async function runningPods(
+	component: string,
+	release: string,
+): Promise<{ name: string; uid: string }[]> {
+	const pods = await componentPods(component, release);
+	return pods
 		.filter(
 			(pod) =>
 				asRecord(pod.metadata, "Pod metadata").deletionTimestamp === undefined &&
@@ -1972,6 +1979,58 @@ async function confirmedDelivery(
 	return delivered(await ownerPage(`${workspace}/mentor/activity`, token, signal), requestId);
 }
 
+/** SlackRefusal logs the action ID even when the request never reached the fake. */
+export function loggedSlackRefusal(log: string, id: string): boolean {
+	return log.split("\n").some((line) => {
+		if (!line.includes("slack.write.refused")) {
+			return false;
+		}
+		let record: unknown;
+		try {
+			record = parseJson(line);
+		} catch {
+			return false;
+		}
+		const context = isRecord(record) ? record.context : undefined;
+		return (
+			isRecord(context) &&
+			isRecord(context.event) &&
+			context.event.name === "slack.write.refused" &&
+			isRecord(context.action) &&
+			context.action.id === id
+		);
+	});
+}
+
+/** The outbox row of the reply to the message `ts`, as JSON, without its payload. */
+async function slackAction(
+	ts: string,
+	signal: AbortSignal,
+	servers: ReadonlyMap<string, string>,
+): Promise<string> {
+	const row = await psql(
+		`SELECT coalesce(json_agg(json_build_object('id', a.id, 'state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM agent_action a WHERE a.workspace_id = ${ROLL_WORKSPACE_REF.id} AND a.kind = 'SLACK_NOTICE' AND starts_with(a.idempotency_key, 'slack_notice:${ROLL_WORKSPACE_REF.id}:${FAKE_TEAM.id}:${SLACK_DM}:${ts}:mentor:')`,
+		signal,
+	);
+	const [action] = asArray(parseJson(row), "Slack outbox");
+	if (!isRecord(action) || typeof action.id !== "string") {
+		return row;
+	}
+	const { id } = action;
+	const pods = await Promise.all(
+		[...servers.values()].map(async (pod) => {
+			// Never include log contents or command errors in the evidence.
+			const log = await kubectl(
+				["-n", NAMESPACE, "logs", pod, "-c", "server", "--since=10m"],
+				undefined,
+				signal,
+			).catch(() => "");
+			return loggedSlackRefusal(log, id) ? pod : null;
+		}),
+	);
+	return JSON.stringify({ ...action, refusalPods: pods.filter((pod) => pod !== null) });
+}
+
 /** How long each read of the evidence may take after the Slack reply failed. */
 const SLACK_EVIDENCE_MS = 30_000;
 
@@ -2018,12 +2077,47 @@ export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null
 	];
 }
 
+export function serversUseSlackFake(pods: readonly Record<string, unknown>[]): boolean {
+	return (
+		pods.length > 0 &&
+		pods.every((pod) => {
+			const spec = asRecord(pod.spec, "Pod spec");
+			const server = asArray(spec.containers, "containers")
+				.map((container) => asRecord(container, "container"))
+				.find((container) => container.name === "server");
+			return asArray(server?.env ?? [], "server env").some((entry) => {
+				const variable = asRecord(entry, "server env variable");
+				return variable.name === SLACK_API_BASE_ENV && variable.value === SLACK_API_BASE;
+			});
+		})
+	);
+}
+
 /**
  * A Slack message from a member's linked Slack identity reaches a turn, and the answer comes back to Slack. The
  * install runs through the server's own OAuth callback against the fake, and the message is a signed Events API
  * request, so the server verifies what it verifies for Slack. The turn runs for the member.
  */
 async function slackTurn(base: string, token: string, signingSecret: string): Promise<void> {
+	// A terminating Pod can still claim an outbox post after rollout status reports success.
+	const servers = await until(
+		"not all server Pods use the Slack fake",
+		5,
+		async () => {
+			const pods = await componentPods("server", RELEASE);
+			const names = new Map<string, string>();
+			if (serversUseSlackFake(pods)) {
+				for (const pod of pods) {
+					const ip = asRecord(pod.status, "Pod status").podIP;
+					if (typeof ip === "string") {
+						names.set(ip, asString(asRecord(pod.metadata, "Pod metadata").name, "Pod name"));
+					}
+				}
+			}
+			return names;
+		},
+		(names) => names.size > 0,
+	);
 	// A release starts with Silent Mode on, which suppresses every outbound post. The instance admin releases it through
 	// the API, as an operator does. This release has no real provider: its only outbound targets are the two fakes.
 	// Silent Mode stays on for the app turn, which posts nothing outward, and a regression that silences the reply
@@ -2044,11 +2138,9 @@ async function slackTurn(base: string, token: string, signingSecret: string): Pr
 	}).catch(async (error: unknown) => {
 		// Read here: the drill deletes the fake and its list when it ends.
 		const evidence = await slackFailureEvidence({
+			servers,
 			calls: async () => slackReceived(0, 0, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
-			action: async () => {
-				const state = await slackSnapshot(base, token, ts, AbortSignal.timeout(SLACK_EVIDENCE_MS));
-				return String(state?.post);
-			},
+			action: async () => slackAction(ts, AbortSignal.timeout(SLACK_EVIDENCE_MS), servers),
 		});
 		process.stderr.write(`${evidence.join("\n")}\n`);
 		throw error;

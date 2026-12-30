@@ -77,6 +77,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         SlackMonitoredChannel c = new SlackMonitoredChannel();
         c.setWorkspaceId(WS);
         c.setSlackTeamId("T1");
+        c.setConnectionId(REF.connectionId());
         c.setSlackChannelId(CHANNEL);
         c.setChannelName(name);
         c.setConsentState(state);
@@ -180,6 +181,17 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         verify(writes, never()).stillActive(paused);
         verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
         verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNotAskAReplacementConnectionAboutAnEarlierChannel() {
+        var listed = channel(ConsentState.ACTIVE, "general");
+        listed.setConnectionId(16L);
+        when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
+                .thenReturn(List.of(listed));
+
+        assertThat(refresher.refreshWorkspace(REF, null, () -> false)).isZero();
+        verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());
     }
 
     @Test

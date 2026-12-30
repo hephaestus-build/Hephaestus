@@ -12,12 +12,14 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces.State;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots.Organizations;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class AccountWorkspacesAdapterTest extends BaseUnitTest {
+    private final Organizations links = mock(Organizations.class);
 
     private static final long WORKSPACE = 11L;
     private static final long ORGANIZATION = 7L;
@@ -36,6 +38,7 @@ class AccountWorkspacesAdapterTest extends BaseUnitTest {
         workspace.setAccountLogin("acme");
         accounts = new AccountWorkspacesAdapter(
                 workspaces,
+                links,
                 mock(),
                 mock(),
                 mock(),
@@ -94,6 +97,7 @@ class AccountWorkspacesAdapterTest extends BaseUnitTest {
     }
 
     private void ofTheOrganization() {
-        when(workspaces.findByOrganizationIdForUpdate(ORGANIZATION)).thenReturn(Optional.of(workspace));
+        when(links.workspaceOf(ORGANIZATION)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaces.findByIdForUpdate(WORKSPACE)).thenReturn(Optional.of(workspace));
     }
 }

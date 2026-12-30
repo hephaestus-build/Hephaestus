@@ -17,7 +17,7 @@ import {
 import type {
 	ResponseFormKind,
 	FeedbackRatingProps,
-} from "@/components/practice-vocabulary/PracticeFeedbackCard";
+} from "@/integrations/items/PracticeFeedbackCard";
 import { pending as neverSettles } from "@/test/async";
 
 /** What the reader said about one piece of feedback, and the band still open under it. */

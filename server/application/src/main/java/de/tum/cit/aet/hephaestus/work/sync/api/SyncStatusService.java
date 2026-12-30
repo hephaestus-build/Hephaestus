@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -40,6 +42,7 @@ import org.springframework.stereotype.Service;
 public class SyncStatusService {
 
     private final SyncConnections syncConnections;
+    private final WorkReferences words;
     private final SyncJobService syncJobService;
     private final SyncRuns syncRuns;
     private final SyncJobRepository syncJobRepository;
@@ -54,7 +57,9 @@ public class SyncStatusService {
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             List<ConnectionSyncStateProvider> providers,
-            List<IntegrationSyncRunner> runners) {
+            List<IntegrationSyncRunner> runners,
+            WorkReferences words) {
+        this.words = words;
         this.syncConnections = syncConnections;
         this.syncJobService = syncJobService;
         this.syncRuns = syncRuns;
@@ -76,7 +81,7 @@ public class SyncStatusService {
             List<T> beans, Function<T, IntegrationKind> kindOf, IntegrationKind kind) {
         T match = null;
         for (T bean : beans) {
-            if (kindOf.apply(bean) == kind) {
+            if (kindOf.apply(bean).equals(kind)) {
                 if (match != null) {
                     rejectDuplicate(match, bean);
                 }
@@ -139,7 +144,9 @@ public class SyncStatusService {
                 providerDetails.rateLimit() == null ? null : RateLimitSnapshotDTO.from(providerDetails.rateLimit()),
                 backfillSupported,
                 providerDetails.backfill() == null ? null : BackfillSummaryDTO.from(providerDetails.backfill()),
-                resourceCounts);
+                resourceCounts,
+                ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin())
+                        .tool(null, connection.state() == ConnectionState.DISCONNECTED));
     }
 
     /**
@@ -170,8 +177,10 @@ public class SyncStatusService {
         }
         Duration interval = provider.describe(connection.toRef(), connectionId).syncInterval();
         Instant now = Instant.now();
+        var origin = ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin());
+        var repository = provider.monitoredKind().map(kind -> words.noun(connection.kind(), kind));
         return provider.resources(connection.toRef(), connectionId).stream()
-                .map(resource -> SyncResourceStateDTO.from(resource, interval, now))
+                .map(resource -> SyncResourceStateDTO.from(resource, interval, now, origin, repository))
                 .toList();
     }
 
@@ -245,17 +254,19 @@ public class SyncStatusService {
     /** The publication is answered once the request is stored. */
     void syncAfterConnection(ConnectionAccessRestoredEvent event) {
         if (event.readAfter() == null) return;
-        // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
-        if (event.initial() && event.kind().family() == IntegrationFamily.MESSAGING) return;
         var runner = runnerFor(event.kind());
         if (runner == null) return;
+        // A replay carries only the key. The installed runner declares its family.
+        var kind = runner.kind();
+        // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
+        if (event.initial() && kind.family() == IntegrationFamily.MESSAGING) return;
         var source = syncConnections
                 .findForSync(event.workspaceId(), event.connectionId())
                 .orElse(null);
         if (source == null || source.generation() != event.generation()) return;
         var type = event.initial() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
         var request = new SyncJobRequest(
-                event.workspaceId(), event.connectionId(), event.kind(), type, SyncJobTrigger.LIFECYCLE, null);
+                event.workspaceId(), event.connectionId(), kind, type, SyncJobTrigger.LIFECYCLE, null);
         syncRuns.request(request, event);
     }
 

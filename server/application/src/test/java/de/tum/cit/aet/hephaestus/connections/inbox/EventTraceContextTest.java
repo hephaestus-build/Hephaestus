@@ -152,7 +152,10 @@ class EventTraceContextTest extends BaseUnitTest {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("tracer", tracer);
         beans.addBean("propagator", propagator);
-        return new EventTraceContext(beans.getBeanProvider(Tracer.class), beans.getBeanProvider(Propagator.class));
+        return new EventTraceContext(
+                beans.getBeanProvider(Tracer.class),
+                beans.getBeanProvider(Propagator.class),
+                EventTraceContexts.subjects());
     }
 
     /** As Spring Boot wires a client: its observations open a client span under the current span. */
@@ -166,7 +169,7 @@ class EventTraceContextTest extends BaseUnitTest {
     private static ProviderEvent message(Map<String, String> headers) {
         return new ProviderEvent(
                 "github.1.pull_request",
-                new ProviderEvent.Details(null, null, List.of(), headers),
+                new ProviderEvent.Details(null, null, List.of(), headers, null),
                 new byte[0],
                 Instant.now());
     }

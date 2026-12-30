@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -51,10 +51,12 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Override
     Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
+        var gitlab = mock(GitLabCalls.class);
         var graphQl = mock(GitLabCalls.Access.class);
+        when(gitlab.ofWorkspace(WORKSPACE, 11L)).thenReturn(graphQl);
         when(graphQl.graphQl(any(), any())).thenReturn(client);
         return new Summary(
-                ScriptedGitLabNotes.summaryWriter(graphQl, mock(OutboundEgressGuard.class), targets),
+                ScriptedGitLabNotes.summaryWriter(gitlab, mock(OutboundEgressGuard.class), targets),
                 new SummaryReceipt("gid://gitlab/Note/789", null));
     }
 }

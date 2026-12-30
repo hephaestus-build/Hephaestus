@@ -190,7 +190,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                     .toList();
             for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
                 items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
-                        .addAll(index.idsOfSources(workspaceId, sources).values());
+                        .addAll(index.idsOfSources(workspaceId, sources).keySet());
         });
         return items;
     }
@@ -277,7 +277,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         return facts.repository(Objects.requireNonNull(source.item().sourceId()))
                 .map(row -> {
                     // Monitoring or the connection can change between checks in the same batch.
-                    access.authorize(source.item().workspaceId(), row, facts.provider(row));
+                    var item = source.item();
+                    var grant = access.authorize(
+                            item.workspaceId(), ScmItemAccess.connectionId(item), row, facts.provider(row));
+                    ScmItemAccess.requireOrigin(item, grant);
                     return new ItemReadRule.Repository(source, true);
                 });
     }

@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
+import { isAvailableReference } from "@/lib/item-reference";
+import { capitalise } from "@/lib/text";
+import { ActivityProvider, useActivityGrammar } from "./activity-grammar";
+import { requestNoun } from "./activity-kind-defs";
+import { repositoryOptions, repositoryNoun } from "./activity-options";
 
-import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
+import type { ActivityCoverage, ActivityRepository, ProviderOrigin } from "@/api/types.gen";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -9,14 +15,13 @@ import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
+import { byProvider } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
-import type { ActivityStackEntry } from "./activity-search";
+import { personLevel, type ActivityStackEntry } from "./activity-search";
 import {
 	ActivityPeopleTable,
 	type PeopleOrder,
@@ -27,9 +32,11 @@ import { personLevelLink } from "./people-links";
 import { PublicPersonDrawer, type PublicPersonDrawerProps } from "./PublicPersonDrawer";
 
 export interface PublicActivityPageProps {
+	toolFilter?: ReactNode;
+	filtered?: boolean;
+	onReset: () => void;
 	/** Undefined while the page could not read the workspace at all. */
 	workspaceName: string | undefined;
-	providerType: ProviderType;
 	/** Who reads the page decides how a person on it hides themselves. */
 	viewer: { status: "signed-out"; onSignIn: () => void } | { status: "signed-in" };
 	period: ActivityPeriod;
@@ -39,9 +46,11 @@ export interface PublicActivityPageProps {
 	repo: readonly string[];
 	onRepoChange: (repo: string[]) => void;
 	/** The public repositories to pick from. */
-	repositories: readonly Pick<ActivityRepository, "key">[];
+	repositories: readonly Pick<ActivityRepository, "key" | "reference">[];
 	coverage: ActivityCoverage | undefined;
 	people: PeopleTableState;
+	groups?: readonly ProviderOrigin[];
+	personSource?: string;
 	/** Activity is updating, and the page still shows its last successful figures. */
 	updating: boolean;
 	/** A failed repeat of this same range, while its last successful figures remain visible. */
@@ -56,8 +65,10 @@ export interface PublicActivityPageProps {
  * repositories in a period, in the table that members see, with only what the public page carries.
  */
 export function PublicActivityPage({
+	toolFilter,
+	filtered,
+	onReset,
 	workspaceName,
-	providerType,
 	viewer,
 	period,
 	onPeriodChange,
@@ -68,17 +79,69 @@ export function PublicActivityPage({
 	repositories,
 	coverage,
 	people,
+	groups,
+	personSource,
 	updating,
 	refreshError,
 	detail,
 	personActivity,
 }: PublicActivityPageProps) {
+	const grammar = useActivityGrammar();
 	const headingId = useId();
-	const terms = getProviderTerms(providerType);
-	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
-	const note = coverage && coverageNote(coverage);
-	// A repository the URL names but the workspace does not list stays in the picker, so it can be cleared.
-	const repositoryKeys = [...new Set([...repositories.map(({ key }) => key), ...repo])];
+
+	const noun = repositoryNoun(repositories);
+	const coverageText = coverage && coverageNote(coverage, noun);
+
+	const matches =
+		people.status === "ready"
+			? people.people.people.filter(
+					({ person }) =>
+						(personSource === undefined ||
+							(isAvailableReference(person.reference) &&
+								person.reference.origin.sourceKey === personSource)) &&
+						detail.stack.some(
+							({ target }) => target.kind === "person" && target.login === person.login,
+						),
+				)
+			: [];
+	const sections =
+		people.status === "ready" && groups && groups.length > 1
+			? groups.map((origin) => {
+					const adapter = byProvider.get(origin.provider);
+					const name = adapter?.name ?? origin.provider;
+					const peers = groups.filter((other) => other.provider === origin.provider);
+					const sameHost = peers.filter((other) => other.host === origin.host);
+					const ordinal = sameHost.indexOf(origin) + 1;
+					const tool = sameHost.length > 1 ? `${name} (${ordinal})` : name;
+					const rows = people.people.people.filter(
+						({ person }) =>
+							isAvailableReference(person.reference) &&
+							person.reference.origin.sourceKey === origin.sourceKey,
+					);
+					return {
+						origin,
+						title:
+							peers.length > 1 && origin.host !== undefined ? `${tool} · ${origin.host}` : tool,
+						state: {
+							status: "ready" as const,
+							people: { ...people.people, people: rows },
+							stale: people.stale || updating,
+						},
+						note: undefined,
+						change: requestNoun({ adapter }),
+					};
+				})
+			: [
+					{
+						origin: undefined,
+						title: "Activity by person",
+						state:
+							people.status === "ready" ? { ...people, stale: people.stale || updating } : people,
+						note: coverageText,
+						change: requestNoun(grammar),
+					},
+				];
+	const options = repositoryOptions(repositories, repo);
 	return (
 		<PageLayout>
 			<PageHeader
@@ -86,8 +149,7 @@ export function PublicActivityPage({
 				title={workspaceName === undefined ? "Public activity" : `${workspaceName} activity`}
 				description={
 					<>
-						This page shows {pullRequests}, reviews and issues in public{" "}
-						{terms.repositories.toLowerCase()}.{" "}
+						This page shows work, reviews and issues in public {noun.many}.{" "}
 						{viewer.status === "signed-out" ? (
 							<>
 								On this page?{" "}
@@ -112,11 +174,12 @@ export function PublicActivityPage({
 				}
 			/>
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-				<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-					{repositoryKeys.length > 1 && (
+				<FilterToolbar hasFilter={filtered === true || repo.length > 0} onReset={onReset}>
+					{toolFilter}
+					{(options.length > 1 || repo.length > 0) && (
 						<FacetMultiSelect
-							title="Repository"
-							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
+							title={capitalise(noun.one)}
+							options={options}
 							selected={repo}
 							onChange={(repos) => onRepoChange(repos)}
 						/>
@@ -127,43 +190,50 @@ export function PublicActivityPage({
 			{refreshError !== undefined && (
 				<QueryErrorAlert title="We could not refresh activity" {...refreshError} />
 			)}
-			<Section
-				size="lg"
-				title="Activity by person"
-				description={
-					<>
-						{contributionsNote(providerType)}
-						{note !== undefined && ` ${note}`}
-					</>
-				}
-			>
-				<ActivityPeopleTable
-					state={
-						people.status === "ready" ? { ...people, stale: people.stale || updating } : people
-					}
-					providerType={providerType}
-					audience="public"
-					order={order}
-					onOrderChange={onOrderChange}
-					repo={repo}
-					personLink={personLevelLink}
-					removedFocusId={headingId}
-				/>
-			</Section>
+			{groups && groups.length > 1 && coverageText !== undefined && (
+				<p className="text-sm text-muted-foreground">{coverageText}</p>
+			)}
+			{sections.map(({ origin, state, title, note, change }) => (
+				<ActivityProvider
+					key={origin?.sourceKey ?? "people"}
+					value={origin?.provider ?? grammar.adapter?.provider}
+				>
+					<Section
+						size="lg"
+						title={title}
+						description={
+							<>
+								{contributionsNote(change)}
+								{note !== undefined && ` ${note}`}
+							</>
+						}
+					>
+						<ActivityPeopleTable
+							state={state}
+							audience="public"
+							order={order}
+							onOrderChange={onOrderChange}
+							repo={repo}
+							personLink={
+								origin
+									? ({ login }) => (
+											<DetailStackLink
+												entry={personLevel(login)}
+												levelSearch={{ personSource: origin.sourceKey }}
+											/>
+										)
+									: personLevelLink
+							}
+							removedFocusId={headingId}
+						/>
+					</Section>
+				</ActivityProvider>
+			))}
 			<PublicPersonDrawer
 				stack={detail.stack}
 				onClose={detail.onClose}
-				providerType={providerType}
 				period={period}
-				seed={
-					people.status === "ready"
-						? people.people.people.find(({ person }) =>
-								detail.stack.some(
-									({ target }) => target.kind === "person" && target.login === person.login,
-								),
-							)?.person
-						: undefined
-				}
+				seed={matches.length === 1 ? matches[0]?.person : undefined}
 				person={personActivity.person}
 				workLog={personActivity.workLog}
 				categoryWorkLog={personActivity.categoryWorkLog}

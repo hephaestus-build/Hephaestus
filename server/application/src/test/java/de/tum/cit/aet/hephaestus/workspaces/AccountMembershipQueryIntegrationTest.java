@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
@@ -396,7 +397,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertFollowsAPendingBlock(
                 account,
                 () -> memberships
-                        .findEligibleAccountIds(workspaceId, List.of(id), false, true, null)
+                        .findEligibleAccountIds(workspaceId, List.of(id), false, true, true, List.of())
                         .contains(id));
 
         // The count and the redaction list hold a blocked account, so only a deletion takes it out.
@@ -515,14 +516,25 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         long unclaimedId = Objects.requireNonNull(unclaimed.getId());
         var ids = List.of(humanId, unclaimedId);
         assertThat(memberships.findEligibleAccountIds(
-                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
+                        member.getWorkspace().getId(),
+                        ids,
+                        false,
+                        false,
+                        false,
+                        List.of(Objects.requireNonNull(provider.getId()))))
                 .containsExactly(human.getId());
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, null))
+        assertThat(memberships.findEligibleAccountIds(
+                        member.getWorkspace().getId(), ids, false, false, true, List.of()))
                 .containsExactlyInAnyOrderElementsOf(ids);
         // The change stays pending: the query itself must flush the identity before it reads the view.
         identity.setDisabledAt(Instant.now());
         assertThat(memberships.findEligibleAccountIds(
-                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
+                        member.getWorkspace().getId(),
+                        ids,
+                        false,
+                        false,
+                        false,
+                        List.of(Objects.requireNonNull(provider.getId()))))
                 .isEmpty();
     }
 
@@ -578,6 +590,19 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());
         assertThat(coverage.eligibleAccountIds(workspace.getId())).containsExactly(linked.getId());
+
+        String origin = "https://eligibility.gitlab.example.org";
+        var second = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(origin, 42L, null)));
+        ConnectionFixtures.connect(connectionLifecycle, second);
+        assertThat(selections.selectableAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());
+        var other = accounts.saveAndFlush(new Account("GitLab developer"));
+        addMember(workspace, other, Membership.WorkspaceRole.MEMBER, null);
+        link(other, IdentityProviderType.GITLAB, origin, "123");
+        assertThat(coverage.eligibleAccountIds(workspace.getId()))
+                .containsExactlyInAnyOrder(linked.getId(), other.getId());
+        assertThat(selections.selectableAccountIds(workspace.getId()))
+                .containsExactlyInAnyOrder(linked.getId(), other.getId());
     }
 
     @Test
@@ -616,7 +641,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void link(Account account, IdentityProviderType type, String origin, String key) {
-        var provider = providers.saveAndFlush(new IdentityProvider(type, origin));
+        var provider = providers
+                .findByTypeAndServerUrl(type, origin)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

@@ -2,11 +2,37 @@ import { describe, expect, it } from "vitest";
 
 import type { FeedbackCard, FeedbackCopySummary, ItemRef } from "@/api/types.gen";
 
-import { toCopyOnTheWork, toCopySummary } from "./own-copy-on-the-work";
+import { exampleReference } from "@/stories/integrations/test-data";
+import { linkedCopies, toCopyOnTheWork, toCopySummary } from "./own-copy-on-the-work";
 
-const item: ItemRef = { id: "pr-42", kind: "PULL_REQUEST", label: "#42" };
+const item: ItemRef = {
+	id: "pr-42",
+	kind: "scm.pull_request",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		nativeLabel: "#42",
+	}),
+};
 const read = { item };
 const words = { notes: [] };
+
+it("keeps both receipts for a shared destination, omitting only copies with no link", () => {
+	const postedAt = new Date("2026-12-01T10:00:00Z");
+	const url = "https://review.example.org/comment/7";
+	const copy = { kind: "REVIEW", postedAt, externalUrl: url };
+	expect(
+		linkedCopies([
+			{ ...copy, id: "one" },
+			{ ...copy, id: "other", externalUrl: " " },
+			{ ...copy, id: "two" },
+		]),
+	).toStrictEqual([
+		{ id: "one", url },
+		{ id: "two", url },
+	]);
+});
 
 describe("the card read as the copy on the work", () => {
 	it("keeps how far an edit of a posted copy is", () => {

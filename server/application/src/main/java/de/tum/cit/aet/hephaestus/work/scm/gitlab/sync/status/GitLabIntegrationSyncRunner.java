@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -62,6 +63,7 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         scopeSync.readWaiting(
                 ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), handle), handle);
     }
@@ -79,6 +81,7 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
         // nothing.
         if (handle.firstRead()) firstRead.syncNewConnection(ref.workspaceId(), handle);

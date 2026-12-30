@@ -1,14 +1,19 @@
 import type { ReviewPerson } from "@/api/types.gen";
-import { firstNonBlank } from "@/lib/text";
+import { writeSentence, sentence, group } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
+import { hasText } from "@/lib/text";
 
-/**
- * Formatters over values that are not enums. A label map, badge variant or icon for an enum value
- * does not belong here: it goes in that enum's defs module under `@/components/practice-vocabulary`,
- * so the filter dropdown, the row badge and the detail header all read one entry.
- */
+export function visibleIdentities(developer: ReviewPerson | null) {
+	return developer?.identities.filter((identity) => isVisibleReference(identity)) ?? [];
+}
+
 export function developerLabel(developer: ReviewPerson | null): string {
 	if (!developer) {
 		return "Unavailable developer";
 	}
-	return firstNonBlank(developer.displayName, developer.providerLogin) ?? "Unnamed developer";
+	if (hasText(developer.displayName)) {
+		return developer.displayName;
+	}
+	const identities = visibleIdentities(developer);
+	return identities.length > 0 ? writeSentence(sentence(group(identities))) : "Unnamed developer";
 }

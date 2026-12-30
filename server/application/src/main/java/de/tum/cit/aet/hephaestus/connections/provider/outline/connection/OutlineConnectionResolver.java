@@ -48,7 +48,7 @@ public class OutlineConnectionResolver implements OutlineKeys {
     }
 
     public Optional<Access> find(WorkspaceConnectionRef ref) {
-        if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
+        if (!IntegrationKind.OUTLINE.equals(ref.kind())) return Optional.empty();
         return active(ref.workspaceId())
                 .filter(connection -> connection.id() == ref.connectionId())
                 .map(OutlineConnectionResolver::grantOf)

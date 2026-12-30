@@ -2,11 +2,10 @@ import type { ReactElement } from "react";
 
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
-import { ActivityEmpty } from "./ActivityEmpty";
+import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { PersonActivityHeader } from "./PersonActivityHeader";
 import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
@@ -14,13 +13,12 @@ import { PersonActivitySections, type ActivityRepositoryState } from "./PersonAc
 export interface PersonActivityLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	login: string;
-	/** The person as the people list carries them; the login stands in until it arrives. */
+	userId?: number;
+	/** The person as the people list carries them; no profile is shown until it arrives. */
 	user?: ActivityPersonIdentity;
 	identityLoading?: boolean;
-	/** Nobody by this login contributed in the period and scope, so there is nothing to count. */
-	absent?: boolean;
-	providerType: ProviderType;
+	/** The period has no matching person, or the route cannot identify them. */
+	absent?: ActivityAbsence;
 	scope?: string;
 	period: ActivityPeriod;
 	summary: ReactElement;
@@ -39,11 +37,10 @@ export interface PersonActivityLevelProps {
 export function PersonActivityLevel({
 	nested,
 	path,
-	login,
+	userId,
 	user,
 	identityLoading,
 	absent = false,
-	providerType,
 	scope,
 	period,
 	summary,
@@ -57,25 +54,22 @@ export function PersonActivityLevel({
 			<PersonActivityHeader
 				nested={nested}
 				path={path}
-				login={login}
 				person={user}
 				loading={identityLoading}
-				providerType={providerType}
 				scope={scope}
 			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
-				{absent ? (
-					<ActivityEmpty providerType={providerType} />
-				) : (
+				{absent === false ? (
 					<PersonActivitySections
 						level={3}
 						period={period}
 						summary={summary}
 						repositories={repositories}
 						workLog={workLog}
-						providerType={providerType}
-						subject={{ people: "one", login }}
+						subject={{ people: "one", userId }}
 					/>
+				) : (
+					<ActivityEmpty absent={absent} />
 				)}
 			</DrawerBody>
 			{(automationAction ?? hideAction) && (

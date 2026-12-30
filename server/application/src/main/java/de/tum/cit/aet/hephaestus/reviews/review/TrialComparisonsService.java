@@ -97,7 +97,7 @@ class TrialComparisonsService implements TrialComparisons {
         var capture = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
         var ids = ids(trials);
         return new Report(
-                rows.saved(capture).orElseThrow(AvailableCases::unknown),
+                cases.saved(capture).orElseThrow(AvailableCases::unknown),
                 first.getCreatedAt(),
                 ids,
                 runtime.usageByReview(ws, Set.copyOf(ids)),

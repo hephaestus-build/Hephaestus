@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongPredicate;
 import org.jspecify.annotations.Nullable;
@@ -15,16 +16,19 @@ import org.jspecify.annotations.Nullable;
 public final class ProviderSync {
 
     private final Workspace workspace;
+    private final @Nullable Long organizationId;
     private final Set<PersonIdentity> people;
     private final PeopleRegistry.HeldAccounts accounts;
     private final LongPredicate tryHoldUnerased;
 
     ProviderSync(
             Workspace workspace,
+            @Nullable Long organizationId,
             Set<PersonIdentity> people,
             PeopleRegistry.HeldAccounts accounts,
             LongPredicate tryHoldUnerased) {
         this.workspace = workspace;
+        this.organizationId = organizationId;
         this.people = people;
         this.accounts = accounts;
         this.tryHoldUnerased = tryHoldUnerased;
@@ -35,7 +39,12 @@ public final class ProviderSync {
     }
 
     public @Nullable Long organizationId() {
-        return workspace.getOrganizationId();
+        return organizationId;
+    }
+
+    /** Check after the sync has refreshed and locked the workspace. */
+    public boolean follows(long connectionId) {
+        return Objects.equals(workspace.getMembershipConnectionId(), connectionId);
     }
 
     public boolean hasSyncedMembers() {

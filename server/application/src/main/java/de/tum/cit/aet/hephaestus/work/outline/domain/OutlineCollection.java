@@ -120,6 +120,37 @@ public class OutlineCollection {
     @Setter(AccessLevel.NONE)
     private ResourceReaders readers = new ResourceReaders();
 
+    /** The key owner who could list the stamped documents in this generation. */
+    @Column(name = "reader_subject", length = 64)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String readerSubject;
+
+    @Column(name = "reader_lifecycle")
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long readerLifecycle;
+
+    @Column(name = "reader_credential")
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long readerCredential;
+
+    public boolean confirmReader(Selection observed, String subject, long lifecycle, long credential) {
+        if (!isEnabled()
+                || !selection().equals(observed)
+                || readers.getReadersSyncedAt() == null
+                || subject.isBlank()
+                || subject.length() > 64) return false;
+        // A pending collection can finish under a later grant. It cannot inherit documents listed by the old one.
+        if (readerLifecycle != null
+                && (!subject.equals(readerSubject)
+                        || readerLifecycle != lifecycle
+                        || readerCredential == null
+                        || readerCredential != credential)) return false;
+        readerSubject = subject;
+        readerLifecycle = lifecycle;
+        readerCredential = credential;
+        return true;
+    }
+
     /** Last sync failure for this collection (admin-visible); cleared on the next clean pass. */
     @Column(name = "last_sync_error", length = 2048)
     private @Nullable String lastSyncError;
@@ -154,6 +185,7 @@ public class OutlineCollection {
     }
 
     public void withdrawTeamAccess() {
+        readerSubject = null;
         readers.withdrawTeamAccess();
     }
 
@@ -168,7 +200,11 @@ public class OutlineCollection {
     public void recordTeamAccess(Selection selection, Instant requestedAt, @Nullable String permission) {
         if (!isEnabled() || selection.registrationId() != id || !collectionId.equals(selection.collectionId())) return;
         if ("read".equals(permission) || "read_write".equals(permission)) {
-            readers.confirmedOpenToTeam(selection.generation(), requestedAt);
+            if (readers.confirmedOpenToTeam(selection.generation(), requestedAt)) {
+                readerSubject = null;
+                readerLifecycle = null;
+                readerCredential = null;
+            }
         } else {
             withdrawTeamAccess();
         }

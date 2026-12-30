@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -39,14 +40,19 @@ import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -61,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,10 +77,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://outline-instance.example.test,https://other-outline-instance.example.test"
+        })
 class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ExportRunner exportRunner;
+
+    @Autowired
+    private ApplicationContext beans;
 
     private static final String COPIED_WORDS = "Outline collaborator canary";
     private static final String ARCHIVE = "outline_docs.json";
@@ -144,6 +158,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private ProductItemDirectoryQuery itemDirectory;
 
     @Autowired
+    private OutlineCollectionRepository collections;
+
+    private final Map<Long, Long> directoryReaders = new HashMap<>();
+
+    @Autowired
     private ConversationTurnContextStore context;
 
     @Autowired
@@ -180,12 +199,17 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     @MethodSource("stateTable")
     void outlineErasureStateTable(Cell cell) {
         var fixture = fixture(true);
+        if (cell.target() == Target.ITEM_DIRECTORY) {
+            for (var example : List.of(fixture.first(), fixture.second(), fixture.control())) {
+                addDirectoryReader(example, fixture.subject());
+            }
+        }
         UUID request = admit(fixture, cell.key());
 
         for (var document : expectedErasure(fixture, cell)) {
             // The document is the team's: a running erasure does not hide it.
             if (cell.target() == Target.DOCUMENT) assertReadable(document);
-            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryTitle(document, true);
+            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryReferenceUnavailable(document);
         }
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
@@ -303,9 +327,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setBodyMarkdown(COPIED_WORDS);
         document.setCollaboratorSubjects(List.of());
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
-                """, Long.class, workspaceId, document.getId()));
+        long itemId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                """, Long.class, workspaceId, document.getId(), connection.getId()));
         return new OwnedAnswer(
                 member,
                 copyInConversation(document, connection, member, itemId, Copies.EDGE)
@@ -617,7 +642,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();
                 assertReadable(example);
             }
-            case ITEM_DIRECTORY -> assertDirectoryTitle(example, true);
+            case ITEM_DIRECTORY -> assertDirectoryReferenceUnavailable(example);
             case TOOL_RESULT -> assertCopy(example, example.toolResult(), true);
             case ANSWER -> assertCopy(example, example.answer(), true);
             case CONVERSATION_COPY -> assertCopy(example, example.quote(), true);
@@ -633,7 +658,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                                 example.document().getId()))
                         .hasValueSatisfying(document ->
                                 assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
-            case ITEM_DIRECTORY -> assertDirectoryTitle(example, true);
+            case ITEM_DIRECTORY -> assertDirectoryReferenceUnavailable(example);
             case TOOL_RESULT -> assertCopy(example, example.toolResult(), false);
             case ANSWER -> assertCopy(example, example.answer(), false);
             case CONVERSATION_COPY -> assertCopy(example, example.quote(), false);
@@ -657,13 +682,43 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .contains(document.getId());
     }
 
-    private void assertDirectoryTitle(Example example, boolean visible) {
-        var found =
-                itemDirectory.list(example.document().getWorkspaceId(), "docs.document", Pageable.unpaged()).stream()
-                        .filter(item -> item.id().equals(Long.toString(example.itemId())))
-                        .findFirst()
-                        .orElseThrow();
-        assertThat(found.title()).isEqualTo(visible ? COPIED_WORDS : null);
+    /** The linked collaborator and the collection permission do not prove current team membership. */
+    private void addDirectoryReader(Example example, String subject) {
+        var document = example.document();
+        var server = source(document);
+        var workspace = workspaces.findById(document.getWorkspaceId()).orElseThrow();
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, Objects.requireNonNull(server.origin()))
+                .orElseThrow();
+        var colleague = UUID.randomUUID().toString();
+        directoryReaders.put(
+                workspace.getId(),
+                linkedReader(workspace, Objects.requireNonNull(provider.getId()), server.providerTeamId(), colleague));
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspace.getId());
+        collection.setConnectionId(server.connectionId());
+        collection.setCollectionId(document.getCollectionId());
+        var saved = collections.saveAndFlush(collection);
+        saved.recordTeamAccess(saved.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(saved);
+        assertThat(saved.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
+        document.setCollaboratorSubjects(List.of(subject, colleague));
+        documents.saveAndFlush(document);
+    }
+
+    private void assertDirectoryReferenceUnavailable(Example example) {
+        var workspace = workspaces.findById(example.document().getWorkspaceId()).orElseThrow();
+        WorkspaceRequest.run(
+                Objects.requireNonNull(directoryReaders.get(workspace.getId())),
+                workspace,
+                Membership.WorkspaceRole.MEMBER,
+                () -> {
+                    var found = itemDirectory.list(workspace.getId(), "docs.document", Pageable.unpaged()).stream()
+                            .filter(item -> item.id().equals(Long.toString(example.itemId())))
+                            .findFirst()
+                            .orElseThrow();
+                    assertThat(found.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
+                });
     }
 
     private void assertCopy(Example example, UUID id, boolean erased) {
@@ -757,12 +812,17 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     /** A colleague of its own, with an identity: the person-data write fence admits no account without one. */
     private long reader(Workspace workspace, long provider, Copies copies, long colleagueId) {
         if (copies != Copies.EDGE) return colleagueId;
+        return linkedReader(
+                workspace, provider, "team-control", UUID.randomUUID().toString());
+    }
+
+    private long linkedReader(Workspace workspace, long provider, String team, String subject) {
         var reader = accounts.saveAndFlush(new Account("Reader"));
         var link = new Identity();
         link.setAccount(reader);
         link.setProviderId(provider);
-        link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setProviderTeamId("team-control");
+        link.setProviderUserKey(subject);
+        link.setProviderTeamId(team);
         identities.saveAndFlush(link);
         long accountId = Objects.requireNonNull(reader.getId());
         var membership = new Membership();
@@ -791,15 +851,17 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
-                """, Long.class, workspace.getId(), document.getId()));
+        long itemId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                """, Long.class, workspace.getId(), document.getId(), connection.getId()));
         return copyInConversation(document, connection, accountId, itemId, copies);
     }
 
     private Example copyInConversation(
             OutlineDocument document, Connection connection, long accountId, long itemId, Copies copies) {
         long workspaceId = document.getWorkspaceId();
+        if (copies == Copies.EDGE) OutlineTestFixtures.listed(beans, connection, accountId, document);
         var conversation = conversations.findOrCreateMain(workspaceId, accountId);
         turns.submit(
                 workspaceId,
@@ -829,11 +891,12 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             // The handoff binds the archive's document, and the attempt opens the archive file.
             paths.forTurn(workspaceId, turn.getId(), ZoneOffset.UTC);
             new TransactionTemplate(transactionManager)
-                    .executeWithoutResult(status -> context.bindSources(
-                            workspaceId,
-                            turn.getId(),
-                            List.of(new ConversationBasis.Source(
-                                    SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))));
+                    .executeWithoutResult(status -> assertThat(context.bindSources(
+                                    workspaceId,
+                                    turn.getId(),
+                                    List.of(new ConversationBasis.Source(
+                                            SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))))
+                            .isTrue());
             var call = ConversationLedgerFixtures.toolCall(
                     ConversationLedgerFixtures.piId(),
                     "copy",

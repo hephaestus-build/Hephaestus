@@ -6,8 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
-import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 /** The answer in flight, or the reason the last one failed. */
 export type PublicActivityAnswer =
@@ -19,7 +17,6 @@ export interface PublicActivityNoticeProps {
 	/** Open until the account has answered for this workspace, or chose Decide later on this visit. */
 	open: boolean;
 	workspaceName: string;
-	providerType: ProviderType;
 	/** Whether public pages show the account right now, as the server holds its answer. */
 	currentlyVisible: boolean;
 	answer: PublicActivityAnswer;
@@ -42,7 +39,6 @@ export interface PublicActivityNoticeProps {
 export function PublicActivityNotice({
 	open,
 	workspaceName,
-	providerType,
 	currentlyVisible,
 	answer,
 	onAnswer,
@@ -51,8 +47,6 @@ export function PublicActivityNotice({
 }: PublicActivityNoticeProps) {
 	const titleId = useId();
 	const restoreHeading = useFocusOnLeave(pageHeading);
-	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
-	const repositories = getProviderTerms(providerType).repositories.toLowerCase();
 	const saving = answer.status === "saving";
 
 	// Release focus when the exit starts. The content can stay mounted through the transition.
@@ -71,12 +65,12 @@ export function PublicActivityNotice({
 						<AlertDescription className="min-w-0 space-y-3 break-words">
 							<p>
 								Anyone can see it, without signing in, and search engines can list it if the
-								workspace allows that. For public {repositories} only, it shows:
+								workspace allows that. For public repositories only, it shows:
 							</p>
 							<ul className="list-disc space-y-1 pl-5">
 								<li>your name, your picture and a link to your profile</li>
 								<li>
-									counts of the {pullRequests} you opened and reviewed, and the issues you opened
+									counts of the code changes you opened and reviewed, and the issues you opened
 								</li>
 								<li>
 									your public work timeline, with titles and links, and weekly activity counts

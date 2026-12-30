@@ -69,10 +69,14 @@ function detailPractice(slug: string): PracticeStanding {
 	return practice;
 }
 
-const pullRequest902: ItemRef = {
-	...pullRequest(902),
-	title: "Move the practice loader into the catalogue package",
-};
+const request = pullRequest(902);
+const pullRequest902 = {
+	...request,
+	reference: {
+		...request.reference,
+		title: "Move the practice loader into the catalogue package",
+	},
+} satisfies ItemRef;
 
 export function reviewRef(
 	id: string,
@@ -103,6 +107,7 @@ function cited(
 		startLine: null,
 		endLine: null,
 		quote: null,
+		piece: null,
 		verification: null,
 		...fields,
 	};
@@ -175,6 +180,8 @@ function recorded(
 		practiceVersionId: "41",
 		practiceVersionNumber: 3,
 		itemVersion: null,
+		reviewedHead: null,
+		followUps: [],
 		explanation: null,
 		evidence: null,
 		notRead: null,
@@ -213,7 +220,7 @@ const pullRequestItself: EvidenceCitation[] = [
 		path: "inputs/context/metadata.json",
 		startLine: 4,
 		endLine: 4,
-		quote: `"title" : ${JSON.stringify(pullRequest902.title)}`,
+		quote: `"title" : ${JSON.stringify(pullRequest902.reference.title)}`,
 	}),
 	pullRequestBody,
 ];
@@ -226,13 +233,13 @@ export const detailFeedback: OwnFeedbackRef = ownFeedback("00000000-0000-0000-00
 		{
 			id: "00000000-0000-0000-0000-0000000001c1",
 			kind: "SUMMARY",
-			externalUrl: `${pullRequest902.url ?? ""}#issuecomment-2481902`,
+			externalUrl: `${pullRequest902.reference.url ?? ""}#issuecomment-2481902`,
 			postedAt: daysBefore(2),
 		},
 		{
 			id: "00000000-0000-0000-0000-0000000001c2",
 			kind: "LINE_NOTE",
-			externalUrl: `${pullRequest902.url ?? ""}#discussion_r2481903`,
+			externalUrl: `${pullRequest902.reference.url ?? ""}#discussion_r2481903`,
 			postedAt: daysBefore(2),
 		},
 	],

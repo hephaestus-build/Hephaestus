@@ -129,10 +129,12 @@ public class SlackChannelHistorySyncService {
         Instant now = clock.instant();
         String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
         List<SlackMonitoredChannel> channels = (waiting
-                        ? monitoredChannelRepository.findWaiting(workspaceId, connection.teamId(), startedAt)
+                        ? monitoredChannelRepository.findWaiting(
+                                workspaceId, connection.connectionId(), connection.teamId(), startedAt)
                         : monitoredChannelRepository.findForHistorySync(workspaceId, ConsentState.ACTIVE))
                 .stream()
-                        .filter(c -> connection.teamId().equals(c.getSlackTeamId()))
+                        .filter(c -> connection.teamId().equals(c.getSlackTeamId())
+                                && Long.valueOf(connection.connectionId()).equals(c.getConnectionId()))
                         .toList();
 
         int synced = 0;
@@ -297,7 +299,8 @@ public class SlackChannelHistorySyncService {
             return null;
         }
 
-        List<SlackLiveMessage> stored = reconciler.stored(workspaceId, channelId, floor, latest);
+        List<SlackLiveMessage> stored =
+                reconciler.stored(workspaceId, channel.getSlackTeamId(), channelId, floor, latest);
         Map<String, Message> returned = new HashMap<>();
         long ingested = 0;
         // Only a window that gets a whole budget and still does not fit is passed; with less, it waits for its turn.
@@ -334,6 +337,7 @@ public class SlackChannelHistorySyncService {
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 Routed routed = routeThroughIngest(channel, message, members);
+                if (routed == Routed.INGESTED) reconciler.updateDetails(connection, channel, message, page.scopes());
                 ingested += routed == Routed.INGESTED ? 1 : 0;
                 if (routed == Routed.LEFT_CHANNEL) {
                     gap = SlackTs.max(gap, message.getTs());
@@ -346,7 +350,7 @@ public class SlackChannelHistorySyncService {
                 }
                 if (properties.repliesEnabled()
                         && hasReplies(message)
-                        && (firstWindow || hasReplyGap(workspaceId, channelId, message))) {
+                        && (firstWindow || hasReplyGap(workspaceId, channel.getSlackTeamId(), channelId, message))) {
                     ReplySync replySync = syncReplies(
                             connection, channel, message, floor, members, repliesBudget, repliesBudgetExhausted, stop);
                     ingested += replySync.ingested();
@@ -458,6 +462,7 @@ public class SlackChannelHistorySyncService {
      */
     private @Nullable Set<String> readMembers(MessageGrant connection, String channelId, BooleanSupplier cancelled) {
         Set<String> members = new HashSet<>();
+        Set<String> cursors = new HashSet<>();
         String cursor = null;
         do {
             if (cancelled.getAsBoolean()) {
@@ -466,6 +471,8 @@ public class SlackChannelHistorySyncService {
             MemberPage page = slackMessageService.fetchMemberPage(connection, channelId, cursor, MEMBER_PAGE_LIMIT);
             members.addAll(page.members());
             cursor = page.nextCursor();
+            if (cursor != null && (!cursors.add(cursor) || cursors.size() >= 10))
+                throw new SlackSendException(connection.workspaceId(), channelId, "incomplete_member_list");
         } while (cursor != null);
         if (members.isEmpty()) {
             // The app is in the channel, so an empty list is no answer. Closing the window on it would leave the whole
@@ -482,11 +489,12 @@ public class SlackChannelHistorySyncService {
     }
 
     /** Reply-gap detector: the parent claims more/nearer replies than our thread aggregate has seen. */
-    private boolean hasReplyGap(long workspaceId, String channelId, Message parent) {
+    private boolean hasReplyGap(long workspaceId, String teamId, String channelId, Message parent) {
         String latestReply = parent.getLatestReply();
         Integer replyCount = parent.getReplyCount();
         SlackThread thread = threadRepository
-                .findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, channelId, parent.getTs())
+                .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        workspaceId, teamId, channelId, parent.getTs())
                 .orElse(null);
         if (thread == null) {
             return true; // parent has replies we have never aggregated
@@ -534,6 +542,7 @@ public class SlackChannelHistorySyncService {
                     continue; // Slack includes the parent in conversations.replies
                 }
                 Routed routed = routeThroughIngest(channel, reply, members);
+                if (routed == Routed.INGESTED) reconciler.updateDetails(connection, channel, reply, page.scopes());
                 ingested += routed == Routed.INGESTED ? 1 : 0;
                 leftChannel |= routed == Routed.LEFT_CHANNEL;
             }

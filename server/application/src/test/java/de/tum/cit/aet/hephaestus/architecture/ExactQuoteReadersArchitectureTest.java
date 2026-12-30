@@ -37,6 +37,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         BASE + "reviews.answers.ReviewAnswers$Capture",
                         BASE + "reviews.review.admission.CapturedQuoteProbe",
+                        BASE + "reviews.result.OpenEvidence",
                         BASE + "reviews.review.report.ProblemComparison");
     }
 

@@ -184,10 +184,10 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(testOrganization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = required(workspaceRepository.save(workspace).getId());
+        WorkspaceTestFixtures.linkOrganization(workspace, testOrganization.getId());
     }
 
     @Test

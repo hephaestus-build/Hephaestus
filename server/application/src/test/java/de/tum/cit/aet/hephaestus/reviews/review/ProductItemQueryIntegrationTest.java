@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -54,9 +55,6 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     ProductItemQuery items;
 
     @Autowired
-    ProductReferenceQuery references;
-
-    @Autowired
     ItemIndexService index;
 
     @Autowired
@@ -77,10 +75,9 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     void shouldReadOnlyTheTargetWhenUnrelatedScmSlackAndOutlineItemsExist() {
         var scenario = data.scenario();
         var target = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        String url = Objects.requireNonNull(Objects.requireNonNull(references
-                        .items(target.workspaceId(), List.of(target.itemId()))
-                        .get(target.itemId()))
-                .url());
+        String url = Objects.requireNonNull(issues.findById(Objects.requireNonNull(target.sourceId()))
+                .orElseThrow()
+                .getHtmlUrl());
         var before = reads.measure(() -> items.atUrl(target.workspaceId(), url));
         assertThat(before.value()).contains(target);
         for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
@@ -106,9 +103,9 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     void shouldRejectTheAddressWhenWorkIsRemovedDeletedOrNoLongerMonitored() {
         var scenario = data.scenario();
         var target = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, false);
-        var reference = Objects.requireNonNull(
-                references.items(target.workspaceId(), List.of(target.itemId())).get(target.itemId()));
-        String url = Objects.requireNonNull(reference.url());
+        String url = Objects.requireNonNull(issues.findById(Objects.requireNonNull(target.sourceId()))
+                .orElseThrow()
+                .getHtmlUrl());
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
         index.remove(target.workspaceId(), target.itemId(), Instant.now());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
@@ -119,8 +116,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
         work.setDeletedAt(null);
         issues.saveAndFlush(work);
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
-                        target.workspaceId(), Objects.requireNonNull(reference.container()))
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        target.workspaceId(),
+                        WorkspaceTestFixtures.sourceId(target.workspaceId()),
+                        repositoryPath(Objects.requireNonNull(target.sourceId())))
                 .orElseThrow();
         monitors.delete(monitor);
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
@@ -182,12 +181,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         long source = Objects.requireNonNull(target.sourceId());
         var repository = items.find(target.workspaceId(), Objects.requireNonNull(target.parentId()))
                 .orElseThrow();
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
                         target.workspaceId(),
-                        Objects.requireNonNull(Objects.requireNonNull(references
-                                        .items(target.workspaceId(), List.of(target.itemId()))
-                                        .get(target.itemId()))
-                                .container()))
+                        WorkspaceTestFixtures.sourceId(target.workspaceId()),
+                        repositoryPath(source))
                 .orElseThrow();
         jdbc.update("UPDATE issue SET " + String.join("=NULL,", OUTSIDE_THE_REVISION) + "=NULL WHERE id=?", source);
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
@@ -250,5 +247,12 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var row = jdbc.queryForMap("SELECT " + String.join(",", columns) + " FROM issue WHERE id=?", source);
         assertThat(row).hasSize(columns.size());
         assertThat(row.values()).containsOnlyNulls();
+    }
+
+    private String repositoryPath(long issueId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT r.name_with_owner FROM issue i JOIN repository r ON r.id=i.repository_id WHERE i.id=?",
+                String.class,
+                issueId));
     }
 }

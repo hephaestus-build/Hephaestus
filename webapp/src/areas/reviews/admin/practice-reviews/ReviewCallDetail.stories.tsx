@@ -20,6 +20,14 @@ export const Agent = meta.story({
 			canvas.getByText("src/delay.ts:5 · Removed · Written by Copper Fox"),
 		).toBeVisible();
 		await expect(canvas.getByText("src/delay.ts:6 · Unchanged")).toBeVisible();
+		await expect(canvas.getByText("return retryAfter;").parentElement).toHaveAttribute(
+			"data-variant",
+			"added",
+		);
+		await expect(canvas.getByText("return 0;").parentElement).toHaveAttribute(
+			"data-variant",
+			"removed",
+		);
 	},
 });
 export const Running = meta.story({ args: { state: { status: "ready", call: runningCall } } });
@@ -83,4 +91,21 @@ export const WithProblem = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Raw JSON" }));
 		await expect(canvas.getByText(/"NOT_MET"/u)).toBeVisible();
 	},
+});
+
+export const RecordedStep = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			call: { ...agentCall, answer: { run: "private-id", detailId: "private-id" } },
+			record: "Read README.md.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Read README.md.")).toBeVisible();
+		await expect(canvas.queryByText(/private-id/u)).toBeNull();
+	},
+});
+export const RemovedStep = meta.story({
+	args: { state: { status: "ready", call: agentCall, record: null } },
 });

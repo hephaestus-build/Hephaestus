@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -38,15 +39,14 @@ import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,8 +54,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -122,7 +120,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 erasures,
                 tools);
         // This build cannot connect Figma. A stored connection of it can still end.
-        lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
+        lenient()
+                .when(tools.connectableKinds())
+                .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()
@@ -316,19 +316,18 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored.getProviderResourceCleanupRequestedAt()).isNull();
+        assertThat(stored.getEraseAfter()).isEqualTo(NOW);
         verify(erasures, never()).erase(any());
     }
 
     @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
+    void shouldEraseRestoredDataEvenWhenTheConnectionStrategyIsGone() {
         var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
         var recovery = new RestoredConnectionErasure(
-                connectionRepository, connectionLifecycle, erasures, tools, Clock.fixed(NOW, ZoneOffset.UTC));
+                connectionRepository, connectionLifecycle, erasures, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
-        assertThat(output).contains("ends without an erasure", "kind=FIGMA", "connectionId=55");
+        verify(erasures).erase(new WorkspaceConnectionRef(stored.getKind(), 7L, stored.getProviderAccountId(), 55L));
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        verify(erasures, never()).erase(any());
     }
 
     @Test
@@ -448,41 +447,45 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseANewConnectionWhileTheErasureOfAnEndedOneIsDue() {
-        when(connectionRepository.findKeptData(7L))
-                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", NOW)));
+    void shouldRefuseOnlyTheSourceWhoseErasureIsDueWhenNeitherTokenNamesAnAccount() {
+        var config = new GitHubPatConfig(null);
+        var due = connection(11L, IntegrationKind.GITHUB, config);
+        var peer = connection(12L, IntegrationKind.GITHUB, config);
+        ConnectionFixtures.removeAndKeepData(due, NOW);
+        ConnectionFixtures.removeAndKeepData(peer, ERASE_AFTER);
 
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "100"))
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, due))
                 .isInstanceOf(ConnectionDataKeptException.class)
                 .hasMessageContaining("still erasing")
-                // The event of a GitHub installation that meets this waits longer than the few tries of an unknown
-                // failure.
                 .satisfies(refused ->
                         assertThat(TransientFailures.isTransient(refused)).isTrue());
-        // The erasure takes the repositories of the whole workspace, also those of another source control provider.
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "42"))
-                .isInstanceOf(ConnectionDataKeptException.class);
-        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, null))
                 .doesNotThrowAnyException();
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "42"))
+                .doesNotThrowAnyException();
+        ConnectionFixtures.connect(connectionLifecycle, peer);
+        verify(connectionRepository, never()).findKeptData(7L);
+        assertThat(peer.getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(peer.getEraseAfter()).isNull();
+        verify(erasures).recordKept(7L, 12L);
+        assertThat(due.getEraseAfter()).isEqualTo(NOW);
     }
 
     @Test
-    void shouldLetOnlyTheSameInstanceReturnBeforeTheDate() {
-        var ended = removedConnection();
+    void shouldLetOnlyTheSameTeamReturnBeforeTheDateWhenItsDataIsWorkspaceWide() {
         when(connectionRepository.findKeptData(7L))
-                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", ERASE_AFTER)));
+                .thenReturn(List.of(
+                        new KeptData(IntegrationKind.OUTLINE, "100", NOW),
+                        new KeptData(IntegrationKind.SLACK, "100", ERASE_AFTER)));
 
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "200"))
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "200"))
                 .isInstanceOf(ConnectionDataKeptException.class)
                 .hasMessageContaining("Erase now");
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "100"))
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "100"))
                 .isInstanceOf(ConnectionDataKeptException.class)
-                .hasMessageContaining("Erase now");
-        ConnectionFixtures.connect(connectionLifecycle, ended);
-
-        assertThat(ended.getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(ended.getEraseAfter()).isNull();
-        verify(erasures).recordKept(7L, 55L);
+                .hasMessageContaining("still erasing");
     }
 
     @Test

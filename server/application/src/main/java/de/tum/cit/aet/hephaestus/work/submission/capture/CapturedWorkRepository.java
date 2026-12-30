@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -14,6 +16,55 @@ import org.springframework.data.repository.query.Param;
  * only the rows of the account that it binds, and each statement on versions names the account too.
  */
 interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
+
+    String LIVE_SUBMISSIONS = """
+            FROM captured_version v
+            JOIN captured_work w ON w.workspace_id = v.workspace_id AND w.id = v.work_id
+            JOIN item i ON i.workspace_id = w.workspace_id AND i.source_id = w.id AND i.kind = w.kind
+            WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND w.kind = :kind
+              AND i.connection_id IS NULL AND i.parent_id IS NULL AND i.removed_at IS NULL
+              AND v.expires_at > clock_timestamp()
+            """;
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 " + LIVE_SUBMISSIONS + ")")
+    boolean hasSubmissions(long workspaceId, long accountId, String kind);
+
+    record Submission(long itemId, long boardId, Instant capturedAt, int total, UUID latestVersion, int dayCount) {}
+
+    record Window(Instant fromTime, Instant toTime, Instant beforeTime, long beforeId, int pageSize, boolean daily) {}
+
+    // Rank boards after filtering versions. Applying the cursor to individual versions would repeat older boards.
+    @NativeQuery("""
+            WITH live AS (
+                SELECT i.id AS item_id, w.id AS board_id, v.captured_at, v.sequence_number,
+                       first_value(v.id) OVER (PARTITION BY i.id ORDER BY v.sequence_number DESC) AS latest_version
+            """ + LIVE_SUBMISSIONS + """
+            ), versions AS (
+                SELECT live.*,
+                       max(captured_at) OVER (PARTITION BY item_id) AS latest,
+                       CAST(count(*) OVER (PARTITION BY item_id) AS integer) AS total,
+                       CAST(count(*) OVER day_bucket AS integer) AS day_count,
+                       row_number() OVER (day_bucket ORDER BY captured_at DESC, sequence_number DESC) AS in_day,
+                       row_number() OVER (PARTITION BY item_id ORDER BY captured_at DESC, sequence_number DESC) AS position
+                FROM live WHERE captured_at >= :#{#window.fromTime()} AND captured_at < :#{#window.toTime()}
+                WINDOW day_bucket AS (PARTITION BY item_id, CAST(captured_at AT TIME ZONE 'UTC' AS date))
+            ), page AS (
+                SELECT *, dense_rank() OVER (ORDER BY latest DESC, item_id DESC) AS board_position
+                FROM versions
+                WHERE (CASE WHEN :#{#window.daily()} THEN in_day=1 ELSE position <= 20 END) AND (latest, item_id) < (:#{#window.beforeTime()}, :#{#window.beforeId()})
+            )
+            SELECT item_id, board_id, captured_at, total, latest_version, day_count FROM page
+            WHERE board_position <= :#{#window.pageSize()} ORDER BY board_position, position
+            """)
+    List<Submission> activity(long workspaceId, long accountId, String kind, Window window);
+
+    record Sent(UUID version, Instant capturedAt) {}
+
+    @NativeQuery("SELECT v.id, v.captured_at " + LIVE_SUBMISSIONS + """
+              AND i.id = :itemId AND w.id = :boardId
+            ORDER BY v.captured_at DESC, v.sequence_number DESC
+            """)
+    List<Sent> history(long workspaceId, long accountId, String kind, long itemId, long boardId);
 
     record StoredCapture(
             UUID versionId,
@@ -80,6 +131,18 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("accountId") long accountId,
             @Param("versionId") UUID versionId);
 
+    /** Retained evidence needs the expiry, never the sender's title, board key or document. */
+    @NativeQuery("""
+            SELECT expires_at FROM captured_version
+            WHERE workspace_id = :workspaceId AND account_id = :accountId
+              AND work_id = :workId AND id = :versionId AND expires_at > clock_timestamp()
+            """)
+    Optional<Instant> findExpiry(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("workId") long workId,
+            @Param("versionId") UUID versionId);
+
     @NativeQuery("""
             SELECT id FROM captured_work
             WHERE workspace_id = :workspaceId AND kind = :kind AND source_key = :sourceKey
@@ -95,6 +158,19 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             "SELECT id FROM captured_work WHERE workspace_id = :workspaceId AND id = :workId FOR KEY SHARE SKIP LOCKED")
     Optional<Long> tryHold(@Param("workspaceId") long workspaceId, @Param("workId") long workId);
 
+    interface Selection {
+        UUID getVersion();
+
+        byte[] getContent();
+    }
+
+    @NativeQuery("""
+            SELECT id AS "version", content AS "content" FROM captured_version
+            WHERE workspace_id=:workspaceId AND account_id=:accountId AND id IN (:versions)
+              AND normalizer_id || '/' || normalizer_version=:normalizer AND expires_at > clock_timestamp()
+            """)
+    Stream<Selection> selections(long workspaceId, long accountId, List<UUID> versions, String normalizer);
+
     /** The bytes of the version, and what reads them. */
     interface Document {
         byte[] getContent();
@@ -104,11 +180,13 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
         int getNormalizerVersion();
 
         String getExtent();
+
+        Instant getCapturedAt();
     }
 
     @NativeQuery("""
             SELECT content AS "content", normalizer_id AS "normalizerId", normalizer_version AS "normalizerVersion",
-                   extent AS "extent"
+                   extent AS "extent", captured_at AS "capturedAt"
             FROM captured_version
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND id = :versionId
               AND expires_at > clock_timestamp()

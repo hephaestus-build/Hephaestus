@@ -7,7 +7,7 @@ import { expectTablePlaceholders } from "@/stories/loading-more";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { PROBLEM_ENTRIES } from "./fixtures";
+import { fileRef, PROBLEM_ENTRIES } from "./fixtures";
 import { ReportProblemTable } from "./ReportProblemTable";
 
 function citedFrom(
@@ -106,6 +106,27 @@ const [first] = TREE_ENTRIES;
 if (first === undefined) {
 	throw new globalThis.Error("The scan fixtures must contain a problem");
 }
+
+export const RecordedPassage = meta.story({
+	args: {
+		state: ready([
+			citedFrom(first, { quote: "log.warn(error);", endLine: 42 }),
+			citedFrom(
+				{
+					...first,
+					item: fileRef("902", "server/src/Retired.java", new Date("2025-01-01")),
+					problem: { ...first.problem, id: "removed" },
+				},
+				{ quote: "retired();", path: "server/src/Retired.java" },
+			),
+		]),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("log.warn(error);")).toBeVisible();
+		await expect(canvas.queryByText("retired();")).not.toBeInTheDocument();
+		await expectNoPageOverflow();
+	},
+});
 
 /**
  * A code citation without a path of its own stands in the reviewed file and keeps its real lines; a

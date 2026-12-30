@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -169,6 +170,10 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
         assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
                 .isEmpty();
+        assertThat(links.resolveActiveAccountIds(removed.getProviderId(), List.of("42", "71"), null))
+                .isEmpty();
+        assertThat(links.resolveActiveAccountIds(sameSubject.getProviderId(), List.of("42", "71"), null))
+                .isEqualTo(Map.of("42", otherId, "71", ownerId));
         assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getProviderTeamId()))
                 .contains(ownerId);
         assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))
@@ -321,6 +326,9 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         .satisfies(view -> {
                             assertThat(view.use()).isEqualTo(IdentityProviderUse.SIGN_IN);
                             assertThat(view.linkedAt()).isNotNull();
+                            var person = (ProviderReference.Visible) view.reference();
+                            assertThat(person.title()).isEqualTo("Figma");
+                            assertThat(person.toString()).doesNotContain("stable-id");
                             assertThat(view.linkConfirmation()).isNull();
                             assertThat(view.displayName()).isNull();
                             assertThat(view.avatarUrl()).isNull();
@@ -372,8 +380,14 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .expectBodyList(AccountWebController.IdentityViewDTO.class)
                 .value(views -> assertThat(views)
                         .filteredOn(view -> view.providerType().equals("OIDC"))
-                        .extracting(AccountWebController.IdentityViewDTO::displayName)
-                        .containsExactly("School Login"));
+                        .singleElement()
+                        .satisfies(view -> {
+                            assertThat(view.displayName()).isEqualTo("School Login");
+                            var person = (ProviderReference.Visible) view.reference();
+                            assertThat(person.title()).isEqualTo("School Login");
+                            assertThat(person.origin().host()).isEqualTo("login.example.org");
+                            assertThat(person.toString()).doesNotContain("opaque-subject", "realms/students");
+                        }));
         webTestClient
                 .get()
                 .uri("/user")

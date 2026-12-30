@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -22,7 +24,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Arrays;
@@ -45,23 +46,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * The central integration aggregate.
  *
- * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). It keeps the rows of tools
- * that it disconnected, and at most one GitHub or GitLab row is active
- * ({@code uq_connection_one_active_github_or_gitlab_per_workspace}).
+ * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). Each connection keeps its
+ * own grants and history when the workspace connects another account.
  *
- * <p>Config is a sealed type. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
+ * <p>Each tool declares the type of its settings. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
  */
 @Entity
-@Table(
-        name = "connection",
-        uniqueConstraints = {
-            @UniqueConstraint(
-                    name = "uq_connection_workspace_provider_team",
-                    columnNames = {"workspace_id", "kind", "provider_team_id"}),
-            @UniqueConstraint(
-                    name = "ux_connection_id_workspace",
-                    columnNames = {"id", "workspace_id"}),
-        })
+// META-INF/orm.xml maps the table constraints, including the keys of historical connections.
+@Table(name = "connection")
 public class Connection {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -70,7 +62,6 @@ public class Connection {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
 
@@ -97,6 +88,38 @@ public class Connection {
     @Column(name = "display_name", length = 256)
     @Nullable
     private String displayName;
+
+    /** Only an account confirmed on this connection's server has a root. Its path may change. */
+    @Embeddable
+    public record Root(
+            @Column(name = "root_native_id") long nativeId,
+
+            @Enumerated(EnumType.STRING) @Column(name = "root_type", length = 10)
+            AccountType type,
+
+            @Column(name = "root_path", columnDefinition = "text")
+            String path,
+
+            @Column(name = "root_management_url", columnDefinition = "text") @Nullable
+            String managementUrl) {
+        public Root {
+            if (nativeId <= 0 || path.isBlank()) throw new IllegalArgumentException("Invalid source account");
+        }
+    }
+
+    @Embedded
+    private @Nullable Root root;
+
+    public @Nullable Root getRoot() {
+        return root;
+    }
+
+    void confirmRoot(Root confirmed) {
+        if (root != null && (root.nativeId() != confirmed.nativeId() || root.type() != confirmed.type())) {
+            throw new IllegalArgumentException("A different source account needs a new connection");
+        }
+        root = confirmed;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -452,6 +475,15 @@ public class Connection {
         if (!admitsServerOf(config))
             throw new IllegalStateException(
                     "A bound connection cannot change its provider instance. Create a new connection.");
+        if (root != null
+                && (!Objects.equals(origin, config.sourceOrigin(kind).orElse(null))
+                        || (this.config.tokenAccountId() != null
+                                && !Objects.equals(this.config.tokenAccountId(), config.tokenAccountId()))
+                        || (config.tokenAccountId() != null
+                                && !Long.toString(root.nativeId()).equals(config.tokenAccountId()))
+                        || !Objects.equals(this.config.providerAccountId(), config.providerAccountId()))) {
+            throw new IllegalArgumentException("A different source account needs a new connection");
+        }
         this.config = config;
         origin = config.sourceOrigin(kind).orElse(null);
     }
@@ -677,7 +709,7 @@ public class Connection {
             return;
         }
         IntegrationKind expected = config.kind();
-        if (kind != expected) {
+        if (!kind.equals(expected)) {
             throw new IllegalStateException("Connection kind=" + kind
                     + " incompatible with config="
                     + config.getClass().getSimpleName()
@@ -685,5 +717,6 @@ public class Connection {
                     + expected
                     + ")");
         }
+        kind.requireSameDeclaration(expected);
     }
 }

@@ -16,12 +16,12 @@ import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.PackageTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -61,7 +61,10 @@ class ProviderCouplingArchTest {
             Set.of("scm", "slack", "outline", "figma", "chat", "docs", "submission");
 
     private static final String SCM = "scm";
-    private static final Set<String> SCM_ADAPTERS = Set.of("github", "gitlab");
+    private static final Set<String> SCM_ADAPTERS = ProviderAdapters.KINDS.stream()
+            .filter(kind -> kind.family() == IntegrationFamily.SCM)
+            .map(IntegrationKind::path)
+            .collect(Collectors.toUnmodifiableSet());
 
     private static final Path ROOT = Path.of(ArchitectureTestConstants.BASE_PACKAGE.replace('.', '/'));
 
@@ -69,11 +72,11 @@ class ProviderCouplingArchTest {
 
     /** Each connected tool, so a new one counts from its first day. */
     private static final Set<String> PROVIDERS =
-            Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+            ProviderAdapters.KINDS.stream().map(IntegrationKind::name).collect(Collectors.toUnmodifiableSet());
 
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
     private static final Pattern PROVIDER = Pattern.compile("\\b(?:" + String.join("|", PROVIDERS) + ")\\b");
-    private static final Pattern INSIDE = Pattern.compile(String.join("|", PROVIDERS), Pattern.CASE_INSENSITIVE);
+    private static final Pattern INSIDE = ProviderAdapters.NAME;
 
     @Test
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
@@ -209,7 +212,12 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldExcludeOnlyTheFamilies() throws IOException {
+    void shouldExcludeOnlyTheFamiliesAndDeclaredProviderFolders() throws IOException {
+        var work = ROOT.resolve("work");
+        assertThat(inFamily(work.resolve("provider/github/Probe.java"))).isTrue();
+        assertThat(inFamily(work.resolve("provider/unknown/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("provider/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("support/github/Probe.java"))).isFalse();
         var checked = sources(SOURCES, path -> !inFamily(path));
         for (String family : FAMILIES) {
             try (var files = Files.walk(SOURCES)) {
@@ -233,6 +241,47 @@ class ProviderCouplingArchTest {
                     .as("neutral sources in %s", neutral)
                     .anyMatch(source -> source.startsWith(SOURCES.resolve(ROOT).resolve(neutral)));
         }
+    }
+
+    @Test
+    void shouldNameOnlyTheToolOfTheAdapter() throws IOException {
+        var violations = new TreeSet<String>();
+        for (var unit : parse(sources(
+                SOURCES,
+                path -> path.startsWith(ROOT)
+                        && ROOT.relativize(path).getNameCount() >= 3
+                        && ROOT.relativize(path).getName(1).toString().equals("provider")))) {
+            var path = SOURCES.toAbsolutePath()
+                    .relativize(Path.of(unit.getSourceFile().toUri()));
+            for (var tool : otherTools(path, unit)) violations.add(path + " names " + tool);
+        }
+        assertThat(violations)
+                .as("A shared port names no tool. An adapter names only its own tool")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseBothSourceReferencesAndNamesInStoredQueries() throws IOException {
+        var shared = ROOT.resolve("work/provider/Query.java");
+        var adapter = ROOT.resolve("work/provider/github/Query.java");
+        var unit = parse("""
+                import de.tum.cit.aet.hephaestus.connections.provider.gitlab.Client;
+                class Query {
+                    Object kind = IntegrationKind.GITHUB;
+                    String sql = "select 1 where provider = 'outline'";
+                    void loadSlackSettings() {}
+                    String setting = "hephaestus.figma.enabled";
+                }
+                """);
+        assertThat(otherTools(shared, unit)).containsExactlyInAnyOrder("GITHUB", "GITLAB", "OUTLINE", "SLACK", "FIGMA");
+        assertThat(otherTools(adapter, unit)).containsExactlyInAnyOrder("GITLAB", "OUTLINE", "SLACK", "FIGMA");
+    }
+
+    private static Set<String> otherTools(Path source, CompilationUnitTree unit) {
+        var found = names(unit, INSIDE);
+        found.retainAll(PROVIDERS);
+        found.remove(ProviderAdapters.tool(source).toUpperCase(Locale.ROOT));
+        return found;
     }
 
     /** One entry for each name in each selected file. */
@@ -274,12 +323,8 @@ class ProviderCouplingArchTest {
     }
 
     private static boolean inSharedConnections(Path source) {
-        Path connections = ROOT.resolve(CONNECTIONS);
-        if (!source.startsWith(connections)) return false;
-        Path inside = connections.relativize(source);
-        return inside.getNameCount() < 3
-                || !inside.startsWith("provider")
-                || !PROVIDERS.contains(inside.getName(1).toString().toUpperCase(Locale.ROOT));
+        return source.startsWith(ROOT.resolve(CONNECTIONS))
+                && ProviderAdapters.tool(source).isEmpty();
     }
 
     private static boolean inSharedScm(Path source) {
@@ -292,9 +337,11 @@ class ProviderCouplingArchTest {
     }
 
     private static boolean inFamily(Path source) {
-        return source.startsWith(ROOT)
-                && source.getNameCount() > ROOT.getNameCount() + 2
-                && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
+        if (!source.startsWith(ROOT)) return false;
+        Path part = ROOT.relativize(source);
+        if (part.getNameCount() < 3) return false;
+        String folder = part.getName(1).toString();
+        return FAMILIES.contains(folder) || !ProviderAdapters.tool(source).isEmpty();
     }
 
     /** Each kind, and each match of {@code provider} in upper case, that the unit names. */

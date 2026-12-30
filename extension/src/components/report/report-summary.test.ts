@@ -3,15 +3,22 @@ import { describe, expect, it } from "vitest";
 import type { OwnItemTrace } from "~/api/types.gen";
 import { reviewedAt, reviewedVersion, summarizeReport } from "~/components/report/report-summary";
 import type { ReadyContext, WorkFeedback } from "~/shared/review-context";
+import { codeReference } from "~/testing/references";
 
 const NOW = "2026-09-26T12:00:00Z";
 
 const ITEM = {
 	id: "1",
 	kind: "scm.issue",
-	provider: "GITHUB",
-	label: "#1",
-	title: "Issue",
+	reference: codeReference({
+		id: "issue-1",
+		kind: "scm.issue",
+		provider: "GITHUB",
+		host: "github.com",
+		path: "org/repo",
+		nativeLabel: "#1",
+		title: "Issue",
+	}),
 } as const;
 
 function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
@@ -135,7 +142,6 @@ describe("report summary", () => {
 		const state = {
 			status: "choose-workspace" as const,
 			instanceHost: "hephaestus.test",
-			workLabel: "org/repo #1",
 			candidates: [{ slug: "team", displayName: "Team" }],
 			unavailable: [{ slug: "course", displayName: "Course" }],
 		};

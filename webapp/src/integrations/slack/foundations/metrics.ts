@@ -1,0 +1,32 @@
+/** CSS pixels for SVG viewports and intrinsic portrait sizes. */
+export const icon = {
+	tiny: 10,
+	small: 12,
+	caret: 13,
+	meta: 14,
+	inline: 15,
+	standard: 16,
+	tool: 17,
+	heading: 18,
+	back: 19,
+	feature: 20,
+	file: 22,
+	large: 24,
+	app: 32,
+	identity: 36,
+	showcase: 40,
+} as const;
+export const portrait = {
+	tiny: 16,
+	chip: 18,
+	inline: 20,
+	collaborator: 22,
+	reply: 24,
+	invite: 28,
+	dense: 30,
+	message: 36,
+	app: 42,
+	activity: 52,
+	profile: 64,
+	huddle: 72,
+} as const;

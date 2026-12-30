@@ -8,19 +8,14 @@ import { settledDrawerPanel } from "@/stories/overlay";
 
 import { PersonActivityHeader } from "./PersonActivityHeader";
 
-/**
- * The profile identity at the top of a person's activity level. The login is known before the
- * person is, so the header names the profile from the login alone until the person arrives.
- */
 const meta = preview.meta({
 	component: PersonActivityHeader,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		path: { behind: [{ label: "Activity", depth: 0 }], onClose: fn() },
-		login: "ada",
+
 		person: ada,
-		providerType: "GITHUB",
 	},
 	argTypes: { path: { control: false }, person: { control: false } },
 	render: (args) => (
@@ -33,36 +28,41 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent("Ada Lovelace");
-		panel.getByText("ada on GitHub");
+		await expect(panel.getByRole("heading", { level: 2, name: /Ada Lovelace/u })).toHaveTextContent(
+			"Ada Lovelace",
+		);
+		await expect(panel.getByRole("link", { name: /Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
+			"href",
+			"https://github.com/ada",
+		);
 	},
 });
 
-/** The person is on its way: the name's shape stands in, and the login still names the drawer. */
 export const Loading = meta.story({
 	args: { person: undefined, loading: true },
 	play: async () => {
 		const panel = await settledDrawerPanel();
-		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("ada");
+		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
+			"Loading person…",
+		);
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 	},
 });
 
-/** A person the provider never returned: the login stands in for the name, with no placeholder. */
 export const PersonNotFound = meta.story({
 	args: { person: undefined },
 	play: async () => {
 		const panel = await settledDrawerPanel();
-		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("ada");
+		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Person");
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBe(0);
 	},
 });
 
-export const WithoutSourceControl = meta.story({
-	args: { providerType: "UNKNOWN" },
+export const Unavailable = meta.story({
+	args: { person: { login: "ada", reference: { availability: "UNAVAILABLE" } } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("ada")).toBeVisible();
-		await expect(panel.queryByText(/on Source/u)).not.toBeInTheDocument();
+		await expect(panel.getByRole("heading", { name: "Work unavailable" })).toBeVisible();
+		await expect(panel.queryByRole("link")).not.toBeInTheDocument();
 	},
 });

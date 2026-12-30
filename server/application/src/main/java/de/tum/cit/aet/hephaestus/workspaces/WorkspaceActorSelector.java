@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,18 +25,18 @@ public class WorkspaceActorSelector {
         if (memberIdsInLinkOrder.size() <= 1) {
             return memberIdsInLinkOrder.stream().findFirst();
         }
-        Set<Long> onConnectedInstance = provider.find(workspaceId)
-                .map(connected -> providers.actors(memberIdsInLinkOrder).values().stream()
-                        .filter(actor ->
-                                actor.providerType().equals(connected.kind().name())
-                                        && actor.serverUrl().equals(connected.serverUrl()))
-                        .map(GitProviderRegistry.ActorProfile::actorId)
-                        .collect(Collectors.toSet()))
-                .orElseGet(Set::of);
-        return memberIdsInLinkOrder.stream()
-                .filter(onConnectedInstance::contains)
-                .findFirst()
-                .or(() -> memberIdsInLinkOrder.stream().findFirst());
+        var sources = provider.activeSources(workspaceId);
+        if (sources.isEmpty()) return memberIdsInLinkOrder.stream().findFirst();
+        var actors = providers.actors(memberIdsInLinkOrder);
+        var matches = memberIdsInLinkOrder.stream()
+                .filter(id -> {
+                    var actor = actors.get(id);
+                    return actor != null && sources.stream().anyMatch(source -> source.matches(actor));
+                })
+                .toList();
+        if (matches.size() == 1) return Optional.of(matches.getFirst());
+        // Link order cannot tell which of several connected identities the request means.
+        return sources.size() == 1 ? memberIdsInLinkOrder.stream().findFirst() : Optional.empty();
     }
 
     /**

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -119,6 +120,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("integration")
 class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     private static final String BOARD = "BOARDCANARY7Q2X";
+    private static final String SELECTION = "SELECTIONCANARY4Q8G";
+    private static final String SUBMISSION = "SUBMISSIONCANARY6Z5C";
     private static final String TWIN = "TWINCANARY4K9W";
     /** What the twin's observations and problems say. It holds {@link #TWIN}; the feedback's own words hold only that. */
     private static final String PERSONAL = TWIN + "OBSERVATION";
@@ -143,6 +146,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
+
+    private static final Set<String> WORK_ROUTES =
+            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}");
+    private static final String OWN_EVIDENCE = W + "/practices/results/{resultId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
      * content is never listed for convenience: it is probed.
@@ -295,6 +302,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
+            Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/sources", "Tool names for the current member."),
+            Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
+            Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
+            Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
             Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
@@ -328,6 +340,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/practices/{practiceSlug}/guidance",
                     "PracticeGuidanceDTO: the practice definition's authored guide."),
             Map.entry(W + "/repositories", "Repository names."),
+            Map.entry(W + "/repositories/selection", "The connection's repository selection."),
+            Map.entry(W + "/repositories/stopped", "Stopped projects and their removal receipts."),
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
@@ -347,8 +361,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
 
     /** The routes that show a board review: they, and the sender's own copies, hold its marker. */
-    private static final Set<String> BOARD_ROUTES =
-            Set.of(W + "/host/boards/{boardKey}/reviews", W + "/host/boards/{boardKey}/reviews/{reviewId}");
+    private static final String HOST_EVIDENCE =
+            W + "/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+
+    private static final Set<String> BOARD_ROUTES = Set.of(
+            W + "/host/boards/{boardKey}/reviews", W + "/host/boards/{boardKey}/reviews/{reviewId}", HOST_EVIDENCE);
 
     private enum Reader {
         PLAIN,
@@ -542,6 +559,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     void shouldServeABoardReviewsContentOnlyOnTheHostRoutesOfItsBoardToAKeyHolder() {
         var seeded = seed();
         Set<String> boardSeen = new TreeSet<>();
+        Set<String> selectionSeen = new TreeSet<>();
         Set<String> twinSeen = new TreeSet<>();
         // Where the twin's person reads its observations, and where an administrator reads its feedback: the controls.
         Set<String> personalSeen = new TreeSet<>();
@@ -550,6 +568,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // What each reader got on each route, to read a failing control without a rerun.
         Map<String, List<String>> answers = new LinkedHashMap<>();
         Set<String> ownSeen = new TreeSet<>();
+        Set<String> submissionSeen = new TreeSet<>();
         Set<String> staffOnly = new TreeSet<>();
         Set<String> probedRoutes = new TreeSet<>();
         List<String> leaks = new ArrayList<>();
@@ -572,6 +591,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             if (names.stream().anyMatch(Seeded.TWIN_NAMES::contains)) {
                 probes.add(new Probe("PLAIN(twin)", Reader.PLAIN, seeded.twinValues()));
                 probes.add(new Probe("ADMIN(twin)", Reader.ADMIN, seeded.twinValues(Reader.ADMIN)));
+            }
+            if (route.path().equals(OWN_EVIDENCE)) {
+                var standing = seeded.values(Reader.PLAIN);
+                standing.put("resultId", seeded.standingResult().toString());
+                probes.add(new Probe("PLAIN(standing)", Reader.PLAIN, standing));
             }
             // A feedback ID names one destination: a route that reads only practice-page feedback, such as the card,
             // takes the plain member's practice-page piece as its control.
@@ -601,6 +625,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 String content = INSTANCE.matcher(body).replaceAll("");
                 // A refusal may repeat the ID that the reader sent.
                 boolean board = content.contains(BOARD)
+                        || (route.path().equals(HOST_EVIDENCE) && content.contains(SELECTION))
                         || (response.status() / 100 == 2
                                 && seeded.boardIds().stream().anyMatch(content::contains));
                 if (probe.reader() == Reader.ADMIN) {
@@ -622,6 +647,27 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                         leakRoutes.add(route.path());
                     }
                 }
+                if (route.path().equals(HOST_EVIDENCE)
+                        && probe.reader() == Reader.MEMBER
+                        && probe.label().equals("MEMBER")) {
+                    assertThat(content).contains(SELECTION);
+                }
+                if (content.contains(SELECTION)) {
+                    if (probe.reader() == Reader.MEMBER && route.path().equals(W + "/work/items/{itemId}")) {
+                        selectionSeen.add(route.path());
+                    } else if (probe.reader() != Reader.MEMBER || !(ownCopy || BOARD_ROUTES.contains(route.path()))) {
+                        leaks.add(probe.label() + " " + route.path() + " (selection contents)");
+                        leakRoutes.add(route.path());
+                    }
+                }
+                if (content.contains(SUBMISSION)) {
+                    if (probe.reader() == Reader.MEMBER && WORK_ROUTES.contains(route.path())) {
+                        submissionSeen.add(route.path());
+                    } else if (probe.reader() != Reader.MEMBER || !(ownCopy || BOARD_ROUTES.contains(route.path()))) {
+                        leaks.add(probe.label() + " " + route.path() + " (submission title)");
+                        leakRoutes.add(route.path());
+                    }
+                }
                 // The former member's own export holds the version they sent; nothing else may.
                 if (content.contains(OWN)) {
                     if (probe.reader() == Reader.REMOVED && ownCopy) ownSeen.add(route.path());
@@ -629,6 +675,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                         leaks.add(probe.label() + " " + route.path() + " (OWN)");
                         leakRoutes.add(route.path());
                     }
+                }
+                if (probe.label().equals("PLAIN(standing)")) {
+                    var opened = json.readTree(body);
+                    assertThat(opened.path("kind").asString()).isEqualTo("HEADER");
+                    assertThat(opened.path("source").path("title").asString()).isEqualTo("Standing work");
+                    twinSeen.add(route.path());
                 }
                 if (probe.reader() == Reader.PLAIN && content.contains(TWIN)) twinSeen.add(route.path());
                 if (probe.reader() == Reader.PLAIN && content.contains(PERSONAL)) personalSeen.add(route.path());
@@ -638,6 +690,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A route with no control proves nothing about the refused readers, so it is listed instead of probed.
         var controlled = new TreeSet<String>(twinSeen);
         controlled.addAll(boardSeen);
+        controlled.addAll(submissionSeen);
         var uncontrolled = new TreeSet<>(probedRoutes);
         uncontrolled.removeAll(controlled);
         uncontrolled.removeAll(NO_REVIEW_CONTENT.keySet());
@@ -687,6 +740,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     .as("only the former member's own export holds the version they sent")
                     .contains(OWN_EXPORT)
                     .isSubsetOf(OWN_COPIES);
+            softly.assertThat(selectionSeen).containsExactly(W + "/work/items/{itemId}");
+            softly.assertThat(submissionSeen).containsExactlyInAnyOrderElementsOf(WORK_ROUTES);
             softly.assertThat(boardSeen)
                     .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))
                     .containsAll(BOARD_ROUTES)
@@ -854,6 +909,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map<Reader, String> trials,
             Map<String, String> twin,
             Map<String, String> twinPage,
+            UUID standingResult,
             Set<String> boardIds,
             String boardKey) {
         /** The ids that the plain member's own review, the twin, fills instead. */
@@ -882,6 +938,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("review", uuid);
             sample.put("run", uuid);
             sample.put("path", "a".repeat(64));
+            sample.put("from", uuid);
+            sample.put("to", UUID.randomUUID().toString());
+            sample.put("connectionId", "1");
+            sample.put("piece", "HEADER");
+            sample.put("index", "0");
             sample.put("url", "https://github.com/owner/standing/pull/1");
             sample.put("id", "1");
             sample.put("id:UUID", uuid);
@@ -956,7 +1017,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 new ReviewIntegrationData.Scenario(course, scenario.account(), scenario.practice(), scenario.item()),
                 member,
                 BOARD,
-                at);
+                at,
+                SUBMISSION,
+                """
+                {"normalizer":"figma-selection/1","elements":[
+                  {"id":"1:1","kind":"section","parent":null,"name":"%s"},
+                  {"id":"%s","kind":"sticky","parent":"1:1","text":"%s"}],"limitations":[]}
+                """.formatted(SELECTION, BoardStorageData.ELEMENT, SELECTION));
         // The former member sent an earlier version of the same board.
         boards.version(course, review.boardId(), removed, OWN);
         UUID boardFeedback = new BoardReviewRows(JdbcClient.create(jdbc))
@@ -993,7 +1060,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
-        String workUrl = standing(course, plain, scenario);
+        var standing = standing(course, plain, scenario);
         // The asker's own conversation is their control.
         answer(ws, plain, TWIN);
         memberships.leave(ws, removed);
@@ -1047,7 +1114,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("itemId", Long.toString(review.itemId()));
         shared.put("callId", step(review.resultId(), "read-board", BOARD));
         shared.put("comparisonId", UUID.randomUUID().toString());
-        shared.put("url", workUrl);
+        shared.put("from", UUID.randomUUID().toString());
+        shared.put("to", UUID.randomUUID().toString());
+        shared.put("url", standing.url());
+        shared.put("connectionId", Long.toString(standing.connectionId()));
+        shared.put("piece", "HEADER");
+        shared.put("index", "0");
         shared.put("versionId", review.versionId().toString());
         shared.put("practiceSlug", scenario.practice().getSlug());
         shared.put("groupSlug", group);
@@ -1062,6 +1134,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 trials,
                 twinIds,
                 Map.of("feedbackId", twinPage.toString()),
+                standing.resultId(),
                 Set.of(review.resultId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
     }
@@ -1187,10 +1260,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * quotes a result. It also links their identity, which the practice page needs. The work lookup uses the
      * same pull request's provider URL.
      */
-    private String standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
+    private Standing standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
         long ws = Objects.requireNonNull(course.getId());
         var work = monitoredPullRequests.of(new ReviewIntegrationData.Scenario(
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
+        long connectionId = Objects.requireNonNull(work.item().getConnectionId());
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                ws,
+                connectionId);
         var snapshot = productItems.pin(
                 productItems.require(ws, Objects.requireNonNull(work.item().getId())), null);
         // A standing quotes only an admitted result, so it goes through admission as a sandbox's would.
@@ -1215,8 +1294,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID id = receipt.resultIds().getFirst();
         mark(id, PERSONAL);
         feedback(review, id, plain, TWIN, "ON_WORK");
-        return Objects.requireNonNull(snapshot.label().url());
+        return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId);
     }
+
+    private record Standing(String url, UUID resultId, long connectionId) {}
 
     private void identity(long account) {
         int rows = jdbc.update(

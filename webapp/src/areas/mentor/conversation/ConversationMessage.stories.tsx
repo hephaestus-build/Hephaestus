@@ -1,9 +1,13 @@
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, spyOn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { header } from "@/integrations/citations/fixtures";
+import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
 import { formatTime } from "@/lib/dates";
+import { parseSearch } from "@/lib/router-search";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { ConversationMessage, type ConversationMessageProps } from "./ConversationMessage";
@@ -13,11 +17,22 @@ import {
 	ANSWER,
 	ANSWER_WITH_FEEDBACK,
 	DEVELOPER,
+	EARLIER_RESULT_ID,
 	QUESTION,
 	SLACK_ANSWER,
 	SLACK_QUESTION,
 	WORKSPACE_SLUG,
 } from "./fixtures";
+
+function EarlierResult({ request, children }: OwnReaderProps) {
+	return children({
+		status: "ready",
+		piece:
+			request.resultId === EARLIER_RESULT_ID && request.locator.piece === "HEADER"
+				? header
+				: { kind: "UNAVAILABLE" },
+	});
+}
 
 const meta = preview.meta({
 	component: ConversationMessage,
@@ -26,7 +41,11 @@ const meta = preview.meta({
 	decorators: [
 		(Story) => (
 			<div className="max-w-3xl">
-				<Story />
+				<EvidenceReaderContext
+					value={{ workspaceSlug: WORKSPACE_SLUG, reader: "owner", Reader: EarlierResult }}
+				>
+					<Story />
+				</EvidenceReaderContext>
 			</div>
 		),
 	],
@@ -145,12 +164,142 @@ export const FeedbackLinks = meta.story({
 			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
 		).toBeVisible();
 		await expect(canvas.getByText(/explained its decision well/u, { selector: "p" })).toBeVisible();
-		// The problem and the feedback name their work; the result names none.
+		const problem = within(canvas.getByRole("group", { name: "Problem" }));
+		const history = problem.getByRole<HTMLAnchorElement>("link", {
+			name: "Observations on this work",
+		});
+		const search = parseSearch(new URL(history.href).search);
+		await expect(search.observationWork).toBe("421");
+		await expect(search.observation).toBeUndefined();
+		await expect(canvas.getByRole("group", { name: "Feedback" })).toHaveTextContent(
+			"Before you merge",
+		);
+		await expect(canvas.getByRole("group", { name: "Observation" })).toHaveTextContent(
+			"earlier pull request",
+		);
+		// Only the problem and the feedback name an item in the conversation entry.
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
-			"/w/aet/feedback/421",
-			"/w/aet/feedback/433",
+			"/w/aet/work/items/421#feedback",
+			"/w/aet/work/items/433#feedback",
 		]);
+
+		const work = within(await canvas.findByRole("figure"));
+		await expect(await work.findByText(header.source.title)).toBeVisible();
+	},
+});
+
+const observation = {
+	id: EARLIER_RESULT_ID,
+	kind: "RESULT",
+	available: true,
+	itemId: 418,
+	practiceSlug: "explain-decisions",
+	text: "You explained why overnight trips need both dates.",
+};
+
+export const ObservationOnWork = meta.story({
+	args: { workspaceSlug: WORKSPACE_SLUG, message: { ...ANSWER, text: "", links: [observation] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const destination = new URL(
+			canvas.getByRole<HTMLAnchorElement>("link", { name: "Open observation" }).href,
+		);
+		await expect(destination.pathname).toBe("/w/aet/practices");
+		const search = parseSearch(destination.search);
+		await expect(search.detail).toContain("practice:explain-decisions");
+		await expect(search.observation).toBe(EARLIER_RESULT_ID);
+		await expect(search.observationWork).toBe("418");
+		await expect(canvas.getByRole("link", { name: "Your feedback on this work" })).toHaveAttribute(
+			"href",
+			"/w/aet/work/items/418#feedback",
+		);
+
+		await expect(await canvas.findByText(header.source.title)).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+export const SourceWithoutWork = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...ANSWER,
+			text: "",
+			links: [
+				{
+					...observation,
+					kind: "PROBLEM",
+					itemId: undefined,
+					text: "The explanation leaves out the alternative.",
+				},
+				{ ...observation, kind: "FUTURE_KIND", text: "A note from an earlier conversation." },
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link")).toHaveTextContent("Practice guide");
+		await expect(canvas.getByRole("group", { name: "Source" })).toHaveTextContent(
+			"A note from an earlier conversation.",
+		);
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+export const DifferentWorkspace = meta.story({
+	args: { workspaceSlug: "elsewhere", message: { ...ANSWER, text: "", links: [observation] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
+export const AccessLostOnOpen = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...ANSWER,
+			text: "",
+			links: [{ ...observation, id: "f17888af-1127-42d2-b570-d668cbb436ed" }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("This evidence isn’t available.")).toBeVisible();
+		await expect(canvas.queryByText(header.source.title)).toBeNull();
+	},
+});
+
+export const CopyVisibleWords = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...ANSWER,
+			text: "Here is the observation.",
+			links: [
+				observation,
+				{ ...observation, kind: "FEEDBACK", available: false, text: "Former words" },
+			],
+		},
+	},
+	render: ({ message }) => (
+		<div className="h-96">
+			<ConversationTimeline
+				label="Your conversation"
+				workspaceSlug={WORKSPACE_SLUG}
+				developer={DEVELOPER}
+				state={ready({ entries: [{ ...ANSWER, ...message }] })}
+			/>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Former words")).toBeNull();
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(canvas.getByRole("button", { name: /^Copy message/u }));
+			await expect(write).toHaveBeenCalledWith(`Here is the observation.\n\n${observation.text}`);
+		} finally {
+			write.mockRestore();
+		}
 	},
 });
 
@@ -177,7 +326,7 @@ export const UnavailableLink = meta.story({
 		await expect(canvas.getByText(/explained its decision well/u)).toBeVisible();
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
-			"/w/aet/feedback/433",
+			"/w/aet/work/items/433#feedback",
 		]);
 	},
 });
@@ -203,10 +352,27 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	},
 });
 
+export const UnavailableObservation = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...ANSWER_WITH_FEEDBACK,
+			text: "",
+			links: [{ ...observation, available: false }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
 /** Without the workspace, Hephaestus's words stay, and nothing links. */
 export const FeedbackLinksUnlinked = meta.story({
 	args: { message: ANSWER_WITH_FEEDBACK },
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Show work details" })).toBeNull();
 		await expect(
 			canvas.getByText(/but not why it beat invalidating on write/u, { selector: "p" }),
 		).toBeVisible();
@@ -234,9 +400,15 @@ export const GroupedAnswer = meta.story({
 
 /** The developer deleted it. The row stays, so the answers around it still read in order. */
 export const Deleted = meta.story({
-	args: { message: { ...QUESTION, deleted: true, text: "" } },
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: { ...QUESTION, deleted: true, text: "", links: [observation] },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This message was deleted.")).toBeVisible();
+		await expect(canvas.queryByText(observation.text)).toBeNull();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 

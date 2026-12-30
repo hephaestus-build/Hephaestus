@@ -1,13 +1,111 @@
 /** Routes and integration fixtures compose areas. Shared code cannot import a product area. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseSync } from "vite-plus";
+import { type ESTree, parseSync, Visitor } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
-import { asRecord } from "./lib/json.ts";
 
 const SOURCE = "webapp/src";
-const TREES = ["areas", "components", "hooks", "lib", "runtime"];
+const TREES = ["areas", "components", "hooks", "integrations", "lib", "routes", "runtime"];
+
+// Match the same declaration glob as integrations/registry.ts. The directory, display
+// name and wire value can differ. Read literals without executing web app code.
+function integrationTools(dir: string, files: ReadonlySet<string>) {
+	const folders = new Set<string>();
+	const keys = new Set<string>();
+	const names = new Set<string>();
+	for (const file of files) {
+		const folder = /^integrations\/(?<folder>[^/]+)\/integration\.ts$/u.exec(file)?.groups?.folder;
+		if (folder === undefined) {
+			continue;
+		}
+		folders.add(folder);
+		keys.add(folder.toUpperCase());
+		names.add(folder.toLowerCase());
+		const { program } = parseSync(file, readFileSync(path.join(dir, file), "utf8"));
+		new Visitor({
+			ObjectExpression({ properties }) {
+				const fields = properties.filter((field) => field.type === "Property");
+				if (!fields.some(({ key }) => key.type === "Identifier" && key.name === "provider")) {
+					return;
+				}
+				for (const { key, value } of fields) {
+					if (
+						key.type !== "Identifier" ||
+						value.type !== "Literal" ||
+						typeof value.value !== "string"
+					) {
+						continue;
+					}
+					if (key.name === "provider") {
+						keys.add(value.value.toUpperCase());
+					}
+					if (key.name === "name") {
+						names.add(value.value.toLowerCase());
+					}
+				}
+			},
+		}).visit(program);
+	}
+	return { folders, keys, names };
+}
+
+type Tools = ReturnType<typeof integrationTools>;
+
+function toolOf(file: string, tools: Tools) {
+	const [tree, folder] = file.split("/");
+	return tree === "integrations" && folder !== undefined && tools.folders.has(folder)
+		? folder
+		: undefined;
+}
+
+// These trees compose work from multiple tools. Connection management, account
+// processing, operations and project links have their own provider-specific contracts.
+function sharedPresentation(file: string) {
+	if (/(?:^|[/.-])(?:stories|test|spec|fixtures?|gen)(?:[/.]|$)|-examples\.tsx?$/u.test(file)) {
+		return false;
+	}
+	const [tree, area, feature, admin] = file.split("/");
+	if (tree === "areas") {
+		if (area === "site") {
+			return feature === "landing";
+		}
+		if (area === "workspaces") {
+			if (feature === "admin") {
+				return admin === "onboarding" || admin === "members" || admin === "teams";
+			}
+			if (feature !== "create-workspace") {
+				return true;
+			}
+		}
+		if (area === "connections" || area === "accounts" || feature === "create-workspace") {
+			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
+		}
+		return area === "work" || area === "mentor" || area === "reviews" || area === "practices";
+	}
+	if (tree === "routes") {
+		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(
+			file,
+		);
+	}
+	return (
+		tree === "integrations" ||
+		tree === "lib" ||
+		(tree === "components" && !file.startsWith("components/patterns/navigation/shell/"))
+	);
+}
+
+function breaksIntegrationBoundary(from: string, to: string, tools: Tools, shared: boolean) {
+	if (!to.startsWith("integrations/")) {
+		return false;
+	}
+	if (from.startsWith("components/") || from.startsWith("lib/")) {
+		return true;
+	}
+	const target = toolOf(to, tools);
+	const origin = toolOf(from, tools);
+	return target !== undefined && (origin === undefined ? shared : origin !== target);
+}
 const layers = new Set([
 	"brand",
 	"design-system",
@@ -53,45 +151,190 @@ function owner(file: string) {
 	return { area, folder: [area, ...folders.slice(0, folders[0] === "admin" ? 2 : 1)].join("/") };
 }
 
-/** The literal names in `import("…")` and `import("…").Type`. The parser's import record leaves out the types. */
-function importCalls(node: unknown): string[] {
-	if (Array.isArray(node)) {
-		return node.flatMap(importCalls);
+function checkPresentation(file: string, source: string, program: ESTree.Program, tools: Tools) {
+	const errors = new Set<string>();
+	let skipUntil = 0;
+	function report(start: number, rule: string) {
+		if (start < skipUntil) {
+			return;
+		}
+		errors.add(`${file}:${source.slice(0, start).split("\n").length} ${rule}`);
 	}
-	if (typeof node !== "object" || node === null) {
-		return [];
-	}
-	const nested = Object.values(node).flatMap(importCalls);
-	if (
-		"type" in node &&
-		(node.type === "ImportExpression" || node.type === "TSImportType") &&
-		"source" in node
-	) {
-		const { value, type, quasis } = asRecord(node.source, "import source");
-		if (type === "TemplateLiteral" && Array.isArray(quasis) && quasis.length === 1) {
-			const part = asRecord(quasis[0], "template");
-			const { cooked } = asRecord(part.value, "template value");
-			if (typeof cooked === "string") {
-				return [cooked, ...nested];
+	function text(start: number, value: string | null) {
+		if (value === null) {
+			return;
+		}
+		for (const word of value.matchAll(/(?<![\w/.-])[A-Z][a-zA-Z0-9]*(?![\w/-]|\.\w)/gu)) {
+			if (tools.names.has(word[0].toLowerCase()) && word[0] !== word[0].toUpperCase()) {
+				report(start + word.index, "tool name");
 			}
 		}
-		return typeof value === "string" ? [value, ...nested] : nested;
 	}
-	return nested;
+	function branch(node: ESTree.Node | null | undefined) {
+		if (!node) {
+			return;
+		}
+		if (node.type === "MemberExpression") {
+			branch(node.property);
+			return;
+		}
+		if (node.type === "TemplateLiteral" && node.quasis.length === 1) {
+			const key = node.quasis[0]?.value.cooked;
+			if (key != null && tools.keys.has(key.toUpperCase())) {
+				report(node.start, "tool branch or map");
+			}
+			return;
+		}
+		if (node.type !== "Literal" && node.type !== "Identifier") {
+			return;
+		}
+		const key = node.type === "Literal" ? node.value : node.name;
+		if (typeof key === "string" && tools.keys.has(key.toUpperCase())) {
+			report(node.start, "tool branch or map");
+		}
+	}
+	function mark({ name, start }: { name: string; start: number }) {
+		const tool =
+			/^(?<tool>.+?)(?:Icon|Logo|Mark)$/iu.exec(name)?.groups?.tool ??
+			/^(?:si|Fa|Si)(?<tool>[A-Z].+)$/u.exec(name)?.groups?.tool;
+		if (tool !== undefined && tools.names.has(tool.toLowerCase())) {
+			report(start, "tool mark");
+		}
+	}
+	new Visitor({
+		JSXElement({ openingElement, end }) {
+			// A link to the project repository identifies the host of this project.
+			if (
+				openingElement.attributes.some(
+					(attribute) =>
+						attribute.type === "JSXAttribute" &&
+						attribute.name.name === "href" &&
+						attribute.value?.type === "JSXExpressionContainer" &&
+						attribute.value.expression.type === "Identifier" &&
+						attribute.value.expression.name === "REPOSITORY_URL",
+				)
+			) {
+				skipUntil = end;
+			}
+		},
+		Literal({ start, value }) {
+			if (typeof value === "string") {
+				text(start, value);
+			}
+		},
+		TemplateElement({ start, value }) {
+			text(start, value.cooked);
+		},
+		JSXText({ start, value }) {
+			text(start, value);
+		},
+		Identifier: mark,
+		JSXIdentifier(node) {
+			if (/^[A-Z]/u.test(node.name) && tools.names.has(node.name.toLowerCase())) {
+				report(node.start, "tool mark");
+			} else {
+				mark(node);
+			}
+		},
+		BinaryExpression({ left, operator, right }) {
+			if (["===", "!==", "==", "!="].includes(operator)) {
+				if (
+					[left, right].some((side) => side.type === "Identifier" && side.name === "variant") &&
+					[left, right].some((side) => side.type === "Literal" && side.value === "outline")
+				) {
+					return;
+				}
+				if (left.type !== "Identifier") {
+					branch(left);
+				}
+				if (right.type !== "Identifier") {
+					branch(right);
+				}
+			}
+		},
+		SwitchCase({ test }) {
+			branch(test);
+		},
+		Property({ key, value, shorthand }) {
+			if (
+				file.startsWith("lib/commands/") &&
+				key.type === "Literal" &&
+				key.value === "product-feedback"
+			) {
+				skipUntil = value.end;
+			}
+			if (shorthand || (value.type === "Identifier" && value.name === "undefined")) {
+				return;
+			}
+			if (
+				value.type === "Literal" &&
+				typeof value.value === "string" &&
+				value.value.startsWith("/")
+			) {
+				return;
+			}
+			// The design system has an outline variant.
+			if (key.type === "Identifier" && key.name === "outline") {
+				return;
+			}
+			branch(key);
+		},
+		CallExpression({ callee, arguments: args }) {
+			if (callee.type !== "MemberExpression" || callee.property.type !== "Identifier") {
+				return;
+			}
+			if (callee.property.name === "set" && args[0]?.type === "Literal") {
+				branch(args[0]);
+			}
+			if (callee.property.name === "includes" && callee.object.type === "ArrayExpression") {
+				for (const item of callee.object.elements) {
+					if (item?.type === "Literal") {
+						branch(item);
+					}
+				}
+			}
+		},
+		NewExpression({ callee, arguments: args }) {
+			if (
+				callee.type !== "Identifier" ||
+				callee.name !== "Map" ||
+				args[0]?.type !== "ArrayExpression"
+			) {
+				return;
+			}
+			for (const pair of args[0].elements) {
+				if (pair?.type === "ArrayExpression" && pair.elements[0]?.type === "Literal") {
+					branch(pair.elements[0]);
+				}
+			}
+		},
+	}).visit(program);
+	return [...errors];
 }
 
 /** Every module that a file imports, with type-only imports, re-exports, lazy imports and `import("…").Type`. */
-function specifiersOf(file: string, source: string): string[] {
-	const { program, module, errors } = parseSync(file, source);
-	if (errors.length > 0) {
-		throw new Error(`${file}: ${errors[0]?.message ?? "cannot be parsed"}`);
+function specifiersOf({ program, module }: ReturnType<typeof parseSync>, source: string): string[] {
+	const dynamic: string[] = [];
+	function addImport({ source: request }: ESTree.ImportExpression | ESTree.TSImportType) {
+		if (request.type === "Literal" && typeof request.value === "string") {
+			dynamic.push(request.value);
+		}
+		if (request.type === "TemplateLiteral" && request.quasis.length === 1) {
+			const name = request.quasis[0]?.value.cooked;
+			if (name !== undefined && name !== null) {
+				dynamic.push(name);
+			}
+		}
+	}
+	if (/\bimport\s*[(/]/u.test(source)) {
+		new Visitor({ ImportExpression: addImport, TSImportType: addImport }).visit(program);
 	}
 	return [
 		...module.staticImports.map((entry) => entry.moduleRequest.value),
 		...module.staticExports.flatMap((statement) =>
 			statement.entries.flatMap((entry) => entry.moduleRequest?.value ?? []),
 		),
-		...(/\bimport\s*[(/]/u.test(source) ? importCalls(program) : []),
+		...dynamic,
 	];
 }
 
@@ -151,15 +394,31 @@ export function measure(root: string) {
 			)
 			.filter((file) => TREES.some((tree) => file.startsWith(`${tree}/`))),
 	);
+	const tools = integrationTools(dir, files);
 	const violations: string[] = [];
 	const folders = new Map<string, Set<string>>();
 	for (const from of [...files].filter((file) => /\.[cm]?tsx?$/u.test(file)).toSorted()) {
 		const importer = owner(from);
+		const shared = toolOf(from, tools) === undefined && sharedPresentation(from);
 		const source = readFileSync(path.join(dir, from), "utf8");
+		const parsed = parseSync(from, source);
+		if (parsed.errors.length > 0) {
+			throw new Error(`${from}: ${parsed.errors[0]?.message ?? "cannot be parsed"}`);
+		}
+		if (shared) {
+			violations.push(...checkPresentation(from, source, parsed.program, tools));
+		}
 		const targets = new Set(
-			specifiersOf(from, source).flatMap((specifier) => resolve(from, specifier, files) ?? []),
+			specifiersOf(parsed, source).flatMap((specifier) => resolve(from, specifier, files) ?? []),
 		);
 		for (const to of targets) {
+			if (breaksIntegrationBoundary(from, to, tools, shared)) {
+				violations.push(`${from} imports ${to}`);
+				continue;
+			}
+			if (from.startsWith("routes/")) {
+				continue;
+			}
 			const imported = owner(to);
 			if (imported.area === "base") {
 				if (
@@ -193,7 +452,7 @@ if (import.meta.main) {
 	if (errors.length > 0) {
 		console.error(errors.join("\n"));
 		console.error(
-			"Compose areas in a route. Keep shared code independent of product areas and remove cycles between features.",
+			"Compose areas in routes. Remove cycles between features. Keep tool names, marks and presentation rules in the tool’s integration folder.",
 		);
 		process.exitCode = 1;
 	}

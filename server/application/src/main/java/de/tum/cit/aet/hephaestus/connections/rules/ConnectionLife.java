@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.rules;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,7 +55,7 @@ public final class ConnectionLife {
         record Disconnected(Instant now) implements Ending {}
 
         /** An admin's disconnect of a tool that keeps no credential and creates nothing at the provider. */
-        record ReaderDisconnected() implements Ending {}
+        record ReaderDisconnected(Instant now) implements Ending {}
 
         /** The restored connection had ended before, and its removal at the provider is still to do. */
         record DisconnectedBeforeRestore(Instant eraseAfter) implements Ending {}
@@ -99,11 +98,8 @@ public final class ConnectionLife {
         }
     }
 
-    /** A tool that a workspace connects, such as GitHub. The tools of one family share the rows that an erasure takes. */
-    public record Tool(String name, String family) {}
-
-    /** Data of an ended connection that is still stored. */
-    public record KeptData(Tool tool, @Nullable String providerAccountId, Instant eraseAfter) {}
+    /** Retained data of a tool that has one connection per workspace. */
+    public record KeptData(@Nullable String providerAccountId, Instant eraseAfter) {}
 
     /** Whether kept data lets a connection start. */
     public enum KeptDataAnswer {
@@ -125,17 +121,11 @@ public final class ConnectionLife {
         return new Connect.Start(!stored.neverConnected(), stored.dataWaits());
     }
 
-    /**
-     * An erasure takes the rows of a whole workspace, so kept data stops a new connection of the same family. The same
-     * account keeps its data when it comes back before the date.
-     */
-    public static KeptDataAnswer besideKeptData(
-            List<KeptData> kept, Tool tool, @Nullable String providerAccountId, Instant now) {
+    /** A tool with workspace-wide data can reconnect the same account before its erasure is due. */
+    public static KeptDataAnswer besideKeptData(List<KeptData> kept, @Nullable String providerAccountId, Instant now) {
         for (KeptData data : kept) {
-            if (!data.tool().family().equals(tool.family())) continue;
             if (isDue(data.eraseAfter(), now)) return KeptDataAnswer.ERASING;
-            if (!data.tool().equals(tool) || !Objects.equals(data.providerAccountId(), providerAccountId))
-                return KeptDataAnswer.OTHER_ACCOUNT;
+            if (!Objects.equals(data.providerAccountId(), providerAccountId)) return KeptDataAnswer.OTHER_ACCOUNT;
         }
         return KeptDataAnswer.FREE;
     }
@@ -150,7 +140,8 @@ public final class ConnectionLife {
             case Ending.CredentialRefused(Instant eraseAfter) -> new End.Finish(false, false, eraseAfter, false);
             case Ending.RemovedAtProvider _ -> new End.Finish(true, false, null, true);
             case Ending.Erased _ -> new End.Finish(true, false, null, false);
-            case Ending.ReaderDisconnected _, Ending.Replaced _ -> new End.Finish(false, false, null, false);
+            case Ending.ReaderDisconnected(Instant now) -> new End.Finish(false, false, now, false);
+            case Ending.Replaced _ -> new End.Finish(false, false, null, false);
         };
     }
 
@@ -160,7 +151,10 @@ public final class ConnectionLife {
 
     /** An admin does not wait for the date of a connection that its provider removed. */
     private static @Nullable Instant eraseSooner(Facts ended, Ending ending) {
-        if (!(ending instanceof Ending.Disconnected(Instant now))) return null;
+        Instant now;
+        if (ending instanceof Ending.Disconnected disconnect) now = disconnect.now();
+        else if (ending instanceof Ending.ReaderDisconnected reader) now = reader.now();
+        else return null;
         return ended.dataWaits() && !isDue(ended.eraseAfter(), now) ? now : null;
     }
 
@@ -173,7 +167,7 @@ public final class ConnectionLife {
      */
     public static Optional<Ending> disconnect(boolean runsHere, boolean connectable, Instant now) {
         if (runsHere) return Optional.of(new Ending.Disconnected(now));
-        return connectable ? Optional.empty() : Optional.of(new Ending.ReaderDisconnected());
+        return connectable ? Optional.empty() : Optional.of(new Ending.ReaderDisconnected(now));
     }
 
     /** How a connection ends again that a database restore brought back. */
@@ -196,10 +190,5 @@ public final class ConnectionLife {
     /** Whether the date of kept data has come. */
     public static boolean isDue(@Nullable Instant eraseAfter, Instant now) {
         return eraseAfter != null && !eraseAfter.isAfter(now);
-    }
-
-    /** Whether the erasure of an ended connection would also take the data of one that is active. */
-    public static boolean takesDataOfActive(Tool ended, Collection<Tool> active) {
-        return active.stream().anyMatch(tool -> tool.family().equals(ended.family()));
     }
 }

@@ -1,8 +1,8 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WORK_LOG, WORKSPACE_WORK_LOG } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { GITLAB_WORK_LOG, WORK_LOG, WORKSPACE_WORK_LOG } from "@/stories/activity-story-data";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
@@ -21,7 +21,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: LatestActivity,
 	decorators: [withStandardPage],
-	args: { state: ready, providerType: "GITHUB" },
+	args: { state: ready },
 });
 
 /** Five rows at most, in the order of the timeline, each with a link to the work. */
@@ -31,7 +31,10 @@ export const Default = meta.story({
 		const list = canvas.getByRole("list", { name: "Latest activity" });
 		await expect(list.children).toHaveLength(5);
 		const [newest] = within(list).getAllByRole("link");
-		await expect(newest).toHaveAttribute("href", WORKSPACE_WORK_LOG[0]?.work?.htmlUrl);
+		await expect(newest).toHaveAttribute(
+			"href",
+			"https://github.com/hephaestus-build/Hephaestus/pull/2301",
+		);
 	},
 });
 
@@ -108,9 +111,17 @@ export const Stale = meta.story({
 	},
 });
 
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+export const GitLab = meta.story({ args: { state: { ...ready, items: GITLAB_WORK_LOG } } });
+
+export const Mixed = meta.story({
+	args: {
+		state: { ...ready, items: [...WORKSPACE_WORK_LOG.slice(0, 2), ...GITLAB_WORK_LOG.slice(3, 5)] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /#2301.*Pull request.*GitHub/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /!2287.*Merge request.*GitLab/u })).toBeVisible();
+		await expect(canvas.getByText("40 comments on code")).toBeVisible();
+	},
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });

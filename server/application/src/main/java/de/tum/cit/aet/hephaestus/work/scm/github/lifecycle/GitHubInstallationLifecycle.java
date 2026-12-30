@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -19,11 +22,11 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +48,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ActiveConnections connections;
+    private final InstallationConnections installations;
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
@@ -55,7 +59,8 @@ public class GitHubInstallationLifecycle {
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            ActiveConnections connections) {
+            ActiveConnections connections,
+            InstallationConnections installations) {
         this.workspaces = workspaces;
         this.recorded = recorded;
         this.workspaceLocks = workspaceLocks;
@@ -65,65 +70,51 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.connections = connections;
+        this.installations = installations;
     }
 
-    /**
-     * The workspace whose active connection is this installation, locked. It can be suspended: an event of the
-     * installation has no workspace, so the inbox does not keep it for the resume. A closed or purged workspace has
-     * no active connection.
-     */
-    private Optional<SyncedWorkspace> lockUsing(long installationId) {
-        return recorded.findInstallationWorkspaceId(installationId)
-                .flatMap(workspaceLocks::lock)
-                .filter(workspace -> connections
-                        .findActive(workspace.id())
-                        .flatMap(InstallationFacts::installationOf)
-                        .filter(connected -> connected == installationId)
-                        .isPresent());
-    }
-
-    /**
-     * Handle a GitHub account rename (installation_target event).
-     * Updates the workspace account login, retargets repository monitors,
-     * renames tracked repositories, and rotates the provider inbox organization consumer.
-     *
-     * @param installationId the GitHub App installation ID
-     * @param previousLogin  the previous account login (may be null)
-     * @param newLogin       the new account login
-     */
+    /** A suspended workspace can still receive a rename. A closed or purged one has no active installation. */
     @Transactional
-    public void handleAccountRename(
-            long installationId, @Nullable String previousLogin, String newLogin, Instant observedAt) {
-        if (isBlank(newLogin)) {
-            log.warn("Skipped account rename: reason=missingTargetLogin, installationId={}", installationId);
-            return;
+    public boolean handleAccountRename(
+            long installationId, long accountId, @Nullable String previousLogin, String newLogin, Instant observedAt) {
+        if (accountId <= 0 || isBlank(newLogin)) return false;
+        SyncedWorkspace workspace = recorded.findInstallationWorkspaceId(installationId)
+                .flatMap(workspaceLocks::lock)
+                .orElse(null);
+        if (workspace == null) return false;
+        ActiveConnection source = DataAccessUtils.optionalResult(connections.activeSources(workspace.id()).stream()
+                        .filter(c -> IntegrationKind.GITHUB.equals(c.kind()))
+                        .filter(c -> c.isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                        .filter(c -> InstallationFacts.installationOf(c)
+                                .filter(id -> id == installationId)
+                                .isPresent()))
+                .orElse(null);
+        if (source == null
+                || !installations.renameInstallation(
+                        workspace.id(), source.fencingToken(), accountId, previousLogin, newLogin)) {
+            return false;
         }
-
-        lockUsing(installationId)
-                .ifPresentOrElse(
-                        workspace -> {
-                            String oldLogin = !isBlank(previousLogin) ? previousLogin : workspace.accountLogin();
-                            workspaces.renameAccount(workspace.id(), newLogin);
-                            if (oldLogin != null) {
-                                var stale = renameTrackedRepositories(oldLogin, newLogin, observedAt);
-                                retargetRepositoryMonitors(workspace, oldLogin, newLogin, stale);
-                            }
-                        },
-                        () -> log.warn(
-                                "Skipped account rename: reason=unknownInstallation, installationId={}",
-                                installationId));
+        String oldLogin = !isBlank(previousLogin) ? previousLogin : source.accountPath();
+        workspaces.renameAccount(workspace.id(), source.connectionId(), newLogin);
+        if (oldLogin != null) {
+            var stale = renameTrackedRepositories(oldLogin, newLogin, observedAt);
+            retargetRepositoryMonitors(workspace, source.connectionId(), oldLogin, newLogin, stale);
+        }
+        return true;
     }
 
     // Private helpers
 
     private void retargetRepositoryMonitors(
-            SyncedWorkspace workspace, String oldLogin, String newLogin, Set<String> stale) {
-        if (workspace == null || isBlank(oldLogin) || isBlank(newLogin) || oldLogin.equalsIgnoreCase(newLogin)) {
+            SyncedWorkspace workspace, long connectionId, String oldLogin, String newLogin, Set<String> stale) {
+        if (isBlank(oldLogin) || isBlank(newLogin) || oldLogin.equalsIgnoreCase(newLogin)) {
             return;
         }
 
         String prefixLower = (oldLogin + "/").toLowerCase(Locale.ENGLISH);
-        var existing = monitors.monitors(workspace.id());
+        var existing = monitors.monitors(workspace.id()).stream()
+                .filter(monitor -> monitor.getConnectionId() == connectionId)
+                .toList();
         existing.forEach(monitor -> {
             String current = monitor.getNameWithOwner();
             if (current == null || stale.contains(current.toLowerCase(Locale.ENGLISH))) {
@@ -140,10 +131,11 @@ public class GitHubInstallationLifecycle {
             String suffix = current.substring(slashIndex);
             String target = newLogin + suffix;
             if (existing.stream()
-                    .anyMatch(other ->
-                            !other.getId().equals(monitor.getId()) && target.equals(other.getNameWithOwner()))) {
+                    .anyMatch(other -> !other.getId().equals(monitor.getId())
+                            && target.equalsIgnoreCase(other.getNameWithOwner()))) {
                 log.warn(
-                        "Skipped repository monitor rename: reason=nameHeldByAnotherMonitor, workspaceId={}, monitorId={}",
+                        "Skipped repository monitor rename: reason=nameHeldByAnotherMonitor, workspaceId={},"
+                                + " monitorId={}",
                         workspace.id(),
                         monitor.getId());
                 return;

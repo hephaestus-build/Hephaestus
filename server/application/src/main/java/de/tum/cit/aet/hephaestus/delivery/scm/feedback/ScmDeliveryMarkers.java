@@ -68,15 +68,15 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
         try {
             var kind = "github".equals(address.group(1)) ? IntegrationKind.GITHUB : IntegrationKind.GITLAB;
             boolean mergeRequest = "!".equals(address.group(3));
-            if (kind == IntegrationKind.GITHUB && mergeRequest) return new Incomplete("no-binding");
+            if (IntegrationKind.GITHUB.equals(kind) && mergeRequest) return new Incomplete("no-binding");
             long repositoryId = Long.parseLong(address.group(2));
             int number = Integer.parseInt(address.group(4));
             var connection = connections
-                    .findForRequests(workspaceId)
-                    .filter(source -> source.kind() == kind && source.isAt(work.serverUrl()))
+                    .findForRequests(workspaceId, work.connectionId())
+                    .filter(source -> source.kind().equals(kind) && source.isAt(work.serverUrl()))
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var reader = readers.stream()
-                    .filter(adapter -> adapter.kind() == kind)
+                    .filter(adapter -> adapter.kind().equals(kind))
                     .findFirst()
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var targetBinding = new WorkMarkerReader.Target(work.path(), repositoryId, number, mergeRequest);

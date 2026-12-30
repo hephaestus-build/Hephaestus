@@ -9,7 +9,10 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
+import { address } from "@/lib/external-address";
+import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 
 import {
@@ -62,7 +65,21 @@ export function CopyOnTheWork({ state, copyOnly = false }: CopyOnTheWorkProps) {
 					pending={state.pending}
 				/>
 			)}
-			{state.status === "ready" && <CopyBody copy={state.copy} copyOnly={copyOnly} />}
+			{state.status === "ready" && (
+				<>
+					{!copyOnly && state.copy.copyState !== "NONE" && state.copy.copyState !== "UNKNOWN" && (
+						<ItemReference
+							to={state.copy.item.reference}
+							level={
+								state.copy.copyState === "STAGED" && isAvailableReference(state.copy.item.reference)
+									? "preview"
+									: "placed"
+							}
+						/>
+					)}
+					<CopyBody copy={state.copy} copyOnly={copyOnly} />
+				</>
+			)}
 		</section>
 	);
 }
@@ -117,17 +134,24 @@ function CopyBody({ copy, copyOnly }: { copy: CopyOnTheWorkData; copyOnly: boole
 					<Lead text={COPY_STATE_TEXT.POSTED} detail={`Posted ${at(copy.postedAt)}.`} />
 					{editText !== undefined && <p className="text-sm">{editText}</p>}
 					<ul className="flex flex-col gap-1 text-sm">
-						{copy.copies
-							.filter((posted) => posted.externalUrl !== undefined)
-							.map((posted, index, linked) => (
-								<li key={posted.id}>
-									<InlineLink href={posted.externalUrl} external>
-										{linked.length === 1
-											? "View it on the work"
-											: `View copy ${index + 1} on the work`}
-									</InlineLink>
+						{copy.copies.map((posted, index) => {
+							const url = address(posted.externalUrl)?.href;
+							return (
+								<li key={posted.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+									{url !== undefined && (
+										<InlineLink href={url} external>
+											{copy.copies.length === 1
+												? "View it on the work"
+												: `View copy ${index + 1} on the work`}
+										</InlineLink>
+									)}
+									{posted.kindLabel && <span>{posted.kindLabel.text}</span>}
+									{(copy.copies.length > 1 || url === undefined) && (
+										<span className="text-muted-foreground">Posted {at(posted.postedAt)}.</span>
+									)}
 								</li>
-							))}
+							);
+						})}
 					</ul>
 					{!copyOnly && <Problems problems={copy.problems} />}
 				</>

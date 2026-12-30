@@ -1,18 +1,14 @@
 import type { ReactNode } from "react";
 
-import type {
-	ConnectionProblemActionSchema,
-	ConnectionProblemTypeSchema,
-	IntegrationKindSchema,
-} from "@/api/schemas.gen";
+import type { ConnectionProblemActionSchema, ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
+import { connectionWords } from "@/areas/connections/lib/settings";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList } from "@/lib/text";
 
 type ProblemType = (typeof ConnectionProblemTypeSchema)["examples"][number];
 type ProblemAction = (typeof ConnectionProblemActionSchema)["examples"][number];
-type Tool = (typeof IntegrationKindSchema)["examples"][number];
 
 interface ToolWords {
 	/** What an admin stores to connect the tool. */
@@ -39,40 +35,6 @@ interface ProblemCopy {
 	/** What to know once the repair is done, or the other way to repair it. */
 	afterwards?: ReactNode;
 }
-
-const TOKEN: ToolWords = {
-	credential: "token",
-	replace: "Enter a new token on the tool’s page.",
-	webhookAccess:
-		"Give the token permission to manage webhooks. If the token already has the permission, ask your instance operator to check the server log.",
-};
-
-export const TOOL_WORDS = {
-	GITHUB: { ...TOKEN, replace: "Enter a new token under Personal access token." },
-	GITLAB: {
-		credential: "token",
-		replace: "Enter a new token under Access token.",
-		webhookAccess:
-			"Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
-	},
-	SLACK: {
-		...TOKEN,
-		refused: {
-			title: "Slack did not confirm this token",
-			happened:
-				"Until Slack accepts a token, Hephaestus does not use the Slack data of this workspace.",
-			repair:
-				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
-		},
-	},
-	OUTLINE: {
-		credential: "API key",
-		replace: "Enter a new key under Replace API key.",
-		webhookAccess:
-			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
-	},
-	FIGMA: TOKEN,
-} as const satisfies Record<Tool, ToolWords>;
 
 /** `projects` names the projects that have the problem. Without it, the whole connection has it. */
 type DescribeProblem = (tool: NamedTool, projects?: string[]) => ProblemCopy;
@@ -192,13 +154,16 @@ export function connectionProblemCopy(
 	name: string,
 	notEnabled = false,
 ) {
-	const tool = { name, ...definitionFor(TOOL_WORDS, kind, TOKEN) };
+	const tool = { name, ...connectionWords(kind) };
 	const describe = definitionFor<DescribeProblem, typeof unknownProblem>(
 		PROBLEM_COPY,
 		problem.type,
 		unknownProblem,
 	);
-	const { operatorRepair, ...copy } = describe(tool, problem.projects);
+	const { operatorRepair, ...copy } = describe(
+		tool,
+		"projectWebhooks" in tool ? problem.projects : undefined,
+	);
 	if (notEnabled) {
 		return {
 			...copy,
@@ -210,7 +175,13 @@ export function connectionProblemCopy(
 	if (repair === REPAIR_COPY.ASK_OPERATOR && operatorRepair !== undefined) {
 		return { ...copy, repair: operatorRepair, afterwards: undefined };
 	}
-	return { repair: repair(tool), ...copy };
+	// Keep the project list and the exact field to use when the server only names a general repair.
+	return {
+		...copy,
+		repair:
+			copy.repair ??
+			(problem.action === "REPLACE_TOKEN" ? tool.replace : (problem.repair ?? repair(tool))),
+	};
 }
 
 /** The label of the link from a card to the page that has the control for the repair. */
@@ -220,7 +191,7 @@ export function repairLinkLabel(
 	name: string,
 ) {
 	if (problem?.action === "REPLACE_TOKEN") {
-		return `Replace ${definitionFor(TOOL_WORDS, kind, TOKEN).credential}`;
+		return `Replace ${connectionWords(kind).credential}`;
 	}
 	return problem?.action === "RECONNECT" ? `Reconnect ${name}` : undefined;
 }

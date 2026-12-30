@@ -91,8 +91,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         when(providers.findById(1L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         1L, connection.getKind().scmProviderType(), origin())));
-        when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(true);
-        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, origin())));
+        when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE)).thenReturn(true);
+        when(connections.findActive(WORKSPACE, connection.getId()))
+                .thenReturn(Optional.of(source(connection, origin())));
         return repository;
     }
 
@@ -100,9 +101,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     Read readableItem(Connection connection) {
         var repository = monitoredRepository(connection);
         when(repositories.findById(SOURCE)).thenReturn(Optional.of(repository));
+        var index = mock(ItemIndexService.class);
         var reader = new ScmItemSourceAccess(
                 items,
-                mock(ItemIndexService.class),
+                index,
                 repositories,
                 mock(PullRequestReviewRepository.class),
                 access,
@@ -117,15 +119,17 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 denial -> {
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
-                            when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false);
+                            when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE))
+                                    .thenReturn(false);
                         case DISCONNECTED ->
-                            when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
+                            when(connections.findActive(WORKSPACE, connection.getId()))
+                                    .thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->
                             when(providers.findById(1L))
                                     .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                                             1L, connection.getKind().scmProviderType(), "https://other.example")));
                         case OTHER_WORKSPACE ->
-                            when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
+                            when(repositories.monitors(WORKSPACE + 1, connection.getId(), SOURCE))
                                     .thenReturn(false);
                     }
                 },
@@ -136,9 +140,11 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     void shouldRefuseARepositoryWhenTheActiveSourceHasNoOrigin() {
         var connection = activeConnection(11L);
         var repository = monitoredRepository(connection);
-        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, "not a server")));
+        var invalid = source(connection, "not a server");
+        when(connections.findActive(WORKSPACE, connection.getId())).thenReturn(Optional.of(invalid));
+        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(invalid));
 
-        assertThatThrownBy(() -> access.authorize(WORKSPACE, repository))
+        assertThatThrownBy(() -> access.authorize(WORKSPACE, connection.getId(), repository))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessage("Repository belongs to another provider instance");
 
@@ -147,6 +153,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var queries = mock(ScmItemQueryRepository.class);
         when(queries.monitored(
                         WORKSPACE,
+                        connection.getId(),
                         ScmItemEvents.REPOSITORY.value(),
                         manifest().kind().name()))
                 .thenReturn(List.of(row));
@@ -159,11 +166,15 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     void shouldRefuseToRepeatAnUnconfirmedEditThroughAReplacementConnection() {
         var original = activeConnection(11L);
         var repository = monitoredRepository(original);
-        var integration = access.authorize(WORKSPACE, repository);
+        var peer = source(activeConnection(12L), origin());
+        when(connections.findActive(WORKSPACE, 12L)).thenReturn(Optional.of(peer));
+        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer, source(original, origin())));
+        var integration = access.authorize(WORKSPACE, original.getId(), repository);
         assertThat(integration).isEqualTo(original.toRef());
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
         String base = "a".repeat(40), head = "b".repeat(40);
-        String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
+        String subject =
+                "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;
         var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
         var target = new CommentTarget(
                         new CommentTarget.Item(
@@ -187,11 +198,11 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(receipt.externalRef()).isNull();
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(connections.findActive(WORKSPACE))
-                .thenReturn(Optional.of(withProviderAccountId(token(manifest().kind(), 12L, origin()), "T1")));
+        when(connections.findActive(WORKSPACE, original.getId())).thenReturn(Optional.empty());
+        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
-                .hasMessageContaining("connection changed");
+                .hasMessageContaining("connection is unavailable");
         verify(request).execute();
     }
 

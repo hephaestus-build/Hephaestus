@@ -1,13 +1,13 @@
 import { Ban, CheckCircle, Clock, Hourglass, OctagonPause, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
-import type { SavedCase, TrialCitation } from "@/api/types.gen";
+import { useId, type ReactNode } from "react";
+import type { SavedCase } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { Section } from "@/components/patterns/page/Section";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
+
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
@@ -21,7 +21,11 @@ import { caseLimitation, type Comparison, type TestPlan, type VersionTest } from
 import { useCalibrationClock } from "./use-calibration-clock";
 
 import { TrialResult } from "./WorkspacePracticeProposals";
-import { WorkspaceSavedCases, type WorkspaceSavedCasesProps } from "./WorkspaceSavedCases";
+import {
+	SavedCaseTitle,
+	WorkspaceSavedCases,
+	type WorkspaceSavedCasesProps,
+} from "./WorkspaceSavedCases";
 
 type View =
 	| { kind: "cases"; selection: WorkspaceSavedCasesProps }
@@ -145,19 +149,23 @@ function startLabel({ versions }: TestPlan) {
 }
 
 function SavedWork({ saved, limitations }: { saved: SavedCase; limitations: string[] }) {
+	const titleId = useId();
 	return (
-		<Section
-			level={3}
-			size="sm"
-			title={`Work ${saved.itemId} · ${saved.itemVersion}`}
-			description={`Captured ${formatDateTime(saved.capturedAt)} · Expires by ${formatDateTime(saved.expiresAt)}`}
-		>
+		<section aria-labelledby={titleId} className="space-y-3">
+			<div className="space-y-1">
+				<h3 id={titleId} className={sectionTitleVariants({ size: "sm" })}>
+					<SavedCaseTitle saved={saved} />
+				</h3>
+				<p className="text-sm text-muted-foreground">
+					Captured {formatDateTime(saved.capturedAt)} · Expires by {formatDateTime(saved.expiresAt)}
+				</p>
+			</div>
 			{saved.note !== undefined && <p className="whitespace-pre-wrap">Your note: {saved.note}</p>}
 			{saved.noteEditedAt && <p>Note last edited {formatDateTime(saved.noteEditedAt)}</p>}
 			{limitations.map((code) => (
 				<p key={code}>{caseLimitation(code)}</p>
 			))}
-		</Section>
+		</section>
 	);
 }
 
@@ -277,35 +285,12 @@ function VersionResult({ test }: { test: VersionTest }) {
 			)}
 			{test.reason !== undefined && <p>{test.reason}</p>}
 			{outcome && (
-				<>
-					<TrialResult
-						title={name}
-						result={{ status: "ready", trial: { outcome, outcomeRemoved: false } }}
-					/>
-					<p>{outcome.explanation}</p>
-					<Citations citations={outcome.citations} />
-					{outcome.problems.map((problem) => (
-						<div key={problem.summary}>
-							<p className="font-medium">{problem.summary}</p>
-							<p>{problem.explanation}</p>
-							<p>{problem.nextStep}</p>
-							<Citations citations={problem.citations} />
-						</div>
-					))}
-				</>
+				<TrialResult
+					title={name}
+					result={{ status: "ready", trial: { outcome, outcomeRemoved: false } }}
+				/>
 			)}
 			{test.calls}
 		</Section>
 	);
-}
-
-function Citations({ citations }: { citations: TrialCitation[] }) {
-	return citations.map((citation) => (
-		<blockquote key={codeCitationLocator(citation)} className="space-y-1">
-			<p className="font-medium">
-				{citation.source} · {codeCitationLocator(citation)}
-			</p>
-			<p className="whitespace-pre-wrap">{citation.quote}</p>
-		</blockquote>
-	));
 }

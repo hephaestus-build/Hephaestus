@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, type ReactNode, Suspense } from "react";
+import { Fragment, use, type ReactNode, Suspense } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	FeedbackCheck,
@@ -28,9 +29,9 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackAnchors } from "@/components/patterns/details/drawer/DetailStackAnchors";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -41,7 +42,6 @@ import {
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { PracticeTestResult } from "@/components/practice-vocabulary/PracticeTestResult";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -66,29 +66,32 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
-import { accountName } from "@/lib/account-name";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
+import { refText } from "@/integrations/items/sentence";
 import { durationBetween, durationText } from "@/lib/dates";
-import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	type SheetEvent,
+	ReviewActor,
 	SheetHistory,
 	SheetSection,
 	SheetStatusLine,
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
-import { RequestReviewAction } from "./RequestReviewAction";
+import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel, resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
@@ -103,7 +106,6 @@ import {
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
 import { ReviewCalls, type ReviewCallsProps } from "./ReviewCalls";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewPracticeList } from "./ReviewPracticeList";
@@ -111,7 +113,7 @@ import { ReviewPracticeList } from "./ReviewPracticeList";
 export interface ReviewLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
-	path: LevelPath;
+	path?: LevelPath;
 	review: PanelState<{ review: ReviewDetail }>;
 	/** Set when the latest read failed, so the sheet shows the last known state and says so. */
 	refreshFailure?: RefreshFailure;
@@ -141,7 +143,10 @@ export interface ReviewLevelProps {
 }
 
 function kindLabel(review: ReviewDetail): string {
-	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
+	const { reference } = review.item;
+	return isVisibleReference(reference)
+		? `Review of the ${reference.noun.one}`
+		: "Review of the work";
 }
 
 export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
@@ -205,22 +210,31 @@ export function ReviewLevel({
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
-	const header = (
-		<ReviewLevelHeader
-			nested={nested}
-			path={path}
-			kind="review"
-			loading={state.status === "loading"}
-			chips={review && <ReviewStatusLine review={review} />}
-			title={review && (review.item.title ?? itemName(review.item))}
-			description={review && <ReviewItemLink item={review.item} />}
-		/>
-	);
+	const Body = path === undefined ? "div" : DrawerBody;
+	const Footer = path === undefined ? "div" : DrawerFooter;
+	const title = review && <ItemReference to={review.item.reference} level="rich" />;
+	const chips = review && <ReviewStatusLine review={review} />;
+	const header =
+		path === undefined ? (
+			<div className="grid min-w-0 gap-2">
+				<h2 className="text-lg font-semibold">{title}</h2>
+				{chips}
+			</div>
+		) : (
+			<ReviewLevelHeader
+				nested={nested}
+				path={path}
+				kind="review"
+				loading={state.status === "loading"}
+				chips={chips}
+				title={title}
+			/>
+		);
 	if (review === undefined) {
 		return (
 			<>
 				{header}
-				<DrawerBody className="flex flex-col gap-8 pt-2">
+				<Body className="flex flex-col gap-8 pt-2">
 					{state.status === "error" ? (
 						<>
 							{/* A read that fails after an ask still leaves its answer, and the way to its review. */}
@@ -235,15 +249,15 @@ export function ReviewLevel({
 					) : (
 						<LevelBodySkeleton />
 					)}
-				</DrawerBody>
+				</Body>
 			</>
 		);
 	}
 	const cancellable = isActiveReview(review.status);
 	return (
-		<>
+		<ReviewPageWorkspace value={path === undefined ? workspaceSlug : undefined}>
 			{header}
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<Body className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
 					<QueryErrorAlert
 						title="We could not refresh this review. It shows the last known state."
@@ -255,23 +269,9 @@ export function ReviewLevel({
 					<p role="status">No feedback was written for this review.</p>
 				)}
 				<SectionStack>
-					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
-						<ReviewWhat
-							workspaceSlug={workspaceSlug}
-							review={review}
-							eventLabel={eventLabel}
-							nothingPosted={nothingPosted}
-						/>
-					</SheetSection>
-					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
-						<ReviewHistory
-							review={review}
-							trace={trace?.status === "ready" ? trace.trace : undefined}
-						/>
-					</SheetSection>
 					<SheetSection
 						part="details"
-						title={review.origin === "TRIAL" ? "Practice test" : "Every practice"}
+						title={review.origin === "TRIAL" ? "Practice test" : "Results"}
 						foldKey={levelFoldKey("review", "practices")}
 					>
 						{review.origin === "TRIAL" ? (
@@ -290,7 +290,36 @@ export function ReviewLevel({
 						) : (
 							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
 						)}
+						{review.audience !== "PERSONAL" &&
+							review.runs.map((run) => (
+								<InlineLink
+									key={run.run}
+									render={
+										<Link
+											to="/w/$workspaceSlug/admin/runs/$reviewId/$run"
+											params={{ workspaceSlug, reviewId: review.id, run: run.run }}
+										/>
+									}
+								>
+									{review.runs.length === 1 ? "Open Run" : `Open Run · ${run.workflow ?? "Review"}`}
+								</InlineLink>
+							))}
 					</SheetSection>
+					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
+						<ReviewWhat
+							workspaceSlug={workspaceSlug}
+							review={review}
+							eventLabel={eventLabel}
+							nothingPosted={nothingPosted}
+						/>
+					</SheetSection>
+					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
+						<ReviewHistory
+							review={review}
+							trace={trace?.status === "ready" ? trace.trace : undefined}
+						/>
+					</SheetSection>
+
 					{review.audience === "PERSONAL" ? (
 						<Section level={3} size="lg" title="Review calls" description={PERSONAL_CALLS} />
 					) : (
@@ -323,25 +352,27 @@ export function ReviewLevel({
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
-			</DrawerBody>
+			</Body>
 			{(cancellable || onRequestReview !== undefined) && (
-				<DrawerFooter>
+				<Footer>
 					{cancellable && <ReviewActions {...cancellation} />}
 					{/* While this review still runs, another would only be coalesced into it. */}
 					{!cancellable && onRequestReview !== undefined && (
 						<RequestReviewAction
 							label="Request another review"
 							request={{
-								work: itemName(review.item),
+								work: refText(review.item.reference, "short"),
 								onRequest: onRequestReview,
 								requesting: requestingReview,
-								blocked: requestBlocked,
+								blocked: isAvailableReference(review.item.reference)
+									? requestBlocked
+									: REQUEST_BLOCKED.noWork,
 							}}
 						/>
 					)}
-				</DrawerFooter>
+				</Footer>
 			)}
-		</>
+		</ReviewPageWorkspace>
 	);
 }
 
@@ -544,7 +575,7 @@ function ReviewWhat({
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
 			{review.kind !== "SCAN" && (
 				<DescriptionListRow label="Reviewed work">
-					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
+					<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
 						See every review of this work
 					</InlineLink>
 				</DescriptionListRow>
@@ -555,7 +586,9 @@ function ReviewWhat({
 						{origin.label}
 					</span>
 					{review.requestedBy !== null && (
-						<span className="block text-muted-foreground">{accountName(review.requestedBy)}</span>
+						<span className="block text-muted-foreground">
+							<ReviewActor account={review.requestedBy} />
+						</span>
 					)}
 					{event !== null && (
 						<span className="block text-muted-foreground">
@@ -930,6 +963,8 @@ export const loadFileCoverageTree = fileCoverageTree.preload;
 /** Folds while it has files to show; a saved fold never hides a failed read or its retry. */
 function ReviewFiles({ state }: { state: FileCoverageState }) {
 	const FileCoverageTree = useLazyComponent(fileCoverageTree);
+	const workspaceSlug = use(ReviewPageWorkspace);
+	const router = useRouter();
 	return (
 		<Section
 			level={3}
@@ -940,14 +975,27 @@ function ReviewFiles({ state }: { state: FileCoverageState }) {
 			className="min-w-0"
 		>
 			<Suspense fallback={<LevelBodySkeleton />}>
-				<DetailStackAnchors>
-					{(href) => (
-						<FileCoverageTree
-							state={state}
-							observationHref={(resultId) => href(resultLevel(resultId))}
-						/>
-					)}
-				</DetailStackAnchors>
+				{workspaceSlug === undefined ? (
+					<DetailStackAnchors>
+						{(href) => (
+							<FileCoverageTree
+								state={state}
+								observationHref={(resultId) => href(resultLevel(resultId))}
+							/>
+						)}
+					</DetailStackAnchors>
+				) : (
+					<FileCoverageTree
+						state={state}
+						observationHref={(resultId) =>
+							router.buildLocation({
+								to: "/w/$workspaceSlug/admin/practices/reviews/results",
+								params: { workspaceSlug },
+								search: detailSearch(resultLevel(resultId)),
+							}).publicHref
+						}
+					/>
+				)}
 			</Suspense>
 		</Section>
 	);

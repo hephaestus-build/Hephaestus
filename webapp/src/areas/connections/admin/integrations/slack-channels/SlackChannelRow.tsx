@@ -6,6 +6,9 @@ import {
 	RotateCcwIcon,
 	Trash2Icon,
 } from "lucide-react";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -50,14 +53,18 @@ export function SlackChannelRow({
 	onSetUpAgain,
 	onViewHistory,
 }: SlackChannelRowProps) {
-	const label = channel.channelName ?? channel.slackChannelId;
+	const label = refText(channel.reference);
 	const isTerminal = channel.consentState === "REVOKED";
 
 	return (
 		<TableRow>
 			<TableCell>
-				<div className="font-medium">#{label}</div>
-				<div className="font-mono text-xs text-muted-foreground">{channel.slackChannelId}</div>
+				<div className="font-medium">
+					<ItemReference to={channel.reference} level="short" interactive={false} />
+				</div>
+				{isVisibleReference(channel.reference) && label !== channel.slackChannelId && (
+					<div className="font-mono text-xs text-muted-foreground">{channel.slackChannelId}</div>
+				)}
 			</TableCell>
 
 			<TableCell>

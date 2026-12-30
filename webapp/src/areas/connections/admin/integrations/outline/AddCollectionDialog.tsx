@@ -1,11 +1,11 @@
 import { matchRanges } from "@ui-sdk/core/text-match";
-import { CheckIcon, LibraryIcon, LockIcon } from "lucide-react";
+import { CheckIcon, LockIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { useScopeGlyph } from "@/integrations/registry";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { OUTLINE_COLLECTION_READERS } from "@/areas/connections/admin/integrations/outline/outline-collection-readers";
-import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import {
 import { SearchInput } from "@/components/ui/input-group";
 import { Listbox, ListboxItem } from "@/components/ui/listbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
@@ -181,6 +182,7 @@ function CollectionPicker({
 	onSelectedIdsChange,
 	disabled,
 }: CollectionPickerProps): ReactNode {
+	const CollectionIcon = useScopeGlyph("OUTLINE");
 	const searchId = useId();
 	const countId = useId();
 	const [query, setQuery] = useState("");
@@ -221,7 +223,7 @@ function CollectionPicker({
 	if (state.items.every((candidate) => candidate.alreadyMirrored)) {
 		return (
 			<EmptyState
-				icon={<LibraryIcon />}
+				icon={<CollectionIcon aria-hidden />}
 				title="Every visible collection is already mirrored"
 				description="Grant the bot user access to another collection in Outline to mirror more."
 			/>
@@ -285,7 +287,11 @@ function CollectionPicker({
 								>
 									{checked && <CheckIcon className="size-3.5" />}
 								</span>
-								<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
+								<OutlineCollectionIcon
+									name={candidate.name}
+									icon={candidate.icon}
+									color={candidate.color}
+								/>
 								<span className="min-w-0 flex-1">
 									<span className="block truncate text-sm font-medium">{label}</span>
 									{hasText(candidate.urlId) && (

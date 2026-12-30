@@ -254,7 +254,8 @@ The shared setup lives in `webapp/.storybook/preview.tsx`.
 The Vitest plugin reads the preview's annotations.
 `scripts/ci-contract-story-setup.test.ts` checks that the story tests have no setup file of their own.
 
-**Webapp Storybook build** checks ten stories from its build.
+**Webapp Storybook build** checks selected stories from its build.
+The integration overview links must lead to stories or documentation pages in the same build.
 The stories check the theme, overlays, the router, the network mock, a narrow drawer and code that loads on first use.
 Each story opens once in a new document.
 The job reports the story ID and the error if a story is missing or fails.

@@ -18,7 +18,7 @@ class DormantBindingTest {
                 Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         assertThat(binding.reason(
                         e -> e.value().endsWith("opened") ? "Opened" : "Closed",
-                        p -> p == IntegrationKind.GITHUB ? "GitHub" : "GitLab"))
+                        p -> IntegrationKind.GITHUB.equals(p) ? "GitHub" : "GitLab"))
                 .isEqualTo("Nothing connected to this workspace reports the moments this practice watches for (Closed,"
                         + " Opened). GitHub or GitLab can report them.");
     }

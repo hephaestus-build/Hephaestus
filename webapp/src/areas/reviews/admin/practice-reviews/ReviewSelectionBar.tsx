@@ -4,13 +4,19 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import type { ProviderReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type RecordRef, traceLevel } from "./review-layers";
 import type { ReviewSelectionKind } from "./review-selection";
 
 /** The selection's name, read from its record: never its id, which no reader knows it by. */
-export type ReviewSelectionName = PanelState<{ name: string }>;
+export type ReviewSelectionName = PanelState<{
+	name: string;
+	reference?: ProviderReference;
+	time?: string;
+}>;
 
 export interface ReviewSelectionBarProps {
 	kind: ReviewSelectionKind;
@@ -39,6 +45,29 @@ const UNNAMED: Record<ReviewSelectionKind, string> = {
  */
 export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewSelectionBarProps) {
 	const shown = name.status === "ready" ? name.name : UNNAMED[kind];
+	let label;
+	if (name.status === "loading") {
+		label = (
+			<>
+				<Skeleton aria-hidden className="h-4 w-40 max-w-full" />
+				<span className="sr-only">{UNNAMED[kind]}</span>
+			</>
+		);
+	} else if (name.status === "ready" && name.reference) {
+		label = (
+			<span className="w-64 min-w-0 py-1 wrap-anywhere">
+				{kind === "review" && "Review of "}
+				<ItemReference to={name.reference} level={kind === "review" ? "short" : "placed"} quiet />
+				{name.time !== undefined && <> · {name.time}</>}
+			</span>
+		);
+	} else {
+		label = (
+			<span className="truncate font-medium" title={shown}>
+				{shown}
+			</span>
+		);
+	}
 	return (
 		<div
 			role="group"
@@ -48,21 +77,12 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 			<ButtonGroup aria-label="Tracked record" className="min-w-0">
 				<ButtonGroupText className="min-w-0 sm:max-w-md">
 					<span className="shrink-0 text-muted-foreground">Tracking:</span>
-					{name.status === "loading" ? (
-						<>
-							<Skeleton aria-hidden className="h-4 w-40 max-w-full" />
-							<span className="sr-only">{UNNAMED[kind]}</span>
-						</>
-					) : (
-						<span className="truncate font-medium" title={shown}>
-							{shown}
-						</span>
-					)}
+					{label}
 				</ButtonGroupText>
 				<Button
 					variant="outline"
 					size="icon-sm"
-					className="shrink-0!"
+					className="h-auto min-h-8 shrink-0!"
 					aria-label={`Stop tracking (${shown})`}
 					onClick={onClear}
 				>

@@ -16,10 +16,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryMonitorEvents;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
@@ -80,7 +79,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         provider = new WorkspaceSyncTargetProvider(
-                new SyncedWorkspacesAdapter(workspaceRepository),
+                new SyncedWorkspacesAdapter(workspaceRepository, mock()),
                 mock(WorkspaceSyncStates.class),
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
@@ -88,11 +87,12 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 sources,
                 mock(RepositoryMonitorReplacement.class),
-                eventPublisher,
+                new RepositoryMonitorEvents(eventPublisher, mock(PrivacyJournal.class)),
                 new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
-        // The provider locks a monitor through the entity manager; it answers with what the repository stub holds.
+                mock(),
+                mock());
+        // The provider locks a monitor through the entity manager; it answers with what the repository
+        // stub holds.
         EntityManager entityManager = mock(EntityManager.class);
         @SuppressWarnings("unchecked")
         TypedQuery<RepositoryToMonitor> locking = mock(TypedQuery.class, RETURNS_SELF);
@@ -121,6 +121,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     private RepositoryToMonitor monitor(Long nativeId, String nameWithOwner) {
         RepositoryToMonitor rtm = new RepositoryToMonitor();
         rtm.setNativeId(nativeId);
+        rtm.setConnectionId(12L);
         rtm.setNameWithOwner(nameWithOwner);
         rtm.setWorkspaceId(workspace.getId());
         return rtm;
@@ -148,22 +149,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
 
-        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, List.of(9L)));
-    }
-
-    @Test
-    void shouldReplaceAProvenForeignInstanceId() {
-        RepositoryToMonitor rtm = monitor(111L, OLD_NAME);
-        ReflectionTestUtils.setField(rtm, "id", SYNC_TARGET_ID);
-        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(rtm));
-        when(repositoryToMonitorRepository.monitorHoldsAnotherInstancesId(SYNC_TARGET_ID, NATIVE_ID))
-                .thenReturn(true);
-
-        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
-
-        assertThat(rtm.getNativeId()).isEqualTo(NATIVE_ID);
-        verify(repositoryToMonitorRepository).saveAndFlush(rtm);
-        assertThat(published()).isInstanceOf(RepositoryMonitoringChangedEvent.class);
+        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, 12L, List.of(9L)));
     }
 
     @Test
@@ -175,6 +161,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         // A different id means a different repository — never rename by name alone.
         assertThat(rtm.getNameWithOwner()).isEqualTo(OLD_NAME);
+        assertThat(rtm.getNativeId()).isEqualTo(111L);
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
     }
 

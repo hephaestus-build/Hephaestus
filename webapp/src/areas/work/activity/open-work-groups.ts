@@ -1,29 +1,8 @@
-import {
-	CheckCircleIcon,
-	CheckIcon,
-	ClockIcon,
-	EyeIcon,
-	FileDiffIcon,
-	GitPullRequestDraftIcon,
-	OrganizationIcon,
-	PeopleIcon,
-} from "@primer/octicons-react";
-
-import type { OpenWork, WorkItem } from "@/api/types.gen";
-import {
-	GitLabCheckIcon,
-	GitLabGroupIcon,
-	GitLabHourglassIcon,
-	GitLabMergeRequestDraftIcon,
-	GitLabReviewCheckmarkIcon,
-	GitLabReviewListIcon,
-	GitLabReviewWarningIcon,
-	GitLabUsersIcon,
-} from "@/components/icons/gitlab-icons";
-import type { IconComponent } from "@/components/icons/provider-icons";
-import type { ProviderType } from "@/lib/provider/provider-terms";
-
-import { type ActivityTone, providerIcon } from "./activity-tones";
+import type { OpenWork, ProviderOrigin, WorkItem } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
+import type { ActivityTone } from "./activity-tones";
 
 export const OPEN_WORK_GROUPS = [
 	"review-requested",
@@ -40,7 +19,8 @@ export type OpenWorkGroup = (typeof OPEN_WORK_GROUPS)[number];
 
 interface OpenWorkGroupDef {
 	label: string;
-	icon: (provider: ProviderType) => IconComponent;
+	kind: string;
+	state?: string;
 	tone: ActivityTone;
 	/**
 	 * Whether it asks something of the person now. The rest waits on someone else and sits folded
@@ -53,57 +33,100 @@ interface OpenWorkGroupDef {
  * The groups of open pull requests, in the order they are read: what needs the person, then what
  * waits on others. `groupOpenWork` decides which one a pull request is in.
  */
-export const OPEN_WORK_GROUP_DEFS = {
+export const OPEN_WORK_GROUP_DEFS: Record<OpenWorkGroup, OpenWorkGroupDef> = {
 	"review-requested": {
 		label: "Review requested",
-		icon: providerIcon(EyeIcon, GitLabReviewListIcon),
+		kind: ITEM_KIND.pullRequestReview,
+		state: "REQUESTED",
 		tone: "attention",
 		counted: true,
 	},
 	returned: {
 		label: "Returned to you",
-		icon: providerIcon(FileDiffIcon, GitLabReviewWarningIcon),
+		// A failed check can return work even when no reviewer asked for changes.
+		kind: ITEM_KIND.pullRequest,
 		tone: "danger",
 		counted: true,
 	},
 	approved: {
 		label: "Approved",
-		icon: providerIcon(CheckCircleIcon, GitLabReviewCheckmarkIcon),
+		kind: ITEM_KIND.pullRequestReview,
+		state: "APPROVED",
 		tone: "success",
 		counted: true,
 	},
 	waiting: {
 		label: "Waiting for review",
-		icon: providerIcon(ClockIcon, GitLabHourglassIcon),
+		kind: ITEM_KIND.pullRequest,
+		state: "OPEN",
 		tone: "muted",
 		counted: false,
 	},
 	drafts: {
 		label: "Drafts",
-		icon: providerIcon(GitPullRequestDraftIcon, GitLabMergeRequestDraftIcon),
+		kind: ITEM_KIND.pullRequest,
+		state: "DRAFT",
 		tone: "muted",
 		counted: false,
 	},
-	// GitLab has no team reviewers, but every group names an icon for each provider.
 	"team-requested": {
-		label: "Requested from your team",
-		icon: providerIcon(OrganizationIcon, GitLabGroupIcon),
+		label: "Shared review requests",
+		kind: "scm.team",
 		tone: "muted",
 		counted: false,
 	},
 	covered: {
 		label: "Covered by other reviewers",
-		icon: providerIcon(PeopleIcon, GitLabUsersIcon),
+		kind: ITEM_KIND.pullRequestReview,
 		tone: "muted",
 		counted: false,
 	},
 	reviewed: {
 		label: "Reviewed by you",
-		icon: providerIcon(CheckIcon, GitLabCheckIcon),
+		kind: ITEM_KIND.pullRequestReview,
 		tone: "muted",
 		counted: false,
 	},
-} as const satisfies Record<OpenWorkGroup, OpenWorkGroupDef>;
+};
+
+export interface OpenWorkSource {
+	origin?: ProviderOrigin;
+	items: WorkItem[];
+	ordinal?: string;
+}
+
+/** Source keys are opaque. Use positions to tell otherwise identical headings apart. */
+export function bySource(items: readonly WorkItem[]) {
+	const lists = new Map<string, OpenWorkSource>();
+	const labels = new Map<string, OpenWorkSource[]>();
+	for (const item of items) {
+		const origin = isAvailableReference(item.reference) ? item.reference.origin : undefined;
+		const key = origin
+			? JSON.stringify([origin.provider, origin.sourceKey, origin.host])
+			: "unavailable";
+		const list = lists.get(key);
+		if (list) {
+			list.items.push(item);
+			continue;
+		}
+		const next = { origin, items: [item] };
+		lists.set(key, next);
+		if (origin) {
+			const label = JSON.stringify([origin.name, origin.host]);
+			const matching = labels.get(label) ?? [];
+			matching.push(next);
+			labels.set(label, matching);
+		}
+	}
+	for (const matching of labels.values()) {
+		if (matching.length > 1) {
+			for (const [index, list] of matching.entries()) {
+				list.ordinal = `${formatNumber(index + 1)} of ${formatNumber(matching.length)}`;
+			}
+		}
+	}
+	return lists;
+}
 
 type Review = Pick<WorkItem, "reviewDecision" | "reviewers">;
 
@@ -118,8 +141,8 @@ const changesRequested = (work: Review): boolean =>
  * `docs/user/activity.mdx` § Troubleshooting. There is no decision where the branch requires no review,
  * or where Hephaestus has not read a merge request's approvals yet.
  */
-function isCovered(work: Review, login: string): boolean {
-	const others = (work.reviewers ?? []).filter((reviewer) => reviewer.user.login !== login);
+function isCovered(work: Review, viewerId: number): boolean {
+	const others = (work.reviewers ?? []).filter((reviewer) => reviewer.user.id !== viewerId);
 	const approvedByOther =
 		work.reviewDecision === "APPROVED" && others.some((reviewer) => reviewer.state === "APPROVED");
 	return approvedByOther || others.some((reviewer) => reviewer.state === "CHANGES_REQUESTED");
@@ -163,21 +186,17 @@ function authoredGroup(work: WorkItem): OpenWorkGroup {
 	return isApproved(work) ? "approved" : "waiting";
 }
 
-/**
- * The person's own verdict on a pull request that still lists them: GitLab keeps a reviewer who
- * approved or requested changes among the reviewers until the author asks again, where GitHub
- * turns a new request back into a plain request. A comment is not a verdict.
- */
-function reviewedBy(work: Review, login: string): boolean {
-	const own = work.reviewers?.find((reviewer) => reviewer.user.login === login);
+/** A reviewer can stay listed after a verdict. A comment alone is not a verdict. */
+function reviewedBy(work: Review, viewerId: number): boolean {
+	const own = work.reviewers?.find((reviewer) => reviewer.user.id === viewerId);
 	return own?.state === "APPROVED" || own?.state === "CHANGES_REQUESTED";
 }
 
-function requestGroup(work: Review, login: string): OpenWorkGroup {
-	if (reviewedBy(work, login)) {
+function requestGroup(work: Review, viewerId: number): OpenWorkGroup {
+	if (reviewedBy(work, viewerId)) {
 		return "reviewed";
 	}
-	return isCovered(work, login) ? "covered" : "review-requested";
+	return isCovered(work, viewerId) ? "covered" : "review-requested";
 }
 
 /**
@@ -188,8 +207,7 @@ function requestGroup(work: Review, login: string): OpenWorkGroup {
  * the rest, waiting for review.
  */
 export function groupOpenWork(
-	openWork: Pick<OpenWork, "reviewRequests" | "teamReviewRequests" | "pullRequests">,
-	login: string,
+	openWork: Pick<OpenWork, "viewerId" | "reviewRequests" | "teamReviewRequests" | "pullRequests">,
 ): Record<OpenWorkGroup, WorkItem[]> {
 	const groups: Record<OpenWorkGroup, WorkItem[]> = {
 		"review-requested": [],
@@ -202,7 +220,7 @@ export function groupOpenWork(
 		reviewed: [],
 	};
 	for (const work of openWork.reviewRequests.content) {
-		groups[requestGroup(work, login)].push(work);
+		groups[requestGroup(work, openWork.viewerId)].push(work);
 	}
 	groups["team-requested"].push(...openWork.teamReviewRequests.content);
 	for (const work of openWork.pullRequests.content) {

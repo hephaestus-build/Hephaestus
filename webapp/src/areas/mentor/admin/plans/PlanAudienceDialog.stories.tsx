@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
 
-import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
+import { DRAFT_PLAN, MEMBERS, NAMESAKES, PUBLISHED_PLAN } from "./fixtures";
 import { PlanAudienceDialog } from "./PlanAudienceDialog";
 
 const meta = preview.meta({
@@ -36,6 +36,27 @@ export const Default = meta.story({
 		await userEvent.keyboard("{Escape}");
 		await userEvent.click(form.getByRole("button", { name: "Save people" }));
 		await expect(args.onSave).toHaveBeenCalledWith("NAMED_PEOPLE", ["3"]);
+	},
+});
+
+export const SameNameOnDifferentServers = meta.story({
+	args: {
+		members: { status: "ready", members: NAMESAKES },
+		plan: {
+			...PUBLISHED_PLAN,
+			people: NAMESAKES.map(({ accountId, name }) => ({ accountId, name })),
+		},
+	},
+	play: async ({ args, userEvent: interaction }) => {
+		const form = await dialog();
+		const chosen = within(form.getByRole("list", { name: "Chosen people" }));
+		await expect(chosen.getByText("r-ward")).toBeVisible();
+		await expect(chosen.getByText("maps.example.org")).toBeVisible();
+		await interaction.click(
+			form.getByRole("button", { name: /Remove Robin Ward.*atlas\.example\.org/u }),
+		);
+		await interaction.click(form.getByRole("button", { name: "Save people" }));
+		await expect(args.onSave).toHaveBeenCalledWith("NAMED_PEOPLE", ["51"]);
 	},
 });
 

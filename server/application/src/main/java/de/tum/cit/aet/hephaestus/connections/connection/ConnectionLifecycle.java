@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Connect;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
-import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Tool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -148,8 +148,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      *
      * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
      *
-     * @param strategy absent if this instance does not run the integration. Only a kind that stores no data of its own
-     *                 can end without it
+     * @param strategy absent if this instance does not run the integration. A withdrawn tool can still end
+     *                 and must still erase its local data.
      * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock
      * @return whether this call ended it
      */
@@ -306,6 +306,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     private Connection start(Connection connection, Cause cause, Connect.Start start) {
+        // A token need not name an account. Check the locked row before it can reclaim a partial erasure.
+        if (ConnectionLife.isDue(connection.getEraseAfter(), clock.instant()))
+            throw ConnectionDataKeptException.erasing();
         requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
@@ -386,25 +389,18 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         connectionRepository.save(ended);
     }
 
-    /**
-     * Asks {@link ConnectionLife#besideKeptData} about the data that the workspace still stores.
-     *
-     * @throws ConnectionDataKeptException while such data is stored
-     */
+    /** A callback can check workspace-wide data before it knows the row. SCM checks its row at activation. */
     public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
-        Instant now = clock.instant();
+        if (kind.family() == IntegrationFamily.SCM) return;
         var kept = connectionRepository.findKeptData(workspaceId).stream()
-                .map(data -> new KeptData(tool(data.kind()), data.providerAccountId(), data.eraseAfter()))
+                .filter(data -> data.kind().equals(kind))
+                .map(data -> new KeptData(data.providerAccountId(), data.eraseAfter()))
                 .toList();
-        switch (ConnectionLife.besideKeptData(kept, tool(kind), providerAccountId, now)) {
+        switch (ConnectionLife.besideKeptData(kept, providerAccountId, clock.instant())) {
             case FREE -> {}
             case ERASING -> throw ConnectionDataKeptException.erasing();
             case OTHER_ACCOUNT -> throw ConnectionDataKeptException.otherInstance();
         }
-    }
-
-    static Tool tool(IntegrationKind kind) {
-        return new Tool(kind.name(), kind.family().name());
     }
 
     /** The row as it is now, under the lifecycle lock. The caller's instance can be stale, so it is never changed. */

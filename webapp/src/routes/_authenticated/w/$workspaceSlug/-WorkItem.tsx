@@ -1,0 +1,300 @@
+import { useQuery, useQueries } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
+import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
+import type { WorkResult, VisibleReference } from "@/api/types.gen";
+import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
+import { WorkHistory } from "@/areas/work/activity/WorkHistory";
+import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
+import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import { refKey } from "@/integrations/items/ladder";
+import { useArtwork } from "@/integrations/registry";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { entryLabel } from "@/lib/navigation-labels";
+import { panelState } from "@/lib/panel-state";
+import { hasText } from "@/lib/text";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { PersonalFeedback } from "./-PersonalFeedback";
+import { WorkReviewRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
+
+const relationLabels = new Map([
+	["PARENT", "Part of"],
+	["CHILD", "Includes"],
+	["CLOSES", "Closes"],
+	["CLOSED_BY", "Closed by"],
+]);
+
+export function WorkItem({
+	workspaceSlug,
+	itemId,
+	panel = false,
+}: {
+	workspaceSlug: string;
+	itemId: string;
+	panel?: boolean;
+}) {
+	const hash = useLocation({
+		select: (location) => (location.maskedLocation ?? location).hash,
+	});
+	const feedback = hash === "feedback";
+	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
+	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
+	// Each visit checks access to the discussion and the reader’s own review again.
+	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const artwork = useArtwork(query.data?.item.reference.origin.provider);
+	// A closing reference identifies the issue but may omit its state. Closing a
+	// request does not imply the issue was closed.
+	const peers =
+		query.isSuccess && query.isFetchedAfterMount
+			? query.data.relations.filter(
+					({ kind, item }) =>
+						kind === "CLOSES" &&
+						isAvailableReference(item.reference) &&
+						!item.reference.state &&
+						item.reference.origin.provider === query.data.item.reference.origin.provider &&
+						item.reference.origin.sourceKey === query.data.item.reference.origin.sourceKey,
+				)
+			: [];
+	const linked = useQueries({
+		queries: peers.map(({ item }) => ({
+			...getWorkItemOptions({ path: { workspaceSlug, itemId: item.id } }),
+			retry: false,
+			staleTime: 0,
+			gcTime: 0,
+		})),
+	});
+	function linkedReference(peer: { id: string; reference: VisibleReference }) {
+		const match = linked[peers.findIndex(({ item }) => item.id === peer.id)];
+		if (
+			match?.isSuccess !== true ||
+			match.isFetching ||
+			match.data.item.id !== peer.id ||
+			!isAvailableReference(match.data.item.reference) ||
+			refKey(match.data.item.reference) !== refKey(peer.reference)
+		) {
+			return peer.reference;
+		}
+		const work = artwork?.workDetail?.(match.data, 2)?.work;
+		if (
+			!work ||
+			!isAvailableReference(work.reference) ||
+			refKey(work.reference) !== refKey(peer.reference)
+		) {
+			return peer.reference;
+		}
+		const signal = artwork.state?.(peer.reference.kind, work.state);
+		return signal
+			? { ...peer.reference, state: { code: work.state, name: signal.label } }
+			: peer.reference;
+	}
+	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
+	const state = panelState(query, (detail): WorkItemState => {
+		// A timeline actor or linked issue can keep an earlier detail in the cache.
+		if (!query.isFetchedAfterMount) {
+			return { status: "loading" };
+		}
+		const { item, asOf, revision, relations, outcome, discussion, history, omitted, results } =
+			detail;
+		const native = isAvailableReference(item.reference)
+			? artwork?.workDetail?.(detail, panel ? 3 : 2)
+			: undefined;
+		const ref = native?.work?.reference;
+		const matches =
+			!native?.work ||
+			(isAvailableReference(ref) &&
+				ref.origin.provider === item.reference.origin.provider &&
+				refKey(ref) === refKey(item.reference));
+		return {
+			...(matches ? native : undefined),
+			history:
+				history.length > 0 ? (
+					<WorkHistory
+						provider={item.reference.origin.provider}
+						events={history}
+						omitted={omitted}
+					/>
+				) : undefined,
+			status: "ready",
+			reviews:
+				isAdmin &&
+				!error &&
+				chromeWorkspace?.workspaceSlug === workspaceSlug &&
+				chromeWorkspace.practicesEnabled &&
+				isAvailableReference(item.reference) &&
+				item.id === itemId ? (
+					<Collapsible
+						id="reviews"
+						key={hash === "reviews" ? "linked" : "closed"}
+						defaultOpen={hash === "reviews"}
+					>
+						<h2>
+							<CollapsibleSummary>Review history and requests</CollapsibleSummary>
+						</h2>
+						<CollapsibleContent>
+							<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : undefined,
+			feedback:
+				feedback || (outcome && !outcome.reviewedPerson) ? (
+					<Collapsible id="feedback" key={feedback ? "linked" : "closed"} defaultOpen={feedback}>
+						<CollapsibleSummary>Your feedback on this work</CollapsibleSummary>
+						<CollapsibleContent>
+							<PersonalFeedback workspaceSlug={workspaceSlug} itemId={itemId} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : undefined,
+			reference: item.reference,
+			asOf,
+			discussionActors: discussion
+				? history.flatMap(({ actor }) =>
+						isAvailableReference(actor) &&
+						actor.kind === "person" &&
+						actor.origin.provider === item.reference.origin.provider &&
+						actor.origin.sourceKey === item.reference.origin.sourceKey
+							? [actor]
+							: [],
+					)
+				: undefined,
+			revision: matches && native?.shownCommit === revision ? undefined : (revision ?? undefined),
+			discussion,
+			review: outcome
+				? {
+						recordedAt: outcome.recordedAt,
+						counts: outcome.counts,
+						reviewedPerson: outcome.reviewedPerson,
+						results: outcome.reviewedPerson
+							? undefined
+							: results
+									?.filter((result) => outcome.resultIds.includes(result.resultId))
+									.map((result) => ({
+										...result,
+										evidence: (
+											<ObservationEvidence
+												workspaceSlug={workspaceSlug}
+												result={result}
+												reviewId={outcome.reviewId}
+												itemId={item.id}
+												reference={item.reference}
+											/>
+										),
+									})),
+						link: (
+							<ReviewLink
+								workspaceSlug={workspaceSlug}
+								reviewId={outcome.reviewId}
+								view={outcome.reviewedPerson ? "workspace" : undefined}
+							/>
+						),
+					}
+				: undefined,
+			links: relations.flatMap(({ kind, item: peer }) => {
+				const { place } = item.reference;
+				if (
+					kind === "PARENT" &&
+					peer.kind === "scm.repository" &&
+					isVisibleReference(place) &&
+					refKey(place) === refKey(peer.reference)
+				) {
+					return [];
+				}
+				const label = relationLabels.get(kind);
+				return label !== undefined && isVisibleReference(peer.reference)
+					? [{ label, reference: linkedReference(peer), link: pageLink(peer.id) }]
+					: [];
+			}),
+		};
+	});
+	return (
+		<WorkItemDetails
+			state={state}
+			frame={
+				panel
+					? "panel"
+					: {
+							back: (
+								<PageBack
+									parent={{
+										path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
+										name: entryLabel("activity"),
+									}}
+								/>
+							),
+						}
+			}
+		/>
+	);
+}
+
+function ObservationEvidence({
+	workspaceSlug,
+	reviewId,
+	itemId,
+	reference,
+	result,
+}: {
+	workspaceSlug: string;
+	reviewId: string;
+	itemId: string;
+	reference: VisibleReference;
+	result: WorkResult;
+}) {
+	const options = getOwnResultOptions({ path: { workspaceSlug, resultId: result.resultId } });
+	const query = useQuery({ ...options, retry: false, staleTime: 0, gcTime: 0 });
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const record = query.data;
+	if (
+		!query.isSuccess ||
+		query.isFetching ||
+		!record ||
+		record.id !== result.resultId ||
+		record.reviewId !== reviewId ||
+		record.outcome !== result.outcome ||
+		record.item.id !== itemId ||
+		!isAvailableReference(record.item.reference) ||
+		refKey(record.item.reference) !== refKey(reference)
+	) {
+		return null;
+	}
+	let note = claimCurrentnessNote(record);
+	if (record.currentness === "STALE") {
+		note =
+			record.endReason === "WORK_CHANGED"
+				? `The ${reference.noun.one} changed after this review.`
+				: "This observation is out of date.";
+	}
+	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
+	return (
+		<div className="grid min-w-0 gap-2 wrap-anywhere">
+			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
+			{problems.length > 0 && (
+				<ProblemList
+					problems={problems}
+					numbered={problems.length > 1}
+					originalSuggestion={record.currentness !== "CURRENT" || record.markedIncorrectAt != null}
+					evidence={(problem, suggestion) => (
+						<CitationEvidence
+							reference={reference}
+							resultId={result.resultId}
+							problemId={problem.id}
+							citations={problem.citations}
+						>
+							{suggestion}
+						</CitationEvidence>
+					)}
+				/>
+			)}
+			<CitationEvidence
+				reference={reference}
+				resultId={result.resultId}
+				{...additionalEvidence(record.evidence?.citations ?? [], problems)}
+			/>
+		</div>
+	);
+}

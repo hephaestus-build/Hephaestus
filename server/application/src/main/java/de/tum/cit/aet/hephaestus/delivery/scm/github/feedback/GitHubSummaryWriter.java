@@ -93,6 +93,7 @@ public class GitHubSummaryWriter implements SummaryCommentWriter {
                     "Cannot edit a GitHub comment in place. The external comment id is missing.");
         }
 
+        GitHubCalls.Access access;
         ClientGraphQlResponse response;
         // A pull request summary is the body of its feedback review; any other summary is an issue comment.
         boolean review = externalId.startsWith("PRR_");
@@ -102,8 +103,8 @@ public class GitHubSummaryWriter implements SummaryCommentWriter {
             if (review && target.commandCommentId() != null)
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
             var write = new GraphQlWrite(egressGuard);
-            var request = gitHub.ofWorkspace(scopeId)
-                    .graphQl(GRAPHQL_TIMEOUT, write)
+            access = gitHub.ofWorkspace(scopeId, target.integration().connectionId());
+            var request = access.graphQl(GRAPHQL_TIMEOUT, write)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
                     .variable("body", body);
@@ -127,7 +128,7 @@ public class GitHubSummaryWriter implements SummaryCommentWriter {
                     .map(e -> e.getMessage())
                     .filter(Objects::nonNull)
                     .toList();
-            return readRefused(scopeId, subject, externalId, content.copyId(), errors);
+            return readRefused(access, subject, externalId, content.copyId(), errors);
         }
 
         String commentNodeId = response.field(
@@ -152,17 +153,16 @@ public class GitHubSummaryWriter implements SummaryCommentWriter {
 
     /** Reads why GitHub refused the edit: the comment is gone, or another account wrote it and keeps it. */
     private CopyUpdateReceipt readRefused(
-            long scopeId, String subject, String externalId, UUID copyId, List<String> errors) {
+            GitHubCalls.Access access, String subject, String externalId, UUID copyId, List<String> errors) {
         try {
-            var read = gitHub.ofWorkspace(scopeId)
-                    .graphQl(GRAPHQL_TIMEOUT)
+            var read = access.graphQl(GRAPHQL_TIMEOUT)
                     .document("query ReadSummaryAuthor($id:ID!){node(id:$id){__typename"
                             + " ... on PullRequestReview{id viewerDidAuthor viewerCanUpdate}"
                             + " ... on IssueComment{id viewerDidAuthor viewerCanUpdate}}}")
                     .variable("id", externalId)
                     .execute()
                     .block();
-            if (read != null && nodeIds.commentGone(scopeId, subject, read))
+            if (read != null && nodeIds.commentGone(access, subject, read))
                 return CopyUpdateReceipt.gone(copyId, "The summary no longer exists");
             if (read != null
                     && read.getErrors().isEmpty()

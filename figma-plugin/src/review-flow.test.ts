@@ -39,8 +39,16 @@ const version: HostCapturedVersion = {
 	capturedAt: "2026-12-10T12:00:00Z",
 	expiresAt: "2027-03-10T12:00:00Z",
 };
+const boardReference = {
+	availability: "AVAILABLE",
+	origin: { sourceKey: "submission:FIGMA", provider: "FIGMA", name: "Figma" },
+	kind: "design.board",
+	id: "17",
+	noun: { one: "board", many: "boards" },
+} satisfies HostBoardReviewSummary["reference"];
 const running: HostBoardReviewSummary = {
 	reviewId: "r-1",
+	reference: boardReference,
 	createdAt: "2026-12-10T12:00:00Z",
 	statusText: "Review is running",
 	closed: false,
@@ -231,12 +239,12 @@ await test("a closed review without feedback says why it shows no observation", 
 	assert.deepEqual(texts(h.flow.view().reviews[0]?.lines), ["Review failed", "None yet."]);
 });
 
-await test("everybody who opens the board sees its feedback, the practice and the observations, whoever asked", async () => {
+await test("a workspace member sees board feedback, the practice and the observations, whoever asked", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
 	await ready(h, [autumn], BOARD);
 	const [card] = h.flow.view().reviews;
-	assert.equal(card?.time, local(written.createdAt));
+	assert.equal(card?.time, `FigJam ${isolated("board")} · ${local(written.createdAt)}`);
 	// The feedback names only the practice that it rests on. The observations hold both.
 	assert.deepEqual(texts(card.lines), ["Show one flow", "Join the two flows."]);
 	assert.deepEqual(texts(card.observations), [
@@ -244,8 +252,8 @@ await test("everybody who opens the board sees its feedback, the practice and th
 		"Not met",
 		"Two flows start here.",
 		"On the board",
-		"Table, row 1",
-		"Table, row 1",
+		`${isolated("Table, row 1")} · 1 of 2`,
+		`${isolated("Table, row 1")} · 2 of 2`,
 		"An unnamed element",
 		"Show in file",
 		"Minor",
@@ -257,6 +265,45 @@ await test("everybody who opens the board sees its feedback, the practice and th
 	]);
 	assert.equal(h.session.submitBoard.mock.callCount(), 0);
 	assert.equal(h.sleepers.length, 0);
+});
+
+await test("an unavailable board reveals no name, and a removed board keeps its recorded name", async () => {
+	const h = setup();
+	h.stored.set(`autumn ${BOARD}`, [
+		{ ...written, reference: { availability: "UNAVAILABLE" } },
+		{ ...earlier, reference: { ...boardReference, availability: "REMOVED", title: "Sprint plan" } },
+	]);
+	await ready(h, [autumn], BOARD);
+	assert.deepEqual(
+		h.flow.view().reviews.map((card) => card.time),
+		[
+			`Work unavailable · ${local(written.createdAt)}`,
+			`FigJam ${isolated("board")} · ${isolated("Sprint plan")} · Removed · ${local(earlier.createdAt)}`,
+		],
+	);
+});
+
+await test("each named citation selects its own node, including when names repeat", async () => {
+	const h = setup();
+	h.stored.set(`autumn ${BOARD}`, [written]);
+	const citations = [
+		{ elementId: "1:4", label: "Exit" },
+		{ elementId: "1:5", label: "Exit" },
+		{ elementId: "1:6", label: "Start" },
+	];
+	h.session.readReview.mock.mockImplementationOnce(async () =>
+		ok({ review: written, observations: [{ ...observation, citations }] }),
+	);
+	await ready(h, [autumn], BOARD);
+	assert.deepEqual(
+		h.flow.view().reviews[0]?.observations.filter(({ tag }) => tag === "button"),
+		[
+			{ tag: "button", text: `Show ${isolated("Exit")} · 1 of 2`, nodes: ["1:4"] },
+			{ tag: "button", text: `Show ${isolated("Exit")} · 2 of 2`, nodes: ["1:5"] },
+			{ tag: "button", text: `Show ${isolated("Start")}`, nodes: ["1:6"] },
+			{ tag: "button", text: "Show in file", nodes: ["1:4", "1:5", "1:6"] },
+		],
+	);
 });
 
 await test("Show in file selects the table of a cited cell once, and each other element", async () => {
@@ -276,7 +323,7 @@ await test("an earlier review shows its time, and its content once the member op
 	const closed = h.flow.view().reviews[1];
 	assert.deepEqual(closed, {
 		reviewId: "r-0",
-		time: local(earlier.createdAt),
+		time: `FigJam ${isolated("board")} · ${local(earlier.createdAt)}`,
 		open: false,
 		lines: [],
 		observations: [],

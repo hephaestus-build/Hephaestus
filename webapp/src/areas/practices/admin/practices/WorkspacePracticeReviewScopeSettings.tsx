@@ -1,6 +1,7 @@
 import { AlertCircle, ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type {
+	ItemRef,
 	PracticeReviewScopePreview,
 	ReviewSettings,
 	WorkspaceReviewScope,
@@ -39,23 +40,17 @@ import {
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { guidanceFor } from "@/integrations/guidance";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { describeRef, referenceScope } from "@/integrations/items/ladder";
 import { equalDraftValues } from "@/lib/equal-draft-values";
+import { isRemovedReference, isVisibleReference } from "@/lib/item-reference";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: TOption[] };
-
-/** A repository item of this workspace, as the item directory records it — current or retained. */
-export interface RepositoryOption {
-	itemId: string;
-	name: string;
-	/** When the workspace removed it; a removed repository keeps its item and its history. */
-	removedAt?: Date | null;
-	/** False where no repository record names the item, so `name` is only the kind's word. */
-	nameKnown?: boolean;
-}
 
 /**
  * The repositories loaded so far. The directory is paged, so an item missing here may be on a page
@@ -64,18 +59,30 @@ export interface RepositoryOption {
 export type RepositoryScopeOptions =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| { status: "ready"; options: RepositoryOption[]; total?: number; more?: MorePages };
+	| { status: "ready"; options: ItemRef[]; total?: number; more?: MorePages };
 
-export function isRemoved(option: Pick<RepositoryOption, "removedAt">): boolean {
-	return option.removedAt !== undefined && option.removedAt !== null;
+/** Keep workspace IDs for settings even when a source can no longer be named. */
+export function repositoryRows(items: readonly ItemRef[]) {
+	const references = items.map((item) => item.reference);
+	const scope = referenceScope(references);
+	const rows = items.map(({ id, reference, removedAt }) => {
+		const removed = removedAt != null || isRemovedReference(reference);
+		const description = isVisibleReference(reference)
+			? describeRef(reference, "named", scope)
+			: undefined;
+		return {
+			id,
+			reference,
+			removed,
+			name: description?.text ?? `Repository ${id}`,
+			details: description?.extra,
+		};
+	});
+	return { rows, references };
 }
 
-/** How a repository reads where its record may lack a name: never the bare kind's word twice. */
-export function repositoryLabel(
-	option: Pick<RepositoryOption, "itemId" | "name" | "nameKnown">,
-): string {
-	return option.nameKnown === false ? `Repository ${option.itemId}` : option.name;
-}
+export type RepositoryRow = ReturnType<typeof repositoryRows>["rows"][number];
+
 /** Members by account id. An unclaimed account is a member like any other. */
 export type PeopleScopeOptions = ScopeOptionState<FacetOption>;
 
@@ -140,10 +147,10 @@ export function WorkspacePracticeReviewScopeSettings({
 		description: "Your review scope draft will be lost if you leave.",
 	});
 
-	const repositoryOf = (itemId: string) =>
-		repositories.status === "ready"
-			? repositories.options.find((option) => option.itemId === itemId)
-			: undefined;
+	const { rows, references } = repositoryRows(
+		repositories.status === "ready" ? repositories.options : [],
+	);
+	const byItemId = new Map(rows.map((row) => [row.id, row]));
 	// Every page loaded: an item missing from them is in no repository record of this workspace.
 	const listComplete = repositories.status === "ready" && repositories.more?.hasMore !== true;
 	const repositoryIds = draft.selectedRepositories.map((repository) => repository.repositoryItemId);
@@ -151,11 +158,16 @@ export function WorkspacePracticeReviewScopeSettings({
 		repositories.status === "ready"
 			? {
 					status: "ready",
-					options: repositories.options.map((option) => ({
-						value: option.itemId,
-						label: isRemoved(option)
-							? `${repositoryLabel(option)} (removed)`
-							: repositoryLabel(option),
+					options: rows.map(({ id, reference, name, details, removed }) => ({
+						description: details,
+						content: isVisibleReference(reference) ? (
+							<>
+								<ItemReference to={reference} level="named" interactive={false} />
+								{removed && !isRemovedReference(reference) && " (removed)"}
+							</>
+						) : undefined,
+						value: id,
+						label: removed && !isRemovedReference(reference) ? `${name} (removed)` : name,
 					})),
 				}
 			: repositories,
@@ -172,6 +184,35 @@ export function WorkspacePracticeReviewScopeSettings({
 		(id) => ({ value: id, label: `Member ${id}` }),
 		(id) => ({ value: id, label: `Member ${id} (unavailable)` }),
 	);
+
+	const personById = new Map(personOptions.map((option) => [option.value, option]));
+	function selectedPerson(accountId: string) {
+		const person = personById.get(accountId);
+		if (!person) {
+			return { label: `Member ${accountId}` };
+		}
+		const namesakes = personOptions.filter(
+			(other) => other.value !== accountId && other.label === person.label,
+		);
+		const distinct =
+			person.description !== undefined &&
+			namesakes.every((other) => other.description !== person.description);
+		if (namesakes.length > 0 && !distinct) {
+			return { label: `${person.label} (Member ${accountId})` };
+		}
+		return {
+			label:
+				namesakes.length > 0 && person.description !== undefined
+					? `${person.label} (${person.description})`
+					: person.label,
+			content:
+				person.descriptionContent == null ? undefined : (
+					<>
+						{person.label} ({person.descriptionContent})
+					</>
+				),
+		};
+	}
 
 	// A selection counts as selected whatever its repository's state: the server decides what of it
 	// is reviewed, and the reader can see and remove every entry.
@@ -230,11 +271,10 @@ export function WorkspacePracticeReviewScopeSettings({
 					Review scope
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Hephaestus reviews repository work when both its repository and its linked person are in
-					scope. The linked person is usually the author, and reviewer practices use the reviewer.
-					Slack conversations and Outline documents follow the people selection and their own
-					collection permissions. About {settings.scopeSummary.recentReviewVolume} reviews started
-					in this workspace during the last {settings.scopeSummary.estimateWindowDays} days.
+					Include the person linked to the work. That’s usually the author. For reviewer practices,
+					it’s the reviewer. {guidanceFor("reviewScope")} About{" "}
+					{settings.scopeSummary.recentReviewVolume} reviews started in this workspace during the
+					last {settings.scopeSummary.estimateWindowDays} days.
 				</p>
 			</div>
 			{conflicted ? (
@@ -296,59 +336,58 @@ export function WorkspacePracticeReviewScopeSettings({
 								onRetry={repositories.onRetry}
 							/>
 						) : null}
-						<FacetMultiSelect
-							id="scope-repositories"
-							title="Choose repositories"
-							variant="field"
-							options={repositoryOptions}
-							selected={repositoryIds}
-							onChange={(ids) => {
-								const byId = new Map(
-									draft.selectedRepositories.map((repository) => [
-										repository.repositoryItemId,
-										repository,
-									]),
-								);
-								setDraft({
-									...draft,
-									selectedRepositories: ids.map(
-										(id) => byId.get(id) ?? { repositoryItemId: id, baseBranches: [] },
-									),
-								});
-							}}
-							disabled={busy || repositories.status !== "ready"}
-							emptyLabel="No repositories"
-						/>
+						<ItemScope items={references}>
+							<FacetMultiSelect
+								id="scope-repositories"
+								title="Choose repositories"
+								variant="field"
+								options={repositoryOptions}
+								selected={repositoryIds}
+								onChange={(ids) => {
+									const byId = new Map(
+										draft.selectedRepositories.map((repository) => [
+											repository.repositoryItemId,
+											repository,
+										]),
+									);
+									setDraft({
+										...draft,
+										selectedRepositories: ids.map(
+											(id) => byId.get(id) ?? { repositoryItemId: id, baseBranches: [] },
+										),
+									});
+								}}
+								disabled={busy || repositories.status !== "ready"}
+								emptyLabel="No repositories"
+							/>
+						</ItemScope>
 						{draft.selectedRepositories.length === 0 ? (
 							<EmptySelection noun="repositories" allLabel="all monitored repositories" />
 						) : (
-							<ItemGroup>
-								{draft.selectedRepositories.map((repository) => (
-									<RepositoryScopeRow
-										key={repository.repositoryItemId}
-										name={repositoryLabel(
-											repositoryOf(repository.repositoryItemId) ?? {
-												itemId: repository.repositoryItemId,
-												name: "",
-												nameKnown: false,
-											},
-										)}
-										baseBranches={repository.baseBranches}
-										record={recordState(repositoryOf(repository.repositoryItemId), listComplete)}
-										disabled={busy}
-										onChange={(baseBranches) =>
-											setDraft({
-												...draft,
-												selectedRepositories: draft.selectedRepositories.map((entry) =>
-													entry.repositoryItemId === repository.repositoryItemId
-														? { ...entry, baseBranches }
-														: entry,
-												),
-											})
-										}
-									/>
-								))}
-							</ItemGroup>
+							<ItemScope items={references}>
+								<ItemGroup>
+									{draft.selectedRepositories.map((repository) => (
+										<RepositoryScopeRow
+											key={repository.repositoryItemId}
+											itemId={repository.repositoryItemId}
+											row={byItemId.get(repository.repositoryItemId)}
+											listComplete={listComplete}
+											baseBranches={repository.baseBranches}
+											disabled={busy}
+											onChange={(baseBranches) =>
+												setDraft({
+													...draft,
+													selectedRepositories: draft.selectedRepositories.map((entry) =>
+														entry.repositoryItemId === repository.repositoryItemId
+															? { ...entry, baseBranches }
+															: entry,
+													),
+												})
+											}
+										/>
+									))}
+								</ItemGroup>
+							</ItemScope>
 						)}
 					</div>
 				) : null}
@@ -405,12 +444,11 @@ export function WorkspacePracticeReviewScopeSettings({
 						) : (
 							<ul className="flex flex-wrap gap-2">
 								{draft.accountIds.map((accountId) => {
-									const label =
-										personOptions.find((option) => option.value === accountId)?.label ??
-										`Member ${accountId}`;
+									const { label, content } = selectedPerson(accountId);
 									return (
 										<li key={accountId}>
 											<RemovableToken
+												content={content}
 												label={label}
 												removeLabel={`Remove ${label} from the review scope`}
 												disabled={busy}
@@ -572,7 +610,7 @@ function EmptySelection({ noun, allLabel }: { noun: "repositories" | "people"; a
 
 function ScopeLabel({ id, label, summary }: { id: string; label: string; summary: string }) {
 	return (
-		<div className="flex items-baseline justify-between gap-3">
+		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 			<FieldTitle id={id}>{label}</FieldTitle>
 			<span className="text-sm text-muted-foreground">{summary}</span>
 		</div>
@@ -583,22 +621,22 @@ function ScopeLabel({ id, label, summary }: { id: string; label: string; summary
 type RepositoryRecordState = "listed" | "removed" | "unnamed" | "unlisted" | "not-loaded";
 
 function recordState(
-	option: RepositoryOption | undefined,
+	option: RepositoryRow | undefined,
 	listComplete: boolean,
 ): RepositoryRecordState {
 	if (option === undefined) {
 		return listComplete ? "unlisted" : "not-loaded";
 	}
-	if (isRemoved(option)) {
+	if (option.removed) {
 		return "removed";
 	}
-	return option.nameKnown === false ? "unnamed" : "listed";
+	return isVisibleReference(option.reference) ? "listed" : "unnamed";
 }
 
 const RECORD_NOTES: Record<RepositoryRecordState, string | undefined> = {
 	listed: undefined,
 	removed: "The workspace removed this repository.",
-	unnamed: "No record names this repository.",
+	unnamed: "The repository name is unavailable.",
 	unlisted: "No record of this workspace has this repository.",
 	"not-loaded": "Not among the repositories loaded so far.",
 };
@@ -625,28 +663,41 @@ function branchesDescription(baseBranches: string[]): string {
 }
 
 function RepositoryScopeRow({
-	name,
+	itemId,
+	row,
+	listComplete,
 	baseBranches,
-	record,
 	disabled,
 	onChange,
 }: {
-	name: string;
+	itemId: string;
+	row?: RepositoryRow;
+	listComplete: boolean;
 	baseBranches: string[];
-	record: RepositoryRecordState;
 	disabled: boolean;
 	onChange: (next: string[]) => void;
 }) {
+	const name = row?.name ?? `Repository ${itemId}`;
+	const record = recordState(row, listComplete);
 	const editorId = useId();
 	return (
 		<Collapsible>
 			<Item variant="outline" size="sm" role="listitem" className="flex-wrap">
 				<ItemContent className="min-w-0">
 					<ItemTitle className="w-full min-w-0 gap-2">
-						<span className="truncate font-mono" title={name}>
-							{name}
-						</span>
-						{RECORD_BADGES[record] === undefined ? null : (
+						{row && isVisibleReference(row.reference) ? (
+							<ItemReference
+								to={row.reference}
+								itemId={row.id}
+								level="placed"
+								interactive={!row.removed}
+							/>
+						) : (
+							<span className="truncate font-mono" title={name}>
+								{name}
+							</span>
+						)}
+						{RECORD_BADGES[record] === undefined || isRemovedReference(row?.reference) ? null : (
 							<Badge variant="outline">{RECORD_BADGES[record]}</Badge>
 						)}
 					</ItemTitle>

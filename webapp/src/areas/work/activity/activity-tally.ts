@@ -24,6 +24,8 @@ export interface ActivityWeek {
 
 /** One person's activity in a period: in total, every week of it, and by repository. */
 export interface ActivityOverview {
+	actionSeries?: ActivityPersonDetail["actionSeries"];
+	userId: number;
 	tally: ActivityTally;
 	weeks: ActivityWeek[];
 	repositories: ActivityRepositoryCounts[];
@@ -74,6 +76,8 @@ export function overviewOf(detail: ActivityPersonDetail): ActivityOverview {
 		detail.weeks.map((week) => [week.start.getTime(), tallyOf(week.counts, week.breakdown)]),
 	);
 	return {
+		userId: detail.person.id,
+		actionSeries: detail.actionSeries,
 		tally: tallyOf(detail.counts, detail.breakdown),
 		weeks: weekStarts(detail.from, detail.to).map((start) => ({
 			start,

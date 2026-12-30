@@ -292,7 +292,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                         erased.stream()
                                 .map(id -> new ItemIndexService.Source(itemKind, id))
                                 .toList())
-                .keySet()
+                .values()
                 .stream()
                 .map(ItemIndexService.Source::sourceId)
                 .collect(Collectors.toCollection(HashSet::new));

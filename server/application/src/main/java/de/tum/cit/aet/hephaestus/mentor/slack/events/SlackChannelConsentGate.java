@@ -47,8 +47,10 @@ public class SlackChannelConsentGate {
     }
 
     private boolean isActive(long workspaceId, String teamId, String channelId) {
+        var team = teams.findActive(workspaceId).orElse(null);
+        if (team == null || !teamId.equals(team.teamId())) return false;
         return (monitoredChannelRepository
-                        .findConsentState(workspaceId, teamId, channelId)
+                        .findConsentState(workspaceId, team.connection().connectionId(), teamId, channelId)
                         .orElse(ConsentState.PENDING)
                 == ConsentState.ACTIVE);
     }

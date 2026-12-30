@@ -1,5 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitLabProject } from "@/api/types.gen";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -138,9 +139,11 @@ function ProjectChoiceList({
 								onCheckedChange={(checked) => onSelectedChange(project.id, checked)}
 							/>
 							<FieldContent className="min-w-0">
-								<FieldLabel>{project.name}</FieldLabel>
+								<FieldLabel>
+									<bdi className="wrap-anywhere">{project.name}</bdi>
+								</FieldLabel>
 								<FieldDescription>
-									<span className="break-all">{project.fullPath}</span>
+									<AccountRef provider="GITLAB" kind="repository" name={project.fullPath} />
 								</FieldDescription>
 							</FieldContent>
 						</Field>

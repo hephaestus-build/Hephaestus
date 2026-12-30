@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -54,7 +54,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCheckTheDeliveriesOfExactlyTheIntegrationsThatDeclareIncomingEvents() {
-        var declared = EnumSet.noneOf(IntegrationKind.class);
+        var declared = new HashSet<IntegrationKind>();
         for (var kind : manifests.registeredKinds()) {
             var capabilities = manifests.manifestFor(kind).orElseThrow().capabilities();
             if (capabilities.declared().contains(Capability.WEBHOOK_INGEST)) declared.add(kind);

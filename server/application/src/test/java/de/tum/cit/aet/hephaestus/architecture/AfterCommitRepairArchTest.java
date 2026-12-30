@@ -68,20 +68,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.conversation.ConversationTimeline.conversation",
                             false)),
             Map.entry(
-                    "work.sync.activity.ConnectionActivityRecorder.onActivated",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
-                            false)),
-            Map.entry(
-                    "work.sync.activity.ConnectionActivityRecorder.onDeactivated",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
-                            false)),
-            Map.entry(
                     "mentor.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,

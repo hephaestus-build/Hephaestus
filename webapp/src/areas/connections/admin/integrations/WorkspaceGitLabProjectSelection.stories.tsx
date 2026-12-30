@@ -29,6 +29,7 @@ export const AllProjects = meta.story({
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).not.toBeChecked();
 		canvas.getByText(/members come from those projects and the subgroups that contain them/iu);
+		await expect(canvas.getByText(/keeps the groups and work it already synced/u)).toBeVisible();
 		canvas.getByText(/Projects you stopped stay stopped/u);
 	},
 });
@@ -40,7 +41,7 @@ export const SelectedProjects = meta.story({
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toBeChecked();
 		canvas.getByText(/New projects in the group are not added/u);
-		canvas.getByText(/To change the list, use Manage repositories below\./u);
+		canvas.getByText(/To change the list, use Manage projects below\./u);
 	},
 });
 

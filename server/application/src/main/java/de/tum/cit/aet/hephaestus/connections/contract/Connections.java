@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
-import java.util.Set;
+import java.util.Map;
 
 public interface Connections {
-    /** The names of the tools this instance turns on, as they appear in webhook paths. */
-    Set<String> enabledTools();
+    /** Connection adapters by their lower-case tool path. */
+    Map<String, Tool> tools();
+
+    record Tool(boolean turnedOn, String family, String displayName) {}
 }

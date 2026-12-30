@@ -1,4 +1,9 @@
 import { useState } from "react";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import { connectionScope, scmSettings } from "@/areas/connections/lib/settings";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { capitalise } from "@/lib/text";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
@@ -16,17 +21,10 @@ import { problemDetailOf } from "@/lib/problem-detail";
 /** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
 export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
 
-const RECONNECT_DESCRIPTION = {
-	GITHUB: (account: string) =>
-		`Reconnect this workspace to the GitHub account ${account} with a new token. Then add each repository to monitor again, and Hephaestus syncs its work again.`,
-	GITLAB: (group: string) =>
-		`Reconnect this workspace to the GitLab group ${group} with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`,
-};
-
 interface WorkspaceScmTokenSettingsProps {
-	providerLabel: string;
-	/** The account or group that a disconnected workspace connects to again. Absent while it is connected. */
-	reconnectAccount?: string;
+	entry:
+		| Pick<IntegrationCatalogEntry, "kind" | "scope" | "reference" | "nextAction" | "displayName">
+		| undefined;
 	pending: boolean;
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
@@ -37,8 +35,7 @@ interface WorkspaceScmTokenSettingsProps {
 }
 
 export function WorkspaceScmTokenSettings({
-	providerLabel,
-	reconnectAccount,
+	entry,
 	pending,
 	error,
 	onSave,
@@ -47,20 +44,26 @@ export function WorkspaceScmTokenSettings({
 	isLoadingTokenMetadata = false,
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
-	const reconnect = reconnectAccount !== undefined;
+	const [token, setToken] = useState("");
+	const settings = scmSettings(entry?.kind);
+	if (!entry || !settings) {
+		return null;
+	}
+	const providerLabel = entry.displayName;
+	const scope = connectionScope(entry);
+	const reconnect = entry.nextAction === "RECONNECT";
+	const account = isVisibleReference(entry.reference) ? entry.reference.place : undefined;
+	const { tokenName, checksExpiry } = settings;
 	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
 		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
-	const isGitLab = providerLabel === "GitLab";
-	// GitLab also takes a group or project access token, so only GitHub’s is always a personal one.
-	const tokenName = isGitLab ? "access token" : "personal access token";
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
-	let expiryDescription = isGitLab
+	let expiryDescription = checksExpiry
 		? "The token expiry is not available yet."
 		: `The token expiry is not available for this connection. Check the token in ${providerLabel} and replace it below if it has expired or been revoked.`;
-	if (isGitLab && tokenExpiryCheckedAt && tokenExpiresAt == null) {
+	if (checksExpiry && tokenExpiryCheckedAt && tokenExpiresAt == null) {
 		expiryDescription = "The token has no expiry.";
 	}
 	if (expiresAt) {
@@ -70,7 +73,6 @@ export function WorkspaceScmTokenSettings({
 		expiryDescription = "We could not load the token expiry.";
 	}
 
-	const [token, setToken] = useState("");
 	const handleSave = async () => {
 		if (!token.trim() || pending) {
 			return;
@@ -86,15 +88,29 @@ export function WorkspaceScmTokenSettings({
 				<CardTitle
 					id={SCM_CONNECTION_HEADING_ID}
 					tabIndex={-1}
-					render={<h2>{isGitLab ? "Access token" : "Personal access token"}</h2>}
+					render={<h2>{capitalise(tokenName)}</h2>}
 				/>
 				<CardDescription>
-					{reconnect
-						? RECONNECT_DESCRIPTION[isGitLab ? "GITLAB" : "GITHUB"](reconnectAccount)
-						: `Replace the token used for this workspace’s ${providerLabel} connection. Existing repositories and synced work are kept.`}
+					{reconnect ? (
+						<>
+							Reconnect this workspace to{" "}
+							{isAvailableReference(account) ? (
+								<>
+									the {providerLabel} {settings.accountName}{" "}
+									<ItemReference to={account} level="short" interactive={false} />
+								</>
+							) : (
+								providerLabel
+							)}{" "}
+							with a new token. {settings.afterReconnect}
+						</>
+					) : (
+						`Replace the token used for this workspace’s ${providerLabel} connection. Existing ${scope.many} and synced work are kept.`
+					)}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
+				{reconnect && <ItemReference to={entry.reference} level="placed" interactive={false} />}
 				{!reconnect &&
 					(isLoadingTokenMetadata ? (
 						<Skeleton className="h-4 w-52" />
@@ -121,9 +137,9 @@ export function WorkspaceScmTokenSettings({
 							<PasswordInputToggle aria-label="Show token" />
 						</PasswordInput>
 						<FieldDescription>
-							Use a token of the same {providerLabel} account that can reach the same repositories
+							Use a token of the same {providerLabel} account that can reach the same {scope.many}
 							and has the permissions that your integration needs. With another account, Hephaestus
-							may be unable to change or remove comments that it already posted. Hephaestus never
+							may not be able to change or remove comments that it already posted. Hephaestus never
 							shows the current token.
 						</FieldDescription>
 						{error != null && (

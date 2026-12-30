@@ -5,6 +5,7 @@ import { conversationLabel, conversationMessage } from "@/areas/mentor/lib/conve
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
+import { conversationSource } from "@/integrations/items/conversation";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
@@ -19,8 +20,9 @@ function turnStatusLabel(turn: ShownTurn, waiting: boolean): string {
 			? conversationMessage("waitForCapacity")
 			: conversationMessage("waitingToStart");
 	}
-	if (turn.surface === "SLACK") {
-		return conversationMessage("answeringInSlack");
+	const origin = conversationSource(turn.surface);
+	if (origin) {
+		return conversationMessage("answeringIn", { source: origin.source.name });
 	}
 	// The host words the stage from the tool in flight (`partial.stage`); the app shows it as it is.
 	if (turn.partial === undefined) {
@@ -47,7 +49,7 @@ export function useWaitedSeconds(
 	turn: Pick<ConversationTurn, "createdAt" | "surface"> | undefined,
 ): number | undefined {
 	const [now, setNow] = useState<Date>();
-	const counting = turn !== undefined && turn.surface !== "SLACK";
+	const counting = turn !== undefined && conversationSource(turn.surface) === undefined;
 	useEffect(() => {
 		if (!counting) {
 			return;

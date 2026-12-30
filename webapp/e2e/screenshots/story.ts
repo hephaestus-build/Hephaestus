@@ -19,62 +19,92 @@ const dashboard = "orbit-labs/dashboard";
 
 function pullRequest(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
 	return {
-		container: repository,
 		id: `pr-${number}`,
 		kind: ITEM_KIND.pullRequest,
-		label: `#${number}`,
-		provider: "GITHUB",
-		title,
-		url: `https://github.com/${repository}/pull/${number}`,
+		reference: {
+			availability: "AVAILABLE",
+			id: `pr-${number}`,
+			kind: ITEM_KIND.pullRequest,
+			path: repository,
+			nativeLabel: `#${number}`,
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "pull request", many: "pull requests" },
+			title,
+			url: `https://github.com/${repository}/pull/${number}`,
+		},
 	};
 }
 
 function issue(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
 	return {
-		container: repository,
 		id: `issue-${number}`,
 		kind: ITEM_KIND.issue,
-		label: `#${number}`,
-		provider: "GITHUB",
-		title,
-		url: `https://github.com/${repository}/issues/${number}`,
+		reference: {
+			availability: "AVAILABLE",
+			id: `issue-${number}`,
+			kind: ITEM_KIND.issue,
+			path: repository,
+			nativeLabel: `#${number}`,
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "issue", many: "issues" },
+			title,
+			url: `https://github.com/${repository}/issues/${number}`,
+		},
 	};
 }
 
 /** Documents, conversations and boards have no number: their label is their name. */
 function document(id: string, title: string, container: string): Wire<ItemRef> {
 	return {
-		container,
 		id: `document-${id}`,
 		kind: ITEM_KIND.document,
-		label: title,
-		provider: "OUTLINE",
-		title,
-		url: `https://outline.example.com/doc/${id}`,
+		reference: {
+			availability: "AVAILABLE",
+			id: `document-${id}`,
+			kind: ITEM_KIND.document,
+			path: container,
+			nativeLabel: title,
+			origin: { provider: "OUTLINE", name: "Outline", sourceKey: "OUTLINE/cloud" },
+			noun: { one: "document", many: "documents" },
+			title,
+			url: `https://outline.example.com/doc/${id}`,
+		},
 	};
 }
 
 function conversation(id: string, title: string, channel: string): Wire<ItemRef> {
 	return {
-		container: channel,
 		id: `conversation-${id}`,
 		kind: ITEM_KIND.thread,
-		label: "Conversation",
-		provider: "SLACK",
-		title,
-		url: `https://slack.example.com/archives/${id}`,
+		reference: {
+			availability: "AVAILABLE",
+			id: `conversation-${id}`,
+			kind: ITEM_KIND.thread,
+			path: channel,
+			nativeLabel: "Conversation",
+			origin: { provider: "SLACK", name: "Slack", sourceKey: "SLACK/cloud" },
+			noun: { one: "thread", many: "threads" },
+			title,
+			url: `https://slack.example.com/archives/${id}`,
+		},
 	};
 }
 
 function board(id: string, title: string, team: string): Wire<ItemRef> {
 	return {
-		container: team,
 		id: `board-${id}`,
 		kind: ITEM_KIND.board,
-		label: title,
-		provider: "FIGMA",
-		title,
-		url: `https://figma.example.com/board/${id}`,
+		reference: {
+			availability: "AVAILABLE",
+			id: `board-${id}`,
+			kind: ITEM_KIND.board,
+			path: team,
+			nativeLabel: title,
+			origin: { provider: "FIGMA", name: "Figma", sourceKey: "FIGMA/cloud" },
+			noun: { one: "board", many: "boards" },
+			title,
+			url: `https://figma.example.com/board/${id}`,
+		},
 	};
 }
 

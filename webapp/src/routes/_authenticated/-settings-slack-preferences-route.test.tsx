@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, describe, expect, it } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type {
 	IdentityProviderView,
@@ -28,6 +29,12 @@ const slackProvider: IdentityProviderView = {
 };
 
 const slackIdentity: Wire<IdentityView> = {
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "identity",
+		id: "3",
+		nativeLabel: "U0OCTO",
+	}),
 	id: 3,
 	providerType: "SLACK",
 	use: "LINK_ONLY",

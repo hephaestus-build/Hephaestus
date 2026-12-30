@@ -1,21 +1,32 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { pull } from "@/stories/integrations/examples";
 
+import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import {
 	AUTOMATION,
 	PEOPLE,
+	GITLAB_WORK_LOG,
+	gitLabUser,
+	pipelinesProject,
 	peopleOf,
 	readyPeople,
 	REPOSITORIES,
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { atlasWeek } from "@/stories/atlas-activity";
+import { withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
+import { ActivityProvider } from "./activity-grammar";
+import { activitySources } from "./activity-source";
+import { ActivityToolFilter } from "./ActivityToolFilter";
+import { ActivityPeriodSection, ActivityViews } from "./ActivityViews";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
@@ -28,6 +39,7 @@ const copy: CopyWorkActionProps = {
 
 const meta = preview.meta({
 	component: WorkspaceActivityPage,
+	subcomponents: { ActivityViews, ActivityPeriodSection },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	tags: ["page"],
@@ -35,7 +47,6 @@ const meta = preview.meta({
 		headingId: "workspace-activity-heading",
 		view: "people",
 		onViewChange: fn(),
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
 		team: undefined,
@@ -49,6 +60,8 @@ const meta = preview.meta({
 		timeline: {
 			status: "ready",
 			stale: false,
+			period: { kind: "preset", preset: "90d" },
+			workspaceSlug: "acme",
 			items: WORKSPACE_WORK_LOG,
 			hasMore: false,
 			isLoadingMore: false,
@@ -67,42 +80,58 @@ const meta = preview.meta({
 			}}
 		>
 			{(filters, update) => (
-				<WorkspaceActivityPage
-					{...args}
-					{...filters}
-					headingId={id}
-					onViewChange={(view) => {
-						update({ view });
-						args.onViewChange(view);
-					}}
-					onTeamChange={(team) => {
-						update({ team });
-						args.onTeamChange(team);
-					}}
-					onRepoChange={(repo) => {
-						update({ repo });
-						args.onRepoChange(repo);
-					}}
-					onPeriodChange={(period) => {
-						update({ period });
-						args.onPeriodChange(period);
-					}}
-					onOrderChange={(order) => {
-						update({ order });
-						args.onOrderChange(order);
-					}}
-				/>
+				<ActivityProvider value="GITHUB">
+					<WorkspaceActivityPage
+						{...args}
+						{...filters}
+						headingId={id}
+						onViewChange={(view) => {
+							update({ view });
+							args.onViewChange(view);
+						}}
+						onTeamChange={(team) => {
+							update({ team });
+							args.onTeamChange(team);
+						}}
+						onRepoChange={(repo) => {
+							update({ repo });
+							args.onRepoChange(repo);
+						}}
+						onPeriodChange={(period) => {
+							update({ period });
+							args.onPeriodChange(period);
+						}}
+						onOrderChange={(order) => {
+							update({ order });
+							args.onOrderChange(order);
+						}}
+					/>
+				</ActivityProvider>
 			)}
 		</StatefulPatch>
 	),
 });
 
 export const Default = meta.story({
+	args: { view: "timeline" },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
+		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
+		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+	},
+});
+
+export const People = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Latest activity", "Activity by person", "Automation"]);
+		await expect(headings).toStrictEqual(["Activity by person", "Latest activity", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
@@ -211,15 +240,150 @@ export const Empty = meta.story({
 	},
 });
 
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+const project = {
+	id: pipelinesProject.id,
+	key: "aet/pipelines",
+	reference: pipelinesProject.reference,
+};
+const choices = activitySources([...REPOSITORIES, project].map((item) => item.reference));
+const github = choices.find((choice) => choice.provider === "GITHUB");
+const gitlab = choices.find((choice) => choice.provider === "GITLAB");
+const gitlabPeople = peopleOf(
+	PEOPLE.slice(0, 2).map((row) => ({
+		...row,
+		person: gitLabUser(row.person),
+		lastWork: undefined,
+	})),
+);
+
+export const InWork = meta.story({
+	decorators: [
+		(Story) => (
+			<PageSectionContext
+				value={{
+					title: "Work",
+					tabs: (
+						<LineTabsRail
+							render={<nav aria-label="Work" />}
+							className="justify-start gap-x-4 gap-y-1"
+						>
+							<LineTabsLink render={<a href="#yours">Yours</a>} />
+							<LineTabsLink
+								render={
+									<a href="#workspace" aria-current="page">
+										Workspace
+									</a>
+								}
+							/>
+							<LineTabsLink render={<a href="#my-reviews">My reviews</a>} />
+						</LineTabsRail>
+					),
+				}}
+			>
+				<Story />
+			</PageSectionContext>
+		),
+	],
+	args: {
+		view: "timeline",
+		period: { kind: "preset", preset: "30d" },
+		facets: { teams: [], repositories: [] },
+		people: { status: "loading" },
+		toolFilter: <ActivityToolFilter choices={choices} onChange={fn()} />,
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: { kind: "preset", preset: "30d" },
+			workspaceSlug: "acme",
+			items: [...WORKSPACE_WORK_LOG.slice(0, 4), ...GITLAB_WORK_LOG.slice(3, 5)],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { current: "page" })).toHaveTextContent("Workspace");
+		const views = canvas.getByRole("tablist", { name: "Work of the workspace" });
+		await expect(views).toHaveAttribute("data-variant", "default");
+		const copyAction = canvas.getByRole("button", { name: "Copy as text" });
+		await expect(canvas.getByRole("heading", { name: "Last 30 days" })).toHaveClass("sr-only");
+		if (window.innerWidth >= 1200) {
+			await expect(copyAction.getBoundingClientRect().top).toBe(views.getBoundingClientRect().top);
+		}
+		await expectNoPageOverflow();
+	},
+});
+
+export const MixedSources = meta.story({
+	render: (args) => (
+		<StatefulPatch initial={{ source: github?.sourceKey }}>
+			{({ source }, update) => {
+				const lab = source === gitlab?.sourceKey;
+				const selected = lab ? gitlab : github;
+				return (
+					<ActivityProvider value={selected?.provider}>
+						<WorkspaceActivityPage
+							{...args}
+							toolFilter={
+								<ActivityToolFilter
+									choices={choices}
+									selected={selected}
+									onChange={(next) => update({ source: next })}
+								/>
+							}
+							facets={lab ? { teams: [], repositories: [project] } : args.facets}
+							people={
+								lab
+									? readyPeople({
+											...gitlabPeople,
+											teams: [],
+											repositories: [project],
+											coverage: {
+												...gitlabPeople.coverage,
+												totalRepositories: 1,
+												completeRepositories: 1,
+											},
+										})
+									: args.people
+							}
+							timeline={
+								lab
+									? {
+											status: "ready",
+											stale: false,
+											items: GITLAB_WORK_LOG.slice(3, 5),
+											hasMore: false,
+											isLoadingMore: false,
+											onLoadMore: fn(),
+											copy,
+										}
+									: args.timeline
+							}
+						/>
+					</ActivityProvider>
+				);
+			}}
+		</StatefulPatch>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
+		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
+		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("combobox", { name: "Tool" }));
+		await userEvent.click(await screen.findByRole("option", { name: /GitLab/u }));
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /#2301.*GitHub/u })).not.toBeInTheDocument();
 	},
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
+
+export const ByItemDark = meta.story({
+	args: { view: "timeline" },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
 
 const NARROW = {
 	parameters: { chromatic: { viewports: [320] } },
@@ -230,6 +394,25 @@ const NARROW = {
 } as const;
 
 export const Reflow = meta.story(NARROW);
+
+export const FilteredReflow = meta.story({
+	...NARROW,
+	args: {
+		view: "timeline",
+		toolFilter: <ActivityToolFilter choices={choices} selected={github} onChange={fn()} />,
+		team: "payments",
+		facets: { teams: TEAMS, repositories: REPOSITORIES.slice(0, 1) },
+		repo: ["hephaestus-build/Hephaestus"],
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await expect(args.onRepoChange).toHaveBeenCalledWith([]);
+		await expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus();
+		await expectNoPageOverflow();
+	},
+});
 
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
@@ -254,7 +437,7 @@ export const Failed = meta.story({
 		await expect(alert).toHaveTextContent("We could not load people");
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
-		// The team still says what the page asked for, so the reader can pick another.
+		// The filter stays available so the reader can switch back to Everyone.
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("gone");
 	},
 });
@@ -281,25 +464,25 @@ export const SwitchViews = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
-		// The Overview panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
+		// The People panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
 		// hides it only once its exit animation completes, so the play waits for that.
-		const overviewPanel = canvas.getByRole("tabpanel", { name: "Overview" });
+		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "Timeline" }));
-		await expect(canvas.getByRole("tab", { name: "Timeline" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
+		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "Timeline" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as text/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Overview" }));
-		await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -353,4 +536,87 @@ export const TimelineFailed = meta.story({
 		view: "timeline",
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
 	},
+});
+
+const atlasSources = activitySources([
+	...atlasWeek.items.map(({ work }) => work.reference),
+	...atlasWeek.sourceItems.map(({ reference }) => reference),
+]);
+
+/** A team filter still applies to the Slack activity of its members. */
+export const Slack = meta.story({
+	args: {
+		team: "team:1",
+		view: "timeline",
+		itemsOnly: true,
+		period: atlasWeek.period,
+		toolFilter: (
+			<ActivityToolFilter
+				choices={atlasSources}
+				selected={atlasSources.find(({ provider }) => provider === "SLACK")}
+				onChange={fn()}
+			/>
+		),
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: atlasWeek.period,
+			workspaceSlug: "atlas",
+			items: [],
+			sourceItems: atlasWeek.sourceItems.filter(
+				({ reference }) => reference.origin.provider === "SLACK",
+			),
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
+		await expect(canvas.queryByRole("tab", { name: "People" })).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
+		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
+		await expect(canvas.queryByText(/History since/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("Slack");
+		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		const replies = await canvas.findByRole("button", {
+			name: /Which map should we cache offline.*Replied/u,
+		});
+		await userEvent.click(replies);
+		await expect(replies).toHaveAttribute("aria-expanded", "true");
+		await expectNoPageOverflow();
+	},
+});
+
+export const TrendsByTool = meta.story({
+	args: {
+		view: "trends",
+		toolFilter: <ActivityToolFilter choices={choices} onChange={fn()} />,
+		groups: {
+			status: "ready",
+			groups: [
+				{ source: pull, people: peopleOf(PEOPLE) },
+				{ source: project.reference, people: gitlabPeople },
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(2);
+		await expectNoPageOverflow();
+	},
+});
+export const LoadingTools = meta.story({ args: { view: "trends", groups: { status: "loading" } } });
+export const ToolReadFailed = meta.story({
+	args: {
+		view: "trends",
+		groups: { status: "error", pending: false, onRetry: fn(), error: new Error("Unavailable") },
+	},
+});
+export const NoContributors = meta.story({
+	args: { view: "trends", groups: { status: "ready", groups: [] } },
 });

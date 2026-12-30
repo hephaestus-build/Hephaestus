@@ -1,4 +1,5 @@
 import type { ChangeDetails } from "@ui-sdk/core";
+import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -6,6 +7,7 @@ import {
 	requireSelection,
 	Select,
 	SelectContent,
+	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -14,6 +16,8 @@ import { hasText } from "@/lib/text";
 export interface FilterOption<TValue extends string> {
 	value: TValue;
 	label: string;
+	/** Noninteractive display of the label. Keep the text for search and accessible names. */
+	content?: ReactNode;
 	/** Shorter text for the toggle row, where horizontal space is the constraint. */
 	shortLabel?: string;
 	/** Appended to the accessible name so a shortened chip still names the filter in full. */
@@ -42,9 +46,17 @@ export function FilterToggle<TValue extends string>({
 		<div className={cn("max-w-full min-w-0", className)}>
 			<Select items={options} value={value ?? null} onValueChange={requireSelection(onChange)}>
 				<SelectTrigger className="w-full sm:hidden" aria-label={label}>
-					<SelectValue placeholder={label} />
+					<SelectValue placeholder={label}>
+						{options.find((option) => option.value === value)?.content}
+					</SelectValue>
 				</SelectTrigger>
-				<SelectContent aria-label={label} />
+				<SelectContent aria-label={label}>
+					{options.map((option) => (
+						<SelectItem key={option.value} value={option.value} label={option.label}>
+							{option.content ?? option.label}
+						</SelectItem>
+					))}
+				</SelectContent>
 			</Select>
 			<SegmentedControl
 				value={value ?? null}
@@ -58,7 +70,7 @@ export function FilterToggle<TValue extends string>({
 			>
 				{options.map((option) => (
 					<SegmentedControlItem key={option.value} value={option.value}>
-						{option.shortLabel ?? option.label}
+						{option.shortLabel ?? option.content ?? option.label}
 						{hasText(option.srSuffix) && <span className="sr-only"> {option.srSuffix}</span>}
 					</SegmentedControlItem>
 				))}

@@ -261,7 +261,6 @@ final class LiveRunnerWorkspace {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.scan(),
                 base.lineNotes(),
                 base.guidance());
         var entry = MAPPER.createObjectNode()

@@ -1,7 +1,7 @@
 import type { PracticeWorkflow, PracticeVersion, WorkflowPackage } from "@/api/types.gen";
 import type { WorkflowSetup } from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { itemKindLabel } from "@/lib/item-kinds";
+
 import { formatNumber } from "@/lib/numbers";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 
@@ -113,11 +113,8 @@ export function workflowPreview(preview: PracticeWorkflow, actions: Actions) {
 					title: versionTitle(current),
 					testState: current.status.testState,
 					blockedReason: blocked(current),
-					description: [
-						itemKindLabel(workflow?.itemKind),
-						workflow?.reason,
-						workflow?.workflowPackage?.steps.join(" → "),
-					]
+					itemKind: current.status.workflow.itemKind,
+					description: [workflow?.reason, workflow?.workflowPackage?.steps.join(" → ")]
 						.filter(Boolean)
 						.join(" · "),
 				}

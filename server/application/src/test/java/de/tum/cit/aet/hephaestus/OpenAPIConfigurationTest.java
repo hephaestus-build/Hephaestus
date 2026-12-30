@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverterContextImpl;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -30,6 +35,19 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class OpenAPIConfigurationTest {
+    @Test
+    void shouldDescribeAnInstalledToolAsAnExampleOfTheOpenStringKey() {
+        List<IntegrationManifest> manifests = List.of(QuillroomWork.quillroomManifest());
+        var context =
+                new ModelConverterContextImpl(List.of(new OpenAPIConfiguration().integrationKindSchema(manifests)));
+        var key = context.resolve(new AnnotatedType(IntegrationKind.class));
+        assertThat(key.get$ref()).isEqualTo("#/components/schemas/IntegrationKind");
+        Schema<?> schema = Objects.requireNonNull(context.getDefinedModels().get("IntegrationKind"));
+        assertThat(schema.getType()).isEqualTo("string");
+        assertThat(schema.getEnum()).isNull();
+        assertThat(schema.getExamples()).isEqualTo(List.of("QUILLROOM"));
+    }
+
     @Test
     void shouldDescribeProblemExtensionsAtTheTopLevel() {
         var problem = objectWithFields("detail", "instance", "status", "title", "type", "properties");
@@ -116,6 +134,7 @@ class OpenAPIConfigurationTest {
         authored.addProperty("goingWell", new Schema<>().type("string"));
         Schema<Object> response = new Schema<>();
         response.addProperty("practiceSlug", new Schema<>().type("string"));
+        response.addProperty("origin", new Schema<>().$ref("#/components/schemas/ProviderOrigin"));
         Schema<Object> definition = new Schema<>();
         definition.addProperty("guidance", new Schema<>().$ref("#/components/schemas/PracticeGuidance"));
         Operation operation = responseOperation("PracticeGuidanceDTO");
@@ -124,7 +143,7 @@ class OpenAPIConfigurationTest {
                         .addSchemas("PracticeGuidance", authored)
                         .addSchemas("PracticeGuidanceDTO", response)
                         .addSchemas("PracticeDefinition", definition)
-                        .addSchemas("ProviderIdentityRefDTO", objectWithFields("provider")),
+                        .addSchemas("ProviderOrigin", objectWithFields("provider")),
                 operation);
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
@@ -138,12 +157,12 @@ class OpenAPIConfigurationTest {
         assertThat(guidanceResponse.getProperties()).containsKey("practiceSlug").doesNotContainKey("goingWell");
         assertThat(responseSchema(operation).get$ref()).isEqualTo("#/components/schemas/PracticeGuidanceDTO");
         Schema<?> identity =
-                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderIdentityRef"));
+                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderOrigin"));
         Schema<?> provider = Objects.requireNonNull(identity.getProperties().get("provider"));
         assertThat(provider.getEnum()).isNull();
         assertThat(provider.getExamples())
-                .isEqualTo(Stream.of(IntegrationKind.values())
-                        .map(IntegrationKind::name)
+                .isEqualTo(Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
                         .toList());
     }
 

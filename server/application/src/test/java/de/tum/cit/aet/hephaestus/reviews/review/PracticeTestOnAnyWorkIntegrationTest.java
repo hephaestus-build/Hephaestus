@@ -602,14 +602,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
-        var team = jdbc.queryForObject(
-                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws);
+        var team = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "U2", team);
         sandbox.crashAfterNextStage(ignored -> {
             if (deferred) {
                 transactions.run(() -> erasure.onOptOutResultErasure(
                         new SlackPersonErasureService.OptOutResultErasure(ws, null, identity)));
-            } else erasure.erasePerson(ws, null, "U2");
+            } else erasure.erasePerson(ws, team, null, "U2");
             assertThat(hasReport(complete)).isFalse();
         });
         runtime.settle(open);
@@ -793,7 +793,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                         base.reviewedBy(),
                         base.criteria(),
                         null,
-                        null,
                         false,
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
@@ -838,7 +837,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");
-        var slack = new SlackThreadTestSupport(jdbc);
+        var slack = new SlackThreadTestSupport(jdbc, connection.getId());
         slack.seedChannel(id, team, "C1", "ACTIVE");
         slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
         slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, WORDS);
@@ -846,7 +845,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
-        return items.upsert(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null));
+        return items.importRoot(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null), connection.getId());
     }
 
     private ItemRef document(Workspace workspace) {
@@ -867,8 +866,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
         document = documents.saveAndFlush(document);
-        return items.upsert(
-                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null));
+        return items.importRoot(
+                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null),
+                connection.getId());
     }
 
     private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {

@@ -1,6 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { currentDefinition } from "@/lib/practice-definition";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
@@ -224,6 +226,32 @@ export const VersionWaiting = meta.story({
 	},
 });
 
+export const MixedTools = meta.story({
+	args: {
+		practices: [
+			...practices,
+			{
+				...withDefinition(prDescriptionPractice, { name: "Summarize the discussion" }),
+				kind: "chat.thread",
+				id: "980",
+				slug: "discussion-summary",
+				position: 2,
+			},
+		],
+	},
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Thread")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 export const Populated = meta.story({
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
@@ -373,17 +401,16 @@ export const WithInstanceCatalog = meta.story({
 
 /** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
 export const At640 = meta.story({
-	args: WithInstanceCatalog.input.args,
+	args: { ...WithInstanceCatalog.input.args, itemTypes: [{ kind: "docs.document" }] },
 	globals: { viewport: { value: "zoom200" } },
 	parameters: { chromatic: { viewports: [640] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(window.innerWidth).toBe(640);
 		const group = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await expectNoPageOverflow();
+		await expect(within(group).getByRole("radio", { name: /^Documents/u })).toBeVisible();
 		// The labels wrap to fit, and the highlight still covers the chosen option exactly.
-		await userEvent.click(
-			within(group).getByRole("radio", { name: /Pull or merge request reviews/u }),
-		);
+		await userEvent.click(within(group).getByRole("radio", { name: /^Issues/u }));
 		const chosen = within(group).getByRole("radio", { checked: true }).getBoundingClientRect();
 		await waitFor(async () => {
 			const highlight = group

@@ -49,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListReviewsTool implements McpTool {
 
-    static final int PAGE_SIZE = 10;
+    static final int PAGE_SIZE = 8;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
@@ -59,7 +59,7 @@ class ListReviewsTool implements McpTool {
                "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$","description":"The version assigned to the attempt. Implies signal ATTEMPT."},
                "daily":{"type":"boolean","description":"Count the same matches by UTC day of review creation. Implies ATTEMPT without a signal. Only days with matches appear."},
                "reviewId":{"type":"string","format":"uuid","description":"One review. Implies signal ATTEMPT for its result IDs."},
-               "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 10 reviews"},
+               "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 8 reviews"},
                "status": {"type": "array", "items": {"type": "string", "enum": ["QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED"]},
                           "description": "Only reviews in one of these statuses"},
                "queueState": {"type": "string", "enum": ["WAITING", "HELD", "RUNNING"],
@@ -99,7 +99,7 @@ class ListReviewsTool implements McpTool {
                 jsonMapper,
                 "list_reviews",
                 "List reviews",
-                "Lists practice reviews of this workspace, newest first, 10 to a page, with the work, status, stop"
+                "Lists practice reviews of this workspace, newest first, 8 to a page, with the work, status, stop"
                         + " reason, outcome counts, model and how many practices have each status. Filter by status, queue state, item, practice,"
                         + " group or time to find the reviews you need instead of paging through all of them: for"
                         + " example status FAILED for failures, or queueState WAITING for what waits now. Then call"

@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -95,7 +95,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final ReviewItemCustody custodies =
             Mockito.spy(new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json));
 
-    final ReviewablePractices practices = mock(ReviewablePractices.class);
+    final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
 
     final RunResultCustody runtime = mock(RunResultCustody.class);
     final ResultSourceAuthorization authorization = new ResultSourceAuthorization(
@@ -110,7 +110,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             accounts,
             problems,
             itemRows,
-            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices),
+            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices, json),
             runtime);
 
     @BeforeEach
@@ -254,7 +254,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var copy = quotedPerson(7).withMadeChange(true);
         var pinned = resultBuilder(result).practiceVersionId(42L).build();
         var facts = withSourceKinds(pinned.facts(), List.of());
-        when(practices.contents(1, Set.of(42L))).thenReturn(Map.of());
+        var old = new ReviewPracticeQueries.PracticeVersionFacts(1, 42, 2, "p", 1, null, "digest", 1, json.readTree("{}"));
+        when(practices.versions(1, Set.of(42L))).thenReturn(Map.of(42L, old));
         account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
 
         assertThat(authorization.authorized(facts, receipt(List.of(copy)), purpose))

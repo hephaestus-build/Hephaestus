@@ -57,6 +57,7 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, unclaimedId, Membership.WorkspaceRole.MEMBER);
         memberships.createMembership(workspace, otherId, Membership.WorkspaceRole.MEMBER);
         var thread = new SlackThread();
+        thread.setSlackTeamId("T1");
         thread.setWorkspaceId(workspace.getId());
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");

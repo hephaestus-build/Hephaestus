@@ -9,8 +9,9 @@ import org.jspecify.annotations.Nullable;
 /** A command found when a sync first stores a comment. The transaction still owns the comment. */
 @SourceControlContract
 public record SyncedReviewCommand(
-        IntegrationKind kind,
+        @ContentFree IntegrationKind kind,
         long workspaceId,
+        long connectionId,
         long pullRequestId,
         long providerId,
         long authorId,

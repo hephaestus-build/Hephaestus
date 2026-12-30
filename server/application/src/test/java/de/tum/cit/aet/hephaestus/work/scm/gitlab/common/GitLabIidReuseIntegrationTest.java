@@ -469,7 +469,8 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                     null,
                     null,
                     null,
-                    sameItemOnly);
+                    sameItemOnly,
+                    null);
         }
     }
 
@@ -824,7 +825,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 null, // syncParticipants
                 null, // milestone
                 GitLabHeadPipeline.NOT_CAPTURED,
-                null, // closingIssueNumbers
+                null, // closingIssues
                 null); // approvalRows
     }
 

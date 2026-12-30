@@ -1,5 +1,6 @@
 import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
@@ -12,28 +13,36 @@ const meta = preview.meta({
 
 const repoA: RepositoryInfo = {
 	id: 100,
-	name: "api",
-	nameWithOwner: "org/api",
-	htmlUrl: "https://github.com/org/api",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "100",
+		title: "org/api",
+		url: "https://github.com/org/api",
+	}),
 	hiddenFromContributions: false,
 };
 const repoB: RepositoryInfo = {
 	id: 101,
-	name: "web",
-	nameWithOwner: "org/web",
-	htmlUrl: "https://github.com/org/web",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.repository",
+		id: "101",
+		title: "org/web",
+		url: "https://github.com/org/web",
+	}),
 	hiddenFromContributions: false,
 };
 const bug: LabelInfo = {
 	id: 1,
-	name: "bug",
+	reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "1", title: "bug" }),
 	color: "d73a4a",
 	repository: repoA,
 };
 
 const child: TeamInfo = {
 	id: 2,
-	name: "Frontend",
+	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "2", title: "Frontend" }),
 	hidden: false,
 	membershipCount: 0,
 	repoPermissionCount: 0,
@@ -45,7 +54,7 @@ const child: TeamInfo = {
 
 const parent: TeamInfo = {
 	id: 1,
-	name: "Platform",
+	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "1", title: "Platform" }),
 	hidden: false,
 	membershipCount: 1,
 	repoPermissionCount: 1,
@@ -54,9 +63,14 @@ const parent: TeamInfo = {
 		{
 			id: 10,
 			login: "alice",
-			name: "Alice",
-			avatarUrl: "",
-			htmlUrl: "https://github.com/alice",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: "10",
+				nativeLabel: "alice",
+				title: "Alice",
+				url: "https://github.com/alice",
+			}),
 		},
 	],
 	repositories: [repoA],
@@ -71,7 +85,7 @@ export const Default = meta.story({
 		team: parent,
 		childrenMap,
 		displaySet,
-		getCatalogLabels: (repoId: number) => (repoId === 100 ? [bug] : []),
+		getCatalogLabels: (repo: RepositoryInfo) => (repo.id === 100 ? [bug] : []),
 		onToggleVisibility: fn(),
 		onToggleRepositoryVisibility: fn(),
 	},

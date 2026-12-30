@@ -41,7 +41,7 @@ class WorkOptionsPerToolTest extends BaseUnitTest {
 
         var controller = new WorkOptionsController(
                 mock(MemberWorkSources.class), new IntegrationManifestRegistry(List.of(editor, outline)), descriptors);
-        var chapter = controller.options(Set.of(QUILLROOM)).kinds().getFirst();
+        var chapter = controller.options(Map.of(QUILLROOM, List.of())).kinds().getFirst();
         assertThat(chapter.kind()).isEqualTo(DocumentEvents.DOCUMENT.value());
         assertThat(chapter.provider()).isEqualTo(QUILLROOM);
         assertThat(chapter.name().one()).isEqualTo("chapter");
@@ -51,7 +51,8 @@ class WorkOptionsPerToolTest extends BaseUnitTest {
                 .containsExactly(DocumentEvents.PUBLISHED.value(), DocumentEvents.UPDATED.value());
         assertThat(chapter.onWork()).isEmpty();
 
-        var document = controller.options(Set.of(outline.kind())).kinds().getFirst();
+        var document =
+                controller.options(Map.of(outline.kind(), List.of())).kinds().getFirst();
         assertThat(document.name().one()).isEqualTo("document");
         assertThat(document.events()).extracting(WorkEventDTO::key).contains(DocumentEvents.ARCHIVED.value());
     }

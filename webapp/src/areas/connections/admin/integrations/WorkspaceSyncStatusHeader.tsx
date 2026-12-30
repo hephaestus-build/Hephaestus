@@ -1,5 +1,8 @@
 import { ChevronDownIcon, DatabaseIcon, GaugeIcon, WebhookIcon, ZapOffIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode, useState } from "react";
+import type { SyncConnection } from "@/areas/connections/lib/live-connection";
+import { connectionScope } from "@/areas/connections/lib/settings";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import type { LoadState } from "@/lib/panel-state";
 
 import type {
@@ -33,6 +36,7 @@ import { hasText } from "@/lib/text";
 import {
 	freshnessTone,
 	isActiveSyncJob,
+	jobTypeLabel,
 	neverSyncedLabel,
 	nextRunLabel,
 	relativeTime,
@@ -267,6 +271,7 @@ function cancelControl(
 export interface WorkspaceSyncStatusHeaderProps {
 	/** The integration's name, for copy that has to name it ("No GitHub connection found"). */
 	label: string;
+	entry?: SyncConnection;
 	status?: ConnectionSyncStatus;
 	state: SyncHeaderState;
 	isConnectionActive: boolean;
@@ -287,18 +292,9 @@ export interface WorkspaceSyncStatusHeaderProps {
 	syncRun?: SyncRunReceiptProps;
 }
 
-/**
- * The connection plane: health, freshness and the controls that change them, for every integration.
- *
- * The headline row is one sentence — health badge, when the mirror last completed, when it will next
- * run — because that is the whole question this page is opened to answer. The freshness reading is
- * tinted against the connection's own cadence, so "4 hours ago" reads as fine on a six-hourly
- * schedule and as a missed run on an hourly one.
- *
- * Everything below it qualifies that sentence: diagnostics that explain a bad reading, the running
- * job's progress, and one trigger, with the rare backfill operation as a split-button menu item.
- */
+/** Shows health against the connection's own cadence. Only the server can offer a new sync. */
 export function WorkspaceSyncStatusHeader({
+	entry,
 	label,
 	status,
 	state,
@@ -312,7 +308,6 @@ export function WorkspaceSyncStatusHeader({
 	actions,
 	syncRun,
 }: WorkspaceSyncStatusHeaderProps) {
-	const now = useNow();
 	const [focusedCancelJobId, setFocusedCancelJobId] = useState<number>();
 	const followedJob = syncRun?.job;
 	const receipt = syncRun && <SyncRunReceipt {...syncRun} />;
@@ -320,6 +315,7 @@ export function WorkspaceSyncStatusHeader({
 
 	const cancelling = pendingCommand === "CANCEL";
 	const triggeringType = cancelling ? null : pendingCommand;
+	const management = isConnectionActive && !notEnabled ? actions : undefined;
 	const readError = state.status === "error" && (
 		<QueryErrorAlert
 			error={state.error}
@@ -333,7 +329,12 @@ export function WorkspaceSyncStatusHeader({
 		/>
 	);
 	if (state.status === "error" && (!followedJob || !status)) {
-		return <ConnectionCard receipt={receipt}>{readError}</ConnectionCard>;
+		return (
+			<ConnectionCard receipt={receipt}>
+				{readError}
+				{management}
+			</ConnectionCard>
+		);
 	}
 	if (state.status === "loading") {
 		// Mirrors the loaded layout — a headline line, a diagnostics row, a button row — so
@@ -350,21 +351,22 @@ export function WorkspaceSyncStatusHeader({
 							</div>
 						))}
 					</div>
-					<Skeleton className="h-8 w-40" />
+					{management ?? <Skeleton className="h-8 w-40" />}
 				</div>
 			</ConnectionCard>
 		);
 	}
 	if (!status) {
 		return (
-			<ConnectionCard receipt={receipt}>
-				<p className="text-sm text-muted-foreground">
-					No {label} connection found for this workspace.
-				</p>
-			</ConnectionCard>
+			<MissingStatus
+				entry={entry}
+				nextAction={nextAction}
+				label={label}
+				receipt={receipt}
+				management={management}
+			/>
 		);
 	}
-
 	const activeJob = activeSyncJob(status.activeJob, followedJob);
 	const cancel = cancelControl(
 		activeJob,
@@ -374,7 +376,7 @@ export function WorkspaceSyncStatusHeader({
 		state.status === "error",
 	);
 	const canBackfill = status.backfillSupported && onBackfill != null;
-	const offersSync = nextAction === "SYNC";
+	const offersSync = nextAction === "SYNC" && status.connectionState === "ACTIVE";
 	const isTriggerBusy = triggeringType != null || activeJob != null;
 	// A stopping job may be retried only as its own type: INITIAL is the server's to run, and a
 	// backfill is never replayed as a reconciliation.
@@ -386,17 +388,118 @@ export function WorkspaceSyncStatusHeader({
 			onRecover = onBackfill;
 		}
 	}
-	const nextRun = nextRunLabel(status.nextScheduledSyncAt, now);
-
 	return (
 		<ConnectionCard receipt={receipt}>
 			{readError}
+			<ItemReference to={status.reference} level="placed" interactive={false} />
+			<SyncDetails
+				status={status}
+				entry={entry}
+				enabled={!notEnabled}
+				running={activeJob?.status === "RUNNING"}
+				announce={!tracksRuns}
+			/>
+			<WorkspaceActiveJobProgress entry={entry} job={activeJob} />
+
+			{isConnectionActive &&
+				!notEnabled &&
+				(offersSync || cancel != null || management !== undefined) && (
+					<div className="flex flex-wrap items-center gap-2 pt-2">
+						{/* Sync / Backfill / Cancel act on one connection, so they read as one control. */}
+						{(offersSync || cancel != null) && (
+							<ButtonGroup>
+								{offersSync && (
+									<WorkspaceSyncNowButton
+										onClick={onSync}
+										triggeringType={triggeringType}
+										activeJob={activeJob}
+										disabled={state.status === "error"}
+										announce={!tracksRuns}
+										onRecover={onRecover}
+									/>
+								)}
+								{canBackfill && offersSync && (
+									<DropdownMenu>
+										<DropdownMenuTrigger
+											render={
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={isTriggerBusy || state.status === "error"}
+													aria-label="More sync options"
+												>
+													<ChevronDownIcon className="size-4" />
+												</Button>
+											}
+										/>
+										{/* The popup is anchored to a chevron, so it must opt out of the default
+								    trigger-width sizing or "Run backfill" lands in a 32px column. */}
+										<DropdownMenuContent align="end" className="w-auto min-w-40">
+											<DropdownMenuItem onSelect={onBackfill}>Run backfill</DropdownMenuItem>
+										</DropdownMenuContent>
+									</DropdownMenu>
+								)}
+								{cancel && (
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={cancel.disabled}
+										focusableWhenDisabled={tracksRuns}
+										tabIndex={cancel.tabIndex}
+										onFocus={() => setFocusedCancelJobId(tracksRuns ? cancel.jobId : undefined)}
+										onBlur={() => setFocusedCancelJobId(undefined)}
+										onClick={onCancel}
+									>
+										{cancel.label}
+									</Button>
+								)}
+							</ButtonGroup>
+						)}
+						{management !== undefined && <div className="ml-auto">{management}</div>}
+					</div>
+				)}
+		</ConnectionCard>
+	);
+}
+
+function ConnectionCard({ children, receipt }: { children: ReactNode; receipt?: ReactNode }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle render={<h2>Connection</h2>} />
+			</CardHeader>
+			<CardContent className="space-y-4">
+				{children}
+				{receipt}
+			</CardContent>
+		</Card>
+	);
+}
+function SyncDetails({
+	status,
+	entry,
+	enabled,
+	running,
+	announce,
+}: {
+	status: ConnectionSyncStatus;
+	entry?: SyncConnection;
+	enabled: boolean;
+	running: boolean;
+	announce: boolean;
+}) {
+	const now = useNow();
+	const nextRun = nextRunLabel(status.nextScheduledSyncAt, now);
+
+	return (
+		<>
+			{" "}
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-				{!notEnabled && (
+				{enabled && (
 					<WorkspaceConnectionHealthBadge
-						health={activeJob == null ? status.health : "SYNCING"}
+						health={running ? "SYNCING" : status.health}
 						synced={status.lastSuccessfulSyncAt != null}
-						announce={!tracksRuns}
+						announce={announce}
 					/>
 				)}
 				<p className="text-sm">
@@ -413,7 +516,7 @@ export function WorkspaceSyncStatusHeader({
 						   facts don't support — a fresh Slack workspace has no activated channels. */
 						<span className="text-muted-foreground">
 							{status.resourceCounts.total === 0
-								? "No resources to sync yet"
+								? `No ${connectionScope(entry).many} to sync yet`
 								: neverSyncedLabel(status.health)}
 						</span>
 					)}
@@ -425,80 +528,46 @@ export function WorkspaceSyncStatusHeader({
 					)}
 				</p>
 			</div>
-
 			<ConnectionDiagnostics status={status} />
-
-			<WorkspaceActiveJobProgress job={activeJob} />
-
-			{isConnectionActive && (offersSync || cancel != null || actions !== undefined) && (
-				<div className="flex flex-wrap items-center gap-2 pt-2">
-					{/* Sync / Backfill / Cancel act on one connection, so they read as one control. */}
-					{(offersSync || cancel != null) && (
-						<ButtonGroup>
-							{offersSync && (
-								<WorkspaceSyncNowButton
-									onClick={onSync}
-									triggeringType={triggeringType}
-									activeJob={activeJob}
-									disabled={state.status === "error"}
-									announce={!tracksRuns}
-									onRecover={onRecover}
-								/>
-							)}
-							{canBackfill && offersSync && (
-								<DropdownMenu>
-									<DropdownMenuTrigger
-										render={
-											<Button
-												variant="outline"
-												size="sm"
-												disabled={isTriggerBusy || state.status === "error"}
-												aria-label="More sync options"
-											>
-												<ChevronDownIcon className="size-4" />
-											</Button>
-										}
-									/>
-									{/* The popup is anchored to a chevron, so it must opt out of the default
-								    trigger-width sizing or "Run backfill" lands in a 32px column. */}
-									<DropdownMenuContent align="end" className="w-auto min-w-40">
-										<DropdownMenuItem onSelect={onBackfill}>Run backfill</DropdownMenuItem>
-									</DropdownMenuContent>
-								</DropdownMenu>
-							)}
-							{cancel && (
-								<Button
-									variant="outline"
-									size="sm"
-									disabled={cancel.disabled}
-									focusableWhenDisabled={tracksRuns}
-									tabIndex={cancel.tabIndex}
-									onFocus={() => setFocusedCancelJobId(tracksRuns ? cancel.jobId : undefined)}
-									onBlur={() => setFocusedCancelJobId(undefined)}
-									onClick={onCancel}
-								>
-									{cancel.label}
-								</Button>
-							)}
-						</ButtonGroup>
+			{status.lastJob?.status === "FAILED" && (
+				<p className="text-sm text-destructive">
+					Last {jobTypeLabel(status.lastJob.type).toLowerCase()} failed
+					{status.lastJob.finishedAt && (
+						<>
+							{" "}
+							<RelativeTime value={status.lastJob.finishedAt} />
+						</>
 					)}
-					{actions !== undefined && <div className="ml-auto">{actions}</div>}
-				</div>
+					{hasText(status.lastJob.errorSummary) && <> · {status.lastJob.errorSummary}</>}
+				</p>
 			)}
-		</ConnectionCard>
+		</>
 	);
 }
 
-function ConnectionCard({ children, receipt }: { children: ReactNode; receipt?: ReactNode }) {
+function MissingStatus({
+	entry,
+	nextAction,
+	label,
+	receipt,
+	management,
+}: Pick<WorkspaceSyncStatusHeaderProps, "entry" | "nextAction" | "label"> & {
+	receipt?: ReactElement;
+	management?: ReactElement;
+}) {
+	const missing =
+		entry?.connectionId === undefined
+			? `No ${label} connection found for this workspace.`
+			: "Sync status unavailable";
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle render={<h2>Connection</h2>} />
-			</CardHeader>
-			<CardContent className="space-y-4">
-				{children}
-				{receipt}
-			</CardContent>
-		</Card>
+		<ConnectionCard receipt={receipt}>
+			{entry && nextAction !== "RECONNECT" && (
+				<ItemReference to={entry.reference} level="placed" interactive={false} />
+			)}
+			<p className="text-sm text-muted-foreground">
+				{entry?.connectionState === "DISCONNECTED" ? `${label} is disconnected.` : missing}
+			</p>
+			{management}
+		</ConnectionCard>
 	);
 }

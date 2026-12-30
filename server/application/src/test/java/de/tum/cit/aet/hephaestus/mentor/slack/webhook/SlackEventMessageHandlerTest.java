@@ -65,6 +65,21 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportAFileOnAMinimizedQuestionWithoutReceivingTheFile() {
+        handle(dmHandler, ProviderEvents.event("slack.T1.U1.message_im", """
+            {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D1","user":"U1",
+             "ts":"100.2","text":"help","has_files":true}}
+            """));
+        verify(conversationService)
+                .handleDm(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.DirectMessage("help", "100.2", "100.2", true)),
+                        any());
+    }
+
+    @Test
     void dmMessageWithoutThreadTsFallsBackToMessageTs() {
         handle(
                 dmHandler,
@@ -148,7 +163,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 dmHandler,
                 ProviderEvents.event(
                         "slack.T1.C1.event",
-                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"new words\",\"ts\":\"100.2\",\"edited\":{\"user\":\"U1\",\"ts\":\"100.9\"}}}}"));
+                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"new"
+                                + " words\",\"ts\":\"100.2\",\"edited\":{\"user\":\"U1\",\"ts\":\"100.9\"}}}}"));
 
         verify(conversationService)
                 .replyAfterEdit(

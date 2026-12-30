@@ -4,15 +4,13 @@ import { DocLink } from "@/components/patterns/details/DocLink";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { REPOSITORY_URL } from "@/lib/source-links";
+import { BUG_REPORT_URL } from "@/lib/source-links";
 
 import { publishedOutline } from "./lib/document-outline";
 import type { LegalContentState } from "./lib/legal";
 import { OperatorNotice } from "./OperatorDocument";
 import { OperatorText, type SiteReader } from "./OperatorText";
 import { SiteDocument } from "./SiteDocument";
-
-const NEW_ISSUE = `${REPOSITORY_URL}/issues/new?template=bug.yml`;
 
 export interface AccessibilityPageProps {
 	reader: SiteReader;
@@ -69,7 +67,7 @@ export function AccessibilityPage({ reader, state }: AccessibilityPageProps) {
 					including in screenshots.
 				</p>
 				<p>
-					<InlineLink tone="prose" external href={NEW_ISSUE}>
+					<InlineLink tone="prose" external href={BUG_REPORT_URL}>
 						Open a public issue on GitHub
 					</InlineLink>
 				</p>

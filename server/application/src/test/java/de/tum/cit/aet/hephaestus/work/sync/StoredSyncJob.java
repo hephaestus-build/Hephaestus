@@ -9,9 +9,9 @@ public record StoredSyncJob(SyncRequests requests, SyncJobService jobs, Transact
     public void run(SyncJobRequest request, Consumer<SyncJobHandle> body) {
         var job = requests.request(request, null).orElseThrow();
         var claim = transactions.execute(status -> {
-            requests.holdActiveSource(request.workspaceId(), request.connectionId());
+            var source = requests.holdActiveSource(request.workspaceId(), request.connectionId());
             requests.refuseWhileProviderSuspends(request.workspaceId(), request.connectionId());
-            return jobs.claim(job.getId());
+            return jobs.claim(job.getId(), source.generation());
         });
         jobs.runClaimed(Objects.requireNonNull(claim), body);
     }

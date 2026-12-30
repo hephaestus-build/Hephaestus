@@ -18,7 +18,7 @@
   "conversation.stage.slack": "Reading your team’s Slack…",
   "conversation.stage.thinking": "Thinking…",
   "conversation.stage.unknown": "Working…",
-  "conversation.stage.work": "Reading your pull requests and issues…",
+  "conversation.stage.work": "Reading your work and issues…",
   "host.review.no-observations.cancelled": "The review was cancelled before it recorded an observation.",
   "host.review.no-observations.complete": "This review has no observations to show.",
   "host.review.no-observations.failed": "The review failed before it recorded an observation.",

@@ -104,6 +104,18 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     }
 
     @Test
+    void admitsOnlyTheRenameActionForAnInstallationTarget() throws Exception {
+        ObjectNode payload = (ObjectNode) fixture("installation_target.json");
+        var headers = Map.of("X-GitHub-Event", "installation_target");
+        payload.put("action", "ReNaMeD");
+        assertThat(deriver.read(payload, headers).subject()).isEqualTo("github.?.?.installation_target");
+        payload.put("action", "unknown_action");
+        assertThatIllegalArgumentException().isThrownBy(() -> deriver.read(payload, headers));
+        payload.remove("action");
+        assertThatIllegalArgumentException().isThrownBy(() -> deriver.read(payload, headers));
+    }
+
+    @Test
     void shouldKeepAnInstallationEventInTheOneOrderWhenItsPayloadNamesTheOrganization() throws Exception {
         ObjectNode payload = (ObjectNode) fixture("installation_target.json");
         payload.putObject("organization").put("login", "acme");

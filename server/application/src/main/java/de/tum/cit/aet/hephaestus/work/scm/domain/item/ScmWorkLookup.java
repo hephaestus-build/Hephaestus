@@ -43,15 +43,15 @@ public class ScmWorkLookup {
     private final MeterRegistry meters;
 
     /** A failed provider read leaves capture to report the gap from the mirror. */
-    void readDiscussion(long workspaceId, IntegrationKind kind, ScmDiscussionSource.Target target) {
+    void readDiscussion(long workspaceId, long connectionId, IntegrationKind kind, ScmDiscussionSource.Target target) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A discussion is fetched only outside a database transaction");
         ScmDiscussionRead read;
         try {
             read = discussions.stream()
-                    .filter(source -> source.kind() == kind)
+                    .filter(source -> source.kind().equals(kind))
                     .findFirst()
-                    .map(source -> source.read(workspaceId, target))
+                    .map(source -> source.read(workspaceId, connectionId, target))
                     .orElse(ScmDiscussionRead.of(Outcome.NOT_ADMITTED));
         } catch (RuntimeException failure) {
             read = ScmDiscussionRead.failed(failure);

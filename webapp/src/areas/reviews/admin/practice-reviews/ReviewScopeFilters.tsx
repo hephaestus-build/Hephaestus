@@ -1,5 +1,9 @@
 import { XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import type { ProviderReference, WorkOption } from "@/api/types.gen";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
+import { useWorkOptions } from "@/lib/work-options";
 
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
@@ -8,7 +12,7 @@ import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilt
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { fromDateRange, toDateRange } from "@/lib/date-range-search";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { workKindFilterLabel } from "@/lib/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 
 import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";
@@ -68,6 +72,8 @@ export interface ScopeRecordFilter {
 	facet: "review" | "item" | "result";
 	/** Its name, once read; until then the kind of record stands in. */
 	name: string | undefined;
+	reference?: ProviderReference;
+	time?: string;
 }
 
 const RECORD_TITLES: Record<ScopeRecordFilter["facet"], string> = {
@@ -92,6 +98,7 @@ interface ScopePill {
 	facet: ScopeFacet;
 	title: string;
 	value: string;
+	content?: ReactNode;
 	onClear: () => void;
 }
 
@@ -239,10 +246,20 @@ function ScopePills({
 		facet: record.facet,
 		title: RECORD_TITLES[record.facet],
 		value: record.name ?? RECORD_UNNAMED[record.facet],
+		content: record.reference && (
+			<>
+				<ItemReference
+					to={record.reference}
+					level={record.facet === "review" ? "short" : "placed"}
+					interactive={false}
+				/>
+				{record.time !== undefined && <> · {record.time}</>}
+			</>
+		),
 		onClear: () => onChange({ reviewId: undefined, resultId: undefined, itemId: undefined }),
 	};
 	const referencePills = [
-		...referenceScopePills(scope, onChange),
+		...referenceScopePills(scope, onChange, useWorkOptions()),
 		...(recordPill ? [recordPill] : []),
 	];
 	const notApplied = [...pills, ...referencePills].filter((pill) => !applies.includes(pill.facet));
@@ -255,6 +272,7 @@ function ScopePills({
 						key={pill.key}
 						label={pill.title}
 						value={pill.value}
+						content={pill.content}
 						onClear={pill.onClear}
 					/>
 				))}
@@ -345,14 +363,17 @@ function scopePills(
 function referenceScopePills(
 	scope: ReviewScope,
 	onChange: (patch: Partial<ReviewScope>) => void,
+	options: readonly WorkOption[],
 ): ScopePill[] {
 	const pills: ScopePill[] = [];
 	if (scope.itemKind !== undefined) {
+		const value = workKindFilterLabel(scope.itemKind, options);
 		pills.push({
 			key: "kind",
 			facet: "kind",
 			title: "Kind",
-			value: itemKindLabel(scope.itemKind, 2),
+			value,
+			content: <WorkTypeLabel itemKind={scope.itemKind} label={value} />,
 			onClear: () => onChange({ itemKind: undefined }),
 		});
 	}
@@ -370,7 +391,7 @@ function referenceScopePills(
 
 /** A part of the scope that this list cannot filter by, kept for the next tab. */
 function NotAppliedScopePill({
-	pill: { title, value, onClear },
+	pill: { title, value, content, onClear },
 	note,
 }: {
 	pill: ScopePill;
@@ -381,7 +402,7 @@ function NotAppliedScopePill({
 		<ButtonGroup aria-label={shown}>
 			<ButtonGroupText className="min-w-0 flex-col items-start justify-center gap-0 text-muted-foreground sm:max-w-sm sm:flex-row sm:items-center sm:gap-2">
 				<span className="max-w-full truncate" title={shown}>
-					{shown}
+					{title}: {content ?? value}
 				</span>
 				<span className="shrink-0 text-xs">{note}</span>
 			</ButtonGroupText>

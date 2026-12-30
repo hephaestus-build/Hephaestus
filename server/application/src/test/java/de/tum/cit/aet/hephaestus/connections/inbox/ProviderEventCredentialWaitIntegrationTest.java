@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -44,7 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -110,9 +111,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
     void shouldKeepTheEventUnspentUntilTheProviderAcceptsACredential(IntegrationKind kind) {
         var connection = connected(kind);
         long event = stored(connection, "first");
@@ -136,6 +135,55 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         assertThat(again.failures()).isZero();
         assertThat(row(event)).containsEntry("waits", false);
         assertThat(store.complete(event, again.leaseEpoch())).isTrue();
+    }
+
+    @Test
+    void shouldKeepTheSameDeliveryIndependentForTwoConnectionsOnOneServer() {
+        var first = connected(IntegrationKind.GITLAB);
+        var second = new Connection(
+                first.getWorkspaceId(),
+                IntegrationKind.GITLAB,
+                new GitLabConfig("https://gitlab.example.org", 99L, null));
+        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
+        connections.saveAndFlush(second);
+        long waiting = stored(first, "shared");
+        refuse(first);
+        failures.handleFailure(claim(waiting), unauthorized());
+        var peer = arrival(second, "shared", "other");
+        assertThat(store.store(List.of(peer))).isOne();
+        assertThat(store.store(List.of(peer))).isZero();
+        var leased = claim().orElseThrow();
+        assertThat(leased.event().details().connectionId()).isEqualTo(second.getId());
+        transactions.executeWithoutResult(status ->
+                events.endForDisconnect(first.getWorkspaceId(), first.getKind().path(), first.getId()));
+        assertThat(row(waiting)).containsEntry("state", "DONE");
+        assertThat(store.complete(leased.id(), leased.leaseEpoch())).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"QUEUED", "LEASED", "DONE"})
+    void shouldKeepAnUnassignedReceiptEffectiveAfterUpgrade(String state) {
+        var source = connected(IntegrationKind.GITLAB);
+        var delivery = arrival(source, "before-upgrade", "none/0");
+        var receipt = store.row(delivery, null);
+        long id;
+        if ("DONE".equals(state)) {
+            id = Objects.requireNonNull(transactions.execute(
+                    status -> events.storeHandled(receipt).orElseThrow().getId()));
+        } else {
+            id = stored(source, "before-upgrade");
+            if ("LEASED".equals(state)) claim(id);
+        }
+        assertThat(jdbc.update(
+                        "UPDATE provider_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
+                        source.getWorkspaceId(),
+                        id))
+                .isOne();
+        assertThat(store.store(List.of(delivery))).isZero();
+        transactions.executeWithoutResult(
+                status -> assertThat(events.storeHandled(receipt)).isEmpty());
+        assertThat(store.store(List.of(arrival(source, "new-delivery", "none/0"))))
+                .isOne();
     }
 
     @Test
@@ -345,11 +393,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         var busy = connected(IntegrationKind.GITLAB);
         jdbc.update("""
                 INSERT INTO provider_event
-                  (workspace_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures,
+                  (workspace_id, connection_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures,
                    lease_epoch, credential_wait_started_at, received_at, available_at)
-                SELECT ?, 'gitlab', 'gitlab.?connection.7.note', NULL, 'busy:' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0,
+                SELECT ?, ?, 'gitlab', 'gitlab.?connection.7.note', NULL, 'busy:' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0,
                        1, now(), now() - interval '1 day', now() - interval '1 day' FROM generate_series(1, 3000) n
-                """, busy.getWorkspaceId());
+                """, busy.getWorkspaceId(), busy.getId());
         refuse(busy);
         jdbc.execute("ANALYZE provider_event");
         LoggerFactory.getLogger(getClass())
@@ -413,7 +461,8 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 99L,
                 connection.getLifecycleGeneration());
-        var details = new ProviderEvent.Details(sender.serverUrl(), sender, List.of(), Map.of("traceparent", "parent"));
+        var details = new ProviderEvent.Details(
+                sender.serverUrl(), sender, List.of(), Map.of("traceparent", "parent"), sender.connectionId());
         var delivery = new Arrival(
                 sender.workspaceId(),
                 IntegrationKind.GITLAB,
@@ -523,11 +572,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection(long workspaceId, IntegrationKind kind) {
-        ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubPatConfig(null);
-            case GITLAB -> new GitLabConfig("https://gitlab.example.org", 42L, null);
-            case SLACK -> new SlackConfig("T" + workspaceId, "Slack", null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
+        ConnectionConfig config = switch (kind.name()) {
+            case "GITHUB" -> new GitHubPatConfig(null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.example.org", 42L, null);
+            case "SLACK" -> new SlackConfig("T" + workspaceId, "Slack", null);
+            case "OUTLINE" -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
             default -> throw new IllegalArgumentException(kind.name());
         };
         var connection = new Connection(workspaceId, kind, config);
@@ -583,11 +632,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Arrival arrival(Connection connection, String delivery, String item) {
-        String subject = switch (connection.getKind()) {
-            case GITHUB -> "github.acme.repo.issues";
-            case GITLAB -> "gitlab.?connection.7.note";
-            case SLACK -> "slack.T1.D9.message_im";
-            case OUTLINE -> "outline.subscription.documents~update";
+        String subject = switch (connection.getKind().name()) {
+            case "GITHUB" -> "github.acme.repo.issues";
+            case "GITLAB" -> "gitlab.?connection.7.note";
+            case "SLACK" -> "slack.T1.D9.message_im";
+            case "OUTLINE" -> "outline.subscription.documents~update";
             default -> throw new IllegalArgumentException(connection.getKind().name());
         };
         return new Arrival(
@@ -596,9 +645,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 subject,
                 delivery,
                 false,
-                connection.getKind() == IntegrationKind.SLACK
-                        ? ProviderEvents.details("message:" + item)
-                        : ProviderEvents.details(),
+                new ProviderEvent.Details(
+                        null,
+                        null,
+                        IntegrationKind.SLACK.equals(connection.getKind()) ? List.of("message:" + item) : List.of(),
+                        Map.of(),
+                        connection.getId()),
                 "{}".getBytes(StandardCharsets.UTF_8));
     }
 
@@ -628,7 +680,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
                 .tag("provider", kind.path())

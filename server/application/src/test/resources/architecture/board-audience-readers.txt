@@ -15,6 +15,7 @@ AnswerSourceRepository#goalsOf ALL_ROWS AGGREGATE_NO_TEXT the sources of a conve
 AnswerSourceRepository#hasErasedEntry ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 BoardReviewExportRepository#findObservations ALL_ROWS OWN_EXPORT_E2 the person's own export: the results of the board reviews that the account asked for (decision E2)
 BoardReviewExportRepository#findProblems ALL_ROWS OWN_EXPORT_E2 the person's own export: the problems of those results (decision E2)
+BoardReviewOutputRepository#findByWorkspaceIdAndReviewIdAndId ONE_REVIEW BoardReviewReads checks the board key, review, item version and readable result before opening the citation
 BoardReviewOutputRepository#findNewest ONE_REVIEW BoardReviewReads reads the results of a review of the board whose key the member showed
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ConversationEntryRepository#findRedactionTargets ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
@@ -138,6 +139,7 @@ ResearchFeedbackRepository#idsInWindow ALL_ROWS NEVER_BOARD the research export 
 ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; a board review has no feedback row
 ResultFeedbackRepository#ownCopies CHECKED_IN_JAVA ResultFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
 ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the text_source trigger keeps it on the result's side
+ResultFeedbackRepository#summary CHECKED_IN_JAVA OpenEvidence checks the developer and the admitted result. ResultCommentQuery checks withdrawal and basis before it returns the summary.
 ResultHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads

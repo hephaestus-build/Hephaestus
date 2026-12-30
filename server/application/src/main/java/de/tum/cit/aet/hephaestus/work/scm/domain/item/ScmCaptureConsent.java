@@ -99,7 +99,7 @@ public class ScmCaptureConsent {
     public void requireContributors(Collection<Contributor> subjects) {
         var people = distinct(subjects);
         // A refused capture copies nobody's words, so nobody is recorded before each person is asked.
-        if (people.stream().anyMatch(subject -> decision(subject) != Decision.PERMITTED)) throw withheld();
+        if (people.stream().anyMatch(subject -> !permitsChange(subject))) throw withheld();
         people.forEach(subject -> copies.recordWriter(subject.copy()));
     }
 
@@ -125,6 +125,14 @@ public class ScmCaptureConsent {
     }
 
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
+    public boolean mayRead(User user, IdentityProviderLookup.Provider provider) {
+        return provider.id() == user.getProviderId() && mayRead(Contributor.of(user, provider));
+    }
+
+    boolean permitsChange(Contributor contributor) {
+        return decision(contributor) == Decision.PERMITTED;
+    }
+
     boolean mayRead(Contributor contributor) {
         var decision = decision(contributor);
         return decision == Decision.PERMITTED || decision == Decision.BLOCKED;

@@ -39,6 +39,7 @@ const citation = (path: string): EvidenceCitation => ({
 	startLine: 1,
 	endLine: 1,
 	quote: "return null;",
+	piece: null,
 	verification: null,
 });
 
@@ -74,7 +75,7 @@ describe("ReviewResultRow", () => {
 		});
 
 		expect(keyWarning).not.toHaveBeenCalled();
-		expect(screen.getAllByText("config.ts")).toHaveLength(2);
+		expect(screen.getAllByRole("figure", { name: "src/config.ts:1" })).toHaveLength(2);
 		screen.getByText("const timeout = 30;");
 	});
 

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.List;
@@ -52,7 +51,7 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     @Test
     void issuePersistsRow() {
         when(repository.existsById("abc")).thenReturn(false);
-        when(workspaces.beginConnection(7L)).thenReturn(new Workspace());
+        when(workspaces.beginConnection(7L)).thenReturn(new WorkspaceRoots.LockedRoot(null));
         when(connections.findByWorkspaceIdAndKind(7L, IntegrationKind.GITHUB)).thenReturn(List.of());
 
         store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"), 5L);

@@ -1,21 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import java.util.List;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,16 +27,13 @@ class WorkReadAccessTest extends BaseUnitTest {
     private static final long PULL_REQUEST = 51;
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ScanScopes scopes = mock(ScanScopes.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
-    private final WorkReadAccess access = new WorkReadAccess(items, scopes, repositories);
+    private final WorkReadAccess access = new WorkReadAccess(items, repositories);
 
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        when(scopes.contains(new ItemKind("scm.repository"))).thenReturn(true);
         item(REPOSITORY_ITEM, "scm.repository", REPOSITORY, null);
-        when(repositories.confirmedForAll(eq(WORKSPACE), any(), any())).thenReturn(Set.of());
     }
 
     @Test
@@ -47,14 +42,40 @@ class WorkReadAccessTest extends BaseUnitTest {
 
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
 
-        when(repositories.confirmedForAll(eq(WORKSPACE), eq(Set.of(REPOSITORY)), any()))
-                .thenAnswer(
-                        call -> call.<Supplier<List<Long>>>getArgument(2).get().equals(List.of(READER))
-                                ? Set.of(REPOSITORY)
-                                : Set.of());
+        when(repositories.proof(WORKSPACE, 23L, REPOSITORY, READER))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "monitor")));
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isTrue();
         assertThat(access.permits(WORKSPACE, REPOSITORY_ITEM, READER)).isTrue();
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, OTHER_READER)).isFalse();
+    }
+
+    @Test
+    void shouldRequireTheGrantOnTheConnectionThatImportedTheWork() {
+        var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, null, 23L, "github");
+        var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 23L, "github");
+        when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
+        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
+        var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
+        when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
+        when(repositories.confirmedByConnection(WORKSPACE, READER)).thenReturn(Map.of(22L, Set.of(REPOSITORY)));
+        assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
+        assertThat(access.readable(WORKSPACE, ids, READER)).isEmpty();
+
+        when(repositories.confirmedByConnection(WORKSPACE, READER)).thenReturn(Map.of(23L, Set.of(REPOSITORY)));
+        assertThat(access.readable(WORKSPACE, ids, READER)).containsExactlyInAnyOrderElementsOf(ids);
+    }
+
+    @Test
+    void shouldRejectACycleAndAParentFromAnotherImport() {
+        item(PULL_REQUEST, "scm.pull_request", 9, REPOSITORY_ITEM);
+        when(repositories.proof(WORKSPACE, 22L, REPOSITORY, READER))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "monitor")));
+        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 22L, "github")));
+        assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
+
+        item(REPOSITORY_ITEM, "scm.pull_request_review", 10, PULL_REQUEST);
+        assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
     }
 
     @Test
@@ -74,6 +95,6 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, null)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, null, 23L, "github")));
     }
 }

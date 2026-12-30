@@ -1,4 +1,4 @@
-import type { ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
+import type { CitationSide, ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
 import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
@@ -64,6 +64,7 @@ export interface WorkComment {
 	 */
 	kind: string;
 	path?: string;
+	side?: CitationSide;
 	startLine?: number;
 	endLine?: number;
 	/** The practices its feedback named, by name; empty when only part of it was posted. */
@@ -81,11 +82,10 @@ export type ReviewContext =
 	| { status: "server-too-old"; instanceHost: string; serverVersion?: string; oldestServer: string }
 	| { status: "signed-out"; instanceHost: string }
 	| { status: "consent-required"; instanceHost: string; webAppUrl: string }
-	| { status: "not-found"; instanceHost: string; workLabel: string }
+	| { status: "not-found"; instanceHost: string }
 	| {
 			status: "choose-workspace";
 			instanceHost: string;
-			workLabel: string;
 			candidates: WorkspaceChoice[];
 			/** As {@link ReadyContext.unavailable}. */
 			unavailable: WorkspaceChoice[];

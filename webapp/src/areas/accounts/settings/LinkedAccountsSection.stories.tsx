@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -8,6 +9,13 @@ import { LinkedAccountsSection } from "./LinkedAccountsSection";
 
 const github: IdentityView = {
 	id: 1,
+	reference: exampleReference({
+		kind: "account",
+		id: "1",
+		provider: "GITHUB",
+		title: "The Octocat",
+		nativeLabel: "octocat",
+	}),
 	providerType: "GITHUB",
 	use: "SIGN_IN",
 	subject: "12345",
@@ -18,6 +26,14 @@ const github: IdentityView = {
 
 const gitlab: IdentityView = {
 	id: 2,
+	reference: exampleReference({
+		kind: "account",
+		id: "2",
+		provider: "GITLAB",
+		title: "Tux",
+		nativeLabel: "tux",
+		host: "gitlab.com",
+	}),
 	providerType: "GITLAB",
 	use: "SIGN_IN",
 	subject: "67890",
@@ -28,6 +44,14 @@ const gitlab: IdentityView = {
 
 const outline: IdentityView = {
 	id: 3,
+	reference: exampleReference({
+		kind: "account",
+		id: "3",
+		provider: "OUTLINE",
+		title: "Octo Docs",
+		nativeLabel: "octocat",
+		host: "outline.acme.test",
+	}),
 	providerType: "OUTLINE",
 	use: "LINK_ONLY",
 	subject: "o-1",
@@ -37,6 +61,12 @@ const outline: IdentityView = {
 
 const slack: IdentityView = {
 	id: 4,
+	reference: exampleReference({
+		kind: "account",
+		id: "4",
+		provider: "SLACK",
+		title: "Octo in Slack",
+	}),
 	providerType: "SLACK",
 	use: "LINK_ONLY",
 	subject: "U-1",
@@ -155,8 +185,10 @@ export const MultipleIdentities = meta.story({
 				throw new Error("Missing connected account");
 			}
 			const padding = Number.parseFloat(getComputedStyle(row).paddingInlineEnd);
-			await expect(action.getBoundingClientRect().right).toBeCloseTo(
-				row.getBoundingClientRect().right - padding,
+			const edge = row.getBoundingClientRect().right - padding;
+			// A fractional grid track can round to the next Chromium layout unit.
+			await expect(Math.abs(action.getBoundingClientRect().right - edge)).toBeLessThanOrEqual(
+				1 / 64,
 			);
 		}
 		await expect(canvas.queryByText(/only way to sign in/u)).toBeNull();
@@ -188,8 +220,8 @@ export const OnlySignInBesideLinkOnly = meta.story({
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText(/only way to sign in/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Disconnect Octo Docs" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Disconnect The Octocat/u })).toBeNull();
+		await expect(canvas.getByRole("button", { name: /^Disconnect Octo Docs/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Octo in Slack" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await expect(args.onUnlink).toHaveBeenCalledWith(4);
@@ -200,15 +232,24 @@ export const UnknownIdentity = meta.story({
 	args: {
 		identities: [
 			github,
-			{ id: 8, providerType: "UNKNOWN", subject: "8", displayName: "Old account" },
+			{
+				id: 8,
+				providerType: "RETIRED",
+				reference: { availability: "UNAVAILABLE" },
+				subject: "8",
+				displayName: "Old account",
+			},
 		],
 		providers: [githubProvider],
 		linkedProviders: [githubLinked],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Old account" }));
-		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Old account?" });
+		await expect(canvas.queryByRole("button", { name: /^Disconnect The Octocat/u })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect unavailable account" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Disconnect unavailable account?",
+		});
+		await expect(canvas.queryByText("Old account")).toBeNull();
 		await expect(dialog).not.toHaveTextContent(/sign in|attributing/iu);
 	},
 });
@@ -256,7 +297,20 @@ export const ConnectFigma = meta.story({
 /** Figma is the only sign-in method. */
 export const OnlyFigma = meta.story({
 	args: {
-		identities: [{ id: 5, providerType: "FIGMA", use: "SIGN_IN", subject: "private-subject" }],
+		identities: [
+			{
+				id: 5,
+				providerType: "FIGMA",
+				reference: exampleReference({
+					kind: "account",
+					id: "5",
+					provider: "FIGMA",
+					title: "Figma",
+				}),
+				use: "SIGN_IN",
+				subject: "private-subject",
+			},
+		],
 		providers: [],
 	},
 	play: async ({ canvas }) => {
@@ -274,6 +328,12 @@ export const ConnectedFigma = meta.story({
 			github,
 			{
 				id: 5,
+				reference: exampleReference({
+					kind: "account",
+					id: "5",
+					provider: "FIGMA",
+					title: "Figma",
+				}),
 				providerType: "FIGMA",
 				use: "SIGN_IN",
 				subject: "private-subject",
@@ -284,7 +344,7 @@ export const ConnectedFigma = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: "Disconnect Figma" });
-		canvas.getByText("Figma");
+		await expect(canvas.getAllByText("Figma").length).toBeGreaterThan(0);
 		canvas.getByText(/^Connected (?!accounts)/u);
 		await expect(canvas.queryByText("private-subject")).not.toBeInTheDocument();
 	},
@@ -331,6 +391,13 @@ export const OneOutlineOfTwoConnected = meta.story({
 
 const schoolLogin: IdentityView = {
 	id: 5,
+	reference: exampleReference({
+		kind: "account",
+		id: "5",
+		provider: "OIDC",
+		title: "School Login",
+		host: "login.school.test",
+	}),
 	providerType: "OIDC",
 	use: "SIGN_IN",
 	subject: "3f6c2a1e-9b1d-4f0e-a2c4-5d6e7f8a9b0c",
@@ -362,7 +429,7 @@ export const SingleSignOnBesideGitHub = meta.story({
 		linkedProviders: [githubLinked, schoolLoginLinked],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Disconnect The Octocat" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Disconnect The Octocat/u })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Disconnect School Login" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Connect Staff Login" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Connect School Login" })).toBeNull();
@@ -374,7 +441,18 @@ export const SingleSignOnWithoutItsProvider = meta.story({
 	args: {
 		identities: [
 			github,
-			{ id: 5, providerType: "OIDC", use: "SIGN_IN", subject: schoolLogin.subject },
+			{
+				id: 5,
+				providerType: "OIDC",
+				reference: exampleReference({
+					kind: "account",
+					id: "5",
+					provider: "OIDC",
+					title: "Single sign-on",
+				}),
+				use: "SIGN_IN",
+				subject: schoolLogin.subject,
+			},
 		],
 		providers: [githubProvider],
 		linkedProviders: [githubLinked, schoolLoginLinked],
@@ -438,5 +516,34 @@ export const ErrorState = meta.story({
 		canvas.getByText(/we could not load your connected accounts/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();
+	},
+});
+
+/** A matching login on a second server still identifies a different account. */
+export const SameLoginOnTwoServers = meta.story({
+	args: {
+		identities: [
+			gitlab,
+			{
+				...gitlab,
+				id: 7,
+				reference: exampleReference({
+					kind: "account",
+					id: "7",
+					provider: "GITLAB",
+					host: "git.example.org",
+					title: "Tux",
+					nativeLabel: "tux",
+				}),
+			},
+		],
+		providers: [],
+	},
+	play: async ({ canvas, args, userEvent: interaction }) => {
+		await interaction.click(
+			canvas.getByRole("button", { name: /^Disconnect .*git\.example\.org/u }),
+		);
+		await interaction.click(await screen.findByRole("button", { name: "Disconnect" }));
+		await expect(args.onUnlink).toHaveBeenCalledWith(7);
 	},
 });

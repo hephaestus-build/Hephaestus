@@ -11,4 +11,5 @@ public record InstallationData(
         @Nullable String accountLogin,
         GitHubAccountType accountType,
         @Nullable String avatarUrl,
-        List<FirstRepository> repositories) {}
+        List<FirstRepository> repositories,
+        @Nullable String managementUrl) {}

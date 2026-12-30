@@ -17,7 +17,8 @@ import {
 	type SessionRecord,
 	SessionStore,
 } from "~/background/session";
-import { workspaceSites } from "~/background/site-access";
+import { siteAccessEntries } from "~/background/site-access";
+import { codeReference, site } from "~/testing/references";
 import { required } from "~/testing/required";
 
 vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
@@ -80,11 +81,16 @@ function itemRef(id: string): ItemRef {
 	return {
 		id,
 		kind: "scm.pull_request",
-		provider: "GITHUB",
-		label: `#${id}`,
-		title: "Add login",
-		url: `https://github.com/octo/app/pull/${id}`,
-		container: "octo/app",
+		reference: codeReference({
+			id: "pr-1",
+			kind: "scm.pull_request",
+			provider: "GITHUB",
+			host: "github.com",
+			nativeLabel: "#16",
+			title: "Add login",
+			url: "https://github.com/octo/app/pull/16",
+			path: "octo/app",
+		}),
 	};
 }
 
@@ -186,39 +192,26 @@ describe("credential lineage across an instance change", () => {
 		expect(sent.slice(revokesOfA)).toStrictEqual([]);
 	});
 
-	it("reads a workspace without a Git login and requests site access only for the connected workspace", async () => {
+	it("reads the sites of all workspaces in one request, without a Git login", async () => {
 		const { store } = worker({ generation: 1, epoch: 1, credentials: family(A, "a") });
-		const course = { workspaceSlug: "course", displayName: "Course", status: "ACTIVE" };
+		const course = { workspaceSlug: "course", displayName: "Course", status: "ACTIVE", sites: [] };
+		const reference = site("GITHUB", "github.com");
 		const team = {
 			workspaceSlug: "team",
 			displayName: "Team",
 			status: "ACTIVE",
-			providerType: "GITHUB",
-			accountLogin: "team",
+			sites: [reference],
 		};
-		const responses = new Map<string, unknown>([
-			["/api/workspaces", [course, team]],
-			["/api/workspaces/course", course],
-			["/api/workspaces/team", team],
-		]);
-		const sent = recordFetch(async (request) =>
-			json(required(responses.get(new URL(request.url).pathname))),
-		);
+		const sent = recordFetch(async () => json([course, team]));
 		const api = required(AuthenticatedApi.fromSnapshot(await store.snapshot(), store));
-		await expect(api.workspace("course")).resolves.toMatchObject(course);
-		await expect(workspaceSites(api)).resolves.toStrictEqual([
+		expect(siteAccessEntries(await api.workspaces(), [])).toStrictEqual([
 			{
-				slug: "team",
-				displayName: "Team",
-				providerType: "GITHUB",
-				siteOrigin: "https://github.com",
+				origin: "https://github.com",
+				sources: [{ reference, workspaces: ["Team"] }],
+				granted: false,
 			},
 		]);
-		expect(sent.map((request) => request.path)).toStrictEqual([
-			"/api/workspaces/course",
-			"/api/workspaces",
-			"/api/workspaces/team",
-		]);
+		expect(sent.map((request) => request.path)).toStrictEqual(["/api/workspaces"]);
 	});
 
 	it("goes to the issuer of the stored family, not to a newer configuration", async () => {

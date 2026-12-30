@@ -65,67 +65,45 @@ describe("trend comparison sentence", () => {
 describe("practice trend copy", () => {
 	it("calls a settled standing from fewer than three pieces of work an early read", () => {
 		expect(
-			explainStanding(
-				"STRENGTH",
-				"practice",
-				support({ standingWork: 1, reviewedWork: 1 }),
-				"GITHUB",
-			),
+			explainStanding("STRENGTH", "practice", support({ standingWork: 1, reviewedWork: 1 })),
 		).toBe(
-			"An early read from the only pull request reviewed for this practice in the last 90 days.",
+			"An early read from the only code change reviewed for this practice in the last 90 days.",
 		);
 		expect(
-			explainStanding(
-				"DEVELOPING",
-				"group",
-				support({ standingWork: 2, reviewedWork: 2 }),
-				"GITLAB",
-			),
-		).toBe(
-			"An early read from the two merge requests reviewed for this group in the last 90 days.",
-		);
+			explainStanding("DEVELOPING", "group", support({ standingWork: 2, reviewedWork: 2 })),
+		).toBe("An early read from the two code changes reviewed for this group in the last 90 days.");
 	});
 
 	it("says how much more work was reviewed than an early read rests on", () => {
 		expect(
-			explainStanding("MIXED", "practice", support({ standingWork: 2, reviewedWork: 3 }), "GITHUB"),
+			explainStanding("MIXED", "practice", support({ standingWork: 2, reviewedWork: 3 })),
 		).toBe(
-			"An early read from your last two reviewed pull requests. In the last 90 days, three pull requests were reviewed for this practice.",
+			"An early read from your last two reviewed code changes. In the last 90 days, three code changes were reviewed for this practice.",
 		);
 	});
 
 	it("names the newest work a standing is read from and all the work reviewed for the practice", () => {
-		expect(explainStanding("MIXED", "practice", support(), "GITHUB")).toBe(
-			"Recent reviews found both strengths and problems here. Read from your last 4 reviewed pull requests. In the last 90 days, 11 pull requests were reviewed for this practice.",
+		expect(explainStanding("MIXED", "practice", support())).toBe(
+			"Recent reviews found both strengths and problems here. Read from your last 4 reviewed code changes. In the last 90 days, 11 code changes were reviewed for this practice.",
 		);
 		expect(
-			explainStanding(
-				"STRENGTH",
-				"practice",
-				support({ standingWork: 3, reviewedWork: 3 }),
-				"GITHUB",
-			),
+			explainStanding("STRENGTH", "practice", support({ standingWork: 3, reviewedWork: 3 })),
 		).toBe(
-			"Recent reviews here were almost entirely positive. Read from all three pull requests reviewed for this practice in the last 90 days.",
+			"Recent reviews here were almost entirely positive. Read from all three code changes reviewed for this practice in the last 90 days.",
 		);
 	});
 
 	it("counts a group's work once across its practices, in the same sentence shape", () => {
 		expect(
-			explainStanding(
-				"DEVELOPING",
-				"group",
-				support({ standingWork: 6, reviewedWork: 15 }),
-				"GITHUB",
-			),
+			explainStanding("DEVELOPING", "group", support({ standingWork: 6, reviewedWork: 15 })),
 		).toBe(
-			"Recent reviews here mostly found problems. Read from the last reviewed pull requests of each practice here, 6 in all. In the last 90 days, 15 pull requests were reviewed for this group.",
+			"Recent reviews here mostly found problems. Read from the last reviewed code changes of each practice here, 6 in all. In the last 90 days, 15 code changes were reviewed for this group.",
 		);
 	});
 
-	it("says pull or merge requests without a provider, and pieces of work for mixed kinds", () => {
+	it("says code changes without a provider, and pieces of work for mixed kinds", () => {
 		expect(explainStanding("MIXED", "practice", support({ reviewedWork: 5 }))).toBe(
-			"Recent reviews found both strengths and problems here. Read from your last four reviewed pull or merge requests. In the last 90 days, five pull or merge requests were reviewed for this practice.",
+			"Recent reviews found both strengths and problems here. Read from your last four reviewed code changes. In the last 90 days, five code changes were reviewed for this practice.",
 		);
 		expect(
 			explainStanding("MIXED", "practice", support({ reviewedWork: 5, reviewedWorkKind: null })),

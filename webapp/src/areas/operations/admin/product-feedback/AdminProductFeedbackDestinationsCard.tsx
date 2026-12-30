@@ -1,7 +1,7 @@
-import { GitBranch } from "lucide-react";
 import { useId, useState } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { RepositoryIcon } from "@/integrations/github/scope";
 
 import type {
 	LlmModel,
@@ -77,7 +77,7 @@ export function AdminProductFeedbackDestinationsCard({
 		<Card>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
-					<GitBranch className="size-4 text-muted-foreground" aria-hidden />
+					<RepositoryIcon className="size-4 text-muted-foreground" aria-hidden />
 					<h2>Destinations</h2>
 				</CardTitle>
 				<CardDescription>

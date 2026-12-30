@@ -1,11 +1,13 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 import { WorkspaceWorkflowTest } from "./WorkspaceWorkflowTest";
 
 const meta = preview.meta({
 	component: WorkspaceWorkflowTest,
 	tags: ["autodocs"],
-	args: { onStart: fn(), pending: false },
+	args: { itemKind: "scm.pull_request", onStart: fn(), pending: false },
 });
 const trial = { status: "COMPLETE", practiceVersionNumber: 4, outcomeRemoved: false };
 export const Empty = meta.story({
@@ -16,6 +18,18 @@ export const Empty = meta.story({
 		await userEvent.type(canvas.getByRole("textbox", { name: "Work URL" }), itemUrl);
 		await userEvent.click(start);
 		await expect(args.onStart).toHaveBeenCalledWith(itemUrl);
+	},
+});
+export const MergeRequest = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds.filter((option) => option.provider === "GITLAB")}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merge request")).toBeVisible();
 	},
 });
 export const Starting = meta.story({ args: { pending: true } });

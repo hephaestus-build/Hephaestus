@@ -13,8 +13,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -48,11 +52,11 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -270,8 +274,15 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     @ParameterizedTest
     @EnumSource(Withdrawal.class)
     void shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn(Withdrawal withdrawal) {
-        long source = source(withdrawal);
-        var work = modelFixtures.work(workspace, "withdrawn-" + source, withdrawal.kind, source);
+        var sourceConnection = sourceConnection(withdrawal);
+        long source = source(withdrawal, sourceConnection);
+        var work = modelFixtures.work(
+                workspace,
+                "withdrawn-" + source,
+                withdrawal.kind,
+                source,
+                ReviewAudience.PERSONAL,
+                sourceConnection.getId());
         Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
         ConversationTurn showing = attempt(ConversationTurn.Surface.APP);
         UUID feedback = claimedAbout(showing, withdrawn);
@@ -289,7 +300,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
-        withdraw(withdrawal, source);
+        withdraw(withdrawal, source, sourceConnection);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
                 .isEqualTo(withdrawal.takesResult ? 0 : 1);
@@ -312,8 +323,15 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     @ParameterizedTest
     @EnumSource(Withdrawal.class)
     void shouldWithdrawTheSourceOfFeedbackWhoseSlackReplySlackDidNotConfirm(Withdrawal withdrawal) {
-        long source = source(withdrawal);
-        var work = modelFixtures.work(workspace, "unconfirmed-" + source, withdrawal.kind, source);
+        var sourceConnection = sourceConnection(withdrawal);
+        long source = source(withdrawal, sourceConnection);
+        var work = modelFixtures.work(
+                workspace,
+                "unconfirmed-" + source,
+                withdrawal.kind,
+                source,
+                ReviewAudience.PERSONAL,
+                sourceConnection.getId());
         Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
         ConversationTurn showing = attempt(ConversationTurn.Surface.SLACK);
         UUID feedback = claimedAbout(showing, withdrawn);
@@ -329,7 +347,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
-        withdraw(withdrawal, source);
+        withdraw(withdrawal, source, sourceConnection);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
                 .isEqualTo(withdrawal.takesResult ? 0 : 1);
@@ -343,12 +361,11 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         }
     }
 
-    private void withdraw(Withdrawal withdrawal, long source) {
+    private void withdraw(Withdrawal withdrawal, long source, Connection sourceConnection) {
         long ws = workspace.getId();
         switch (withdrawal) {
-            case CODE_HOST_DISCONNECT -> disconnect(ws, IntegrationKind.GITHUB);
-            case OUTLINE_DISCONNECT -> disconnect(ws, IntegrationKind.OUTLINE);
-            case SLACK_DISCONNECT -> disconnect(ws, IntegrationKind.SLACK);
+            case CODE_HOST_DISCONNECT, OUTLINE_DISCONNECT, SLACK_DISCONNECT ->
+                underTheFence(ws, () -> results.erase(sourceConnection.toRef()));
             case SLACK_CHANNEL_ERASURE -> channels.erase(ws, "C-WITHDRAW", Instant.now());
             case SLACK_RETENTION -> retention.purgeWorkspaceBefore(ws, Instant.ofEpochSecond(1_700_000_001));
             case OUTLINE_COLLECTION_REMOVAL -> {
@@ -359,22 +376,36 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
             case OUTLINE_DELETION -> transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
             case ITEM_TOO_OLD ->
                 transactions.executeWithoutResult(status -> modules.forEach(module ->
-                        module.erase(ws, new ItemKind(withdrawal.kind), List.of(source), ItemErasure.Reason.TOO_OLD)));
+                        module.eraseDocuments(sourceConnection.toRef(), List.of(source), ItemErasure.Reason.TOO_OLD)));
         }
     }
 
     /** A real source row for each withdrawal that selects its work from the mirror. */
-    private long source(Withdrawal withdrawal) {
+    private Connection sourceConnection(Withdrawal withdrawal) {
+        if (withdrawal.kind.equals("docs.document")) return OutlineTestFixtures.connection(connections, workspace);
+        else {
+            var connection = withdrawal.kind.equals("chat.thread")
+                    ? new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T99", "Notes", null))
+                    : new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+            return connections.saveAndFlush(connection);
+        }
+    }
+
+    private long source(Withdrawal withdrawal, Connection sourceConnection) {
         return switch (withdrawal) {
             case OUTLINE_COLLECTION_REMOVAL, OUTLINE_DELETION ->
-                OutlineTestFixtures.document(documents, OutlineTestFixtures.connection(connections, workspace))
-                        .getId();
-            case SLACK_CHANNEL_ERASURE, SLACK_RETENTION ->
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
-                                + " VALUES (?,'C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
+                OutlineTestFixtures.document(documents, sourceConnection).getId();
+            case SLACK_CHANNEL_ERASURE, SLACK_RETENTION -> {
+                new SlackThreadTestSupport(jdbc, sourceConnection.getId())
+                        .seedChannel(workspace.getId(), "T99", "C-WITHDRAW", "ACTIVE");
+                yield Objects.requireNonNull(jdbc.queryForObject(
+                        "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                                + " VALUES (?,?,'T99','C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
                         Long.class,
-                        workspace.getId()));
+                        workspace.getId(),
+                        sourceConnection.getId()));
+            }
             default -> SOURCE.incrementAndGet();
         };
     }
@@ -508,6 +539,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 .getId();
         var slack = new SlackThreadTestSupport(jdbc);
         String ts = "1700000000.000001";
+        slack.seedChannel(other, "T2", "C-OTHER", "ACTIVE");
         slack.seedThread(other, "C-OTHER", ts, ts, 1, "{}");
         slack.seedMessage(other, "T2", "C-OTHER", ts, null, "Message");
 
@@ -674,8 +706,8 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         long source = SOURCE.incrementAndGet();
         String channel = "C-PAIR-" + source;
         long thread = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
-                        + " VALUES (?,?,'1700000000.000001','1700000000.000001') RETURNING id",
+                "INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        + " VALUES (?,'T1',?,'1700000000.000001','1700000000.000001') RETURNING id",
                 Long.class,
                 workspace.getId(),
                 channel));
@@ -702,10 +734,6 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1")));
         keepPostedReceipt(showing, feedback);
         return new ClaimedInAChannel(channel, thread, onThread.getId(), showing, feedback);
-    }
-
-    private void disconnect(long ws, IntegrationKind kind) {
-        underTheFence(ws, () -> results.erase(new WorkspaceConnectionRef(kind, ws, "instance", 1L)));
     }
 
     private void underTheFence(long ws, Runnable erasure) {

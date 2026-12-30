@@ -15,12 +15,13 @@ import {
 } from "@/components/patterns/status/status-def";
 
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { FEEDBACK_WITHDRAWN_DEF } from "@/components/practice-vocabulary/feedback-withdrawal-defs";
+import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	FEEDBACK_LOCATION_DEFS,
 	type FeedbackLocation,
-} from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { FEEDBACK_WITHDRAWN_DEF } from "@/components/practice-vocabulary/feedback-withdrawal-defs";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+	onWorkLocation,
+} from "@/integrations/items/feedback-location-defs";
 import { durationBetween } from "@/lib/dates";
 
 import { QUEUE_WAIT_THRESHOLDS } from "./review-attention-thresholds";
@@ -151,13 +152,7 @@ export function feedbackLocation(
 ): FeedbackLocation | undefined {
 	switch (feedback.destination) {
 		case "ON_WORK": {
-			if (item?.provider === "GITHUB") {
-				return "GITHUB";
-			}
-			if (item?.provider === "GITLAB") {
-				return "GITLAB";
-			}
-			return "OTHER_WORK";
+			return onWorkLocation(item);
 		}
 		case "CONVERSATION": {
 			return "CONVERSATION";

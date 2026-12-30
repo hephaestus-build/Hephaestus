@@ -142,10 +142,14 @@ public class ConnectionCompletion {
             RedirectConnectionStrategy strategy, ConnectAttempt attempt, ConnectFinalization.Completed completed) {
         var sameKind = attempts.ofKind(attempt.workspaceId(), attempt.kind());
         String providerAccountId = completed.providerAccountId();
-        Optional<Connection> known = sameKind.stream()
+        var matches = sameKind.stream()
                 .filter(connection -> providerAccountId.equals(connection.getProviderAccountId()))
-                .findFirst();
-        if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE)
+                .toList();
+        if (matches.size() > 1) throw new IllegalStateException("The provider account matches several connections");
+        Optional<Connection> known = ConnectionRepository.unique(matches);
+        if (ConnectAttempts.selectsInstallation(attempt.kind())
+                || known.isEmpty()
+                || known.get().getState() != ConnectionState.ACTIVE)
             ConnectAttempts.requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
             connectedElsewhere
@@ -154,7 +158,7 @@ public class ConnectionCompletion {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
             return connectionRepository.save(
-                    new Connection(attempt.workspaceId(), attempt.kind(), Objects.requireNonNull(completed.config())));
+                    new Connection(attempt.workspaceId(), strategy.kind(), Objects.requireNonNull(completed.config())));
         });
     }
 

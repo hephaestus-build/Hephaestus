@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -180,7 +181,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         GitTestFixtures.disableSigning(upstream.getRepository());
 
         credentials = mock(GitCredentials.class);
-        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
+        when(credentials.find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
                 .thenReturn(Optional.of(CREDENTIAL));
         var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
         var locks = new GitRepositoryLockManager();
@@ -200,10 +201,23 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .ensureRepository(any(), anyString(), any(), any());
         var preparer =
                 new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
-        checkouts =
-                new ScmRepositoryCheckouts(git, snapshots, preparer, credentials, pullRequests, teamRepositorySettings);
+        checkouts = new ScmRepositoryCheckouts(
+                git,
+                snapshots,
+                preparer,
+                credentials,
+                pullRequests,
+                teamRepositorySettings,
+                ScmLabelFixtures.manifests());
         loader = new ScmContextLoader(
-                checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);
+                checkouts,
+                preparer,
+                teamRepositorySettings,
+                pullRequests,
+                work,
+                authoredWork,
+                access,
+                ScmLabelFixtures.manifests());
     }
 
     @AfterEach
@@ -228,7 +242,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFetchNothingWhenTheConnectionGivesNoCredential() {
-        when(credentials.find(anyLong(), any(), anyString())).thenReturn(Optional.empty());
+        when(credentials.find(anyLong(), anyLong(), any(), anyString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
                 .isInstanceOf(RepositoryCheckoutException.class)
@@ -444,7 +458,12 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void monitor(Workspace owner, Repository repository) {
         var monitor =
                 WorkspaceTestFixtures.repositoryMonitor(owner, repository.getNameWithOwner(), repository.getNativeId());
-        monitors.save(monitor);
+        monitors.saveAndFlush(monitor);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
+                        + " WHERE workspace_id=? AND id=?",
+                owner.getId(),
+                monitor.getId());
     }
 
     /** A team setting that hides the repository from contributions. */

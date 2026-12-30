@@ -3,6 +3,7 @@ import type { GitLabGroup } from "@/api/types.gen";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { hasText } from "@/lib/text";
 
 import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";
@@ -34,7 +35,15 @@ export function SelectGroupStep(props: SelectGroupStepProps) {
 	return (
 		<PagedChoiceList
 			noun="group"
-			selection={chosen === null ? "Choose a group." : `Selected: ${chosen.fullPath}`}
+			selection={
+				chosen === null ? (
+					"Choose a group."
+				) : (
+					<>
+						Selected: <AccountRef provider="GITLAB" kind="group" name={chosen.fullPath} />
+					</>
+				)
+			}
 			errorTitle="We could not load your groups"
 			{...props}
 		>
@@ -82,7 +91,12 @@ function GroupItem({ group, isSelected }: { group: GitLabGroup; isSelected: bool
 			</Avatar>
 			<div className="flex min-w-0 flex-1 flex-col">
 				<span className="truncate text-sm font-medium">{group.name}</span>
-				<span className="truncate text-xs text-muted-foreground">{group.fullPath}</span>
+				<AccountRef
+					provider="GITLAB"
+					kind="group"
+					name={group.fullPath}
+					className="text-xs text-muted-foreground"
+				/>
 			</div>
 			{hasText(group.visibility) && (
 				<Badge variant="outline" size="xs" className="shrink-0">

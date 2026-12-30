@@ -1,13 +1,12 @@
 import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 
 import { ActionChips } from "./ActionChip";
 
 /**
- * The leaderboard's badge language, kept: the provider's icon in its state colour and a neutral
- * number. `count` is the display of a total — a tile, a table cell, a legend — and `work` the
+ * `count` is the display of a total — a tile, a table cell, a legend — and `work` the
  * display of one pull request's row, where a merge or an approval reads by its label.
  */
 const meta = preview.meta({
@@ -15,7 +14,6 @@ const meta = preview.meta({
 	component: ActionChips,
 	decorators: [withStandardPage],
 	args: {
-		providerType: "GITHUB",
 		display: "count",
 		actions: [
 			{ kind: "PULL_REQUEST_MERGED", count: 3 },
@@ -67,28 +65,13 @@ export const OnOneWork = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merged", { selector: "[aria-hidden=true]" })).toBeVisible();
-		await expect(canvas.getByText("×2")).toBeVisible();
+		await expect(canvas.getByText("Approved 2 times")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "Approved 2 times" })).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "40 comments on code" })).toBeVisible();
-	},
-});
-
-/** GitLab's own icons and Pajamas colours, and its words: a merge request, not a pull request. */
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("img", { name: "3 merge requests merged" })).toBeVisible();
+		await expect(canvas.getByText("40 comments on code")).toBeVisible();
 	},
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
-
-export const DarkGitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
 
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },

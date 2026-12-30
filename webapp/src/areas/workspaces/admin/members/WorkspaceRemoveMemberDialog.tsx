@@ -5,11 +5,7 @@ import type { WorkspaceMemberRow } from "./workspace-members";
 export interface WorkspaceRemoveMemberDialogProps {
 	/** The member waiting for the reader's confirmation; `null` keeps the dialog closed. */
 	member: WorkspaceMemberRow | null;
-	/**
-	 * The provider whose organization or group roster adds members here, such as GitHub. Its next
-	 * sync adds back a person it still lists.
-	 */
-	providerLabel?: string;
+	hasRoster?: boolean;
 	onConfirm: (member: WorkspaceMemberRow) => void;
 	/** Clears `member`. Called on dismissal and right after `onConfirm`. */
 	onClose: () => void;
@@ -24,7 +20,7 @@ export interface WorkspaceRemoveMemberDialogProps {
  */
 export function WorkspaceRemoveMemberDialog({
 	member,
-	providerLabel,
+	hasRoster,
 	onConfirm,
 	onClose,
 	finalFocus,
@@ -38,9 +34,9 @@ export function WorkspaceRemoveMemberDialog({
 					`${name} loses access to this workspace, and Hephaestus stops sending them practice feedback here.`,
 					"Their history stays recorded, and you can add them back on this page.",
 					"Any current invitation link stops working for everyone.",
-					providerLabel === undefined
+					hasRoster === false
 						? null
-						: `If they are still a member in ${providerLabel}, the next sync adds them back.`,
+						: "If a connected roster includes this person, the next sync can add them again.",
 				]
 					.filter((sentence) => sentence !== null)
 					.join(" ")

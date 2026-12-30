@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { hasText } from "@/lib/text";
 
 import type {
 	CreateLoginProviderRequest,
@@ -23,18 +24,15 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
-import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+	requireSelection,
+	Select,
+	SelectContent,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 
-type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE" | "FIGMA";
-
-const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
-	{ value: "GITHUB", label: "GitHub" },
-	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
-	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
-	{ value: "SLACK", label: "Slack (connect only)" },
-	{ value: "FIGMA", label: "Figma" },
-	{ value: "OUTLINE", label: "Outline (connect only)" },
-];
+import { initialLoginProvider, loginProvider, loginProviderChoices } from "@/integrations/login";
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
 const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;
@@ -42,30 +40,6 @@ const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;
 function optionalFormText(data: FormData, name: string): string | undefined {
 	const value = data.get(name);
 	return typeof value === "string" ? value.trim() || undefined : undefined;
-}
-
-function scopesPlaceholder(type: ProviderType): string {
-	if (type === "SLACK" || type === "OIDC") {
-		return "openid profile email";
-	}
-	if (type === "OUTLINE") {
-		return "read";
-	}
-	return "Leave blank to use the default for the provider type";
-}
-
-function baseUrlPlaceholder(type: ProviderType): string {
-	if (type === "OIDC") {
-		return "https://login.example.org/realms/example";
-	}
-	if (type === "OUTLINE") {
-		return "https://outline.example.com";
-	}
-	return "https://gitlab.example.com";
-}
-
-function toProviderType(value: string | null | undefined): ProviderType {
-	return PROVIDER_TYPE_ITEMS.find((item) => item.value === value)?.value ?? "GITLAB";
 }
 
 interface LoginProviderFormDialogProps {
@@ -114,16 +88,29 @@ interface ProviderFormProps {
 function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: ProviderFormProps) {
 	const isEdit = editing !== null;
 	const [registrationId, setRegistrationId] = useState(editing?.registrationId ?? "");
-	const [type, setType] = useState<ProviderType>(toProviderType(editing?.type));
+	const [type, setType] = useState(editing?.type ?? initialLoginProvider);
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
 	const [clientId, setClientId] = useState("");
 	const [clientSecret, setClientSecret] = useState("");
 
-	const needsBaseUrl = type === "GITLAB" || type === "OUTLINE" || type === "OIDC";
-	const isSlack = type === "SLACK";
-	const providerTypes = PROVIDER_TYPE_ITEMS.filter((item) => item.value !== "FIGMA" || isEdit);
-	const isOutline = type === "OUTLINE";
-	const isOidc = type === "OIDC";
+	const registration = loginProvider(type);
+	const providerTypes = isEdit
+		? [
+				{
+					value: type,
+					label:
+						loginProviderChoices.find((choice) => choice.value === type)?.label ??
+						registration.name,
+				},
+			]
+		: loginProviderChoices.filter((item) => !loginProvider(item.value).managed);
+	const {
+		issuer: isOidc,
+		workspaceId: isSlack,
+		documents: isOutline,
+		managed,
+		perInstance: needsBaseUrl,
+	} = registration;
 	const initialIdentifierClaim = editing?.identifierClaim ?? "";
 
 	const redirectUri =
@@ -149,9 +136,13 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			onUpdate(editing.registrationId, body);
 			return;
 		}
+		const selected = loginProviderChoices.find((choice) => choice.value === type);
+		if (!selected || managed) {
+			return;
+		}
 		const body: CreateLoginProviderRequest = {
 			registrationId: registrationId.trim(),
-			type,
+			type: selected.value,
 			displayName,
 			baseUrl: needsBaseUrl ? baseUrl.trim() || undefined : undefined,
 			clientId: clientId.trim(),
@@ -196,7 +187,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					<Select
 						items={providerTypes}
 						value={type}
-						onValueChange={(v) => setType(toProviderType(v))}
+						onValueChange={requireSelection(setType)}
 						disabled={isEdit}
 					>
 						<SelectTrigger>
@@ -217,7 +208,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 							<code className="break-all">{redirectUri}</code>
 						</FieldDescription>
 					)}
-					{type === "FIGMA" && editing && (
+					{managed && editing && (
 						<FieldDescription>
 							People can sign in with Figma. Register this redirect URI in your Figma app.{" "}
 							<code className="break-all">{editing.redirectUri}</code>
@@ -241,6 +232,12 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					/>
 				</Field>
 
+				{isEdit && !registration.recognized && hasText(baseUrl) && (
+					<Field>
+						<FieldLabel>Provider URL</FieldLabel>
+						<Input value={baseUrl} disabled />
+					</Field>
+				)}
 				{needsBaseUrl && (
 					<Field>
 						<FieldLabel>{isOidc ? "Issuer URL" : "Instance base URL"}</FieldLabel>
@@ -249,7 +246,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 							pattern="https://.*"
 							value={baseUrl}
 							onChange={(e) => setBaseUrl(e.target.value)}
-							placeholder={baseUrlPlaceholder(type)}
+							placeholder={registration.baseUrl}
 							disabled={isEdit}
 							required={!isEdit}
 						/>
@@ -295,9 +292,11 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					<FieldLabel>Scopes</FieldLabel>
 					<Input
 						name="scopes"
-						disabled={type === "FIGMA"}
+						disabled={managed}
 						defaultValue={editing?.scopes ?? undefined}
-						placeholder={scopesPlaceholder(type)}
+						placeholder={
+							registration.scopes ?? "Leave blank to use the default for the provider type"
+						}
 					/>
 				</Field>
 

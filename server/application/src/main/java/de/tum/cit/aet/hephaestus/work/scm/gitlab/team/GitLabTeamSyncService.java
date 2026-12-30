@@ -261,7 +261,12 @@ public class GitLabTeamSyncService {
         if (graphComplete && teamMembershipListener != null) {
             try {
                 teamMembershipListener.onTeamMembershipsSynced(new TeamsSyncedEvent(
-                        scopeId, Objects.requireNonNull(organization.getId()), groupFullPath, providerId, complete));
+                        grant.connection(),
+                        scopeId,
+                        Objects.requireNonNull(organization.getId()),
+                        groupFullPath,
+                        providerId,
+                        complete));
             } catch (SyncRunLostException lost) {
                 throw lost;
             } catch (Exception e) {

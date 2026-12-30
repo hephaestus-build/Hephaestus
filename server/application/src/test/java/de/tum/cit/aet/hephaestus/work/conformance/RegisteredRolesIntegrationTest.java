@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -26,22 +26,27 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
-        var suites =
-                discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
+        var suites = discoverSuites(
+                        IntegrationManifestContractTest.class, getClass().getPackageName())
+                .stream()
+                .filter(suite -> !(suite instanceof FixtureManifestContractTest))
+                .toList();
         var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
         var deliveries =
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
         var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
-        assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
+        assertThat(registry.registeredKinds())
+                .containsExactlyInAnyOrderElementsOf(
+                        suites.stream().map(suite -> suite.manifest().kind()).toList());
         assertThat(tools.connectableKinds())
-                .as("a workspace can connect these tools, also when this instance turns one off")
-                .containsExactlyInAnyOrder(
-                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+                .containsExactlyInAnyOrderElementsOf(registry.registeredKinds().stream()
+                        .filter(kind -> kind.family() != IntegrationFamily.SUBMISSION)
+                        .toList());
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
             var matches = suites.stream()
                     .filter(test -> test.manifest().getClass() == registered.getClass()
-                            && test.manifest().kind() == kind)
+                            && test.manifest().kind().equals(kind))
                     .toList();
             assertThat(matches).as("manifest contract for %s", kind).hasSize(1);
             var suite = matches.getFirst();
@@ -51,12 +56,12 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                     case WEBHOOK_INGEST -> {
                         assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
                         assertThat(deliveries)
-                                .filteredOn(test -> test.kind() == kind)
+                                .filteredOn(test -> test.kind().equals(kind))
                                 .as("inbound delivery contract for %s", kind)
                                 .hasSize(1);
                         // An adapter that receives events keeps copies, so it must also know when to remove one.
                         assertThat(listings)
-                                .filteredOn(test -> test.kind() == kind)
+                                .filteredOn(test -> test.kind().equals(kind))
                                 .as("listing contract for %s", kind)
                                 .hasSize(1);
                     }
@@ -64,7 +69,7 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                         assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
                     case INLINE_FEEDBACK ->
                         assertThat(inline)
-                                .filteredOn(test -> test.kind() == kind)
+                                .filteredOn(test -> test.kind().equals(kind))
                                 .as("inline publication contract for %s", kind)
                                 .hasSize(1);
                     // The adapter's own tests prove these. DeclaredCapabilitiesTest matches them to their

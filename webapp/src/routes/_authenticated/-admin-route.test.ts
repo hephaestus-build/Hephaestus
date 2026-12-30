@@ -1,6 +1,7 @@
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { type HttpHandler, HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
@@ -87,10 +88,13 @@ describe("instance-admin route gate", () => {
 
 /** The scoped details of a workspace, as an admin of it, or an instance admin, reads them. */
 function workspaceDetails(kind: "GITHUB" | "GITLAB") {
-	const listed = workspaceListItem("hephaestus", { providerType: kind });
+	const listed = workspaceListItem("hephaestus");
 	return {
 		...listed,
 		kind,
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -135,24 +139,35 @@ describe("tab titles name the page the link opened", () => {
 		["/admin", "Overview · Instance administration · Hephaestus"],
 		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
 		["/w/hephaestus/admin/practices/releases", "Catalog updates · Admin · Hephaestus"],
-		["/w/hephaestus/admin/integrations/scm", "GitHub · Admin · Hephaestus"],
+		["/w/hephaestus/admin/integrations/scm", "Source control · Admin · Hephaestus"],
 		["/w/hephaestus/onboarding", "Your AI choice · Hephaestus"],
 	])("titles %s", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
 	});
 
-	it("names GitLab on a GitLab workspace's source-control page", async () => {
+	it("keeps the source control title neutral across sites", async () => {
 		await expect(
 			titleOf(
 				"/w/hephaestus/admin/integrations/scm",
 				http.get("*/workspaces", () =>
-					HttpResponse.json([workspaceListItem("hephaestus", { providerType: "GITLAB" })]),
+					HttpResponse.json([
+						workspaceListItem("hephaestus", {
+							sites: [
+								exampleReference({
+									provider: "GITLAB",
+									kind: "site",
+									id: "7",
+									host: "git.example.org",
+								}),
+							],
+						}),
+					]),
 				),
 			),
-		).resolves.toBe("GitLab · Admin · Hephaestus");
+		).resolves.toBe("Source control · Admin · Hephaestus");
 	});
 
-	it("names the provider from the workspace details when the workspace list could not load", async () => {
+	it("names source control when the workspace list could not load", async () => {
 		await expect(
 			titleOf(
 				"/w/hephaestus/admin/integrations/scm",
@@ -163,10 +178,10 @@ describe("tab titles name the page the link opened", () => {
 					HttpResponse.json(workspaceDetails("GITLAB")),
 				),
 			),
-		).resolves.toBe("GitLab · Admin · Hephaestus");
+		).resolves.toBe("Source control · Admin · Hephaestus");
 	});
 
-	it("names GitLab for an instance admin who is not a member of the workspace", async () => {
+	it("names source control for an instance admin without a membership", async () => {
 		await expect(
 			titleOf(
 				"/w/hephaestus/admin/integrations/scm",
@@ -175,6 +190,6 @@ describe("tab titles name the page the link opened", () => {
 					HttpResponse.json(workspaceDetails("GITLAB")),
 				),
 			),
-		).resolves.toBe("GitLab · Admin · Hephaestus");
+		).resolves.toBe("Source control · Admin · Hephaestus");
 	});
 });

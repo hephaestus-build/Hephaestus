@@ -17,8 +17,8 @@ export type MessageState =
 			onStop?: () => void;
 	  }
 	| { kind: "stopped" }
-	/** Hephaestus's answer to a question asked in Slack did not fully reach Slack: Slack may show part of it or none. */
-	| { kind: "notFullyInSlack" }
+	/** The destination may show part of the answer or none of it. */
+	| { kind: "incompleteDelivery"; destination: string }
 	| { kind: "failed"; reason: string; onTryAgain?: () => void }
 	| { kind: "notSent"; reason: string; onRetry?: () => void };
 
@@ -82,7 +82,7 @@ export interface MessageStatusProps {
 	subject: string;
 }
 
-/** One line under a message: queued behind another turn, stopped, failed, not sent, or not fully in Slack. */
+/** One line under a message: queued behind another turn, stopped, failed, not sent, or not fully delivered. */
 export function MessageStatus({ state, subject }: MessageStatusProps) {
 	switch (state.kind) {
 		case "queued": {
@@ -109,10 +109,10 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 				</Line>
 			);
 		}
-		case "notFullyInSlack": {
+		case "incompleteDelivery": {
 			return (
 				<Line kind={state.kind} icon={<CircleAlertIcon />}>
-					Not fully delivered to Slack. The full answer is here.
+					Not fully delivered to {state.destination}. The full answer is here.
 				</Line>
 			);
 		}

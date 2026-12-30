@@ -143,7 +143,7 @@ class FeedbackRestoreLookup {
         for (var copy : checked)
             if (copy.getWriteStartedAt() != null) startedParts.put(part(copy), StartedPart.of(copy));
         return Optional.of(new Snapshot(
-                new DeliveryMarkers.WorkItem(work.target(), work.serverUrl(), work.path()),
+                new DeliveryMarkers.WorkItem(work.connectionId(), work.target(), work.serverUrl(), work.path()),
                 feedbackId,
                 row.getDeveloperId(),
                 List.copyOf(accounts),

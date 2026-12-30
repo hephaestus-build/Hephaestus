@@ -2,18 +2,20 @@ import { type ReactNode, useState } from "react";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { WorkspaceSlackPreferences } from "@/api/types.gen";
-import { SlackIcon } from "@/components/icons/brand";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { SettingSkeleton, SettingsGroup, SettingsRow, SettingSwitch } from "./SettingsGroup";
 import { SlackPersonalContextField } from "./SlackPersonalContextField";
+
+const SlackMark = providerGrammar({ kinds: [] }).source({ provider: "SLACK" }).mark;
 
 export interface SlackPreferencesSectionProps {
 	workspaces: WorkspaceSlackPreferences[];
@@ -97,7 +99,7 @@ export function SlackPreferencesSection({
 		if (!isSlackLinked) {
 			connection = (
 				<SettingsRow
-					media={<SlackIcon />}
+					media={SlackMark && <SlackMark aria-hidden />}
 					label="Slack is not connected"
 					description={
 						rows.length > 0
@@ -117,7 +119,7 @@ export function SlackPreferencesSection({
 		} else if (rows.length === 0) {
 			connection = (
 				<SettingsRow
-					media={<SlackIcon />}
+					media={SlackMark && <SlackMark aria-hidden />}
 					label="Slack is connected"
 					description="This Slack workspace is not connected to any of your Hephaestus workspaces."
 				/>

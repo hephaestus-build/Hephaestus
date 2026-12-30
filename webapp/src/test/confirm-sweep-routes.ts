@@ -1,6 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
+import { refText } from "@/integrations/items/sentence";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
@@ -13,6 +14,7 @@ import {
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
 	PAIRING_REQUEST,
+	WORK_ITEM_DETAIL,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -72,7 +74,7 @@ export const SETTINGS_SECTION_ROUTES = {
 		url: "/settings/notifications",
 		heading: "Settings",
 		level: 2,
-		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+		mustReach: ["Updates on your product feedback", "Connection alerts", "Product feedback inbox"],
 	},
 	ai: {
 		url: "/settings/ai",
@@ -263,7 +265,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
 		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: COMPLETE_REVIEW.item.label,
+		heading: refText(COMPLETE_REVIEW.item.reference, "placed"),
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
@@ -283,7 +285,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
@@ -300,6 +302,10 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
 		heading: "People",
+	},
+	"/_authenticated/w/$workspaceSlug/work_/items/$itemId": {
+		url: `/w/acme/work/items/${WORK_ITEM_DETAIL.item.id}`,
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 	},
 	"/_authenticated/w/$workspaceSlug/work": {
 		url: "/w/acme/work?view=yours",

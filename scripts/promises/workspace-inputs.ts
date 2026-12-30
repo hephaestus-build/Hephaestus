@@ -72,7 +72,10 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },
 	],
-	[/^\/my-reviews\//u, { review: "review", run: "personalRun", path: "personalDetail" }],
+	[
+		/^\/my-reviews\//u,
+		{ review: "review", run: "personalRun", path: "personalDetail", target: "personalTarget" },
+	],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
 	[
@@ -225,7 +228,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"The server of this suite runs without Outline.": ["collectionId"],
+	"The server of this suite runs without Outline.": [
+		"collectionId",
+		"GET /work/outline/{itemId}/comparison from",
+		"GET /work/outline/{itemId}/comparison to",
+	],
 	"No test connects a Slack channel yet.": ["slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",

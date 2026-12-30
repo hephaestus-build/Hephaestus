@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { ItemRef, ProfileChange } from "@/api/types.gen";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
+import { refText } from "@/integrations/items/sentence";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { composeGroupOverview, composeOverview, EMPTY_OVERVIEW } from "./compose-overview";
 
@@ -12,16 +14,20 @@ const AT = new Date("2026-09-09T14:10:00Z");
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
 	kind: ITEM_KIND.pullRequest,
-	provider: "GITLAB",
-	label: `!${n}`,
-	url: `https://gitlab.example/mr/${n}`,
+	reference: exampleReference({
+		kind: ITEM_KIND.pullRequest,
+		provider: "GITLAB",
+		id: String(n),
+		nativeLabel: `!${n}`,
+		url: `https://gitlab.example/mr/${n}`,
+	}),
 });
 /** The sentence as a reader reads it, pills, groups and links and all. */
 function readSegment(segment: FeedbackTextSegment): string {
 	if (segment.type === "text") {
 		return segment.text;
 	}
-	return segment.type === "work" ? segment.ref.label : segment.name;
+	return segment.type === "work" ? refText(segment.ref.reference) : segment.name;
 }
 const plain = (segments: FeedbackTextSegment[] | undefined) =>
 	(segments ?? []).map(readSegment).join("");
@@ -243,6 +249,22 @@ describe("group sentences", () => {
 		expect(sentences).toStrictEqual(["P 1, P 2, P 3 and P 4 were seen for the first time."]);
 	});
 
+	it("groups resolutions by source and work, even when two hosts use the same number", () => {
+		const sentences = groupSentences({
+			groupSlug: "g",
+			groupName: "G",
+			changes: [
+				resolved("A", "east.example.org", "41"),
+				resolved("B", "west.example.org", "42"),
+				resolved("C", "east.example.org", "41"),
+			],
+		});
+		expect(sentences).toStrictEqual([
+			"A and C resolved by the work after !7 came back clean.",
+			"B resolved by the work after !7 came back clean.",
+		]);
+	});
+
 	it("split one kind by the transition, so two moves are two bullets", () => {
 		const sentences = groupSentences({
 			groupSlug: "g",
@@ -395,3 +417,21 @@ it.each(["constructor", "toString", "FUTURE_STANDING"])(
 		expect(plainBullets(sentences.a)).toBe("Your standing is now a new standing.");
 	},
 );
+
+const resolved = (slug: string, host: string, id: string) =>
+	change("FEEDBACK_RESOLVED", slug, slug, {
+		resolvedBy: "WORK",
+		evidence: [
+			{
+				id,
+				kind: ITEM_KIND.pullRequest,
+				reference: exampleReference({
+					provider: "GITLAB",
+					kind: ITEM_KIND.pullRequest,
+					id: "431",
+					nativeLabel: "!7",
+					host,
+				}),
+			},
+		],
+	});

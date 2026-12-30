@@ -104,11 +104,6 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudience audience,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewChangeDTO change,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live,
 
         @Schema(
@@ -120,6 +115,5 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunSummaryDTO> runs) {
     public ReviewDetailDTO {
         practices = List.copyOf(practices);
-        coverage = List.copyOf(coverage);
     }
 }

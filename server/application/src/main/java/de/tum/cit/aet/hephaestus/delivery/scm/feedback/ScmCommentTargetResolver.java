@@ -35,12 +35,13 @@ public class ScmCommentTargetResolver {
         var place = target.reachable();
         var integration = target.integration();
         long workspaceId = target.item().workspaceId();
-        if (integration.kind() != provider || integration.workspaceId() != workspaceId)
+        if (!integration.kind().equals(provider) || integration.workspaceId() != workspaceId)
             throw new FeedbackNotSentException("Feedback integration does not match the workspace");
         var connection = connections
-                .findActive(workspaceId, provider)
+                .findActive(workspaceId, integration.connectionId())
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if (integration.connectionId() != connection.connectionId()
+                || !provider.equals(connection.kind())
                 || (integration.providerAccountId() != null
                         && !integration.providerAccountId().equals(connection.providerAccountId())))
             throw new FeedbackNotSentException("SCM connection changed");

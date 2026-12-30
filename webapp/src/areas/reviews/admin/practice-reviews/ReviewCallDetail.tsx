@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ReviewCallDetail as CallDetail, Place } from "@/api/types.gen";
+import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import {
 	callContentMessage,
 	REVIEW_CALL_REASONS,
@@ -8,13 +9,10 @@ import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	codeCitationLocator,
-	evidenceSourceDef,
-} from "@/components/practice-vocabulary/evidence-source-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { RunEvidence } from "@/integrations/citations/CitationEvidence";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
@@ -136,32 +134,20 @@ function Answer({ value, names }: AnswerProps) {
 }
 
 function Quotes({ places, names }: { places?: Place[]; names?: CallNames }) {
-	return places?.map(({ path, line, endLine, quote, source, change, by, label }, index) => {
-		const def = evidenceSourceDef(source ?? "");
-		const locator =
-			def.locator === "code" && path !== undefined && line !== undefined
-				? codeCitationLocator({ path, startLine: line, endLine })
-				: (label ?? path ?? def.label);
-		return (
-			<figure className="mt-2 border-l pl-3" key={`${locator}:${line ?? ""}:${index}`}>
-				<figcaption className="text-muted-foreground">
-					{locator}
-					{(change === "added" || change === "removed" || change === "unchanged") && (
-						<> · {{ added: "Added", removed: "Removed", unchanged: "Unchanged" }[change]}</>
-					)}
-					{by !== undefined && <> · Written by {personName(by, names)}</>}
-				</figcaption>
-				<blockquote className="whitespace-pre-wrap">{quote}</blockquote>
-			</figure>
-		);
-	});
+	return places?.map((place, index) => (
+		<RunEvidence
+			key={index}
+			place={place}
+			author={place.by === undefined ? undefined : personName(place.by, names)}
+		/>
+	));
 }
 
 export function ReviewCallDetail({
 	state,
 	names,
 }: {
-	state: PanelState<{ call: CallDetail }>;
+	state: PanelState<{ call: CallDetail; record?: string | null }>;
 	names?: CallNames;
 }) {
 	if (state.status === "loading") {
@@ -253,7 +239,19 @@ export function ReviewCallDetail({
 					<dd>Only part of the question was recorded.</dd>
 				</div>
 			)}
-			{answer !== null && (
+			{state.record !== undefined && (
+				<div>
+					<dt>Step details</dt>
+					<dd>
+						{state.record === null ? (
+							"These details are unavailable."
+						) : (
+							<StepRecord value={state.record} />
+						)}
+					</dd>
+				</div>
+			)}
+			{state.record === undefined && answer !== null && (
 				<div>
 					<dt>Answer</dt>
 					<dd>

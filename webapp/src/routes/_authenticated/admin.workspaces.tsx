@@ -57,14 +57,7 @@ function AdminWorkspacesPage() {
 	const term = deferredSearch.trim().toLowerCase();
 	const workspaces = term
 		? all.filter((ws) =>
-				[
-					ws.displayName,
-					ws.workspaceSlug,
-					ws.accountLogin,
-					ws.ownerLogin,
-					ws.status,
-					ws.providerType,
-				]
+				[ws.displayName, ws.workspaceSlug, ws.accountLogin, ws.ownerLogin, ws.status]
 					.filter(Boolean)
 					.some((field) => field?.toLowerCase().includes(term) === true),
 			)
@@ -87,7 +80,7 @@ function AdminWorkspacesPage() {
 				</Label>
 				<SearchInput
 					id="admin-workspaces-search"
-					placeholder="Search by name, short name, owner, provider, or status…"
+					placeholder="Search by name, short name, account, owner, or status…"
 					value={search}
 					onChange={(event) => {
 						void navigate({
@@ -151,7 +144,7 @@ function useAppointOwner(onAppointed: () => void) {
 	const candidates: OwnerCandidate[] = (members.data?.content ?? []).map((member) => ({
 		accountId: member.account.id,
 		name: accountName(member.account),
-		logins: member.account.identities.map((identity) => identity.login).filter(hasText),
+		identities: member.account.identities.map(({ reference }) => reference),
 		role: WORKSPACE_ROLE_LABELS[member.role],
 	}));
 	const unlisted = (members.data?.totalElements ?? 0) - candidates.length;

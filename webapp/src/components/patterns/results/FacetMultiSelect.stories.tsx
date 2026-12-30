@@ -352,3 +352,36 @@ export const EscapeReturnsFocus = meta.story({
 		);
 	},
 });
+
+export const OneLongSelection = meta.story({
+	args: {
+		title: "Work",
+		options: [{ value: "docs.document", label: "Documents and chapters" }],
+		selected: ["docs.document"],
+	},
+	play: async ({ canvas }) => {
+		const text = canvas.getByText("Documents and chapters");
+		await expect(text).toBeVisible();
+		await expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+		await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+			canvas.getByRole("button", { name: "Clear work" }).getBoundingClientRect().left,
+		);
+	},
+});
+
+export const FormattedChoice = meta.story({
+	args: {
+		variant: "field",
+		options: [
+			{ value: "ROLE_CHANGED", label: "Role changed", content: <strong>Role changed</strong> },
+		],
+		selected: ["ROLE_CHANGED"],
+	},
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Event" });
+		await expect(trigger.querySelector("strong")).toBeVisible();
+		await userEvent.click(trigger);
+		const choice = await screen.findByRole("option", { name: "Role changed" });
+		await expect(choice.querySelector("strong")).toBeVisible();
+	},
+});

@@ -100,7 +100,9 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
             if (reviewed == null) return LiveHead.READ_FAILED;
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
             String head = execute(
-                            Reach.work(target),
+                            gitHub.ofWorkspace(
+                                    target.item().workspaceId(),
+                                    target.integration().connectionId()),
                             "GetFeedbackPullRequestHead",
                             Map.of("owner", pr.owner(), "name", pr.name(), "number", pr.number()))
                     .field("repository.pullRequest.headRefOid")
@@ -118,7 +120,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
     public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
         if (publication.copyIds().isEmpty()) return CopyWriteResult.of(List.of());
         long workspace = target.item().workspaceId();
-        var work = Reach.work(target);
+        GitHubCalls.Access work = null;
         boolean fenced = false;
         boolean submitting = false;
         String staged = null;
@@ -129,6 +131,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                         this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
             var footer = formatter.footer(target.item());
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
+            work = gitHub.ofWorkspace(workspace, target.integration().connectionId());
             var copies = indexCopies(work, pr, publication.notes(), commit);
             String body = publication.summary() == null
                     ? packageMarker(publication)
@@ -154,7 +157,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                     ? Map.of()
                     : Map.of(
                             "pullRequestId",
-                            prNodeIdResolver.resolve(workspace, pr.owner(), pr.name(), pr.number()),
+                            prNodeIdResolver.resolve(work, pr.owner(), pr.name(), pr.number()),
                             "body",
                             body,
                             "commitOID",
@@ -163,7 +166,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                             List.of());
             // The reads above can have spent the calls that the package needs. After the write start it cannot wait.
             int calls = publication.notes().size() + CALLS_BESIDE_THE_NOTES;
-            if (gitHub.limitOf(workspace)
+            if (gitHub.limitOf(workspace, target.integration().connectionId())
                     .map(RateLimitSnapshot::remaining)
                     .filter(left -> left < calls)
                     .isPresent())
@@ -193,13 +196,13 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                     continue;
                 }
                 if (!fence.beforeCreate(List.of(), List.of()))
-                    return discarded(target, pending, publication, Level.INFO);
+                    return discarded(work, target, pending, publication, Level.INFO);
                 var input = buildThread(note.anchor(), postedBody(footer, note));
                 input.put("pullRequestReviewId", pending);
                 var created = execute(work, "AddFeedbackReviewThread", Map.of("input", input));
                 String id =
                         created.field("addPullRequestReviewThread.thread.id").getValue();
-                if (id == null) return discarded(target, pending, publication, Level.WARN);
+                if (id == null) return discarded(work, target, pending, publication, Level.WARN);
             }
             // Re-read the entire pending review before the single notifying write. Never submit a foreign draft.
             var beforeSubmit = reviewLookup(work, pr, packageMarker(publication), commit, noteMarkers(publication));
@@ -212,7 +215,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                         return copy == null || !copy.verified();
                     })) return publication.attempted();
             egressGuard.requireDeliveryAllowed("github.submit-feedback-package");
-            if (!fence.beforeNotify()) return discarded(target, pending, publication, Level.INFO);
+            if (!fence.beforeNotify()) return discarded(work, target, pending, publication, Level.INFO);
             submitting = true;
             execute(work, "SubmitFeedbackReview", Map.of("reviewId", pending));
             var found = findPosted(target, publication);
@@ -230,9 +233,9 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                         reason,
                         reason == CopyNotSentReason.RATE_LIMITED ? Level.INFO : Level.WARN);
             }
-            return submitting || staged == null
+            return submitting || staged == null || work == null
                     ? publication.attempted()
-                    : discarded(target, staged, publication, Level.WARN);
+                    : discarded(work, target, staged, publication, Level.WARN);
         }
     }
 
@@ -240,14 +243,15 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
      * Ends a send that stopped before its submission. Nothing was published, so once GitHub confirms that the pending
      * review is gone, no copy of the package exists.
      */
-    private CopyWriteResult discarded(CommentTarget target, String review, CommentBatch publication, Level level) {
-        return discard(Reach.work(target), review)
+    private CopyWriteResult discarded(
+            GitHubCalls.Access work, CommentTarget target, String review, CommentBatch publication, Level level) {
+        return discard(work, review)
                 ? InlineCommentWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
                 : publication.attempted();
     }
 
     /** Deletes one of the viewer's pending reviews with its threads. Only a pending review can be deleted. */
-    private boolean discard(Reach reach, String review) {
+    private boolean discard(GitHubCalls.Access reach, String review) {
         try {
             var response = execute(reach, "DeleteFeedbackReview", Map.of("reviewId", review));
             return review.equals(response.field("deletePullRequestReview.pullRequestReview.id")
@@ -259,11 +263,12 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     @Override
     public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
-        var reach = new Reach(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE);
         try {
             String commit = commitOid(target);
             if (commit == null) return null;
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
+            var reach = gitHub.ofWorkspace(
+                    target.item().workspaceId(), target.integration().connectionId(), ConnectionPurpose.STARTED_WRITE);
             var review = reviewLookup(reach, pr, packageMarker(publication), commit, noteMarkers(publication));
             if (review.conflict()) return null;
             if (review.submitted() != null)
@@ -288,18 +293,9 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         }
     }
 
-    /** Whose access a call uses, and what for. A started write is read back also while the workspace is not active. */
-    private record Reach(long workspace, ConnectionPurpose purpose) {
-        static Reach work(CommentTarget target) {
-            return new Reach(target.item().workspaceId(), ConnectionPurpose.WORK);
-        }
-    }
-
-    private ClientGraphQlResponse execute(Reach reach, String document, Map<String, Object> variables) {
+    private ClientGraphQlResponse execute(GitHubCalls.Access reach, String document, Map<String, Object> variables) {
         var write = new GraphQlWrite(egressGuard);
-        var request = gitHub.ofWorkspace(reach.workspace(), reach.purpose())
-                .graphQl(GRAPHQL_TIMEOUT, write)
-                .documentName(document);
+        var request = reach.graphQl(GRAPHQL_TIMEOUT, write).documentName(document);
         variables.forEach(request::variable);
         var response = write.send(request);
         if (response == null || !response.getErrors().isEmpty())
@@ -308,7 +304,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
     }
 
     private ReviewLookup reviewLookup(
-            Reach reach, PrCoordinates pr, String marker, String commit, Set<String> noteMarkers) {
+            GitHubCalls.Access reach, PrCoordinates pr, String marker, String commit, Set<String> noteMarkers) {
         var watched = new HashSet<>(noteMarkers);
         watched.add(marker);
         var seen = new HashSet<String>();
@@ -440,7 +436,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     // Partial pagination cannot prove absence; retain mismatched copies as conflicts.
     private Map<String, Copy> indexCopies(
-            Reach reach, PrCoordinates pr, List<InlineComment> items, @Nullable String commitOid) {
+            GitHubCalls.Access reach, PrCoordinates pr, List<InlineComment> items, @Nullable String commitOid) {
         if (items.isEmpty()) return Map.of();
         Map<String, InlineComment> expected = new HashMap<>();
         for (InlineComment item : items) {
@@ -450,8 +446,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         String after = null;
         try {
             for (int page = 1; ; page++) {
-                ClientGraphQlResponse response = gitHub.ofWorkspace(reach.workspace(), reach.purpose())
-                        .graphQl(GRAPHQL_TIMEOUT)
+                ClientGraphQlResponse response = reach.graphQl(GRAPHQL_TIMEOUT)
                         .documentName("GetPullRequestReviewThreads")
                         .variable("owner", pr.owner())
                         .variable("name", pr.name())
@@ -634,24 +629,24 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     @Override
     public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
-        long workspaceId = target.item().workspaceId();
-        return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
-            if (ScmCommentFormatter.lastDeliveryKey(original) == null) return GitHubOwnComments.unverified(copy);
-            egressGuard.requireDeliveryAllowed("github.delete-feedback-copy");
-            var write = new GraphQlWrite(egressGuard);
-            var request = gitHub.ofWorkspace(workspaceId)
-                    .graphQl(GRAPHQL_TIMEOUT, write)
-                    .document(
-                            "IssueComment".equals(type)
-                                    ? "mutation DeletePracticeComment($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}"
-                                    : "mutation DeletePracticeLine($id:ID!){deletePullRequestReviewComment(input:{id:$id}){clientMutationId}}")
-                    .variable("id", Objects.requireNonNull(copy.externalRef()));
-            var response = write.send(request);
-            // Without a confirmation, the next attempt reads the comment first and finds it gone.
-            return response == null || !response.getErrors().isEmpty()
-                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion")
-                    : CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
-        });
+        return own.correct(
+                target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
+                    if (ScmCommentFormatter.lastDeliveryKey(original) == null)
+                        return GitHubOwnComments.unverified(copy);
+                    egressGuard.requireDeliveryAllowed("github.delete-feedback-copy");
+                    var write = new GraphQlWrite(egressGuard);
+                    var request = access.graphQl(GRAPHQL_TIMEOUT, write)
+                            .document(
+                                    "IssueComment".equals(type)
+                                            ? "mutation DeletePracticeComment($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}"
+                                            : "mutation DeletePracticeLine($id:ID!){deletePullRequestReviewComment(input:{id:$id}){clientMutationId}}")
+                            .variable("id", Objects.requireNonNull(copy.externalRef()));
+                    var response = write.send(request);
+                    // Without a confirmation, the next attempt reads the comment first and finds it gone.
+                    return response == null || !response.getErrors().isEmpty()
+                            ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion")
+                            : CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+                });
     }
 
     /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
@@ -662,33 +657,34 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
     }
 
     private List<CopyUpdateReceipt> rewrite(CommentTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        long workspaceId = target.item().workspaceId();
-        return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
-            String rewritten = rewrite.body(copy, original);
-            if (rewritten == null) return GitHubOwnComments.unverified(copy);
-            String externalRef = Objects.requireNonNull(copy.externalRef());
-            egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
-            boolean fileCopy = "IssueComment".equals(type);
-            String resultPath = fileCopy
-                    ? "updateIssueComment.issueComment"
-                    : "updatePullRequestReviewComment.pullRequestReviewComment";
-            var write = new GraphQlWrite(egressGuard);
-            var request = gitHub.ofWorkspace(workspaceId)
-                    .graphQl(GRAPHQL_TIMEOUT, write)
-                    .document(
-                            fileCopy
-                                    ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
-                                    : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
-                    .variable("id", externalRef)
-                    .variable("body", rewritten);
-            var response = write.send(request);
-            if (response == null || !response.getErrors().isEmpty())
-                return CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
-            String id = response.field(resultPath + ".id").getValue();
-            String url = response.field(resultPath + ".url").getValue();
-            return id == null || !id.equals(externalRef)
-                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the existing copy")
-                    : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
-        });
+        return own.correct(
+                target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
+                    String rewritten = rewrite.body(copy, original);
+                    if (rewritten == null) return GitHubOwnComments.unverified(copy);
+                    String externalRef = Objects.requireNonNull(copy.externalRef());
+                    egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
+                    boolean fileCopy = "IssueComment".equals(type);
+                    String resultPath = fileCopy
+                            ? "updateIssueComment.issueComment"
+                            : "updatePullRequestReviewComment.pullRequestReviewComment";
+                    var write = new GraphQlWrite(egressGuard);
+                    var request = access.graphQl(GRAPHQL_TIMEOUT, write)
+                            .document(
+                                    fileCopy
+                                            ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
+                                            : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
+                            .variable("id", externalRef)
+                            .variable("body", rewritten);
+                    var response = write.send(request);
+                    if (response == null || !response.getErrors().isEmpty())
+                        return CopyUpdateReceipt.transientFailure(
+                                copy.copyId(), "Provider did not confirm the correction");
+                    String id = response.field(resultPath + ".id").getValue();
+                    String url = response.field(resultPath + ".url").getValue();
+                    return id == null || !id.equals(externalRef)
+                            ? CopyUpdateReceipt.transientFailure(
+                                    copy.copyId(), "Provider did not confirm the existing copy")
+                            : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
+                });
     }
 }

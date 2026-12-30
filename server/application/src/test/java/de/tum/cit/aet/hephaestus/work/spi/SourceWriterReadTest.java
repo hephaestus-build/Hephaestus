@@ -11,14 +11,20 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
@@ -28,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -42,8 +49,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 class SourceWriterReadTest extends BaseUnitTest {
     private static final String URL = "https://wiki.example.com";
-    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
-    private static final ItemRef PULL = new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null);
+    private static final long CONNECTION_ID = 41L;
+    private static final ItemRef ROOT =
+            new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
+    private static final ItemRef PULL =
+            new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final PersonIdentity AUTHOR = new PersonIdentity(7, "author", "team");
     private final Removals removals = mock();
@@ -53,17 +63,37 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final RepositoryRepository repositories = mock();
     private final PullRequestReviewRepository reviews = mock();
     private final ScmPersonSourceIdentityContributor people = mock();
+    private final ItemIndexService index = mock();
+    private final ActiveConnections connections = mock();
+    private final IdentityProviderLookup origins = mock();
+    private final ScmRepositoryAccess access =
+            new ScmRepositoryAccess(connections, items, repositories, mock(), mock(), origins);
     private final ScmItemSourceAccess scm = new ScmItemSourceAccess(
-            items, mock(), repositories, reviews, mock(), people, removals, mock(), identities, accounts);
+            items, index, repositories, reviews, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
     private final GitProviderRegistry providers = mock();
     private final OutlineDocumentPermission outline = new OutlineDocumentPermission(
             documents, history, providers, identities, accounts, removals, new OutlineOriginPolicy(Set.of(URL)));
 
+    private void store(ItemRef item) {
+        when(items.require(item)).thenReturn(item);
+    }
+
     private void pullRequest() {
+        store(PULL);
+        store(ROOT);
         when(items.parent(PULL, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        when(repositories.findById(3L)).thenReturn(Optional.of(new Repository()));
+        var repository = new Repository();
+        repository.setId(3L);
+        repository.setProviderId(7L);
+        when(repositories.findById(3L)).thenReturn(Optional.of(repository));
+        when(repositories.monitors(1L, CONNECTION_ID, 3L)).thenReturn(true);
+        var origin = "https://github.com";
+        when(origins.findById(7L))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, origin)));
+        when(connections.findActive(1L, CONNECTION_ID))
+                .thenReturn(Optional.of(ActiveConnectionFixtures.gitHubToken(CONNECTION_ID, origin)));
         ScmItemQueryRepository.WorkFacts work = mock();
         when(items.work(PULL.kind(), 5L)).thenReturn(Optional.of(work));
         when(work.getRepositoryId()).thenReturn(3L);
@@ -129,6 +159,7 @@ class SourceWriterReadTest extends BaseUnitTest {
 
     @Test
     void shouldCheckTheCanonicalParentBeforeReadingItsRepository() {
+        store(PULL);
         when(items.parent(PULL, ROOT.kind())).thenReturn(ROOT);
         when(items.require(ROOT)).thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Foreign"));
         assertThat(scm.permits(PULL, PURPOSE)).isFalse();
@@ -151,7 +182,9 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldRequireTheStoredReviewAndItsPullRequest() {
         pullRequest();
-        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null);
+        var review = new ItemRef(
+                1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
+        store(review);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
         var other = new PullRequest();
         other.setId(9L);
@@ -171,15 +204,18 @@ class SourceWriterReadTest extends BaseUnitTest {
     void shouldRefuseAnUnknownKindAnInvalidReferenceOrAMissingRepository() {
         assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null, null), PURPOSE))
                 .isFalse();
-        verifyNoInteractions(items);
+        verifyNoInteractions(index, items);
         for (var item : List.of(
                 new ItemRef(1, 2, ROOT.kind(), 3L, 4L, null),
                 new ItemRef(1, 2, ROOT.kind(), null, 4L, "a.txt"),
                 new ItemRef(1, 4, ScmItemEvents.FILE, 5L, 2L, null),
                 new ItemRef(1, 4, PULL.kind(), null, 2L, "a.txt"))) {
+            store(item);
             assertThat(scm.permits(item, PURPOSE)).isFalse();
         }
         verifyNoInteractions(repositories, people);
+        store(ROOT);
         assertThat(scm.permits(ROOT, PURPOSE)).isFalse();
+        verify(repositories).findById(3L);
     }
 }

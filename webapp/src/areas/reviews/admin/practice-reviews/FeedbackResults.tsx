@@ -1,4 +1,12 @@
 import { MessageSquareTextIcon } from "lucide-react";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import {
+	describeText,
+	referenceScope,
+	emptyScope,
+	type RefIndex,
+} from "@/integrations/items/ladder";
+import { lowerFirst } from "./lineage-chain";
 
 import { cn } from "cn";
 import type { ReviewFeedback } from "@/api/types.gen";
@@ -9,7 +17,6 @@ import {
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import {
 	WITHHOLDING_FAMILY_DEFS,
@@ -21,6 +28,7 @@ import { definitionFor, statusToneClass } from "@/components/patterns/status/sta
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
@@ -64,44 +72,58 @@ const FEEDBACK_WORDS: RecordResultsWords = {
 
 /** Feedback by day, drawn as the Reviews table draws reviews. */
 export function FeedbackResults({ state, loadingMore }: FeedbackResultsProps) {
+	const references =
+		state.status === "ready"
+			? state.feedback.flatMap(({ item, person }) => [
+					...(item ? [item.reference] : []),
+					...(person?.identities ?? []),
+				])
+			: [];
+	const scope = referenceScope(references);
 	return (
-		<RecordResults
-			state={state}
-			aria-label={LIST_LABEL}
-			columns={FEEDBACK_COLUMNS}
-			words={FEEDBACK_WORDS}
-		>
-			{(empty) => (
-				<RecordDayTable
-					aria-label={LIST_LABEL}
-					columns={FEEDBACK_COLUMNS}
-					rows={state.status === "ready" ? state.feedback : []}
-					dateOf={(item) => item.createdAt}
-					rowKey={(item) => item.id}
-					renderRow={(item) => <FeedbackRow feedback={item} />}
-					empty={empty}
-					loadingMore={loadingMore}
-				/>
-			)}
-		</RecordResults>
+		<ItemScope items={references}>
+			<RecordResults
+				state={state}
+				aria-label={LIST_LABEL}
+				columns={FEEDBACK_COLUMNS}
+				words={FEEDBACK_WORDS}
+			>
+				{(empty) => (
+					<RecordDayTable
+						aria-label={LIST_LABEL}
+						columns={FEEDBACK_COLUMNS}
+						rows={state.status === "ready" ? state.feedback : []}
+						dateOf={(item) => item.createdAt}
+						rowKey={(item) => item.id}
+						renderRow={(item) => <FeedbackRow feedback={item} scope={scope} />}
+						empty={empty}
+						loadingMore={loadingMore}
+					/>
+				)}
+			</RecordResults>
+		</ItemScope>
 	);
 }
 
 export interface FeedbackRowProps {
 	feedback: ReviewFeedback;
+	scope?: RefIndex;
 }
 
-export function feedbackRowName(feedback: ReviewFeedback): string {
-	const location = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label.toLowerCase();
-	const on = feedback.item === null ? "" : ` on ${feedback.item.label}`;
+export function feedbackRowName(feedback: ReviewFeedback, scope: RefIndex = emptyScope): string {
+	const location = lowerFirst(definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label);
+	const on =
+		feedback.item === null
+			? ""
+			: ` on ${describeText(feedback.item.reference, "placed", undefined, scope)}`;
 	const who = feedback.person === null ? "a developer" : developerLabel(feedback.person);
 	return `for ${who}${on}, ${location}`;
 }
 
-export function FeedbackRow({ feedback }: FeedbackRowProps) {
+export function FeedbackRow({ feedback, scope }: FeedbackRowProps) {
 	const today = new Date(useNow());
 	const tracked = useTracked({ kind: "feedback", id: feedback.id });
-	const name = feedbackRowName(feedback);
+	const name = feedbackRowName(feedback, scope);
 	const when = formatDayTime(feedback.createdAt, today);
 	const delivery = deliveryOutcome(feedback);
 	const withdrawal = withdrawalMark(feedback);

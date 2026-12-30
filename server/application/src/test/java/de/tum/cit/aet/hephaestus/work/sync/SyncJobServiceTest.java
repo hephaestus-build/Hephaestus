@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -105,7 +107,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1, null)));
 
         lenient()
                 .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
@@ -227,7 +229,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     void request_connectionNotActive_rejectsBeforeCreatingJob() {
         when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null, 1)));
+                        WORKSPACE_ID,
+                        CONNECTION_ID,
+                        IntegrationKind.GITHUB,
+                        ConnectionState.DISCONNECTED,
+                        null,
+                        1,
+                        null)));
 
         assertThatThrownBy(() -> requests.request(defaultRequest(), null))
                 .isInstanceOf(SyncStateConflictException.class)
@@ -301,7 +309,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     void runClaimed_normalReturn_marksSucceeded() {
         SyncJobService.Started started = claimTestJob();
 
-        service.runClaimed(started, handle -> {});
+        service.runClaimed(started, handle -> {
+            SyncRunFence.requireSource(
+                    WORKSPACE_ID, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 1, 7));
+            assertThatThrownBy(() -> SyncRunFence.requireSource(
+                            WORKSPACE_ID, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 3, 7)))
+                    .isInstanceOf(ConnectionEndedException.class);
+        });
 
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
@@ -414,7 +428,8 @@ class SyncJobServiceTest extends BaseUnitTest {
                             IntegrationKind.GITHUB,
                             ConnectionState.DISCONNECTED,
                             null,
-                            2)));
+                            2,
+                            null)));
             service.onConnectionEnded(new ConnectionLifecycleEvent.Deactivated(
                     CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 2, true));
             assertThat(handle.isCancellationRequested()).isTrue();
@@ -706,7 +721,7 @@ class SyncJobServiceTest extends BaseUnitTest {
 
     private SyncJobService.Started claimTestJob() {
         var job = requests.request(defaultRequest(), null).orElseThrow();
-        return Objects.requireNonNull(service.claim(job.getId()));
+        return Objects.requireNonNull(service.claim(job.getId(), 1L));
     }
 
     private static SyncJobRequest defaultRequest() {

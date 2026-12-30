@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.Scm
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
@@ -24,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -35,6 +39,7 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
 
     private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -45,6 +50,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     public GitLabConnectionSyncStateProvider(
             ActiveConnections sources,
+            ConnectionStatus connectionStatus,
             GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -52,12 +58,18 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
         this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
         this.countReader = countReader;
         this.clock = clock;
+    }
+
+    @Override
+    public Optional<ItemKind> monitoredKind() {
+        return Optional.of(ScmItemEvents.REPOSITORY);
     }
 
     @Override
@@ -69,13 +81,14 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
-        var active = sources.findActive(workspaceId).filter(source -> source.connectionId() == connectionId);
-        Boolean webhookRegistered = active.map(ignored -> sources.hasWebhook(workspaceId, connectionId))
+        var active =
+                sources.findActive(workspaceId, connectionId).filter(source -> source.connectionId() == connectionId);
+        Boolean webhookRegistered = active.map(ignored -> connectionStatus.hasWebhook(workspaceId, connectionId))
                 .orElse(null);
 
         // The limit is counted for the token in use, which only the active connection has.
         RateLimitSnapshot rateLimit =
-                active.isPresent() ? gitlab.limitOf(workspaceId).orElse(null) : null;
+                active.isPresent() ? gitlab.limitOf(workspaceId, connectionId).orElse(null) : null;
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
         // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same
@@ -84,6 +97,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         BackfillSummary backfill = ScmBackfillRollup.summarize(
                 syncSchedulerProperties.backfill().enabled(),
                 monitors.monitors(workspaceId).stream()
+                        .filter(m -> m.getConnectionId() == connectionId)
                         .map(GitLabConnectionSyncStateProvider::toBackfillProgress)
                         .toList());
 
@@ -99,13 +113,15 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
+        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
+                .filter(m -> m.getConnectionId() == connectionId)
+                .toList();
         if (monitored.isEmpty()) {
             return List.of();
         }
 
         Map<String, Repository> reposByNameWithOwner =
-                repositoryRepository.findAllByWorkspaceMonitors(workspaceId).stream()
+                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
                         .collect(Collectors.toMap(Repository::getNameWithOwner, r -> r, (a, b) -> a));
 
         List<Long> repositoryIds =

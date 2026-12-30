@@ -1,12 +1,15 @@
 import { useState } from "react";
-import type { SavedCase, StartTrialRequest } from "@/api/types.gen";
+import type { ProviderReference, SavedCase, StartTrialRequest } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldGroup, FieldError, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/ladder";
 import { formatDateTime } from "@/lib/dates";
+import { isVisibleReference } from "@/lib/item-reference";
 import { caseLimitation, type Versions } from "./calibration";
 import { useCalibrationClock } from "./use-calibration-clock";
 
@@ -19,7 +22,12 @@ interface Selection {
 export interface WorkspaceSavedCasesProps {
 	versions: Versions<Selection>;
 	cases: SavedCase[];
-	work?: { itemId: string; versionId?: string; label: string };
+	work?: {
+		itemId: string;
+		versionId?: string;
+		reference: ProviderReference;
+		versionLabel?: string;
+	};
 	onMore?: () => void;
 	onSave: (
 		request: { trial: StartTrialRequest; note?: string },
@@ -29,6 +37,26 @@ export interface WorkspaceSavedCasesProps {
 	onDelete: (caseRef: string) => void;
 	onPlan: (caseRef: string) => void;
 	pending?: "save" | "note" | "plan" | "more" | { deleting: string };
+}
+
+function savedCaseLabel(saved: SavedCase) {
+	const work = refText(saved.reference, "placed");
+	return isVisibleReference(saved.reference)
+		? `${work} · Version ${saved.itemVersion}`
+		: `${work} · Captured ${formatDateTime(saved.capturedAt)}`;
+}
+
+export function SavedCaseTitle({ saved }: { saved: SavedCase }) {
+	return (
+		<>
+			<ItemReference to={saved.reference} itemId={saved.itemId} level="placed" />
+			{isVisibleReference(saved.reference) && (
+				<span className="block text-sm font-normal text-muted-foreground">
+					Version <bdi>{saved.itemVersion}</bdi>
+				</span>
+			)}
+		</>
+	);
 }
 
 function invalidNote(value: string) {
@@ -102,7 +130,12 @@ export function WorkspaceSavedCases({
 					The sources saved depend on {source.name} · {source.title}.
 				</p>
 				{work ? (
-					<p>{work.label}</p>
+					<p>
+						<ItemReference to={work.reference} itemId={work.itemId} level="placed" />
+						{isVisibleReference(work.reference) && work.versionLabel !== undefined && (
+							<> · {work.versionLabel}</>
+						)}
+					</p>
 				) : (
 					<FieldGroup>
 						<Field orientation="responsive">
@@ -160,7 +193,7 @@ export function WorkspaceSavedCases({
 				{visible.map((row, index) => (
 					<div key={row.caseRef} className="space-y-2">
 						<h4 className="font-medium">
-							Work {row.itemId} · {row.itemVersion}
+							<SavedCaseTitle saved={row} />
 						</h4>
 						<p>
 							Captured {formatDateTime(row.capturedAt)} · Expires by {formatDateTime(row.expiresAt)}
@@ -181,7 +214,7 @@ export function WorkspaceSavedCases({
 							>
 								{chosen === row ? "Close" : "Choose"}{" "}
 								<span className="sr-only">
-									work {row.itemId} · {row.itemVersion}, row {index + 1}
+									{savedCaseLabel(row)}, row {index + 1}
 								</span>
 							</Button>
 							<Button
@@ -197,7 +230,7 @@ export function WorkspaceSavedCases({
 									? "Deleting…"
 									: "Delete"}{" "}
 								<span className="sr-only">
-									saved work {row.itemId} · {row.itemVersion}, row {index + 1}
+									saved work {savedCaseLabel(row)}, row {index + 1}
 								</span>
 							</Button>
 						</div>
@@ -228,7 +261,13 @@ export function WorkspaceSavedCases({
 			<ConfirmDialog
 				agentHidden
 				subject={visible.find((row) => row.caseRef === deleting) ?? null}
-				title={(row) => `Delete saved work ${row.itemId}?`}
+				title={() => "Delete saved work?"}
+				details={(row) => (
+					<div className="text-sm wrap-anywhere">
+						<SavedCaseTitle saved={row} />
+						<p>Captured {formatDateTime(row.capturedAt)}</p>
+					</div>
+				)}
 				description="This deletes the saved work and your note. You can no longer open its tests here. You cannot undo this."
 				confirmLabel="Delete saved work"
 				onClose={() => setDeleting(undefined)}

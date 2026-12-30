@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -46,12 +46,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -167,6 +167,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/disconnect-erase");
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
     }
 
@@ -254,7 +255,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private IntegrationCatalogEntryDTO gitLabEntry() {
         return catalog.catalog(workspace.getId()).stream()
-                .filter(entry -> entry.kind() == IntegrationKind.GITLAB)
+                .filter(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
                 .findFirst()
                 .orElseThrow();
     }
@@ -322,11 +323,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isOne();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .hasSize(1);
-        assertThatThrownBy(() -> connect.withInstallation(
-                        workspace.getId(),
-                        new GitHubAppConfig(System.nanoTime(), 1L, null),
-                        workspace.getAccountLogin(),
-                        UUID.randomUUID().toString()))
+        // With the provider removal settled, the pending erasure still blocks this installation.
+        releaseRemoval(ended);
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, ended))
                 .isInstanceOf(ConnectionDataKeptException.class);
 
         dropBlockers();
@@ -504,7 +503,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var attempt = new ConnectAttempts(connectionRepository)
                 .start(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), 1L);
 
-        assertThat(attempt.connectionId()).isEqualTo(connection.getId());
+        assertThat(attempt.connectionId()).isNull();
+        assertThat(attempt.kind()).isEqualTo(IntegrationKind.GITHUB);
+        assertThat(attempt.workspaceId()).isEqualTo(workspace.getId());
     }
 
     @Test
@@ -542,9 +543,10 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldRecognizeTheActiveSourceWhileAnActiveConnectionOfAnotherToolCannotBeRead() {
         storeActiveUnreadableConnection();
 
-        assertThat(connectionQuery.hasActiveSourceInstance(
-                        workspace.getId(), IdentityProviderType.GITHUB, "https://github.com"))
-                .isTrue();
+        assertThat(connectionQuery.activeSources(workspace.getId())).anySatisfy(source -> {
+            assertThat(source.type()).isEqualTo(IntegrationKind.GITHUB.providerType());
+            assertThat(source.origin()).isEqualTo("https://github.com");
+        });
     }
 
     @Test
@@ -567,37 +569,34 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(catalog.listForWorkspace(workspace.getId())).hasSize(1);
     }
 
-    /** What it installed at the provider is not known here, so a server that has the tool removes it later. */
     @Test
-    void shouldPurgeAWorkspaceWhoseActiveConnectionCannotBeRead() {
+    void shouldBlockPurgeWhileAnUnreadableConnectionHoldsData() {
         long unreadable = storeActiveUnreadableConnection();
-        jdbcTemplate.update(
-                "UPDATE connection SET credentials_encrypted = '\\x01', credentials_key_version = 1,"
-                        + " credentials_renewal_sent_at = now(), webhook_check_tries = 1,"
-                        + " webhook_check_next_at = now(), webhook_check_generation = 0,"
-                        + " webhook_check_projects = '{7}'"
-                        + " WHERE workspace_id = ? AND id = ?",
-                workspace.getId(), unreadable);
-
         beforePurge.removeBeforePurge(workspace.getId(), () -> true);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
-
-        assertThat(jdbcTemplate.queryForMap(
-                        "SELECT state, credentials_encrypted IS NULL AS released,"
-                                + " provider_resource_cleanup_requested_at IS NOT NULL AS removal_requested,"
-                                + " num_nonnulls(credentials_renewal_sent_at, webhook_check_tries,"
-                                + " webhook_check_next_at, webhook_check_generation, webhook_check_projects) AS open"
-                                + " FROM connection WHERE workspace_id = ? AND id = ?",
-                        workspace.getId(),
-                        unreadable))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of("state", "DISCONNECTED", "released", true, "removal_requested", true, "open", 0));
+        assertPurgeBlocked();
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(ConnectionState.DISCONNECTED);
+                .isEqualTo(ConnectionState.ACTIVE);
+        jdbcTemplate.update(
+                "UPDATE connection SET state = 'DISCONNECTED', erase_after = now() WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                unreadable);
+        assertPurgeBlocked();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT erase_after IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
+                        Boolean.class,
+                        workspace.getId(),
+                        unreadable))
+                .isTrue();
+    }
+
+    private void assertPurgeBlocked() {
+        var transaction = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(
+                        () -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
+                .isInstanceOf(WorkspacePurgeBlockedException.class);
     }
 
     @Test
@@ -653,14 +652,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
-        var ref = operationReferences
-                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
-                .getFirst();
-        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
-        var actor = persistAccount("operation release " + UUID.randomUUID());
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+        releaseRemoval(current);
         ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
@@ -747,8 +739,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
         organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
         organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        workspace.setOrganizationId(organizations.save(organization).getId());
         workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace, organizations.save(organization).getId());
     }
 
     private void startSync() {
@@ -856,6 +849,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         github.setCredentials(new AppInstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         return connectionRepository.save(github);
+    }
+
+    private void releaseRemoval(Connection current) {
+        var ref = operationReferences
+                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
+                .getFirst();
+        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        var actor = persistAccount("operation release " + UUID.randomUUID());
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
+        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
     }
 
     private void expireCredentials() {

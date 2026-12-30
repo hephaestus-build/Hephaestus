@@ -2,12 +2,14 @@ import {
 	hashKey,
 	skipToken,
 	useInfiniteQuery,
+	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import {
+	getWorkItemOptions,
 	getActivityFacetsOptions,
 	getActivityPeopleOptions,
 	getActivityPeopleQueryKey,
@@ -19,6 +21,7 @@ import {
 	getOpenWorkOptions,
 	getWorkspaceSyncProgressOptions,
 	getOwnActivityQueryKey,
+	getSourceActivityInfiniteQueryKey,
 	getOwnActivityWorkInfiniteQueryKey,
 	getOwnActivityWorkListQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -27,14 +30,15 @@ import {
 	getOwnActivity,
 	getActivityPersonWork,
 	getActivityPersonWorkList,
+	getSourceActivity,
 	getOwnActivityWork,
 	getOwnActivityWorkList,
 	getActivityWork,
 	getActivityWorkList,
 } from "@/api/sdk.gen";
-import type { ActivityPeople } from "@/api/types.gen";
+import type { VisibleReference, ActivityWork, ActivityPeople } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
-import type { ActivityKind } from "@/areas/work/activity/activity-kind-defs";
+import { activityKind, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import {
 	type ActivityPeriod,
 	periodDays,
@@ -43,15 +47,16 @@ import {
 } from "@/areas/work/activity/activity-period";
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
 import type { ActivityPeopleState } from "@/areas/work/activity/ActivityPeopleTable";
-import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import type { MemberWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
+import { refKey } from "@/integrations/items/ladder";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { loadedPages } from "@/runtime/tanstack-query/list-pages";
@@ -124,7 +129,10 @@ export function useActivityPeople({
  * query's cache entry when it has one; otherwise, as on a cold timeline, from the facets alone, so
  * nobody is counted only to fill a picker.
  */
-export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest) {
+export function useActivityFacets(
+	{ enabled = true, ...scope }: ActivityRequest,
+	noCodeSources: boolean,
+) {
 	const { workspaceSlug } = scope;
 	const people = useQuery({
 		...getActivityPeopleOptions({ path: { workspaceSlug }, query: scopeQuery(scope) }),
@@ -136,7 +144,7 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
 	const facets = useQuery({
 		...facetsOptions,
-		enabled: !enabled && people.data === undefined,
+		enabled: !noCodeSources && !enabled && people.data === undefined,
 	});
 	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
 	const query = enabled || people.data !== undefined ? people : facets;
@@ -146,7 +154,7 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 	return {
 		data: readable ? query.data : undefined,
 		error:
-			!enabled && query.isError
+			!noCodeSources && !enabled && query.isError
 				? {
 						error: query.error,
 						pending: query.isFetching,
@@ -232,20 +240,25 @@ export function useActivityPerson({
 /** Open work is now, not a period, so it reads nothing until it knows whose it is. */
 export function useOpenWork({
 	workspaceSlug,
-	login,
+	source,
+	enabled,
 }: {
 	workspaceSlug: string;
-	login: string | undefined;
+	source?: string;
+	enabled: boolean;
 }): OpenWorkState {
-	const options = getOpenWorkOptions({ path: { workspaceSlug } });
+	const options = getOpenWorkOptions({
+		path: { workspaceSlug },
+		...(source === undefined ? {} : { query: { source } }),
+	});
 	const query = useQuery({
 		...options,
-		queryFn: login === undefined ? skipToken : options.queryFn,
+		enabled,
 	});
-	if (login === undefined) {
+	if (!enabled) {
 		return { status: "loading" };
 	}
-	return panelState(query, (openWork) => ({ status: "ready" as const, openWork, login }));
+	return panelState(query, (openWork) => ({ status: "ready" as const, openWork }));
 }
 
 type ActivityWorkRequest = ActivityRequest &
@@ -255,11 +268,10 @@ type ActivityWorkRequest = ActivityRequest &
 		| { own?: false; workspace?: false; userId: number | undefined }
 	) & {
 		kinds?: readonly ActivityKind[];
-		/** How a copy of the timeline reads: its heading's words before the period, and its provider. */
+		/** How a copy of the timeline reads: its heading's words before the period. */
 		copy: {
 			/** Whose work, and of which category: "Reviews · Ada Lovelace". */
 			title: string;
-			providerType: ProviderType;
 			/** Several people's timeline, whose copied lines say whose work each was. */
 			people: boolean;
 		};
@@ -382,7 +394,6 @@ function useWorkCopy({
 				status: "ready",
 				copy: workLogMarkdown(data.content, {
 					title: `${copy.title}, ${periodDays(period, data.to)}`,
-					provider: copy.providerType,
 					people: copy.people,
 					timeZone: browserTimeZone(),
 					coverage: data.coverage,
@@ -399,11 +410,163 @@ function useWorkCopy({
 	};
 }
 
+/** One cursor orders work across all permitted tools. Code rows carry their native activity facts. */
+function useSourceActivity({
+	workspaceSlug,
+	period,
+	own,
+	source,
+	team,
+	copy,
+	enabled,
+}: Pick<ActivityScope, "workspaceSlug" | "period"> & {
+	own: boolean;
+	source?: string;
+	team?: string;
+	copy?: CopyWorkActionProps;
+	enabled: boolean;
+}): MemberWorkLogState | undefined {
+	const path = { workspaceSlug };
+	const filter = { ...periodQuery(period), own, source, team, size: WORK_PAGE_SIZE };
+	const queryKey = getSourceActivityInfiniteQueryKey({ path, query: filter });
+	const query = useInfiniteQuery({
+		// Revoking a channel or disconnecting a source can erase work while this page is closed.
+		gcTime: 0,
+		staleTime: 0,
+		queryKey,
+		queryFn: async ({ pageParam, signal }) => {
+			const { data } = await getSourceActivity({
+				path,
+				query: { ...filter, cursor: pageParam },
+				signal,
+				throwOnError: true,
+			});
+			return data;
+		},
+		enabled,
+		initialPageParam: firstCursor,
+		getNextPageParam: (last) => last.nextCursor,
+	});
+	useQueryReadRefusal(queryKey, query.isError, query.error);
+	const paused = usePausedNextPage(queryKey, query.fetchStatus);
+	if (!enabled) {
+		return undefined;
+	}
+	return infiniteListState(
+		query,
+		(pages) => ({
+			period,
+			workspaceSlug,
+			copy,
+			items: pages.flatMap((page) =>
+				page.content.flatMap((item) => {
+					const { scm, occurrences, itemId, outcome, hasLinkedWork } = item;
+					if (!scm || !isAvailableReference(item.reference)) {
+						return [];
+					}
+					const latest = occurrences.find(
+						(event) =>
+							event.occurredAt.getTime() === scm.lastOccurredAt.getTime() &&
+							event.kind === scm.occurrences[0]?.kind,
+					);
+					return [
+						{ ...scm, activity: item, itemId, outcome, hasLinkedWork, latestActor: latest?.actor },
+					];
+				}),
+			),
+			sourceItems: pages.flatMap((page) =>
+				page.content.flatMap((item) => {
+					const latest = item.occurrences[0];
+					return !item.scm && latest && isAvailableReference(item.reference)
+						? [{ ...item, lastOccurredAt: latest.occurredAt }]
+						: [];
+				}),
+			),
+			stale: false,
+		}),
+		paused,
+	);
+}
+
+/** Activity credits a merge or closure to the author. Only item history identifies who did it. */
+function useLatestActors(workspaceSlug: string, items: ActivityWork[]) {
+	const targets = items.flatMap((item) => {
+		const [latest] = item.occurrences;
+		const reference = item.work?.reference;
+		if (!latest || item.itemId === undefined || !isAvailableReference(reference)) {
+			return [];
+		}
+		const def = activityKind(latest.kind);
+		return "credit" in def && def.credit === "author"
+			? [{ itemId: item.itemId, latest, reference }]
+			: [];
+	});
+	const details = useQueries({
+		queries: targets.map(({ itemId }) => ({
+			...getWorkItemOptions({ path: { workspaceSlug, itemId } }),
+			retry: false,
+			staleTime: 0,
+			gcTime: 0,
+		})),
+	});
+	const actors = new Map<string, VisibleReference>();
+	for (const [index, { itemId, latest, reference }] of targets.entries()) {
+		const result = details[index];
+		if (result?.isSuccess !== true || result.isFetching) {
+			continue;
+		}
+		const { item, history } = result.data;
+		if (
+			item.id !== itemId ||
+			!isAvailableReference(item.reference) ||
+			refKey(item.reference) !== refKey(reference)
+		) {
+			continue;
+		}
+		const events = history.filter(
+			(event) =>
+				event.kind === latest.kind && event.occurredAt.getTime() === latest.occurredAt.getTime(),
+		);
+		const actor = events.length === 1 ? events[0]?.actor : undefined;
+		if (isAvailableReference(actor) && actor.origin.sourceKey === reference.origin.sourceKey) {
+			actors.set(itemId, actor);
+		}
+	}
+	return actors;
+}
+
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
-export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState {
-	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
-	const { workspaceSlug, team, repo } = work;
+export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 	const copy = useWorkCopy(work);
+	return useCodeActivity(work, copy);
+}
+
+/** Source control exports have their own bounded read, even when the timeline spans tools. */
+export function useMemberTimeline(
+	work: ActivityWorkRequest,
+	mixed: boolean,
+	source: string | undefined,
+	ready: boolean,
+) {
+	const copy = useWorkCopy(work);
+	const code = useCodeActivity({ ...work, enabled: !mixed && work.enabled !== false }, copy);
+	const history = useSourceActivity({
+		workspaceSlug: work.workspaceSlug,
+		period: work.period,
+		team: work.team,
+		own: work.own === true,
+		source,
+		enabled: mixed && ready,
+		copy: work.enabled === false ? undefined : copy,
+	});
+	return history ?? code;
+}
+
+function useCodeActivity(work: ActivityWorkRequest, copy: CopyWorkActionProps): MemberWorkLogState {
+	const { userId, own = false, workspace = false, kinds } = work;
+	const enabled = work.enabled !== false;
+	const { workspaceSlug, team, repo } = work;
+
 	const filter = { ...scopeQuery(work), kinds: kinds && [...kinds] };
 	const path = { workspaceSlug, ...(userId === undefined ? {} : { userId }) };
 	const request = { path, query: { ...filter, size: WORK_PAGE_SIZE } };
@@ -435,7 +598,13 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 		queryFn: subjectKnown
 			? async ({ pageParam, signal }) => {
 					const { data } = await reader.read({ ...request.query, cursor: pageParam }, signal);
-					return data;
+					// The review belongs to the reader. It cannot describe another person's activity.
+					return userId === undefined
+						? data
+						: {
+								...data,
+								content: data.content.map((item) => ({ ...item, outcome: undefined })),
+							};
 				}
 			: skipToken,
 		enabled,
@@ -453,11 +622,18 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 	useQueryReadRefusal(reader.infiniteKey, query.isError, query.error);
 	const syncing = useWorkspaceSyncing(
 		workspaceSlug,
-		query.isSuccess &&
+		enabled &&
+			query.isSuccess &&
 			!query.isPlaceholderData &&
 			loadedPages(query.data).every((page) => page.content.length === 0),
 	);
 
+	const actors = useLatestActors(
+		workspaceSlug,
+		enabled && subjectKnown && query.isSuccess && !query.isPlaceholderData
+			? loadedPages(query.data).flatMap((page) => page.content)
+			: [],
+	);
 	const pausedNextPage = usePausedNextPage(reader.infiniteKey, query.fetchStatus);
 	if (!enabled || !subjectKnown) {
 		return { status: "loading" };
@@ -465,7 +641,14 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 	return infiniteListState(
 		query,
 		(pages) => ({
-			items: pages.flatMap((page) => page.content),
+			period: work.period,
+			workspaceSlug,
+			items: pages.flatMap((page) =>
+				page.content.map((item) => ({
+					...item,
+					latestActor: item.itemId === undefined ? undefined : actors.get(item.itemId),
+				})),
+			),
 			stale: query.isPlaceholderData,
 			copy,
 			syncing,

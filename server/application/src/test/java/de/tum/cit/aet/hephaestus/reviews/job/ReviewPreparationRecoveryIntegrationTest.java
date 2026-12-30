@@ -155,7 +155,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
         var scenario = context.getBean(ReviewIntegrationData.class).scenario(definition);

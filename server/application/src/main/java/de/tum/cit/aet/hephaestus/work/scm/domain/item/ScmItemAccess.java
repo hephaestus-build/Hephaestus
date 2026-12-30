@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -12,6 +15,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
@@ -22,13 +26,15 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmItemAccess {
     private final ItemIndexService items;
-    private static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
+    static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
             ScmItemEvents.REPOSITORY.value(),
             ScmItemEvents.FILE.value(),
             ScmItemEvents.PULL_REQUEST_REVIEW.value(),
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());
     private final ScmItemQueryRepository queries;
+    private final IntegrationManifestRegistry manifests;
+    private final ItemDescriptorRegistry descriptors;
 
     public void requireAll(long workspaceId, Collection<ItemRef> refs) {
         if (refs.isEmpty()) return;
@@ -72,12 +78,7 @@ public class ScmItemAccess {
     }
 
     private static Optional<ItemRef> find(long itemId, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        return stored.apply(itemId).map(item -> {
-            // The index removes the row of a withdrawn repository's work too: only the source confirms a deletion.
-            if (item.removed())
-                throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Item has left the workspace index");
-            return item.ref();
-        });
+        return stored.apply(itemId).filter(item -> !item.removed()).map(ItemIndexService.IndexedItem::ref);
     }
 
     private LongFunction<Optional<ItemIndexService.IndexedItem>> stored(long workspaceId) {
@@ -96,57 +97,93 @@ public class ScmItemAccess {
 
     /** {@link #parent} against {@code stored}, as {@link #require} reads it. */
     public ItemRef parent(ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        Long parentId = item.parentId();
-        if (parentId == null) throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Item has no parent");
-        ItemRef parent;
         try {
-            parent = find(parentId, stored)
+            return findParent(item, kind, stored)
                     .orElseThrow(() ->
                             new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item is unavailable"));
         } catch (ItemCaptureException removed) {
             if (removed.code() != ItemCaptureCode.ITEM_REMOVED) throw removed;
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item has been removed", removed);
         }
-        if (!parent.kind().equals(kind))
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent has the wrong kind");
-        return parent;
+    }
+
+    Optional<ItemRef> findParent(ItemRef item, ItemKind kind) {
+        return findParent(item, kind, stored(item.workspaceId()));
+    }
+
+    private static Optional<ItemRef> findParent(
+            ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
+        Long parentId = item.parentId();
+        if (parentId == null) return Optional.empty();
+        return find(parentId, stored)
+                .filter(parent -> parent.kind().equals(kind)
+                        && Objects.equals(parent.connectionId(), item.connectionId())
+                        && Objects.equals(parent.sourceTool(), item.sourceTool()));
     }
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
+        var providers = manifests.registeredKinds().stream()
+                .filter(kind -> ScmManifest.find(manifests, kind).isPresent())
+                .map(IntegrationKind::name)
+                .toList();
+        if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS)) {
+        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
             labels.put(
                     row.getId(),
-                    new ItemLabel(
+                    label(
                             row.getId(),
-                            nativeLabel(
-                                    IntegrationKind.valueOf(row.getProviderType()),
-                                    row.getNoun(),
-                                    row.getNumber(),
-                                    row.getTitle()),
-                            row.getTitle(),
-                            row.getNoun(),
+                            IntegrationKind.fromName(row.getProviderType()),
+                            new ItemKind(row.getKind()),
                             row.getNumber(),
+                            row.getTitle(),
                             row.getContainer(),
-                            row.getUrl(),
-                            IntegrationKind.valueOf(row.getProviderType())));
+                            row.getUrl()));
         }
         return Map.copyOf(labels);
+    }
+
+    ItemLabel label(
+            ItemRef item,
+            WorkspaceConnectionRef integration,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        requireOrigin(item, integration);
+        return label(item.itemId(), integration.kind(), item.kind(), number, title, container, url);
+    }
+
+    private ItemLabel label(
+            long id,
+            IntegrationKind provider,
+            ItemKind kind,
+            @Nullable Integer number,
+            String title,
+            @Nullable String container,
+            @Nullable String url) {
+        var manifest = ScmManifest.find(manifests, provider).orElseThrow(ScmItemAccess::invisible);
+        String noun = manifest.nameFor(descriptors.require(kind)).one();
+        String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
+        String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
+        return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
+    }
+
+    static void requireOrigin(ItemRef item, WorkspaceConnectionRef integration) {
+        if (item.workspaceId() != integration.workspaceId()
+                || connectionId(item) != integration.connectionId()
+                || !integration.kind().name().equals(item.sourceTool())) throw invisible();
+    }
+
+    static long connectionId(ItemRef item) {
+        Long id = item.connectionId();
+        if (id == null) throw invisible();
+        return id;
     }
 
     static ItemCaptureException invisible() {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
-    }
-
-    static String nativeLabel(IntegrationKind provider, String noun, @Nullable Integer number, String title) {
-        if (number == null) return title;
-        return (noun.equals("review") ? "Review of " : "") + nativeNumber(provider, noun, number);
-    }
-
-    /** The number as the provider writes it: GitLab writes a merge request as {@code !12}. */
-    public static String nativeNumber(IntegrationKind provider, String noun, int number) {
-        return (provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#") + number;
     }
 }

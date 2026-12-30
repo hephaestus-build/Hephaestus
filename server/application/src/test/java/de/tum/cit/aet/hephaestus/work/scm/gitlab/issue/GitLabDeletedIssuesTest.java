@@ -16,6 +16,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
@@ -327,11 +329,13 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
         var read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 3L);
         var links = mock(GitLabOrganizationLinkService.class);
         lenient().when(links.mayWriteRepository(eq(WORKSPACE), any())).thenReturn(mayWrite);
-        var gitlab = GitLabCallsFixture.answeredBy(
+        var credentials = new ConnectedWorkspaces();
+        credentials.connect(
                 WORKSPACE,
-                "https://gitlab.example",
-                "token",
-                request -> question(request).flatMap(fixture::answerTo));
+                ActiveConnectionFixtures.gitLab(read.connection().connectionId(), 41L, "https://gitlab.example"),
+                "token");
+        var gitlab = GitLabCallsFixture.answeredBy(
+                credentials, request -> question(request).flatMap(fixture::answerTo));
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         var deleted = new GitLabDeletedIssues(
                 gitlab, properties, fixture.deletedIssues(), admission, links, Clock.fixed(NOW, ZoneOffset.UTC));

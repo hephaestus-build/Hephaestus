@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
@@ -37,13 +36,33 @@ public class StoredCredentials {
     private final CredentialReader credentials;
     private final Workspaces workspaces;
 
-    /**
-     * The active connection of this kind and its token.
-     *
-     * @throws IllegalStateException when the workspace has two active source-control connections
-     */
+    /** No credential is read when several connections match. */
     public Optional<StoredCredential> find(long workspaceId, IntegrationKind kind, ConnectionPurpose purpose) {
-        return active(workspaceId, kind).flatMap(connection -> read(connection, purpose));
+        return connections.findActive(workspaceId, kind).flatMap(connection -> read(connection, purpose));
+    }
+
+    /** Check the workspace, state and client before reading this connection's credential. */
+    public Optional<StoredCredential> find(
+            long workspaceId, long connectionId, IntegrationKind kind, ConnectionPurpose purpose) {
+        return connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .filter(connection -> connection.getKind().equals(kind))
+                .flatMap(connection -> read(connection, purpose));
+    }
+
+    /** Start a call on the named connection of this client, or stop if that connection is no longer available. */
+    public StoredCredential require(
+            long workspaceId, long connectionId, IntegrationKind client, ConnectionPurpose purpose) {
+        return find(workspaceId, connectionId, client, purpose)
+                .orElseThrow(() -> new ConnectionEndedException(workspaceId));
+    }
+
+    /** Check the client of a supplied fence before reading its credential. */
+    public StoredCredential require(
+            long workspaceId, ConnectionFencingToken began, IntegrationKind client, ConnectionPurpose purpose) {
+        if (!client.equals(began.kind())) throw new ConnectionEndedException(workspaceId);
+        return require(workspaceId, began, purpose);
     }
 
     /**
@@ -63,7 +82,7 @@ public class StoredCredentials {
                 workspaceId,
                 connectionId,
                 connection ->
-                        connection.getKind() == kind && connection.getLifecycleGeneration() == lifecycleGeneration,
+                        connection.getKind().equals(kind) && connection.getLifecycleGeneration() == lifecycleGeneration,
                 purpose);
     }
 
@@ -98,9 +117,8 @@ public class StoredCredentials {
             Predicate<StoredConnection> sameDestination) {
         var source = grant.connection();
         if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
-        var stored = require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose);
-        if (!sameDestination.test(stored.connection())) throw new ConnectionEndedException(source.workspaceId());
-        return stored;
+        return require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose)
+                .at(sameDestination);
     }
 
     private StoredCredential next(
@@ -141,16 +159,9 @@ public class StoredCredentials {
                 || SourceConnectionReader.mayAsk(workspaces, workspaceId);
     }
 
-    private Optional<Connection> active(long workspaceId, IntegrationKind kind) {
-        if (kind.family() != IntegrationFamily.SCM) return connections.findActive(workspaceId, kind);
-        return SourceConnectionReader.onlyActive(connections.findByWorkspaceIdAndStateAndKindIn(
-                        workspaceId, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
-                .filter(connection -> connection.getKind() == kind);
-    }
-
     private Optional<StoredCredential> read(Connection connection, ConnectionPurpose purpose) {
         var config = connection.getConfig();
-        if (config.kind() != connection.getKind()) return Optional.empty();
+        if (!config.kind().equals(connection.getKind())) return Optional.empty();
         if (!admits(config, connection.getWorkspaceId(), purpose)) return Optional.empty();
         return Optional.of(new StoredCredential(StoredConnection.of(connection), token(connection, purpose)));
     }
@@ -171,5 +182,10 @@ public class StoredCredentials {
      * @param token null when none is stored, and for a GitHub App, which uses a token of its installation
      */
     public record StoredCredential(
-            StoredConnection connection, @Nullable BearerToken token) {}
+            StoredConnection connection, @Nullable BearerToken token) {
+        public StoredCredential at(Predicate<StoredConnection> sameDestination) {
+            if (!sameDestination.test(connection)) throw new ConnectionEndedException(connection.workspaceId());
+            return this;
+        }
+    }
 }

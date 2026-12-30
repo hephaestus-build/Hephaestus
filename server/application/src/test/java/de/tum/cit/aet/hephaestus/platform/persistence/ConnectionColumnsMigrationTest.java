@@ -531,6 +531,47 @@ class ConnectionColumnsMigrationTest {
         assertRefused(owner, statement, constraint);
     }
 
+    @Test
+    void shouldAdmitANewToolWithAnAddressAndKeepTheExistingAddressRules() throws Exception {
+        var owner = copy();
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, config)
+                VALUES (971901, 971901, 'QUILLROOM', 'fixture', 'ACTIVE', 'https://quillroom.example.test',
+                        'https://quillroom.example.test', '{"mode":"QUILLROOM"}')
+                """);
+        PracticeMigrationFixture.execute(owner, """
+                INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source)
+                SELECT workspace_id, id, kind, 'INITIAL', 'LIFECYCLE' FROM connection WHERE id = 971901;
+                INSERT INTO provider_resource_operation(id, identity_hash, kind, origin, resource_type, parent_id,
+                    resource_id, state, created_at, updated_at, next_attempt_at, version, attempt_epoch, removal_attempts)
+                VALUES (gen_random_uuid(), repeat('a',64), 'QUILLROOM', 'https://quillroom.example.test', 'SUBSCRIPTION',
+                    '', '42', 'CONFIRMATION_REQUIRED', now(), now(), now(), 0, 0, 1)
+                """);
+        assertRefused(owner, "UPDATE sync_job SET kind = 'quillroom' WHERE connection_id = 971901", "ck_sync_job_kind");
+        assertRefused(
+                owner,
+                "UPDATE provider_resource_operation SET kind = 'quillroom' WHERE kind = 'QUILLROOM'",
+                "ck_provider_resource_operation_kind");
+        for (String invalid : List.of("quillroom", "1ROOM", "QUILL-ROOM", "Q".repeat(17))) {
+            assertRefused(owner, """
+                    UPDATE connection SET kind = '%1$s', config = '{"mode":"%1$s"}' WHERE id = 971901
+                    """.formatted(invalid), "ck_connection_kind");
+        }
+        assertRefused(owner, "UPDATE connection SET server_url = ' ' WHERE id = 971901", "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'FIGMA', config = '{"mode":"FIGMA"}' WHERE id = 971901
+                """, "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'SLACK', config = '{"mode":"SLACK"}', provider_team_id = 'T1',
+                    origin = 'https://slack.com' WHERE id = 971901
+                """, "ck_connection_server_url");
+        assertRefused(owner, """
+                UPDATE connection SET kind = 'GITHUB', config = '{"mode":"GITHUB_PAT"}', server_url = NULL,
+                    origin = NULL WHERE id = 971901
+                """, "ck_connection_server_url");
+    }
+
     /** A migrated database in which connection 971901 holds a group webhook. Connection 971902 has an empty registration. */
     private static TestDatabase hooks() throws Exception {
         var owner = copy();

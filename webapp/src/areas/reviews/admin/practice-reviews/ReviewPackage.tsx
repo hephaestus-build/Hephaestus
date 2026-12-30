@@ -1,5 +1,3 @@
-import { FileCode2Icon } from "lucide-react";
-
 import type { FeedbackCopy, ReviewFeedbackDetail } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -17,15 +15,23 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
+import { useWorkGlyph } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { FeedbackBody } from "./FeedbackBody";
 
 export interface ReviewPackageProps {
-	feedback: Pick<ReviewFeedbackDetail, "destination" | "copies" | "body" | "textHidden">;
+	feedback: Pick<ReviewFeedbackDetail, "destination" | "copies" | "body" | "textHidden" | "item">;
 	defaultExpanded?: boolean;
 }
 
 export function ReviewPackage({ feedback, defaultExpanded = false }: ReviewPackageProps) {
+	const reference = feedback.item?.reference;
+	const FileIcon = useWorkGlyph(
+		ITEM_KIND.file,
+		isAvailableReference(reference) ? reference.origin.provider : undefined,
+	);
 	if (feedback.textHidden || feedback.destination === "CONVERSATION") {
 		return <FeedbackBody feedback={feedback} />;
 	}
@@ -52,7 +58,7 @@ export function ReviewPackage({ feedback, defaultExpanded = false }: ReviewPacka
 							{/* One step below the sheet section the package stands in. */}
 							<AccordionTrigger headingLevel={4} className="gap-3 no-underline hover:no-underline">
 								<span className="flex min-w-0 items-start gap-2">
-									<FileCode2Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+									<FileIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 									<span className="min-w-0">
 										<span className="block font-mono text-xs break-all">{note.path}</span>
 										<span className="block text-xs font-normal text-muted-foreground">

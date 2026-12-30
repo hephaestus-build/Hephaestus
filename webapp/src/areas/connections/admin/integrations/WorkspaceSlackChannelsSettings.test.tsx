@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 
@@ -19,7 +20,12 @@ const pending: SlackMonitoredChannel = {
 	...base,
 	id: "1",
 	slackChannelId: "C01PENDING01",
-	channelName: "team-intro",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C01PENDING01",
+		nativeLabel: "#team-intro",
+	}),
 	consentState: "PENDING",
 };
 
@@ -27,7 +33,12 @@ const active: SlackMonitoredChannel = {
 	...base,
 	id: "2",
 	slackChannelId: "C02ACTIVE002",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C02ACTIVE002",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: new Date("2026-02-01T00:00:00Z"),
 };
@@ -36,7 +47,12 @@ const revoked: SlackMonitoredChannel = {
 	...base,
 	id: "3",
 	slackChannelId: "C03REVOKED03",
-	channelName: "team-legacy",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C03REVOKED03",
+		nativeLabel: "#team-legacy",
+	}),
 	consentState: "REVOKED",
 };
 
@@ -44,7 +60,12 @@ const activating: SlackMonitoredChannel = {
 	...base,
 	id: "5",
 	slackChannelId: "C05ACTIVAT05",
-	channelName: "team-announcements",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C05ACTIVAT05",
+		nativeLabel: "#team-announcements",
+	}),
 	consentState: "ACTIVATING",
 };
 
@@ -52,7 +73,12 @@ const failed: SlackMonitoredChannel = {
 	...base,
 	id: "6",
 	slackChannelId: "C06FAILED006",
-	channelName: "team-alerts",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C06FAILED006",
+		nativeLabel: "#team-alerts",
+	}),
 	consentState: "FAILED",
 };
 
@@ -74,7 +100,7 @@ function setup(overrides: Partial<WorkspaceSlackChannelsSettingsProps> = {}) {
 }
 
 function openRowMenu(label: string) {
-	fireEvent.click(screen.getByRole("button", { name: new RegExp(`actions for ${label}`, "iu") }));
+	fireEvent.click(screen.getByRole("button", { name: new RegExp(`actions for #${label}`, "iu") }));
 }
 
 describe("WorkspaceSlackChannelsSettings — reversible row actions swallow rejections", () => {
@@ -137,7 +163,7 @@ describe("WorkspaceSlackChannelsSettings — Slack channel picker", () => {
 
 		expect(props.onRegisterChannel).toHaveBeenCalledWith({
 			slackChannelId: revoked.slackChannelId,
-			channelName: revoked.channelName,
+			channelName: "team-legacy",
 		});
 	});
 });

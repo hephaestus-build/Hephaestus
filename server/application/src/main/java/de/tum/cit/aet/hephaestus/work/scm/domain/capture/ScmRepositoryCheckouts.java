@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
@@ -17,7 +19,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -45,7 +46,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     static final String NOT_VISIBLE = "Repository is not visible to this workspace";
 
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
-    private static final Pattern REVIEW = Pattern.compile("(pull|merge-request)/([1-9][0-9]{0,8})");
 
     private final GitRepositoryManager git;
     private final GitTreeSnapshots snapshots;
@@ -53,6 +53,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     private final GitCredentials credentials;
     private final PullRequestRepository pullRequests;
     private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
+    private final IntegrationManifestRegistry manifests;
 
     /** What the Git calls need. */
     private record Remote(RepositoryKey key, String cloneUrl, IntegrationKind kind, GitCredential credential) {}
@@ -65,7 +66,20 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     @Override
     public Checkout checkout(
             long workspaceId, String repository, String ref, @Nullable String base, BooleanSupplier abandoned) {
-        var remote = remote(workspaceId, repository);
+        var matches = preparer.permittedRepositories(workspaceId).stream()
+                .filter(row -> row.path().equals(repository))
+                .toList();
+        if (matches.size() != 1) throw notVisible();
+        return checkoutProject(workspaceId, matches.getFirst(), ref, base, abandoned);
+    }
+
+    Checkout checkoutProject(
+            long workspaceId,
+            ReviewRepositoryPreparer.CheckoutRepository project,
+            String ref,
+            @Nullable String base,
+            BooleanSupplier abandoned) {
+        var remote = remote(workspaceId, project);
         try {
             // Checked again once the mirror's lock is taken: a reader that stopped waiting fetches nothing.
             git.ensureRepository(remote.key(), remote.cloneUrl(), remote.credential(), abandoned);
@@ -87,30 +101,26 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
                 snapshot.close();
                 throw e;
             }
-            return new ScmCheckout(repository, head, baseSha, snapshot);
+            return new ScmCheckout(project.path(), head, baseSha, snapshot);
         } catch (GitRepositoryManager.GitOperationException e) {
             throw new RepositoryCheckoutException(
                     RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "Repository mirror is unavailable", e);
         }
     }
 
-    private Remote remote(long workspaceId, String path) {
-        var permitted = preparer.permittedRepositories(workspaceId).orElseThrow(ScmRepositoryCheckouts::notVisible);
-        var repository = permitted.repositories().stream()
-                .filter(candidate -> candidate.path().equals(path))
-                .findFirst()
-                .filter(candidate -> !teamRepositorySettings
+    private Remote remote(long workspaceId, ReviewRepositoryPreparer.CheckoutRepository repository) {
+        if (!preparer.permittedRepositories(workspaceId).contains(repository)
+                || teamRepositorySettings
                         .findHiddenRepositoryIdsByWorkspace(workspaceId)
-                        .contains(candidate.id()))
-                .orElseThrow(ScmRepositoryCheckouts::notVisible);
+                        .contains(repository.id())) throw notVisible();
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
-        String cloneUrl =
-                GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
+        String cloneUrl = GitCloneUrl.of(repository.serverUrl(), repository.path())
+                .orElseThrow(() -> unavailable("SCM server is unavailable"));
         try {
             var credential = credentials
-                    .find(workspaceId, permitted.kind(), cloneUrl)
+                    .find(workspaceId, repository.connectionId(), repository.kind(), cloneUrl)
                     .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
-            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, permitted.kind(), credential);
+            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, repository.kind(), credential);
         } catch (RepositoryFetchException e) {
             throw new RepositoryCheckoutException(
                     RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "The SCM gave no access token now", e);
@@ -128,10 +138,8 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
             if (git.commitExists(remote.key(), sha)) return sha;
             throw refNotFound();
         }
-        var review = REVIEW.matcher(ref);
-        if (review.matches() && Objects.equals(review.group(1), reviewPrefix(remote.kind()))) {
-            return reviewHead(remote, Integer.parseInt(review.group(2)));
-        }
+        var review = ScmManifest.find(manifests, remote.kind()).flatMap(adapter -> adapter.reviewNumber(ref));
+        if (review.isPresent()) return reviewHead(remote, review.get());
         String branch = git.resolveBranchHead(remote.key(), ref);
         if (branch != null) return branch;
         String tag = git.resolveTag(remote.key(), ref);
@@ -154,14 +162,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
         }
         if (!git.commitExists(remote.key(), head)) throw refNotFound();
         return head;
-    }
-
-    private static @Nullable String reviewPrefix(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "pull";
-            case GITLAB -> "merge-request";
-            default -> null;
-        };
     }
 
     /**

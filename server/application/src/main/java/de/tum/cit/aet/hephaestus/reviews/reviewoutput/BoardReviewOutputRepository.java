@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -16,4 +17,6 @@ interface BoardReviewOutputRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     List<Result> findNewest(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("limit") int limit);
+
+    Optional<Result> findByWorkspaceIdAndReviewIdAndId(long workspaceId, UUID reviewId, UUID id);
 }

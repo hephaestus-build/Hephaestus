@@ -26,11 +26,14 @@ export type EvidenceLocator = "code" | "object";
 
 export interface EvidenceSourceDef extends StatusDef {
 	locator: EvidenceLocator;
+	/** The artifact on the reviewed item. Linked and workspace sources have their own origins. */
+	workKind?: string;
 }
 
 /** sourceKind is an open wire string; use evidenceSourceDef for its unknown-kind fallback. */
 const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 	"scm.pull-request.core": {
+		workKind: "scm.pull_request",
 		label: "The reviewed work itself",
 		icon: GitPullRequestIcon,
 		badgeVariant: "outline",
@@ -38,6 +41,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.pull-request.checks": {
+		workKind: "scm.check_rollup",
 		label: "CI checks and merge status",
 		icon: ListChecksIcon,
 		badgeVariant: "outline",
@@ -45,6 +49,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.pull-request.diff": {
+		workKind: "scm.file",
 		label: "The code changes",
 		icon: FileDiffIcon,
 		badgeVariant: "outline",
@@ -52,6 +57,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "code",
 	},
 	"scm.pull-request.comments": {
+		workKind: "scm.comment",
 		label: "Comments on the reviewed work",
 		icon: MessageSquareIcon,
 		badgeVariant: "outline",
@@ -59,6 +65,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.repository.tree": {
+		workKind: "scm.file",
 		label: "Files and history in the repository",
 		icon: FolderTreeIcon,
 		badgeVariant: "outline",
@@ -67,6 +74,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "code",
 	},
 	"scm.issue.core": {
+		workKind: "scm.issue",
 		label: "The issue itself",
 		icon: CircleDotIcon,
 		badgeVariant: "outline",
@@ -74,6 +82,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.issue.comments": {
+		workKind: "scm.issue_comment",
 		label: "Comments on the issue",
 		icon: MessageSquareTextIcon,
 		badgeVariant: "outline",
@@ -81,6 +90,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"docs.document.core": {
+		workKind: "docs.document",
 		label: "The document itself",
 		icon: FileTextIcon,
 		badgeVariant: "outline",
@@ -88,6 +98,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"slack.conversation.thread": {
+		workKind: "chat.thread",
 		label: "The conversation",
 		icon: MessagesSquareIcon,
 		badgeVariant: "outline",
@@ -102,6 +113,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.review-threads": {
+		workKind: "scm.discussion",
 		label: "Review threads on the code",
 		icon: MessageSquareCodeIcon,
 		badgeVariant: "outline",
@@ -109,6 +121,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"scm.general-review-comments": {
+		workKind: "scm.comment",
 		label: "Review comments",
 		icon: MessageSquareQuoteIcon,
 		badgeVariant: "outline",

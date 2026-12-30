@@ -1,13 +1,28 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { withStandardPage } from "@/stories/decorators";
 
 import type { WorkspaceSetupFacts } from "./workspace-setup";
 import { WorkspaceSetupSummary } from "./WorkspaceSetupSummary";
 
+const source = {
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "tool",
+		id: "3",
+		sourceKey: "3",
+		title: "GitHub",
+	}),
+	active: true,
+	usable: true,
+	selected: true,
+	ready: true,
+	failed: false,
+};
 const ready: WorkspaceSetupFacts = {
-	repositories: { status: "synced", repositories: 12 },
+	sources: [{ ...source, progress: { status: "synced", total: 12 } }],
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
 	reviewModel: { status: "known", serves: true },
@@ -26,7 +41,7 @@ const ready: WorkspaceSetupFacts = {
 
 const fresh: WorkspaceSetupFacts = {
 	sources: [],
-	repositories: { status: "unknown" },
+
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
 	reviewModel: { status: "known", serves: false },
@@ -64,7 +79,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
-		await expect(canvas.getByRole("link", { name: "Repositories" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "GitHub repositories" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/integrations/scm",
 		);
@@ -110,7 +125,11 @@ export const WaitingForFirstSync = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			facts: { ...ready, repositories: { status: "waiting" }, firstReview: { status: "none" } },
+			facts: {
+				...ready,
+				sources: [{ ...source, ready: false, progress: { status: "waiting" } }],
+				firstReview: { status: "none" },
+			},
 		},
 	},
 	play: async ({ canvas }) => {
@@ -128,15 +147,15 @@ export const Syncing = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				repositories: { status: "syncing", percent: 40 },
+				sources: [{ ...source, ready: false, progress: { status: "syncing", percent: 40 } }],
 				firstReview: { status: "none" },
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
-			"In progress",
-		);
+		await expect(
+			rowOf(canvas.getByRole("link", { name: "GitHub repositories" })),
+		).toHaveTextContent("In progress");
 		await expect(
 			canvas.getByText("Syncing · 40%. Work appears after the first sync."),
 		).toBeVisible();
@@ -218,17 +237,22 @@ export const MixedFeedbackModes = meta.story({
 	},
 });
 
-/** One fact could not be read. Its row says so and never reads as done. */
 /** Connected, but a finished sync found no repository: members have no work to review yet. */
 export const ConnectedWithoutRepositories = meta.story({
-	args: { state: { status: "ready", facts: { ...ready, repositories: { status: "empty" } } } },
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [{ ...source, ready: false, selected: false, progress: { status: "empty" } }],
+			},
+		},
+	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
-			"To do",
-		);
 		await expect(
-			canvas.getByText("Connected. Add a repository to start syncing work."),
-		).toBeVisible();
+			rowOf(canvas.getByRole("link", { name: "GitHub repositories" })),
+		).toHaveTextContent("To do");
+		await expect(canvas.getByText(/^Add a repository to GitHub/u)).toBeVisible();
 	},
 });
 
@@ -336,6 +360,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 	},
 });
 
+/** One fact could not be read. Its row says so and never reads as done. */
 export const UnknownRow = meta.story({
 	args: {
 		state: { status: "ready", facts: { ...ready, reviewModel: { status: "unknown" } } },
@@ -394,7 +419,12 @@ export const DocumentsAndChannels = meta.story({
 				...ready,
 				sources: [
 					{
-						provider: "OUTLINE",
+						reference: exampleReference({
+							provider: "OUTLINE",
+							kind: "tool",
+							id: "1",
+							title: "Outline",
+						}),
 						active: true,
 						usable: true,
 						selected: true,
@@ -402,7 +432,12 @@ export const DocumentsAndChannels = meta.story({
 						failed: false,
 					},
 					{
-						provider: "SLACK",
+						reference: exampleReference({
+							provider: "SLACK",
+							kind: "tool",
+							id: "2",
+							title: "Slack",
+						}),
 						active: true,
 						usable: false,
 						selected: true,
@@ -417,5 +452,53 @@ export const DocumentsAndChannels = meta.story({
 		await expect(canvas.getByText("Outline is ready for reviews.")).toBeVisible();
 		await expect(canvas.getByText(/^Reconnect Slack/u)).toBeVisible();
 		await expect(canvas.queryByText("Repositories")).not.toBeInTheDocument();
+	},
+});
+
+export const SeparateProjects = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [
+					{
+						...source,
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "tool",
+							id: "8",
+							host: "code.example.org",
+							title: "GitLab",
+						}),
+						progress: { status: "synced", total: 3 },
+					},
+					{
+						...source,
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "tool",
+							id: "9",
+							host: "git.example.org",
+							title: "GitLab",
+						}),
+						selected: false,
+						ready: false,
+					},
+					{ ...source, reference: { availability: "UNAVAILABLE" } },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const readyProject = rowOf(canvas.getByRole("link", { name: /code\.example\.org projects$/u }));
+		await expect(readyProject).toHaveTextContent("3 projects synced.");
+		const openProject = rowOf(canvas.getByRole("link", { name: /git\.example\.org projects$/u }));
+		await expect(openProject).toHaveTextContent("Add a project");
+		await expect(openProject).not.toHaveTextContent("3 projects synced.");
+		await expect(canvas.getByRole("link", { name: "Unavailable connection" })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations",
+		);
 	},
 });

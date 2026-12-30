@@ -47,7 +47,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -115,17 +114,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private Clock clock;
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldDropLateWritesWhenLeasedPayloadsAreErasedAcrossWorkspaces(IntegrationKind kind) throws Exception {
         lateWriteAfterErasure(kind, true);
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldFenceNaturalKeyWritesWithoutAnExplicitStepAfterErasure(IntegrationKind kind) throws Exception {
         lateWriteAfterErasure(kind, false);
     }
@@ -134,11 +129,12 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private void lateWriteAfterErasure(IntegrationKind kind, boolean namedStep) throws Exception {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("erase-a-" + unique));
+        WorkspaceTestFixtures.connectGitHubApp(connections, target, target.getId());
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("erase-b-" + unique));
         String origin = "https://" + unique + ".invalid";
         var provider = providers.save(new IdentityProvider(IdentityProviderType.valueOf(kind.name()), origin));
-        String person = kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB ? "42" : "U42";
-        String body = kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB
+        String person = IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind) ? "42" : "U42";
+        String body = IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind)
                 ? "{\"sender\":{\"id\":42,\"login\":\"erased-person\"},\"text\":\"private-" + unique + "\"}"
                 : "{\"user\":\"U42\",\"text\":\"private-" + unique + "\"}";
         String prefix = kind.name().toLowerCase(Locale.ROOT);
@@ -155,7 +151,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(
                 null,
                 List.of(new PersonIdentity(
-                        Objects.requireNonNull(provider.getId()), person, kind == IntegrationKind.SLACK ? "T1" : null)),
+                        Objects.requireNonNull(provider.getId()),
+                        person,
+                        IntegrationKind.SLACK.equals(kind) ? "T1" : null)),
                 List.of());
         var preparationStarted = new CountDownLatch(1);
         var finishPreparation = new CountDownLatch(1);
@@ -304,6 +302,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnOldLeaseEpochBeforeItWrites() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
@@ -328,6 +327,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFenceNestedIndependentWritesWithoutLockingAgainstItsOwnOuterStep() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("nested-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.nested.issues", ProviderEvents.details(), "{}");
         var requiresNew = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -354,6 +354,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @SuppressWarnings("try") // A separate erasure session must not wait for a writer that holds domain locks.
     void shouldRollBackWithoutWaitingWhenErasureOwnsTheCopyFence(boolean namedStep) throws Exception {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.busy.issues", ProviderEvents.details(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
@@ -449,6 +450,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPropagateASwallowedWriteFenceFailureToTheConsumerBoundary() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("swallowed-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.swallowed.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
@@ -514,7 +516,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             .count())
                     .isEqualTo(1);
             assertThat(registry.find(InboxMetricNames.EVENT_DROPPED).counter()).isNull();
-            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted"));
+            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted", null));
         } finally {
             consumer.close();
             registry.close();
@@ -546,6 +548,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckTheEpochAtCommitAfterAnEarlierStepClaim() throws Exception {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("commit-epoch-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         var writing = new CountDownLatch(1);
         var finish = new CountDownLatch(1);
@@ -634,9 +637,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 dispatcher,
                 List.of(),
                 inbox,
-                new ProviderEventErrorHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock, EventTraceContexts.subjects()),
                 traceContext,
-                new ProviderEventMetrics(registry, clock),
+                new ProviderEventMetrics(registry, clock, EventTraceContexts.subjects()),
                 new ProviderEventNotifications(null),
                 properties,
                 activity,
@@ -649,7 +652,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
         store.store(List.of(new InboxArrivals.Arrival(
                 workspace.getId(),
-                IntegrationKind.valueOf(
+                IntegrationKind.fromName(
                         subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
                 subject,
                 delivery,

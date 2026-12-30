@@ -1,12 +1,17 @@
 import type { ReactElement } from "react";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 
 import type { WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
-import { requiredLinks } from "@/areas/workspaces/lib/onboarding-links";
+import {
+	linkAvailable,
+	onboardingNames,
+	requiredLinks,
+} from "@/areas/workspaces/lib/onboarding-links";
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
-import type { FirstReviewContent } from "@/components/practice-vocabulary/first-review";
 import { InlineLink } from "@/components/ui/inline-link";
+import type { FirstReviewContent } from "@/integrations/items/first-review";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 
@@ -45,8 +50,8 @@ export interface GetStartedLinks {
 	conversation: ReactElement;
 	/** The workspace's setup summary; only for a reader who administers the workspace. */
 	adminSetup?: ReactElement;
-	/** Where an admin repairs a required integration, by its provider type; only for an admin. */
-	adminIntegration?: (providerType: string) => ReactElement;
+	/** Where an admin repairs a required integration, by its connection; only for an admin. */
+	adminIntegration?: (reference: ProviderReference) => ReactElement;
 }
 
 /**
@@ -73,7 +78,7 @@ export function getStartedRows(
 						id: "feedback-example",
 						title: "Follow an example of feedback",
 						summary:
-							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
+							"Follow a feedback card to the lines the review cites, then see the revised work.",
 						render: links.example,
 					},
 				];
@@ -146,9 +151,11 @@ function accountRows(
 	{ onboarding, workspaceName }: GetStartedFacts,
 	setupLink: ReactElement,
 ): GetStartedSetupRow[] {
+	const linkName = onboardingNames(onboarding.links);
 	return requiredLinks(onboarding.links).map((link) => {
+		const name = linkName(link);
 		const id = `account:${link.connectionId}`;
-		const title = `Connect your ${link.displayName} account`;
+		const title = `Connect your ${name} account`;
 		return link.linked
 			? { id, title, status: "done", summary: "Connected." }
 			: {
@@ -156,7 +163,7 @@ function accountRows(
 					title,
 					status: "to-do",
 					summary: `${workspaceName} uses this account to know which work is yours.`,
-					action: <InlineLink render={setupLink}>Connect {link.displayName}</InlineLink>,
+					action: <InlineLink render={setupLink}>Connect {name}</InlineLink>,
 					ready: true,
 				};
 	});
@@ -174,23 +181,25 @@ function integrationRows(
 	if (isAdmin !== true || adminIntegration === undefined) {
 		return [];
 	}
+	const linkName = onboardingNames(onboarding.links);
 	return onboarding.links
-		.filter((link) => link.required && !link.available)
+		.filter((link) => link.required && !linkAvailable(link))
 		.map((link) => {
-			const fix = adminIntegration(link.providerType);
+			const name = linkName(link);
+			const fix = adminIntegration(link.reference);
 			// The server names an integration that the workspace no longer has, so a requirement never
 			// lapses without notice.
-			const removed = link.providerType === "UNKNOWN";
+			const removed = !isVisibleReference(link.reference);
 			return {
 				id: `integration:${link.connectionId}`,
-				title: removed ? "Fix a required integration" : `Reconnect ${link.displayName}`,
+				title: removed ? "Fix a required integration" : `Reconnect ${name}`,
 				status: "to-do",
 				summary: removed
 					? "Member onboarding asks for an integration that this workspace no longer has."
-					: `Members cannot connect their ${link.displayName} account here until the connection works again.`,
+					: `Members cannot connect their ${name} account here until the connection works again.`,
 				action: (
 					<InlineLink render={fix}>
-						{removed ? "Open member onboarding" : `Open ${link.displayName}`}
+						{removed ? "Open member onboarding" : `Open ${name}`}
 					</InlineLink>
 				),
 				ready: true,
@@ -198,7 +207,7 @@ function integrationRows(
 		});
 }
 
-/** The server decides whether setup is open. Prefer an active source over one the admin removed. */
+/** Show every gap that keeps setup open. The server decides when to hide the step. */
 function workspaceSetupRow(
 	{ workspaceSetupOpen, sources }: GetStartedFacts,
 	adminSetup: GetStartedLinks["adminSetup"],
@@ -206,11 +215,17 @@ function workspaceSetupRow(
 	if (workspaceSetupOpen !== true || adminSetup === undefined) {
 		return [];
 	}
+	const peers = sources?.map((source) => source.reference);
+	const steps =
+		sources && sources.length > 0
+			? sources.map((source) => workSourceSetup(source, peers))
+			: [workSourceSetup()];
 	return [
 		{
 			id: "workspace-setup",
 			title: "Set up the workspace",
-			...workSourceSetup(sources?.find((source) => source.active) ?? sources?.[0]),
+			status: steps.some((step) => step.status === "to-do") ? "to-do" : "in-progress",
+			summary: steps.map((step) => step.summary).join(" "),
 			action: <InlineLink render={adminSetup}>Open the setup summary</InlineLink>,
 			ready: true,
 		},

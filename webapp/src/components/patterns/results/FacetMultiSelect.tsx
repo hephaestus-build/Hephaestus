@@ -1,8 +1,9 @@
 import type { ChangeDetails } from "@ui-sdk/core";
 import { type LucideIcon, PlusCircleIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { BrandIcon } from "@/components/icons/brand";
+import type { Glyph } from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { SelectClear, SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
@@ -12,12 +13,15 @@ import { hasText } from "@/lib/text";
 export interface FacetOption<TValue extends string | number = string> {
 	value: TValue;
 	label: string;
+	/** Noninteractive display of the label. Keep the text for search and accessible names. */
+	content?: ReactNode;
 	description?: string;
+	descriptionContent?: ReactNode;
 	/**
 	 * The same icon the value's badge carries elsewhere, so a filter reads as the thing it filters.
 	 * Options built from a status registry get this for free; see `statusFacetOptions`.
 	 */
-	icon?: LucideIcon | BrandIcon;
+	icon?: LucideIcon | Glyph;
 	/** Tone for `icon`, matching its badge variant. */
 	iconClassName?: string;
 }
@@ -105,13 +109,16 @@ export function FacetMultiSelect<TValue extends string | number>({
 											<Badge
 												key={option.value}
 												variant="secondary"
-												className="hidden max-w-36 min-w-0 shrink sm:inline-flex"
+												className={cn(
+													"hidden min-w-0 shrink sm:inline-flex",
+													selectedOptions.length === 1 ? "max-w-56" : "max-w-36",
+												)}
 											>
 												{option.icon && (
 													<option.icon aria-hidden className={option.iconClassName} />
 												)}
 												<span className="truncate" title={option.label}>
-													{option.label}
+													{option.content ?? option.label}
 												</span>
 											</Badge>
 										))}
@@ -125,7 +132,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 								<span className="text-muted-foreground">
 									:{" "}
 									{selectedOptions.length === 1 && selectedOptions[0]
-										? selectedOptions[0].label
+										? (selectedOptions[0].content ?? selectedOptions[0].label)
 										: count}
 								</span>
 							)}
@@ -155,9 +162,11 @@ export function FacetMultiSelect<TValue extends string | number>({
 								/>
 							)}
 							<span className="min-w-0 wrap-anywhere whitespace-normal">
-								{option.label}
+								{option.content ?? option.label}
 								{hasText(option.description) && (
-									<span className="ml-1.5 text-xs text-muted-foreground">{option.description}</span>
+									<span className="ml-1.5 text-xs text-muted-foreground">
+										{option.descriptionContent ?? option.description}
+									</span>
 								)}
 							</span>
 						</SelectItem>

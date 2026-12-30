@@ -176,6 +176,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 attrs.iid(),
                 attrs.title(),
                 attrs.description(),
+                attrs.state(),
                 issueState,
                 stateReason,
                 issueTypeId,
@@ -441,12 +442,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Instant now = Instant.now();
         var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
-                providerId,
-                repository.getId(),
+                repository,
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(data.title()), ""),
                 sanitize(data.description()),
                 issueState,
+                data.state(),
                 stateReason,
                 data.webUrl(),
                 null, // GitLab omits locking; null preserves the stored value through COALESCE.
@@ -603,6 +604,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             Integer iid,
             @Nullable String title,
             @Nullable String description,
+            @Nullable String nativeState,
             Issue.State issueState,
             @Nullable String stateReason,
             @Nullable Long issueTypeId,
@@ -622,17 +624,16 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int issueNumber = iid;
-        Long providerId = repository.getProviderId();
 
         Instant now = Instant.now();
         var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
-                providerId,
-                repository.getId(),
+                repository,
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(title), ""),
                 sanitize(description),
                 issueState,
+                nativeState,
                 stateReason,
                 htmlUrl,
                 null, // locked — not in webhook, null lets COALESCE preserve existing or default

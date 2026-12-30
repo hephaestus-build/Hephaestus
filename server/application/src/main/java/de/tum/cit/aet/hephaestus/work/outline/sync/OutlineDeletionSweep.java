@@ -106,7 +106,7 @@ class OutlineDeletionSweep {
     }
 
     /** Whether a sync would list the document: it is not deleted, not a draft, and in a collection that is mirrored. */
-    private boolean isMirrorable(Access grant, MirrorRead.Document document) {
+    private boolean isMirrorable(Access grant, OutlineContent.Document document) {
         return document.deletedAt() == null
                 && document.publishedAt() != null
                 && document.collectionId() != null

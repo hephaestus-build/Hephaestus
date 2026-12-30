@@ -30,7 +30,9 @@ import {
 	RELEASE_CHECK_STATUS_DEFS,
 } from "./release-check-status-defs";
 
-const RELEASES_URL = "https://github.com/hephaestus-build/Hephaestus/releases";
+import { REPOSITORY_URL } from "@/lib/source-links";
+
+const RELEASES_URL = `${REPOSITORY_URL}/releases`;
 
 export type ReleaseCheckRequest =
 	| { status: "idle" | "pending" | "success" }

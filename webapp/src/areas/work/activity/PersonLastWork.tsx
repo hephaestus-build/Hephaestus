@@ -1,54 +1,26 @@
 import type { ActivityLastWork } from "@/api/types.gen";
-import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { InlineLink } from "@/components/ui/inline-link";
-import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
+import { WorkRowContent } from "./WorkRowContent";
 
 import { goneWork } from "./activity-kind-defs";
-import { workStateVisual } from "./work-state-defs";
 
 export interface PersonLastWorkProps {
 	lastWork: ActivityLastWork;
-	providerType: ProviderType;
 }
 
-/**
- * The pull request or issue that a person worked on last in the period, as a link to it at the
- * provider, with where it is and when that was. Work that is gone from the provider keeps its time.
- * On a phone it takes the room that the page and the pinned name leave in the table.
- */
-export function PersonLastWork({
-	lastWork: { work, occurredAt },
-	providerType,
-}: PersonLastWorkProps) {
-	const state = work && workStateVisual(work, providerType);
+/** Missing work keeps its timestamp. The pinned name shares the phone width with this cell. */
+export function PersonLastWork({ lastWork: { work, occurredAt } }: PersonLastWorkProps) {
+	const when = <RelativeTime value={occurredAt} />;
 	return (
-		<div className="flex w-[calc(100vw-14.5rem)] items-start gap-1.5 sm:w-72 sm:gap-2">
-			{state && (
-				<state.icon
-					size={16}
-					aria-label={state.label}
-					className={`mt-0.5 shrink-0 ${state.colorClass}`}
-				/>
+		<div className="@container/last-work grid w-[calc(100vw-14.5rem)] min-w-0 gap-1 whitespace-normal sm:w-72">
+			{work ? (
+				<WorkRowContent work={work} captions={[when]} />
+			) : (
+				<>
+					<span className="text-muted-foreground">{goneWork([])}</span>
+					<span className="text-xs text-muted-foreground">{when}</span>
+				</>
 			)}
-			<div className="min-w-0 flex-1">
-				{work ? (
-					<InlineLink href={work.htmlUrl} external lines={2}>
-						{work.title}
-					</InlineLink>
-				) : (
-					<span className="whitespace-normal text-muted-foreground">
-						{goneWork([], providerType)}
-					</span>
-				)}
-				<MetaRow
-					className="text-xs wrap-anywhere whitespace-normal text-muted-foreground"
-					captions={[
-						work && workReference(providerType, work),
-						<RelativeTime key="time" value={occurredAt} />,
-					]}
-				/>
-			</div>
 		</div>
 	);
 }

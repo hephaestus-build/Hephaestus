@@ -207,8 +207,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
         Organization org = storeOrganization(800_000L + ws.getId(), provider);
-        ws.setOrganizationId(org.getId());
         workspaceRepository.save(ws);
+        WorkspaceTestFixtures.linkOrganization(ws, org.getId());
         return org;
     }
 
@@ -765,6 +765,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldReturnNotFoundWhenWorkMemberOnlyBelongsToAnotherWorkspace() {
+            seedActivity(workspaceA, overlapUser, 1);
+            WorkspaceTestFixtures.everyMemberReads(jdbc, workspaceA.getId(), Set.of());
             expectDetailStatus("/activity/work?login={key}", "mentor").isOk().expectBody(Void.class);
             expectDetailStatus("/activity/work?login={key}", bobOnlyB.getLogin())
                     .isNotFound()
@@ -775,6 +777,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Nested
     @DisplayName("Teams")
     class Teams {
+        @BeforeEach
+        void connectTeamSource() {
+            connectActivitySource(workspaceA, ensureGitHubProvider());
+        }
 
         @Test
         @WithMentorUser
@@ -898,9 +904,15 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository = repositoryRepository.save(repository);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(ws.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(ws.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
-        monitorRepository.save(monitor);
+        monitorRepository.saveAndFlush(monitor);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
+                        + " WHERE workspace_id=? AND id=?",
+                ws.getId(),
+                monitor.getId());
         for (int i = 0; i < count; i++) {
             UUID id = UUID.randomUUID();
             activityEventRepository.insertIfAbsent(

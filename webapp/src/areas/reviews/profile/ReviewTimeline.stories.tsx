@@ -9,39 +9,22 @@ import {
 } from "@/stories/reflow";
 
 import type { ProfileReview } from "@/api/types.gen";
+import { formatShortDay, formatTime } from "@/lib/dates";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
-import {
-	detailReview,
-	listedResult,
-	reviewRef,
-	searchedAndFoundNothing,
-} from "@/stories/practice-detail-story-mock-data";
+import { detailReview, reviewRef } from "@/stories/practice-detail-story-mock-data";
 import { conversation } from "@/stories/practice-profile-story-mock-data";
-import { inStoryYear } from "@/stories/story-clock";
+import { daysBefore } from "@/stories/story-clock";
+import { question, reviewExample } from "./review-examples";
 
 import { ReviewTimeline } from "./ReviewTimeline";
 
 const THREAD_REVIEW = "00000000-0000-0000-0000-000000000201";
 
-const reviews: ProfileReview[] = [
-	detailReview,
-	{
-		review: reviewRef(THREAD_REVIEW, conversation("#releases"), inStoryYear("08-28T14:03")),
-		positionOnWork: 1,
-		totalOnWork: 1,
-		results: [
-			{
-				...listedResult(searchedAndFoundNothing),
-				id: "00000000-0000-0000-0000-000000000202",
-				reviewId: THREAD_REVIEW,
-				practiceSlug: "asks-answerable-questions",
-				practiceName: "Ask questions a teammate can answer",
-				summary: "The question leaves out the attempted fix",
-			},
-		],
-		feedback: [],
-	},
-];
+const earlierAt = daysBefore(4);
+const thread = reviewExample(reviewRef(THREAD_REVIEW, conversation("#releases"), earlierAt), [
+	question,
+]);
+const reviews: ProfileReview[] = [detailReview, thread];
 
 const meta = preview.meta({
 	component: ReviewTimeline,
@@ -57,6 +40,7 @@ export const Default = meta.story({
 		await expect(earlier).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getAllByRole("list", { name: "Problems" })).toHaveLength(2);
 		await expect(canvas.getByText("Ask questions a teammate can answer")).toBeVisible();
+		await expect(canvas.getByText(question.problem)).toBeVisible();
 		await userEvent.click(earlier);
 		await expect(earlier).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.getAllByRole("list", { name: "Problems" })).toHaveLength(1);
@@ -95,7 +79,7 @@ function MovingTarget(args: ComponentProps<typeof ReviewTimeline>) {
 	const [target, setTarget] = useState(detailReview.results[0]?.id);
 	return (
 		<>
-			<button type="button" onClick={() => setTarget("00000000-0000-0000-0000-000000000202")}>
+			<button type="button" onClick={() => setTarget(thread.results[0]?.id)}>
 				Move the target
 			</button>
 			<ReviewTimeline {...args} openOnArrival={(result) => result.id === target} />
@@ -152,9 +136,11 @@ export const KeyboardAcrossReviews = meta.story({
 			throw new Error("Expected two reviews.");
 		}
 		// The review is named by the work it reviewed and described by its day.
-		await expect(newest).toHaveAccessibleName("#902");
-		await expect(earlier).toHaveAccessibleName("#releases");
-		await expect(earlier).toHaveAccessibleDescription("28 Aug 2:03 pm");
+		await expect(newest).toHaveAccessibleName(/#902.*GitHub/u);
+		await expect(earlier).toHaveAccessibleName(/#releases.*Slack/u);
+		await expect(earlier).toHaveAccessibleDescription(
+			`${formatShortDay(earlierAt)} ${formatTime(earlierAt)}`,
+		);
 		await expect(
 			[...timeline.querySelectorAll<HTMLElement>(":scope > [role=listitem]")].filter(
 				(review) => review.tabIndex === 0,

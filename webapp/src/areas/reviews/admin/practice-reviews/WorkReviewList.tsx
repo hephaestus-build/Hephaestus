@@ -5,7 +5,7 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
@@ -23,7 +23,6 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
-import { reviewLevel } from "./review-levels";
 import { ReviewListLink } from "./ReviewListLink";
 
 export interface WorkReviewListProps {
@@ -79,7 +78,7 @@ export function WorkReviewList({
 			<ul aria-label="Reviews of this work" className="flex flex-col divide-y">
 				{reviews.map((review) => (
 					<li key={review.id} className="flex flex-col gap-1 py-3 text-sm first:pt-0">
-						<WorkReview review={review} />
+						<WorkReview workspaceSlug={workspaceSlug} review={review} />
 					</li>
 				))}
 			</ul>
@@ -101,7 +100,7 @@ export function WorkReviewList({
 	);
 }
 
-function WorkReview({ review }: { review: ReviewSummary }) {
+function WorkReview({ workspaceSlug, review }: { workspaceSlug: string; review: ReviewSummary }) {
 	const utcDay = !showsTimes(review.contentState);
 	const when = utcDay ? formatCalendarDate(review.createdAt) : formatDateTime(review.createdAt);
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
@@ -111,7 +110,9 @@ function WorkReview({ review }: { review: ReviewSummary }) {
 		<>
 			<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
 				<InlineLink
-					render={<DetailStackLink entry={reviewLevel(review.id)} single />}
+					render={
+						<ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} view="workspace" />
+					}
 					aria-label={`${name}, ${when}`}
 				>
 					{name}

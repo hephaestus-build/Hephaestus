@@ -17,10 +17,9 @@ public final class RepositoryProviderNotConnectedException extends ErrorResponse
     private static ProblemDetail problem(String workspaceSlug) {
         var problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
-                LoggingUtils.sanitizeForLog(
-                        "The workspace “" + workspaceSlug + "” has no active GitHub or GitLab connection. "
-                                + "Connect one before adding repositories to monitor."));
-        problem.setTitle("Repository provider not connected");
+                LoggingUtils.sanitizeForLog("This repository connection is unavailable in “" + workspaceSlug
+                        + "”. Choose an active connection."));
+        problem.setTitle("Repository connection unavailable");
         return problem;
     }
 }

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -147,19 +146,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query(
-            "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
-
-    Optional<Workspace> findByOrganizationId(Long organizationId);
-
-    @Query("SELECT w.organizationId FROM Workspace w WHERE w.id = :workspaceId")
-    Optional<Long> findOrganizationId(@Param("workspaceId") long workspaceId);
-
-    /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
-    Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 
     /**
      * The login of the workspace's source account as stored. A scalar projection, so it is read
@@ -169,8 +158,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id")
     Optional<String> findAccountLogin(@Param("id") Long id);
 
-    @Query(
-            "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id AND w.membershipConnectionId = :connectionId")
+    Optional<String> findRosterLogin(@Param("id") long id, @Param("connectionId") long connectionId);
+
+    @Query("""
+        SELECT w.id FROM Workspace w WHERE w.membershipConnectionId = :connectionId
+          AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+          AND w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG
+        """)
+    Optional<Long> findRosterWorkspaceId(@Param("connectionId") long connectionId);
+
+    @Query("SELECT w.membershipConnectionId FROM Workspace w WHERE w.id = :id")
+    Optional<Long> findRosterConnection(@Param("id") long id);
+
+    @Query("SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
     /** The workspaces, in any status, that are named after the provider account of a person with this login. */
@@ -182,8 +184,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      * The team workspace with this slug. A personal space has a slug too, but only {@link #findAnyKindByWorkspaceSlug}
      * finds it, so no other path into a workspace reaches one.
      */
-    @Query(
-            "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     /**
@@ -194,32 +196,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<Workspace> findAnyKindByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     boolean existsByWorkspaceSlug(String workspaceSlug);
-
-    boolean existsByOrganizationId(Long organizationId);
-
-    boolean existsByIdAndOrganizationId(Long id, Long organizationId);
-
-    /**
-     * Org-tier orphan check for the SCM mirror eraser: how many workspaces OTHER than {@code
-     * excludedWorkspaceId} are still bound to this organization and not already purged. A non-zero
-     * count would mean another tenant still holds a lawful basis for the org-tier mirror ({@code
-     * team}, {@code team_membership}, {@code organization_membership}), so it must survive the
-     * erasing workspace.
-     *
-     * <p><b>Defensive only.</b> Unlike {@code repository}, which many workspaces genuinely share,
-     * the organization binding is exclusive: {@code Workspace.organizationId} is a
-     * {@code @OneToOne} over a {@code unique = true} {@code organization_id} column, so an
-     * organization backs at most one workspace and this count is always 0 in production. It is kept
-     * so the SCM mirror eraser stays correct if that 1:1 mapping is ever relaxed.
-     */
-    @Query("""
-        SELECT COUNT(w) FROM Workspace w
-        WHERE w.organizationId = :organizationId
-          AND w.id <> :excludedWorkspaceId
-          AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
-        """)
-    long countOtherActiveWorkspacesForOrganization(
-            @Param("organizationId") Long organizationId, @Param("excludedWorkspaceId") Long excludedWorkspaceId);
 
     List<Workspace> findByStatus(Workspace.WorkspaceStatus status);
 
@@ -329,8 +305,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Suspends a personal space: the request filter and the run claim admit only an active workspace. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = :id AND kind = 'PERSONAL' AND status = 'ACTIVE'",
+            value = "UPDATE workspace SET status = 'SUSPENDED' WHERE id = :id AND kind = 'PERSONAL' AND status ="
+                    + " 'ACTIVE'",
             nativeQuery = true)
     int suspendPersonalSpace(@Param("id") long id);
 
@@ -341,16 +317,13 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** Closed workspaces whose erasure date has passed, by erasure date. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure$DueErasure(
-            w.id,
-            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN w.organizationId END)
-        FROM Workspace w
+        SELECT w FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL
           AND w.eraseAfter <= :now
         ORDER BY w.eraseAfter, w.id
         """)
-    List<DueErasure> findDueForErasure(@Param("now") Instant now);
+    List<Workspace> findDueForErasure(@Param("now") Instant now);
 
     /**
      * The owners of each team workspace that is not closed, whatever the state of their accounts: one row for each owner,

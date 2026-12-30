@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
+import { board, notes, thread } from "@/stories/integrations/examples";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
-	ada,
 	GITLAB_OPEN_WORK,
+	GITLAB_OVERVIEW,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
 	OPEN_WORK,
@@ -15,13 +16,19 @@ import {
 	WORK_LOG,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { atlasReaderId, atlasWeek } from "@/stories/atlas-activity";
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
+import { ActivityProvider } from "./activity-grammar";
 import { periodLabel } from "./activity-period";
+import { activitySources } from "./activity-source";
 import { ActivityPage } from "./ActivityPage";
+import { ActivityToolFilter } from "./ActivityToolFilter";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
+import { workLogMarkdown } from "./work-log-markdown";
 
 const onRetry = fn();
 const copy: CopyWorkActionProps = {
@@ -33,6 +40,8 @@ const copy: CopyWorkActionProps = {
 
 const readyTimeline = (items = WORK_LOG) => ({
 	status: "ready" as const,
+	period: { kind: "preset", preset: "90d" } as const,
+	workspaceSlug: "acme",
 	stale: false,
 	items,
 	hasMore: false,
@@ -53,13 +62,61 @@ const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
+	render: (args) => {
+		const { timeline, overview } = args;
+		const dialog = timeline.status === "ready" ? timeline.copy : undefined;
+		const provider =
+			overview.status === "ready"
+				? activitySources(overview.overview.repositories.map((row) => row.repository.reference))[0]
+						?.provider
+				: undefined;
+		return (
+			<ActivityProvider value={provider}>
+				<StatefulPatch
+					initial={{ view: args.view, period: args.period, open: dialog?.open ?? false }}
+				>
+					{({ view, period, open }, update) => {
+						const onOpenChange = (next: boolean) => {
+							update({ open: next });
+							dialog?.onOpenChange(next);
+						};
+						return (
+							<ActivityPage
+								{...args}
+								view={view}
+								onViewChange={(next) => {
+									update({ view: next });
+									args.onViewChange(next);
+								}}
+								period={period}
+								onPeriodChange={(next) => {
+									update({ period: next });
+									args.onPeriodChange(next);
+								}}
+								timeline={
+									timeline.status === "ready" && timeline.period !== undefined && dialog
+										? {
+												...timeline,
+												period,
+												copy: { ...dialog, open, onOpenChange },
+											}
+										: timeline
+								}
+							/>
+						);
+					}}
+				</StatefulPatch>
+			</ActivityProvider>
+		);
+	},
 	tags: ["page"],
 	args: {
-		providerType: "GITHUB",
-		account: { status: "ready", login: ada.login },
+		view: "timeline",
+		onViewChange: fn(),
+		account: { status: "ready" },
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
-		openWork: { status: "ready", openWork: OPEN_WORK, login: ada.login },
+		openWork: { status: "ready", openWork: OPEN_WORK },
 		overview: readyOverview(OVERVIEW),
 		timeline: readyTimeline(),
 	},
@@ -72,21 +129,23 @@ export const Default = meta.story({
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
-		// Action before history: what needs you, what is assigned, then the period, then the timeline.
-		const headings = canvas
-			.getAllByRole("heading", { level: 2 })
-			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual([
-			"Needs you",
-			"Assigned issues",
-			"Last 90 days",
-			"Repositories",
-			"Timeline",
-		]);
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByText("Your latest activity")).toHaveTextContent("Week of");
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith("open");
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
+		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByRole("heading", { name: "Repositories" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await userEvent.keyboard("{Escape}");
+		await expect(copy.onOpenChange).toHaveBeenLastCalledWith(false);
 	},
 });
 
@@ -95,7 +154,7 @@ export const Default = meta.story({
  * busy — and, after a moment, the range control says so in words too.
  */
 export const Updating = meta.story({
-	args: { overview: { status: "ready", overview: OVERVIEW, stale: true } },
+	args: { view: "trends", overview: { status: "ready", overview: OVERVIEW, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating…");
@@ -105,14 +164,15 @@ export const Updating = meta.story({
 /** A first week: nothing open, nothing done, every region saying so in a line. */
 export const FirstWeek = meta.story({
 	args: {
-		openWork: { status: "ready", openWork: NOTHING_OPEN, login: ada.login },
+		openWork: { status: "ready", openWork: NOTHING_OPEN },
 		overview: readyOverview(QUIET_OVERVIEW),
 		timeline: readyTimeline([]),
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 	},
 });
 
@@ -122,7 +182,11 @@ export const TwelveMonths = meta.story({
 		overview: readyOverview(YEAR_OVERVIEW, "1y"),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 2, name: "Last 12 months" })).toBeVisible();
+		await expect(canvas.getByRole("radio", { name: "12 months", checked: true })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Last 12 months" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: "Last 12 months" })).toHaveClass(
+			"sr-only",
+		);
 	},
 });
 
@@ -143,23 +207,32 @@ export const CustomRange = meta.story({
 });
 
 export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
 	args: {
-		providerType: "GITLAB",
-		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK, login: ada.login },
+		view: "trends",
+		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK },
+		overview: readyOverview(GITLAB_OVERVIEW),
 		timeline: readyTimeline(GITLAB_WORK_LOG),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Merge requests/u })).toBeVisible();
+		const projects = canvas.getByRole("table", { name: "Projects" });
+		await expect(projects).toHaveTextContent("aet/pipelines");
+		await expect(projects).toHaveTextContent(String(OVERVIEW.tally.contributions));
+		await expect(
+			canvas.queryByRole("link", { name: /GitHub|pull requests/iu }),
+		).not.toBeInTheDocument();
 	},
 });
+
+export const OpenWork = meta.story({ args: { view: "open" } });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Custom range" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -188,10 +261,12 @@ export const ReadsFailed = meta.story({
 		overview: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 		timeline: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load open work")).toBeVisible();
-		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load activity")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(canvas.getByText("We could not load open work")).toBeVisible();
 		// A failed read is no claim that there is nothing.
 		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
@@ -236,11 +311,144 @@ export const NoConnectedAccount = meta.story({
 
 export const WithoutSourceControl = meta.story({
 	args: {
-		providerType: "UNKNOWN",
-		account: { status: "none", settingsLink: <a href="/settings">Connect an account</a> },
+		account: { status: "none" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity to show")).toBeVisible();
+		await expect(canvas.getByText("No code activity to show")).toBeVisible();
 		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
+	},
+});
+
+const sources = activitySources([
+	...atlasWeek.items.map(({ work }) => work.reference),
+	...atlasWeek.sourceItems.map(({ reference }) => reference),
+]);
+
+export const UnlinkedCodeSource = meta.story({
+	args: {
+		account: { status: "none" },
+		toolFilter: (
+			<ActivityToolFilter
+				choices={sources}
+				selected={activitySources(atlasWeek.items.map(({ work }) => work.reference))[0]}
+				onChange={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toBeVisible();
+		await expect(canvas.getByText("No code activity to show")).toBeVisible();
+	},
+});
+
+/** Maya sees all five sources. The copy includes the five code items. */
+export const AllSources = meta.story({
+	args: {
+		period: atlasWeek.period,
+		toolFilter: <ActivityToolFilter choices={sources} onChange={fn()} />,
+		overview: { status: "loading" },
+		openWork: { status: "ready", openWork: { ...NOTHING_OPEN, viewerId: atlasReaderId } },
+		timeline: {
+			...readyTimeline(),
+			...atlasWeek,
+			workspaceSlug: "atlas",
+			copy: {
+				...copy,
+				state: {
+					status: "ready",
+					copy: workLogMarkdown(atlasWeek.items, {
+						title: `Activity, ${periodLabel(atlasWeek.period)}`,
+						people: false,
+						timeZone: "UTC",
+						coverage: { completeRepositories: 2, totalRepositories: 2 },
+					}),
+				},
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
+		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		await expect(canvas.getAllByRole("list")).toHaveLength(5);
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		const dialog = await screen.findByRole("dialog", { name: "Copy as text" });
+		await expect(dialog).toHaveTextContent("Copy 5 items");
+		await expect(dialog).toHaveTextContent("Keep routes offline");
+		await expect(dialog).not.toHaveTextContent("Trail planning");
+		await userEvent.keyboard("{Escape}");
+		await expect(copy.onOpenChange).toHaveBeenLastCalledWith(false);
+		await expectNoPageOverflow();
+	},
+});
+
+export const WithoutCodeAccount = meta.story({
+	args: {
+		itemsOnly: true,
+		account: { status: "none" },
+		period: atlasWeek.period,
+		overview: { status: "loading" },
+		openWork: { status: "loading" },
+		timeline: {
+			...readyTimeline([]),
+			period: atlasWeek.period,
+			workspaceSlug: "atlas",
+			sourceItems: atlasWeek.sourceItems,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: /#field-tests/u })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
+		await expect(canvas.queryByRole("tab", { name: "Open work" })).toBeNull();
+	},
+});
+
+const day = new Date("2026-03-14T00:00:00Z");
+export const TrendsWithoutCode = meta.story({
+	args: {
+		itemsOnly: true,
+		account: { status: "none" },
+		view: "trends",
+		period: { kind: "preset", preset: "30d" },
+		summary: {
+			status: "ready",
+			summary: {
+				current: {
+					from: new Date("2026-02-13T00:00:00Z"),
+					to: new Date("2026-03-15T00:00:00Z"),
+					counts: [
+						{ origin: thread.origin, kind: "REPLIED", day, count: 4 },
+						{ origin: notes.origin, kind: "REVISED", day, count: 3 },
+						{ origin: board.origin, kind: "SUBMITTED", day, count: 1 },
+					],
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Board submissions")).toBeVisible();
+		await expect(await canvas.findByText("Revisions")).toBeVisible();
+		await expect(await canvas.findByText("Slack")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const QuietTools = meta.story({
+	args: {
+		...TrendsWithoutCode.input.args,
+		summary: {
+			status: "ready",
+			summary: { current: { from: day, to: new Date("2026-03-15T00:00:00Z"), counts: [] } },
+		},
+	},
+});
+export const LoadingTools = meta.story({
+	args: { ...TrendsWithoutCode.input.args, summary: { status: "loading" } },
+});
+export const FailedTools = meta.story({
+	args: {
+		...TrendsWithoutCode.input.args,
+		summary: { status: "error", error: new Error("Unavailable"), pending: false, onRetry },
 	},
 });

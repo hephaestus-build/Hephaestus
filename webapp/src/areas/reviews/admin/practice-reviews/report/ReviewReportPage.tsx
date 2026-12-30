@@ -1,6 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
+import { ReviewActor } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { ItemReference } from "@/integrations/items/ItemReference";
 
 import type {
 	ProblemBaselineState,
@@ -10,7 +13,6 @@ import type {
 	ScanReportItem,
 	ScanReportProblem,
 } from "@/api/types.gen";
-import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import {
@@ -21,7 +23,6 @@ import {
 	type ScanEntryStatus,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -38,16 +39,15 @@ import {
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { PagedListState, RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	countedNothing,
 	knownReasonSentence,
-	repositoryName,
 	type ReportProgress,
 	reportProgress,
 	shortVersion,
@@ -110,25 +110,31 @@ export function ReviewReportPage({
 	exportSarif,
 	...tables
 }: ReviewReportPageProps) {
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
+	const failure = state.status === "withheld" ? undefined : retainedReadFailure(state);
 	const review = state.status === "ready" || state.status === "withheld" ? state.review : undefined;
 	const report = state.status === "ready" ? state.report : undefined;
 	return (
 		<PageLayout>
 			<PageHeader
+				headingId={headingId}
 				back={
 					<PageBackLink
 						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
-								params={{ workspaceSlug }}
-								search={detailSearch(reviewLevel(reviewId))}
-							/>
+							<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId} view="workspace" />
 						}
 					>
 						Back to the review
 					</PageBackLink>
 				}
-				title={review === undefined ? "Review report" : repositoryName(review.item)}
+				title={
+					review === undefined ? (
+						"Review report"
+					) : (
+						<ItemReference to={review.item.reference} level="placed" />
+					)
+				}
 				status={
 					review !== undefined && (
 						<StatusBadge
@@ -149,12 +155,15 @@ export function ReviewReportPage({
 				}
 			/>
 			{state.status === "loading" && <ReviewReportSkeleton />}
-			{state.status === "error" && (
+			{failure && (
 				<QueryErrorAlert
-					error={state.error}
-					title="We could not load this report"
-					pending={state.pending}
-					onRetry={state.onRetry}
+					{...failure}
+					title={
+						state.status === "ready"
+							? "The report may be out of date"
+							: "We could not load this report"
+					}
+					retryRef={retryRef}
 				/>
 			)}
 			{state.status === "withheld" && (
@@ -174,32 +183,36 @@ export function ReviewReportPage({
 	);
 }
 
-const EXPORT_REFUSAL_ID = "review-report-export-refusal";
+const EXPORT_NOTE_ID = "review-report-export-note";
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
-	const refusal =
-		reportProgress(report.status) === "active"
-			? "SARIF export is available when the review has ended."
-			: undefined;
+	const active = reportProgress(report.status) === "active";
+	let note: string | undefined;
+	if (active) {
+		note = "SARIF export is available when the review has ended.";
+	} else if (!report.availability.expired && !report.listingComplete) {
+		note =
+			"The file list is incomplete. The export can omit problems in files the review did not reach.";
+	}
 	return (
 		<div className="flex min-w-0 flex-col items-start gap-2 @2xl/page-header:items-end">
 			<Button
 				pending={exportSarif.pending}
 				type="button"
 				variant="outline"
-				disabled={exportSarif.pending || report.availability.expired || refusal !== undefined}
-				aria-describedby={refusal === undefined ? undefined : EXPORT_REFUSAL_ID}
+				disabled={exportSarif.pending || report.availability.expired || active}
+				aria-describedby={note === undefined ? undefined : EXPORT_NOTE_ID}
 				onClick={exportSarif.onRun}
 			>
 				<DownloadIcon aria-hidden />
 				{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
 			</Button>
-			{refusal !== undefined && (
+			{note !== undefined && (
 				<p
-					id={EXPORT_REFUSAL_ID}
+					id={EXPORT_NOTE_ID}
 					className="max-w-xs text-sm text-muted-foreground @2xl/page-header:text-end"
 				>
-					{refusal}
+					{note}
 				</p>
 			)}
 		</div>
@@ -223,9 +236,11 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 			)}
 			<span>
 				Started by{" "}
-				{report === undefined || report.requestedBy === null
-					? definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
-					: accountName(report.requestedBy)}
+				{report === undefined || report.requestedBy === null ? (
+					definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
+				) : (
+					<ReviewActor account={report.requestedBy} />
+				)}
 			</span>
 			{report !== undefined && <span>Budget {formatCapUsd(Number(report.budgetUsd))}</span>}
 		</span>
@@ -233,7 +248,7 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 }
 
 function LoadedReport({
-	state: { review, report, refreshFailure },
+	state: { review, report },
 	workspaceSlug,
 	tab,
 	onTabChange,
@@ -262,9 +277,6 @@ function LoadedReport({
 							{problemDetailOf(exportSarif.error, "Try again in a moment.")}
 						</AlertDescription>
 					</Alert>
-				)}
-				{refreshFailure !== undefined && (
-					<QueryErrorAlert title="The report may be out of date" {...refreshFailure} />
 				)}
 				<ReportNotes
 					report={report}

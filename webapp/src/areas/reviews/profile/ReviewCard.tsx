@@ -3,22 +3,21 @@ import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef, OwnFeedbackRef, ResultList } from "@/api/types.gen";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
-import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
 import { TimelineTitle } from "@/components/ui/timeline";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { formatShortDay, formatTime } from "@/lib/dates";
-import { hasText } from "@/lib/text";
 
 import { ReviewResultRow } from "./ReviewResultRow";
 import type { ReviewEntry } from "./reviews";
 import { TimelineItem } from "./TimelineItem";
 
 export interface ReviewCardProps {
+	/** Only the signed-in reader's own results may offer native context. */
+	ownEvidence?: boolean;
 	review: ReviewEntry;
 	/**
 	 * The reader's feedback from the review, under its observations, as the caller draws it with any
@@ -51,6 +50,7 @@ function resultPriority({ outcome }: ResultList): number {
 
 export function ReviewCard({
 	review,
+	ownEvidence,
 	renderFeedback,
 	renderObservation,
 	showPracticeName = true,
@@ -102,7 +102,7 @@ export function ReviewCard({
 							)}
 							<ReviewResultRow
 								result={result}
-
+								ownEvidence={ownEvidence}
 								details={renderObservation?.(result)}
 								defaultOpen={openOnArrival?.(result) ?? true}
 								showPracticeName={showPracticeName}
@@ -142,54 +142,18 @@ export function ReviewCard({
 }
 
 function ReviewedItem({ item, tone }: { item: ItemRef; tone: "head" | "line" }) {
-	const Icon = reviewedWorkIcon(item.kind, item.provider ?? undefined);
-	const identity = item.label;
-	const isHead = tone === "head";
-	const typography = isHead ? "text-sm font-medium" : "text-xs";
-	// The review's event takes its name from the work it reviewed, so a screen reader moving by event
-	// hears the item, then the day. The title is the text inside the link: the link's own "(opens in a
-	// new tab)" is not part of the event's name.
-	const name = hasText(item.url) ? (
-		<Tooltip>
-			<TooltipTrigger
-				render={
-					<InlineLink href={item.url} external size={isHead ? "sm" : "xs"} className="flex min-w-0">
-						<TimelineTitle render={<span className="truncate" />}>{identity}</TimelineTitle>
-					</InlineLink>
-				}
-			/>
-			<TooltipContent className="max-w-80 text-pretty">{identity}</TooltipContent>
-		</Tooltip>
-	) : (
-		<TimelineTitle render={<span className={cn("truncate", typography)} />}>
-			{identity}
-		</TimelineTitle>
-	);
-
-	if (isHead) {
-		return (
-			<div className="flex min-w-0 items-start gap-2.5 border-b px-4 py-3">
-				<Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-				<div className="flex min-w-0 flex-col gap-0.5">
-					{name}
-					{hasText(item.container) && (
-						<span className="truncate text-xs text-muted-foreground">{item.container}</span>
-					)}
-				</div>
-			</div>
-		);
-	}
-
 	return (
-		<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-			<Icon className="size-3.5 shrink-0" />
-			{name}
-			{hasText(item.container) && (
-				<>
-					<DotSeparator />
-					<span className="min-w-0 flex-1 truncate">{item.container}</span>
-				</>
-			)}
-		</span>
+		<div
+			className={
+				tone === "head"
+					? "min-w-0 border-b px-4 py-3 text-sm"
+					: "min-w-0 text-xs text-muted-foreground"
+			}
+		>
+			<TimelineTitle render={<span className="sr-only" />}>
+				{refText(item.reference, "placed")}
+			</TimelineTitle>
+			<ItemReference to={item.reference} level="placed" />
+		</div>
 	);
 }

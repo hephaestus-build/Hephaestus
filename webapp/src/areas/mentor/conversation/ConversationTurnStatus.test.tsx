@@ -82,12 +82,12 @@ it("shows the stage the host names for the tool in flight", () => {
 			partial: {
 				activity: "TOOL",
 				tool: "read",
-				stage: "Reading your pull requests and issues…",
+				stage: "Reading your work and issues…",
 				text: "",
 			},
 		}),
 	);
-	expect(result.current).toBe("Reading your pull requests and issues…");
+	expect(result.current).toBe("Reading your work and issues…");
 });
 
 const leaveNote = () => screen.queryByText(/You can leave\. The answer stays here\./u);

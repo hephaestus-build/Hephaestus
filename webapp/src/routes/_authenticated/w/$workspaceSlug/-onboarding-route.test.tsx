@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { deferred } from "@/test/async";
 
 import {
@@ -62,6 +63,7 @@ const aiOptions = [
 const IN_HOUSE = /^In-house /u;
 const CLOUD = /^Cloud /u;
 const slack = {
+	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "9", title: "Slack" }),
 	connectionId: 9,
 	providerType: "SLACK",
 	displayName: "Slack",

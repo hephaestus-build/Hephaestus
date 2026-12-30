@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
@@ -43,6 +44,9 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     @Mock
     private SlackMonitoredChannelRepository channels;
+
+    @Mock
+    private SlackMessageRepository messages;
 
     @Mock
     private SlackParticipantConsentGate participants;
@@ -97,13 +101,13 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
     @Test
     void shouldKeepOnlyTheChannelDeletionWithoutTheQuotedMessage() {
         when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
-        when(channels.findConsentAnnouncedAt(42L, "C1")).thenReturn(Optional.of(Instant.EPOCH));
+        when(channels.findConsentAnnouncedAt(42L, "T1", "C1")).thenReturn(Optional.of(Instant.EPOCH));
         var event = deletion(previousMessage()).put("channel", "C1").put("channel_type", "channel");
 
         var expected = MAPPER.readTree("""
-                {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
-                 "channel":"C1","deleted_ts":"1790000000.000100"}}
-                """);
+            {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
+             "channel":"C1","deleted_ts":"1790000000.000100"}}
+            """);
         assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.writeValueAsString(expected)));
         verifyNoInteractions(deletions);
     }
@@ -121,7 +125,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         when(participants.admitIngestionWrite(42L, "T1", "U1", "1790000000.000100"))
                 .thenReturn(true);
         when(channels.holdForWrite(42L, "C1")).thenReturn(Optional.of(7L));
-        when(channels.findConsentState(42L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
+        when(channels.findConsentState(42L, 1L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
         var event = MAPPER.createObjectNode()
                 .put("type", "message")
                 .put("channel", "C1")
@@ -151,14 +155,58 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(deletions);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1790000000.1", "1790000000.0000001", "1790000001.000000", "+790000000.000000", ""})
+    void shouldRejectAnInvalidParentBeforeLookingUpTheAuthor(String parent) {
+        var event = MAPPER.createObjectNode()
+                .put("type", "message")
+                .put("channel_type", "channel")
+                .put("channel", "C1")
+                .put("user", "U1")
+                .put("ts", "1790000000.000001")
+                .put("thread_ts", parent);
+        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(participants, channels);
+    }
+
+    @Test
+    void shouldInvalidateWithoutStoringFileAndReactionEvents() {
+        var event = MAPPER.createObjectNode().put("type", "reaction_removed");
+        event.putObject("item").put("channel", "C1").put("ts", "1790000000.000001");
+        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
+        verify(channels).invalidateDetails(42, "T1", "C1");
+        verify(messages).clearDetails(42, "T1", "C1", "1790000000.000001");
+        assertThat(receive(
+                        MAPPER.createObjectNode().put("type", "file_unshared").put("file_id", "F1")))
+                .isEqualTo(new Answer.StoreNothing());
+        verify(channels).invalidateDetails(42, "T1", null);
+        verify(messages).clearFile(42, "T1", "F1");
+        verifyNoInteractions(participants);
+    }
+
+    @Test
+    void shouldIgnoreInvalidationsForAnotherTeamOrMalformedKeys() {
+        var event = MAPPER.createObjectNode().put("type", "file_deleted").put("file_id", "F1");
+        assertThat(receiveEnvelope(envelope(event).put("team_id", "T2"))).isEqualTo(new Answer.StoreNothing());
+        assertThat(receive(event.put("file_id", "a/b"))).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(channels, messages);
+    }
+
     private Answer receive(ObjectNode event) {
         return receiveEnvelope(envelope(event));
     }
 
     private Answer receiveEnvelope(ObjectNode envelope) {
         var handoff = new SlackMessageAdmission(
-                MAPPER, deletions, slack, channels, new SlackChannelConsentGate(slack, channels), participants, true);
-        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null));
+                MAPPER,
+                deletions,
+                slack,
+                channels,
+                messages,
+                new SlackChannelConsentGate(slack, channels),
+                participants,
+                true);
+        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null, null));
     }
 
     private static ObjectNode envelope(ObjectNode event) {

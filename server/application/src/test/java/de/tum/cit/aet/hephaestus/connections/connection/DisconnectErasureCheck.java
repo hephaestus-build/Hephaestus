@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.EnumMap;
@@ -170,7 +171,13 @@ public class DisconnectErasureCheck {
      * @return the person's conversation
      */
     public UUID seedReview(Workspace workspace, long person, String itemKind, long sourceId) {
-        var work = practices.work(workspace, "disconnected-practice", itemKind, sourceId);
+        return seedReview(workspace, person, itemKind, sourceId, null);
+    }
+
+    public UUID seedReview(
+            Workspace workspace, long person, String itemKind, long sourceId, @Nullable Long connectionId) {
+        var work = practices.work(
+                workspace, "disconnected-practice", itemKind, sourceId, ReviewAudience.PERSONAL, connectionId);
         var result = practices.resultWithProblem(work, person, WORDS, WORDS);
         var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
         UUID conversation = new ShownConversationAnswers(jdbc, transactions, owners)

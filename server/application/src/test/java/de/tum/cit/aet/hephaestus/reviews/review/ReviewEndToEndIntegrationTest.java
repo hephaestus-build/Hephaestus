@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -914,7 +915,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = commandWork(provider);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
-        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.valueOf(provider.name()), command, null);
+        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.fromName(provider.name()), command, null);
         sandbox.prepare(() -> {});
         UUID reviewId = requestedBy(work.developer(), work, answer, practice);
         runtime.settle(reviewId);
@@ -2296,7 +2297,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setPrivate(true);
         repositories.saveAndFlush(repository);
-        var monitor = monitors.findOneByWorkspaceIdAndNativeId(ws, repository.getNativeId())
+        var monitor = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                        ws, WorkspaceTestFixtures.sourceId(ws), repository.getNativeId())
                 .orElseThrow();
         long provider = Objects.requireNonNull(repository.getProviderId());
         targets.recordRepositoryReaders(
@@ -2305,6 +2307,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var practice = wholeDiscussion(work, "discussion");
         var saved = saved(work, work.item(), practice, owner);
+        assertThat(saved.reference()).isInstanceOfSatisfying(ProviderReference.Visible.class, reference -> {
+            assertThat(reference.id()).isEqualTo(work.pull().getId().toString());
+            assertThat(reference.origin().sourceKey()).isEqualTo(Long.toString(WorkspaceTestFixtures.sourceId(ws)));
+        });
         var act = PersonActFixture.self(owner);
         assertThat(cases.list(act, ws, null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
@@ -2808,7 +2814,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         base.reviewedBy(),
                         base.criteria(),
                         base.script(),
-                        base.scan(),
                         base.lineNotes(),
                         base.guidance()),
                 null,
@@ -3004,9 +3009,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User developer = users.saveAndFlush(persisted);
         Workspace workspace = workspace(developer, provider, deliver);
         Repository repository = repository(workspace, provider);
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
         PullRequest pull = pullRequest(repository, developer);
-        ItemRef holder = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null));
+        ItemRef holder = itemWriter.importRoot(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.repository"), repository.getId(), null, null),
+                monitor.getConnectionId());
         ItemRef item = itemWriter.upsert(new ItemRegistration(
                 workspace.getId(), new ItemKind("scm.pull_request"), pull.getId(), holder.itemId(), null));
         return new Work(workspace, item, pull, developer);
@@ -3197,10 +3205,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repository.setHtmlUrl(provider.getServerUrl() + "/" + workspace.getAccountLogin() + "/quiet");
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        return repository;
+        return repositories.saveAndFlush(repository);
     }
 
     private PullRequest pullRequest(Repository repository, User author) {
@@ -3303,7 +3308,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.scan(),
                 base.lineNotes(),
                 base.guidance());
         Practice practice = practiceVersions.create(

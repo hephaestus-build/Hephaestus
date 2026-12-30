@@ -71,6 +71,19 @@ public class Issue extends BaseGitServiceEntity {
     @Enumerated(EnumType.STRING)
     private State state;
 
+    @Setter(AccessLevel.NONE)
+    @Column(columnDefinition = "text")
+    private @Nullable String nativeState;
+
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant nativeStateObservedAt;
+
+    /** A comment or review can be the first report of its parent. Only the provider supplies its native state. */
+    public void observeNativeState(@Nullable String code, Instant observedAt) {
+        nativeState = code;
+        nativeStateObservedAt = code == null ? null : observedAt;
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private Issue.@Nullable StateReason stateReason;

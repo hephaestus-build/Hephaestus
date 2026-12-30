@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -50,6 +52,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -89,7 +93,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -245,17 +248,18 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldDiscardHeldIssueResponseAfterStopWithoutBlockingAllowedSibling(boolean reinclude) throws Exception {
         User owner = persistUser("held-owner");
         Workspace own = workspace("held-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace other = workspace("held-shared", owner);
         IdentityProvider source = provider("https://held.example.test");
         long sourceProviderId = Objects.requireNonNull(source.getId());
-        connect(own, source);
+        Connection connection = connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(other, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
         monitor(other, NATIVE_ID);
-        gitLabMonitors.monitorAllowed(own, List.of(stopped, sibling));
-        long oldMonitorId = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+        gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
+        long oldMonitorId = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                 .orElseThrow()
                 .getId();
 
@@ -271,8 +275,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(requested.await(10, TimeUnit.SECONDS))
                         .as("provider read began before Stop")
                         .isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
-                if (reinclude) monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                if (reinclude) monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS))
@@ -287,18 +291,21 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                     softly.assertThat(userRepository.findByLoginAndProviderId("late-excluded-author", sourceProviderId))
                             .isEmpty();
                     softly.assertThat(monitors.findById(oldMonitorId)).isEmpty();
-                    softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(other.getId(), NAME))
+                    softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                    other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), NAME))
                             .isPresent();
                 });
                 if (reinclude) {
-                    var fresh = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+                    var fresh = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                    own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                             .orElseThrow();
                     assertThat(fresh.getId()).isNotEqualTo(oldMonitorId);
                     var target = syncTargets.findSyncTargetById(fresh.getId()).orElseThrow();
                     assertThat(target.lastIssuesSyncedAt()).isNull();
                     assertThat(target.lastFullSyncAt()).isNull();
                 }
-                var healthy = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), sibling.getNameWithOwner())
+                var healthy = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), sibling.getNameWithOwner())
                         .orElseThrow();
                 assertThat(syncTargets
                                 .findSyncTargetById(healthy.getId())
@@ -313,21 +320,38 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldKeepAnUnassignedSelectionRestrictiveForEachSourceWithoutItsOwnChoice() {
+        var own = workspace("pending-selection", persistUser("selection-owner"));
+        connect(own, provider("https://pending.example.test"));
+        long id = own.getId();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO workspace_sync_state(workspace_id,repository_selection) VALUES (?,'SELECTED')",
+                        id);
+        long connection = WorkspaceTestFixtures.sourceId(id);
+        assertThat(syncStates.followsSelectedOnly(id, connection)).isTrue();
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
+        assertThat(syncStates.followsSelectedOnly(id, connection)).isFalse();
+        assertThat(syncStates.followsSelectedOnly(id, connection + 1)).isTrue();
+    }
+
+    @Test
     void shouldDiscardHeldBackfillResponseAfterReincludeWithoutAdvancingReplacement() throws Exception {
         User owner = persistUser("held-backfill-owner");
         Workspace own = workspace("held-backfill", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace other = workspace("held-backfill-shared", owner);
         IdentityProvider source = provider("https://backfill-held.example.test");
-        connect(own, source);
+        Connection connection = connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(other, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
         monitor(other, NATIVE_ID);
-        gitLabMonitors.monitorAllowed(own, List.of(stopped, sibling));
+        gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
         var original = monitors.findByWorkspaceId(own.getId());
         for (var target : original) syncTargets.updateSyncTimestamp(target.getId(), SyncType.ISSUES, Instant.EPOCH);
-        long oldMonitorId = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+        long oldMonitorId = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                 .orElseThrow()
                 .getId();
 
@@ -341,15 +365,16 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             var result = executor.submit(() -> backfill.runBackfillPass(own.getId(), null));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(1);
                 assertThat(issues.findAllIssuesByRepositoryId(stopped.getId())).isEmpty();
                 assertThat(issues.findAllIssuesByRepositoryId(sibling.getId())).hasSize(1);
                 assertThat(monitors.findById(oldMonitorId)).isEmpty();
-                var replacement = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+                var replacement = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                         .orElseThrow();
                 var fresh = syncTargets.findSyncTargetById(replacement.getId()).orElseThrow();
                 assertThat(fresh.issueSyncCursor()).isNull();
@@ -367,15 +392,15 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepTheNativeStopBeforeProjectPersistenceAndPermitUnrelatedPathReuse() {
         Workspace own = workspace("unresolved-stop", persistUser("unresolved-owner"));
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
         long sourceProviderId = Objects.requireNonNull(source.getId());
-        connect(own, source);
+        Connection connection = connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
                 .isEmpty();
         var answers =
@@ -392,9 +417,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(repositories.findByNativeIdAndProviderId(NATIVE_ID, sourceProviderId))
                 .isEmpty();
         assertThat(gitLabMonitors.monitorAllowed(
-                        workspaces.findById(own.getId()).orElseThrow(), List.of(reused)))
+                        workspaces.findById(own.getId()).orElseThrow(), connection.getId(), List.of(reused)))
                 .isEqualTo(1);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                         .orElseThrow()
                         .getNativeId())
                 .isEqualTo(NATIVE_ID + 1);
@@ -408,9 +434,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
         long providerId = Objects.requireNonNull(source.getId());
-        connect(own, source);
+        Connection connection = connect(own, source);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         String addedPath = "shared-org/new-project";
         // GitLab confirms the added project to this workspace's credential once, then cannot be asked again.
         var answers = new ArrayDeque<>(List.of("""
@@ -421,17 +447,20 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .thenReturn(projectClient(origin, answers))
                 .thenThrow(new IllegalStateException("Canonical lookup unavailable"));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), addedPath);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), addedPath);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), addedPath))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), addedPath))
                 .hasValueSatisfying(added -> assertThat(added.getNativeId()).isEqualTo(NATIVE_ID + 5));
         assertThat(repositories.findByNameWithOwnerAndProviderId(addedPath, providerId))
                 .isEmpty();
-        assertThatThrownBy(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME))
+        assertThatThrownBy(
+                        () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Canonical lookup unavailable");
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                 .isEmpty();
     }
 
@@ -442,18 +471,19 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
-        connect(own, source);
+        Connection connection = connect(own, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
-        var current =
-                monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME).orElseThrow();
+        var current = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
+                .orElseThrow();
         assertThat(current.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
         Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
@@ -471,28 +501,30 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
-        connect(own, source);
+        Connection connection = connect(own, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         syncTargets.reconcileSyncTargetIdentity(monitor(own, NATIVE_ID).getId(), NATIVE_ID, NAME);
         long root = itemWriter
                 .findSource(own.getId(), "scm.repository", stopped.getId())
                 .orElseThrow()
                 .itemId();
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(repositories.findById(stopped.getId())).isPresent();
-        var kept = stoppedProjects.getStoppedProjects(own.getId());
+        var kept = stoppedProjects.getStoppedProjects(own.getId(), connection.getId());
         assertThat(kept)
                 .singleElement()
                 .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root)));
 
-        stoppedProjects.removeStoppedProject(own.getId(), root, kept.getFirst().stopReceipt());
+        stoppedProjects.removeStoppedProject(
+                own.getId(), connection.getId(), root, kept.getFirst().stopReceipt());
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                         .orElseThrow()
                         .getNativeId())
                 .isEqualTo(NATIVE_ID);
@@ -505,7 +537,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .orElseThrow()
                         .getRemovedAt())
                 .isNotNull();
-        assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
+        assertThat(stoppedProjects.getStoppedProjects(own.getId(), connection.getId()))
+                .isEmpty();
     }
 
     @Test
@@ -538,7 +571,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             }));
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 resume.complete(true);
                 assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
                 var saved = (GitLabConfig)
@@ -546,7 +579,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(saved.tokenMetadata())
                         .isEqualTo(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
                 assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
-                assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+                assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                         .isEmpty();
             } finally {
                 resume.complete(true);
@@ -558,28 +592,49 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldStoreTheTimeOfEachPartOnItsOwnAndGoOnToFollowEveryProject() {
         Workspace own = workspace("sync-times", persistUser("sync-times-owner"));
+        var provider = provider("https://sync-times.example.test");
+        var source = connect(own, provider).fencingToken();
+        long providerId = Objects.requireNonNull(provider.getId());
+        var organization = new Organization();
+        organization.setNativeId(42L);
+        organization.setProviderId(providerId);
+        organization.setLogin("sync-times");
+        organization.setName("Sync times");
+        organization.setHtmlUrl("https://sync-times.example.test/sync-times");
+        WorkspaceTestFixtures.linkOrganization(
+                own,
+                beans.getBean(OrganizationRepository.class)
+                        .saveAndFlush(organization)
+                        .getId());
         long id = own.getId();
         Instant teams = Instant.parse("2026-10-22T08:00:00Z");
         Instant issueTypes = teams.plusSeconds(1);
         Instant issueDependencies = teams.plusSeconds(2);
         Instant subIssues = teams.plusSeconds(3);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.TEAMS, teams);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_TYPES, issueTypes);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, issueDependencies);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.TEAMS, teams);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, issueTypes);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, issueDependencies);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.TEAMS, teams.minusSeconds(1));
 
-        assertThat(syncStates.times(id))
-                .isEqualTo(new WorkspaceSyncStates.Times(issueTypes, issueDependencies, subIssues));
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams.minusMillis(1)))
+        assertThat(syncStates.times(id, source))
+                .isEqualTo(
+                        new WorkspaceSyncStates.Times(organization.getId(), issueTypes, issueDependencies, subIssues));
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams.minusMillis(1)))
                 .isFalse();
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams)).isTrue();
-        assertThat(syncStates.followsSelectedOnly(id))
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams)).isTrue();
+        assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))
                 .as("a workspace that stored times and no choice")
                 .isFalse();
 
+        assertThat(syncStates.anyAwaitsTeamSync(
+                        List.of(id),
+                        Objects.requireNonNull(ensureGitHubProvider().getId()),
+                        teams.minusMillis(1)))
+                .isTrue();
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.SELECTED);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
-        assertThat(syncStates.followsSelectedOnly(id))
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
+        assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))
                 .as("a later time keeps the choice")
                 .isTrue();
     }
@@ -590,7 +645,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace own = workspace("held-label", owner);
         Workspace other = workspace("held-label-shared", owner);
         IdentityProvider source = provider("https://label-held.example.test");
-        connect(own, source);
+        Connection connection = connect(own, source);
         connect(other, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
@@ -598,6 +653,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitor(other, NATIVE_ID);
         var allowed = new RepositoryToMonitor();
         allowed.setWorkspaceId(own.getId());
+        WorkspaceTestFixtures.bindMonitor(allowed, WorkspaceTestFixtures.sourceId(own.getId()));
         allowed.setNameWithOwner(sibling.getNameWithOwner());
         allowed.setNativeId(sibling.getNativeId());
         monitors.saveAndFlush(allowed);
@@ -613,8 +669,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             var result = executor.submit(() -> labelSync.syncLabelsForRepository(own.getId(), stopped));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(SyncResult.completed(0));
                 assertThat(labels.findAllByRepository_Id(stopped.getId())).isEmpty();
@@ -760,15 +816,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                             return Mono.fromFuture(held);
                         }))
                         .build());
+        String content = "{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}";
         var reference = GitLabProofFixture.reference(
-                proofs, origin, own.getId(), connection.getId(), 42L, connection.getLifecycleGeneration());
-        var event = new Event(
-                "gitlab",
-                "project",
-                own.getId(),
-                Instant.now(),
-                "{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}",
-                reference);
+                proofs, origin, own.getId(), connection.getId(), 42L, connection.getLifecycleGeneration(), content);
+        var event = new Event("gitlab", "project", own.getId(), Instant.now(), content, reference, connection.getId());
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
             var result = executor.submit(() -> preparation.prepare(event, EventSteps.untracked(), () -> {
@@ -777,9 +828,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             }));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
-                long replacement = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME)
+                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                long replacement = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
                         .orElseThrow()
                         .getId();
                 // GitLab lists no project that the token cannot read. An HTTP error would say nothing about it.
@@ -793,7 +845,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(monitors.findById(replacement)).isPresent();
                 assertThat(syncTargets.isRepositoryUnavailable(own.getId(), replacement))
                         .isFalse();
-                assertThat(monitors.findByWorkspaceIdAndNameWithOwner(other.getId(), NAME))
+                assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                                other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), NAME))
                         .isPresent();
             } finally {
                 held.complete(ClientResponse.create(HttpStatus.NOT_FOUND).build());
@@ -905,21 +958,22 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldKeepAnExplicitlyStoppedGitLabProjectExcludedWhenAllDiscoveryReconcilesAgain() {
         User owner = persistUser("exclusion-owner");
         Workspace own = workspace("excluded-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace shared = workspace("shared-project", owner);
         IdentityProvider source = provider("https://exclusion.example.test");
-        connect(own, source);
+        Connection connection = connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(shared, source);
         Repository excluded = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
         monitor(shared, NATIVE_ID);
         assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(gitLabMonitors.monitorAllowed(own, List.of(excluded, sibling)))
+        assertThat(gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(excluded, sibling)))
                 .isEqualTo(2);
 
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                 .isEmpty();
         assertThat(repositories.findById(excluded.getId())).isPresent();
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
@@ -930,10 +984,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace current = workspaces.findById(own.getId()).orElseThrow();
         var reported = repositories.findAllById(List.of(excluded.getId(), sibling.getId(), newlyDiscovered.getId()));
 
-        int created = gitLabMonitors.monitorAllowed(current, reported);
+        int created = gitLabMonitors.monitorAllowed(current, connection.getId(), reported);
 
         assertSoftly(softly -> {
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                     .as("Stop monitoring must survive an independent later ALL discovery")
                     .isEmpty();
             softly.assertThat(created)
@@ -943,7 +998,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                     .extracting(Repository::getId)
                     .as("this workspace keeps its allowed sources without regaining the excluded source")
                     .containsExactlyInAnyOrder(sibling.getId(), newlyDiscovered.getId());
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(shared.getId(), NAME))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            shared.getId(), WorkspaceTestFixtures.sourceId(shared.getId()), NAME))
                     .as("another workspace keeps its legitimate shared-source monitor")
                     .isPresent();
             softly.assertThat(repositories.findById(excluded.getId())).isPresent();
@@ -957,35 +1013,39 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRestoreAStoppedGitLabProjectWhenItIsExplicitlyAddedAgain() {
         User owner = persistUser("include-owner");
         Workspace own = workspace("included-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace shared = workspace("retained-project", owner);
         IdentityProvider source = provider("https://include.example.test");
-        connect(own, source);
+        Connection connection = connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(shared, source);
         Repository included = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
         monitor(shared, NATIVE_ID);
-        assertThat(gitLabMonitors.monitorAllowed(own, List.of(included, sibling)))
+        assertThat(gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(included, sibling)))
                 .isEqualTo(2);
-        long siblingMonitorId = monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), sibling.getNameWithOwner())
+        long siblingMonitorId = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), sibling.getNameWithOwner())
                 .orElseThrow()
                 .getId();
 
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                 .isEmpty();
         when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(projectClient(
                         source.getServerUrl(),
                         new ArrayDeque<>(List.of(projectResponse(source.getServerUrl(), NATIVE_ID)))));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                 .hasValueSatisfying(
                         restored -> assertThat(restored.getNativeId()).isEqualTo(NATIVE_ID));
         assertThat(monitors.findById(siblingMonitorId)).isPresent();
-        assertThat(monitors.findByWorkspaceIdAndNameWithOwner(shared.getId(), NAME))
+        assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        shared.getId(), WorkspaceTestFixtures.sourceId(shared.getId()), NAME))
                 .isPresent();
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
                 .extracting(Repository::getId)
@@ -1005,8 +1065,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         connect(other, second);
         Repository mine = repository(first, NATIVE_ID, NAME);
         Repository theirs = repository(second, NATIVE_ID, NAME);
-        monitor(own, NATIVE_ID);
-        monitor(other, NATIVE_ID);
+        var ownMonitor = monitor(own, NATIVE_ID);
+        var otherMonitor = monitor(other, NATIVE_ID);
 
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
                 .extracting(Repository::getId)
@@ -1016,10 +1076,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .containsExactly(theirs.getId());
         Issue ownWork = issue(mine);
         Issue foreignWork = issue(theirs);
-        assertWorkFacts(own, ownWork);
-        assertWorkFacts(other, foreignWork);
-        assertNoWorkFacts(own, foreignWork);
-        assertNoWorkFacts(other, ownWork);
+        assertWorkFacts(item(own, ownWork, ownMonitor.getConnectionId()));
+        assertWorkFacts(item(other, foreignWork, otherMonitor.getConnectionId()));
+        assertNoWorkFacts(item(own, foreignWork, ownMonitor.getConnectionId()));
+        assertNoWorkFacts(item(other, ownWork, otherMonitor.getConnectionId()));
     }
 
     @Test
@@ -1027,9 +1087,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldExposeNoRepositoryWhenTheWorkspaceHasNoSourceConnection() {
         Workspace workspace = workspace("unconnected", persistUser("mentor"));
         Repository repository = repository(provider("https://unconnected.example.test"), NATIVE_ID, NAME);
-        monitor(workspace, NATIVE_ID);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, WorkspaceTestFixtures.retainedSource(workspace.getId()), NAME, NATIVE_ID));
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, issue(repository));
+        assertNoWorkFacts(item(workspace, issue(repository), null));
     }
 
     @Test
@@ -1043,16 +1104,16 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Connection pending = connections.saveAndFlush(
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
-        monitor(workspace, NATIVE_ID);
-        Issue work = issue(mine);
-        assertWorkFacts(workspace, work);
+        var grant = monitor(workspace, NATIVE_ID);
+        var work = item(workspace, issue(mine), grant.getConnectionId());
+        assertWorkFacts(work);
 
         ConnectionFixtures.end(connectionLifecycle, active);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, work);
+        assertNoWorkFacts(work);
         ConnectionFixtures.connect(
                 connectionLifecycle, connections.findById(active.getId()).orElseThrow());
-        assertWorkFacts(workspace, work);
+        assertWorkFacts(work);
     }
 
     @Test
@@ -1064,8 +1125,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace second = workspace("scopes-second", owner);
         Workspace refused = workspace("scopes-refused", owner);
         Workspace elsewhere = workspace("scopes-elsewhere", owner);
-        connect(first, source);
-        connect(second, source);
+        var firstSource = connect(first, source);
+        var secondSource = connect(second, source);
         Connection refusedByProvider = connect(refused, source);
         ConnectionFixtures.report(refusedByProvider, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
         connections.saveAndFlush(refusedByProvider);
@@ -1079,8 +1140,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         Objects.requireNonNull(source.getId()),
                         List.of(NATIVE_ID, NATIVE_ID + 1, NATIVE_ID + 2, NATIVE_ID + 3)))
                 .containsOnly(
-                        Map.entry(NATIVE_ID, List.of(Objects.requireNonNull(first.getId()))),
-                        Map.entry(NATIVE_ID + 1, List.of(Objects.requireNonNull(second.getId()))));
+                        Map.entry(
+                                NATIVE_ID,
+                                List.of(new RepositoryScopeProvider.Scope(first.getId(), firstSource.getId()))),
+                        Map.entry(
+                                NATIVE_ID + 1,
+                                List.of(new RepositoryScopeProvider.Scope(second.getId(), secondSource.getId()))));
     }
 
     @Test
@@ -1112,7 +1177,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldRepairAProvenForeignInstanceIdButPreserveAnOwnInstanceIdUnderAnotherName() {
+    void shouldNotReassignAMonitorByNameEvenWhenAnotherInstanceHasItsNumber() {
         Workspace workspace = workspace("repair", persistUser("repair-owner"));
         IdentityProvider own = provider("https://repair-a.example.test");
         IdentityProvider foreign = provider("https://repair-b.example.test");
@@ -1122,7 +1187,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         RepositoryToMonitor monitor = monitor(workspace, 701L);
         syncTargets.reconcileSyncTargetIdentity(monitor.getId(), 9001L, NAME);
         assertThat(monitors.findById(monitor.getId()).orElseThrow().getNativeId())
-                .isEqualTo(9001L);
+                .isEqualTo(701L);
 
         repository(own, 702L, "shared-org/reassigned");
         foreignOld.setNameWithOwner("shared-org/previous");
@@ -1138,8 +1203,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldNotInferAReplacementFromForeignRowsWithoutAConnectedSource() {
         Workspace workspace = workspace("unknown-repair", persistUser("unknown-owner"));
-        repository(provider("https://unknown.example.test"), 701L, NAME);
+        var source = provider("https://unknown.example.test");
+        repository(source, 701L, NAME);
+        var ended = connect(workspace, source);
         RepositoryToMonitor monitor = monitor(workspace, 701L);
+        ConnectionFixtures.end(connectionLifecycle, ended);
         syncTargets.reconcileSyncTargetIdentity(monitor.getId(), 9001L, NAME);
         assertThat(monitors.findById(monitor.getId()).orElseThrow().getNativeId())
                 .isEqualTo(701L);
@@ -1158,19 +1226,19 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Repository currentRepository = repository(current, NATIVE_ID, NAME);
         Connection pending = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(old.getServerUrl(), 42L, null)));
-        monitor(workspace, NATIVE_ID);
+        var previousMonitor = monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
-        assertNoWorkFacts(workspace, issue(oldRepository));
+        assertNoWorkFacts(item(workspace, issue(oldRepository), previousMonitor.getConnectionId()));
 
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
         eraser.eraseWorkspaceScmMirror(workspace.getId());
         ConnectionFixtures.end(connectionLifecycle, active);
         connect(workspace, current);
-        monitor(workspace, NATIVE_ID);
+        var currentMonitor = monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId()))
                 .extracting(Repository::getId)
                 .containsExactly(currentRepository.getId());
-        assertWorkFacts(workspace, issue(currentRepository));
+        assertWorkFacts(item(workspace, issue(currentRepository), currentMonitor.getConnectionId()));
     }
 
     @Test
@@ -1228,7 +1296,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace unknown = workspace("unknown-erase", persistUser("unknown-erase-owner"));
         Repository first = repository(provider("https://unknown-erase-a.example.test"), NATIVE_ID, NAME);
         Repository second = repository(provider("https://unknown-erase-b.example.test"), NATIVE_ID, NAME);
-        RepositoryToMonitor monitor = monitor(unknown, NATIVE_ID);
+        RepositoryToMonitor monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                unknown, WorkspaceTestFixtures.retainedSource(unknown.getId()), NAME, NATIVE_ID));
         eraser.eraseWorkspaceScmMirror(unknown.getId());
         assertThat(monitors.findById(monitor.getId())).isEmpty();
         assertThat(repositories.findById(first.getId())).isPresent();
@@ -1241,10 +1310,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             RepositorySelection selection, boolean monitorsLinkedProject) {
         User owner = persistUser("links-owner");
         Workspace own = workspace("links-own", owner);
-        WorkspaceTestFixtures.selectRepositories(own, selection);
         Workspace holder = workspace("links-holder", owner);
         IdentityProvider source = provider("https://links.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, selection);
         connect(holder, source);
         Repository ownRepository = repository(source, 8101L, "shared-org/links-own");
         Repository linkedRepository = repository(source, 8102L, "shared-org/links-linked");
@@ -1297,8 +1366,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             softly.assertThat(issues.findAllIssuesByRepositoryId(linkedRepository.getId()))
                     .extracting(Issue::getId)
                     .containsExactlyInAnyOrder(linkedFive.getId(), linkedSix.getId());
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(
-                            holder.getId(), linkedRepository.getNameWithOwner()))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            holder.getId(),
+                            WorkspaceTestFixtures.sourceId(holder.getId()),
+                            linkedRepository.getNameWithOwner()))
                     .isPresent();
         });
     }
@@ -1309,12 +1380,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             RepositorySelection selection, String answer) {
         User owner = persistUser("edges-owner");
         Workspace own = workspace("edges-own", owner);
-        WorkspaceTestFixtures.selectRepositories(own, selection);
         Workspace holder = workspace("edges-holder", owner);
-        WorkspaceTestFixtures.selectRepositories(holder, RepositorySelection.ALL);
         IdentityProvider source = provider("https://edges.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, selection);
         connect(holder, source);
+        WorkspaceTestFixtures.selectRepositories(holder, RepositorySelection.ALL);
         Repository sourceA = repository(source, 8201L, "shared-org/edges-a");
         Repository sourceB = repository(source, 8202L, "shared-org/edges-b");
         monitorOf(own, sourceA);
@@ -1364,9 +1435,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             softly.assertThat(issues.findAllIssuesByRepositoryId(sourceB.getId()))
                     .extracting(Issue::getId)
                     .containsExactlyInAnyOrder(sharedBlocker.getId(), sharedBlocked.getId());
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(holder.getId(), sourceA.getNameWithOwner()))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), sourceA.getNameWithOwner()))
                     .isPresent();
-            softly.assertThat(monitors.findByWorkspaceIdAndNameWithOwner(holder.getId(), sourceB.getNameWithOwner()))
+            softly.assertThat(monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                            holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), sourceB.getNameWithOwner()))
                     .isPresent();
         });
     }
@@ -1409,6 +1482,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private RepositoryToMonitor monitorOf(Workspace workspace, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         return monitors.saveAndFlush(monitor);
@@ -1443,6 +1517,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private Connection connect(Workspace workspace, IdentityProvider provider) {
         Connection unsaved = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
+        ConnectionFixtures.confirmRoot(
+                unsaved,
+                new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         // A synthetic token, so an explicit Add can ask GitLab.
         String token = "synthetic-token-" + workspace.getWorkspaceSlug();
         unsaved.setCredentials(new BearerToken(token, null), credentialConverter);
@@ -1450,7 +1527,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         // The Add takes the access first. Its client answers as each test arranged this workspace's client.
         long workspaceId = workspace.getId();
         var access = mock(GitLabCalls.Access.class);
-        when(gitlab.ofWorkspace(workspaceId)).thenReturn(access);
+        when(gitlab.ofWorkspace(eq(workspaceId), any(ConnectionFencingToken.class)))
+                .thenReturn(access);
         when(access.graphQl(any())).thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(0)));
         return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
@@ -1469,6 +1547,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private RepositoryToMonitor monitor(Workspace workspace, Long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(NAME);
         monitor.setNativeId(nativeId);
         return monitors.saveAndFlush(monitor);
@@ -1486,20 +1565,21 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         return issues.saveAndFlush(issue);
     }
 
-    private void assertWorkFacts(Workspace workspace, Issue issue) {
-        assertThat(sourceAccess.permits(item(workspace, issue), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+    private void assertWorkFacts(ItemRef work) {
+        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
     }
 
-    private void assertNoWorkFacts(Workspace workspace, Issue issue) {
-        assertThat(sourceAccess.permits(item(workspace, issue), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+    private void assertNoWorkFacts(ItemRef work) {
+        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
 
-    private ItemRef item(Workspace workspace, Issue issue) {
+    private ItemRef item(Workspace workspace, Issue issue, @Nullable Long connectionId) {
         var sourceRepository = Objects.requireNonNull(issue.getRepository());
-        var repository = itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null));
+        var root = new ItemRegistration(
+                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null);
+        var repository = connectionId == null ? itemWriter.upsert(root) : itemWriter.importRoot(root, connectionId);
         return itemWriter.upsert(new ItemRegistration(
                 workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId(), null));
     }
@@ -1566,7 +1646,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         return new GitLabHistoricalBackfillService(
                 syncTargets,
                 repositories,
-                beans.getBean(WorkspaceActorSelector.class),
+                beans.getBean(RepositorySources.class),
                 issueSync,
                 null,
                 beans.getBean(SyncSchedulerProperties.class),

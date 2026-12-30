@@ -6,13 +6,23 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { reviewIds } from "@/stories/review-ids";
 import { patternDocs, primitiveDocs } from "@/stories/story-groups";
 
-declare const __PROVIDER_GUIDES__: readonly string[];
+declare const __INTEGRATION_PAGES__: Readonly<Record<string, string>>;
 
 const providerGuides = [
-	["providers/Guide", "Providers · Start here", "./?path=/story/providers-guide--start-here"],
-	["providers/Ladder", "Compare reference levels", "./?path=/story/providers-ladder--all-levels"],
+	[
+		"integrations/Overview",
+		"Integrations · Start here",
+		"./?path=/story/integrations-overview--start-here",
+	],
+	[
+		"integrations/Items/Ladder",
+		"Compare reference levels",
+		"./?path=/story/integrations-items-ladder--all-levels",
+	],
 ] as const;
-const availableGuides = providerGuides.filter(([title]) => __PROVIDER_GUIDES__.includes(title));
+const availableGuides = providerGuides.filter(([title]) =>
+	Object.values(__INTEGRATION_PAGES__).includes(title),
+);
 
 const tasks = [
 	[

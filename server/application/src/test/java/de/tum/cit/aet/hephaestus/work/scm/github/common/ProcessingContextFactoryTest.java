@@ -41,7 +41,7 @@ class ProcessingContextFactoryTest {
 
     private RepositoryRepository repositoryRepository;
     private IdentityProviderLookup identityProviders;
-    private static final Event DELIVERY = new Event("github", "fixture", 42L, Instant.EPOCH, "", null);
+    private static final Event DELIVERY = new Event("github", "fixture", 42L, Instant.EPOCH, "", null, 5L);
     private RepositoryScopeFilter repositoryScopeFilter;
     private ProcessingContextFactory factory;
 
@@ -136,7 +136,7 @@ class ProcessingContextFactoryTest {
             when(repositoryScopeFilter.isRepositoryAllowed(name, 1L)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
-            var installation = new Event("github", "fixture", null, Instant.EPOCH, "", null);
+            var installation = new Event("github", "fixture", null, Instant.EPOCH, "", null, null);
             var payload = createEventWithRepo(name);
             assertThat(factory.forWebhookEvent(DELIVERY, payload).orElseThrow().scopeId())
                     .isEqualTo(42L);

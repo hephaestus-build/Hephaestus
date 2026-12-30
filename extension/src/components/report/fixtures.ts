@@ -1,18 +1,24 @@
 import type { ItemRef, OwnItemTrace } from "~/api/types.gen";
 import type { ReadyContext, ResultPage, ResultRow, WorkFeedback } from "~/shared/review-context";
 import { minutesBefore } from "~/stories/story-clock";
+import { codeReference } from "~/testing/references";
 
 export const WEB_APP = "https://hephaestus.example.test";
 
-const GITLAB_ITEM = {
+export const GITLAB_ITEM = {
 	id: "4009",
 	kind: "scm.pull_request",
 	parentId: "4001",
-	label: "!1",
-	provider: "GITLAB",
-	title: "Add the login screen",
-	container: "course.fixture.invalid/workshop/demo",
-	url: "https://gitlab.fixture.invalid/course.fixture.invalid/workshop/demo/-/merge_requests/1",
+	reference: codeReference({
+		id: "mr-42",
+		kind: "scm.pull_request",
+		provider: "GITLAB",
+		host: "gitlab.fixture.invalid",
+		nativeLabel: "!1",
+		title: "Add the login screen",
+		path: "course.fixture.invalid/workshop/demo",
+		url: "https://gitlab.fixture.invalid/course.fixture.invalid/workshop/demo/-/merge_requests/1",
+	}),
 } satisfies ItemRef;
 
 export const OWN_TRACE: OwnItemTrace = {
@@ -64,25 +70,35 @@ export const READY_ADMIN: ReadyContext = {
 
 const GITHUB_ITEM = {
 	...GITLAB_ITEM,
-	label: "#1",
-	provider: "GITHUB",
-	title: "Add admin API",
-	container: "HephaestusTest/lifecycle-validation",
-	url: "https://github.com/HephaestusTest/lifecycle-validation/pull/1",
+	reference: codeReference({
+		id: "pr-42",
+		kind: "scm.pull_request",
+		provider: "GITHUB",
+		host: "github.com",
+		nativeLabel: "#1",
+		title: "Add admin API",
+		path: "HephaestusTest/lifecycle-validation",
+		url: "https://github.com/HephaestusTest/lifecycle-validation/pull/1",
+	}),
 } satisfies ItemRef;
 
-/** The same work as {@link READY}, as a pull request on GitHub. */
+export const GITHUB_TRACE: OwnItemTrace = {
+	...OWN_TRACE,
+	item: GITHUB_ITEM,
+	review: { ...OWN_TRACE.review, item: GITHUB_ITEM },
+};
+
 export const READY_ON_GITHUB: ReadyContext = {
 	...READY,
 	item: GITHUB_ITEM,
-	trace: { ...OWN_TRACE, item: GITHUB_ITEM, review: { ...OWN_TRACE.review, item: GITHUB_ITEM } },
+	trace: GITHUB_TRACE,
 	pageUrl: "https://github.com/HephaestusTest/lifecycle-validation/pull/1",
 };
 
 export const NOT_MET_ROW: ResultRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000001",
-	practiceName: "Descriptive merge request",
-	practiceSlug: "descriptive-merge-request",
+	practiceName: "Explain the change",
+	practiceSlug: "explain-the-change",
 	summary:
 		"The description lists the changed files but never says what problem the login screen solves or which issue it closes.",
 	outcome: "NOT_MET",
@@ -183,13 +199,14 @@ export const WORK_FEEDBACK: WorkFeedback = {
 	comments: [
 		{
 			kind: "SUMMARY",
-			practices: ["Descriptive merge request", "Small, focused changes"],
+			practices: [NOT_MET_ROW.practiceName, MET_ROW.practiceName],
 			postedAt: minutesBefore(40),
 			permalink: `${PR_URL}#issuecomment-2211`,
 		},
 		{
 			kind: "LINE_NOTE",
 			path: "src/login/LoginScreen.tsx",
+			side: "NEW",
 			startLine: 12,
 			endLine: 18,
 			practices: ["Small, focused changes", "Tests cover the change"],

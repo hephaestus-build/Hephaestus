@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -22,11 +23,13 @@ final class GitHubOwnComments {
     /** The write on one comment that this account wrote, after its type and text were read. */
     @FunctionalInterface
     interface Correction {
-        CopyUpdateReceipt apply(CopyReceipt copy, String type, String original);
+        CopyUpdateReceipt apply(GitHubCalls.Access access, CopyReceipt copy, String type, String original);
     }
 
-    List<CopyUpdateReceipt> correct(long workspaceId, String subject, List<CopyReceipt> copies, Correction correction) {
+    List<CopyUpdateReceipt> correct(
+            WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies, Correction correction) {
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
+        GitHubCalls.Access access = null;
         for (CopyReceipt copy : copies) {
             String externalRef = copy.externalRef();
             if (externalRef == null || externalRef.isBlank()) {
@@ -35,14 +38,14 @@ final class GitHubOwnComments {
                 continue;
             }
             try {
-                ClientGraphQlResponse read = gitHub.ofWorkspace(workspaceId)
-                        .graphQl(GRAPHQL_TIMEOUT)
+                if (access == null) access = gitHub.ofWorkspace(source.workspaceId(), source.connectionId());
+                ClientGraphQlResponse read = access.graphQl(GRAPHQL_TIMEOUT)
                         .document(
                                 "query ReadPracticeCopy($id:ID!){node(id:$id){__typename ... on PullRequestReviewComment{id body viewerDidAuthor} ... on IssueComment{id body viewerDidAuthor}}}")
                         .variable("id", externalRef)
                         .execute()
                         .block();
-                if (read != null && prNodeIdResolver.commentGone(workspaceId, subject, read)) {
+                if (read != null && prNodeIdResolver.commentGone(access, subject, read)) {
                     outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
                     continue;
                 }
@@ -66,7 +69,7 @@ final class GitHubOwnComments {
                     outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
                     continue;
                 }
-                outcomes.add(correction.apply(copy, type, original));
+                outcomes.add(correction.apply(access, copy, type, original));
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {

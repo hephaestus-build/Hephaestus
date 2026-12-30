@@ -1,6 +1,8 @@
 import { CircleHelpIcon, type LucideIcon } from "lucide-react";
 
-import type { BrandIcon } from "@/components/icons/brand";
+import type { ComponentType } from "react";
+
+export type Glyph = ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>;
 
 /**
  * One entry in a status registry: everything a surface needs to render one value of one enum.
@@ -12,7 +14,7 @@ import type { BrandIcon } from "@/components/icons/brand";
 export interface StatusDef {
 	label: string;
 	/** A provider's own mark where the value names a provider: GitHub, GitLab, Slack, Hephaestus. */
-	icon: LucideIcon | BrandIcon;
+	icon: LucideIcon | Glyph;
 	badgeVariant: BadgeVariant;
 	description: string;
 }

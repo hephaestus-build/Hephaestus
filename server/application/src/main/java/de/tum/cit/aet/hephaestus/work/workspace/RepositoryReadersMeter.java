@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
@@ -15,6 +16,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -42,6 +44,7 @@ public class RepositoryReadersMeter {
     private final RepositoryToMonitorRepository monitors;
     private final WorkspaceScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
+    private final ConnectionStatus sources;
     private final MultiGauge readers;
 
     /** Seconds since the longest-waiting proof was last current; NaN when no proof exists. */
@@ -50,10 +53,12 @@ public class RepositoryReadersMeter {
     public RepositoryReadersMeter(
             RepositoryToMonitorRepository monitors,
             WorkspaceProviderAccounts accounts,
+            ConnectionStatus sources,
             WorkspaceScopeFilter scopeFilter,
             MeterRegistry meterRegistry) {
         this.monitors = monitors;
         this.accounts = accounts;
+        this.sources = sources;
         this.scopeFilter = scopeFilter;
         this.readers = MultiGauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .description("Monitored repositories by visibility class, proof state and proof reason")
@@ -71,11 +76,14 @@ public class RepositoryReadersMeter {
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void measure() {
         List<MonitoredReadersProof> proofs;
-        Map<Long, SourceAccount> active;
+        Set<Long> active;
+        Map<Long, String> paths;
         try {
             proofs = monitors.findReadersProofs();
             active = accounts.activeSourceAccounts().stream()
-                    .collect(Collectors.toMap(SourceAccount::id, account -> account));
+                    .map(SourceAccount::id)
+                    .collect(Collectors.toSet());
+            paths = sources.activeSourcePaths();
         } catch (RuntimeException e) {
             // Keep the last values: a database blip must not read as "every repository is proven".
             log.warn(
@@ -100,10 +108,10 @@ public class RepositoryReadersMeter {
         waitingSeconds.set(proofs.stream()
                 .filter(MonitoredReadersProof::isWaiting)
                 .filter(proof -> {
-                    var account = active.get(proof.workspaceId());
-                    return account != null
-                            && account.accountLogin() != null
-                            && scopeFilter.isSynchronized(account.accountLogin(), proof.nameWithOwner());
+                    var account = paths.get(proof.connectionId());
+                    return active.contains(proof.workspaceId())
+                            && account != null
+                            && scopeFilter.isSynchronized(account, proof.nameWithOwner());
                 })
                 .map(MonitoredReadersProof::waitingSince)
                 .filter(Objects::nonNull)

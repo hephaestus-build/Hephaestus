@@ -108,7 +108,6 @@ class ReviewGateTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
@@ -136,7 +135,6 @@ class ReviewGateTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
         var opened = practice(1, original);
@@ -197,7 +195,6 @@ class ReviewGateTest {
                                     : null,
                             List.of()),
                     original.criteria(),
-                    null,
                     null,
                     true,
                     original.guidance());
@@ -263,7 +260,6 @@ class ReviewGateTest {
                 original.reads(),
                 original.reviewedBy(),
                 original.criteria(),
-                null,
                 null,
                 true,
                 original.guidance());

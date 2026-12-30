@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
@@ -30,12 +31,14 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * caller asks {@code ActiveConnections.MessageTeams} for the active team first. Without one, nothing may be read.
      */
     String MESSAGE_VISIBILITY_GUARD = """
-          AND m.workspace_id=:workspaceId AND c.workspace_id=:workspaceId AND m.slack_team_id=c.slack_team_id
+          AND m.workspace_id=:workspaceId AND c.workspace_id=:workspaceId AND m.connection_id=c.connection_id AND m.slack_team_id=c.slack_team_id
           AND m.slack_team_id=:activeTeamId AND c.consent_state='ACTIVE'
           AND m.deleted_at IS NULL AND m.text IS NOT NULL
           AND NOT EXISTS (
             SELECT 1 FROM slack_participant_consent p WHERE p.workspace_id=:workspaceId
-              AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out)
+              AND p.slack_user_id=m.author_slack_user_id AND p.slack_team_id=m.slack_team_id
+              AND (p.ingestion_opted_out OR CASE WHEN m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$'
+                  THEN CAST(m.slack_ts AS numeric)<=extract(epoch FROM p.decided_at) ELSE true END))
           AND NOT EXISTS (
             SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com'
@@ -65,11 +68,13 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
           m.author_slack_user_id AS authorSlackUserId, m.text AS text, m.ingested_at AS ingestedAt
         FROM slack_message m JOIN slack_monitored_channel c
           ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId
+        WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId
         """ + MESSAGE_READ_GUARD + " ORDER BY m.slack_channel_id,m.slack_ts,m.id", nativeQuery = true)
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
     Stream<WorkspaceMessage> streamWorkspaceMessages(
-            @Param("workspaceId") long workspaceId, @Param("activeTeamId") String activeTeamId);
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("activeTeamId") String activeTeamId);
 
     /** Scalar projection keeps the full-folder stream out of Hibernate's managed-entity cache. */
     interface WorkspaceMessage {
@@ -99,13 +104,17 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Query(value = """
         SELECT COUNT(*)>0 FROM slack_message m JOIN slack_monitored_channel c
           ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId AND m.slack_ts=:messageTs
+        WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId AND m.slack_ts=:messageTs AND m.connection_id=:connectionId
         """ + MESSAGE_READ_GUARD, nativeQuery = true)
     boolean isMessageReadable(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("messageTs") String messageTs);
+
+    boolean existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackTs(
+            Long workspaceId, String teamId, String slackChannelId, String slackTs);
 
     boolean existsByWorkspaceIdAndSlackChannelIdAndSlackTs(Long workspaceId, String slackChannelId, String slackTs);
 
@@ -118,7 +127,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
          WHERE m.workspace_id = :workspaceId
            AND t.workspace_id = :workspaceId
            AND t.id IN (:threadIds)
-           AND m.slack_channel_id = t.slack_channel_id
+           AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id = t.slack_team_id AND m.slack_channel_id = t.slack_channel_id
            AND COALESCE(m.slack_thread_ts, m.slack_ts) = t.slack_thread_ts
         """, nativeQuery = true)
     int deleteByWorkspaceIdAndThreadIds(
@@ -140,18 +149,22 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Modifying
     @Transactional
     @Query(
-            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND author_account_id = :memberId",
+            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND"
+                    + " author_account_id = :memberId",
             nativeQuery = true)
-    int deleteByWorkspaceIdAndAuthorAccountId(@Param("workspaceId") long workspaceId, @Param("memberId") long memberId);
+    int deleteByWorkspaceIdAndSlackTeamIdAndAuthorAccountId(
+            @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("memberId") long memberId);
 
     @Modifying
     @Transactional
     @Query(
-            value =
-                    "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND author_slack_user_id = :slackUserId",
+            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND"
+                    + " author_slack_user_id = :slackUserId",
             nativeQuery = true)
-    int deleteByWorkspaceIdAndAuthorSlackUserId(
-            @Param("workspaceId") long workspaceId, @Param("slackUserId") String slackUserId);
+    int deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackUserId") String slackUserId);
 
     long countByWorkspaceId(Long workspaceId);
 
@@ -180,15 +193,17 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     /**
      * Idempotent ingest: insert the rendered message and no-op on the unique
-     * {@code (workspace_id, slack_channel_id, slack_ts)} conflict (Slack retries un-acked events). INSERTs are
+     * {@code (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts)} conflict (Slack retries un-acked events). INSERTs are
      * exempt from the tenancy predicate check. Returns the number of rows actually inserted (0 on a duplicate).
      */
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts, author_slack_user_id, author_account_id, text, ingested_at)
-        VALUES (:workspaceId, :slackTeamId, :slackChannelId, :slackTs, :slackThreadTs, :authorSlackUserId, :authorAccountId, :text, now())
-        ON CONFLICT (workspace_id, slack_channel_id, slack_ts) DO NOTHING
+        INSERT INTO slack_message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts, author_slack_user_id, author_account_id, text, ingested_at)
+        VALUES (:workspaceId, (SELECT connection_id FROM slack_monitored_channel
+                WHERE workspace_id=:workspaceId AND slack_team_id=:slackTeamId AND slack_channel_id=:slackChannelId),
+            :slackTeamId, :slackChannelId, :slackTs, :slackThreadTs, :authorSlackUserId, :authorAccountId, :text, now())
+        ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
             @Param("workspaceId") long workspaceId,
@@ -203,7 +218,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     /** Which of the messages the thread still holds, including messages without words. */
     @Query(value = """
         SELECT m.id FROM slack_thread t JOIN slack_message m
-          ON m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id
+          ON m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
             AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
         WHERE t.workspace_id=:workspaceId AND m.workspace_id=:workspaceId AND t.id=:threadId
           AND m.id IN (:ids) AND m.deleted_at IS NULL
@@ -211,19 +226,32 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     List<Long> findPresentInThread(
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId, @Param("ids") Set<Long> ids);
 
+    interface Address {
+        String getSlackTeamId();
+
+        String getSlackChannelId();
+
+        String getSlackTs();
+    }
+
+    @Query("SELECT m.slackTeamId AS slackTeamId,m.slackChannelId AS slackChannelId,m.slackTs AS slackTs FROM"
+            + " SlackMessage m WHERE m.workspaceId=:workspaceId AND m.id=:messageId")
+    Optional<Address> address(long workspaceId, long messageId);
+
     /** The stored row of a Slack message, for the log of an edit or a deletion that erasure recovery reapplies. */
-    @Query(
-            "SELECT m.id FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs")
+    @Query("SELECT m.id FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND"
+            + " m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs")
     Optional<Long> findIdOf(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("slackChannelId") String slackChannelId,
             @Param("slackTs") String slackTs);
 
     /** Erasure recovery: tombstones again a restored message that its author deleted in Slack. */
     @Modifying
     @Transactional
-    @Query(
-            "UPDATE SlackMessage m SET m.text = NULL, m.deletedAt = :now WHERE m.workspaceId = :workspaceId AND m.id = :id AND m.deletedAt IS NULL")
+    @Query("UPDATE SlackMessage m SET m.text = NULL, m.currentDetails = NULL, m.deletedAt = :now WHERE m.workspaceId"
+            + " = :workspaceId AND m.id = :id AND m.deletedAt IS NULL")
     int tombstoneAgain(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("now") Instant now);
 
     /**
@@ -232,8 +260,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Modifying
     @Transactional
-    @Query(
-            "UPDATE SlackMessage m SET m.text = NULL, m.editedAt = NULL WHERE m.workspaceId = :workspaceId AND m.id = :id AND m.deletedAt IS NULL AND m.text IS NOT NULL")
+    @Query("UPDATE SlackMessage m SET m.text = NULL, m.currentDetails = NULL, m.editedAt = NULL WHERE m.workspaceId ="
+            + " :workspaceId AND m.id = :id AND m.deletedAt IS NULL AND m.text IS NOT NULL")
     int eraseEditedText(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
     /**
@@ -247,9 +275,11 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, deleted_at, ingested_at)
-        VALUES (:workspaceId, :slackTeamId, :slackChannelId, :slackTs, NULL, :now, now())
-        ON CONFLICT (workspace_id, slack_channel_id, slack_ts) DO UPDATE SET deleted_at = :now, text = NULL
+        INSERT INTO slack_message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts, text, deleted_at, ingested_at)
+        VALUES (:workspaceId, (SELECT connection_id FROM slack_monitored_channel
+                WHERE workspace_id=:workspaceId AND slack_team_id=:slackTeamId AND slack_channel_id=:slackChannelId),
+            :slackTeamId, :slackChannelId, :slackTs, NULL, :now, now())
+        ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts) DO UPDATE SET deleted_at = :now, text = NULL, current_details=NULL
         """, nativeQuery = true)
     int tombstone(
             @Param("workspaceId") long workspaceId,
@@ -265,20 +295,24 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage(m.slackTs, m.slackThreadTs)
         FROM SlackMessage m
-        WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND m.deletedAt IS NULL
+        WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND m.slackChannelId = :channelId AND m.deletedAt IS NULL
           AND COALESCE(m.slackThreadTs, m.slackTs) >= :oldest AND COALESCE(m.slackThreadTs, m.slackTs) <= :latest
         """)
     List<SlackLiveMessage> findLiveInThreadRange(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("channelId") String channelId,
             @Param("oldest") String oldest,
             @Param("latest") String latest);
 
     /** The {@code ts} of the oldest message that the channel still holds. */
-    @Query(
-            "SELECT MIN(m.slackTs) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND m.deletedAt IS NULL")
+    @Query("SELECT MIN(m.slackTs) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId"
+            + " AND m.slackChannelId = :channelId AND m.deletedAt IS NULL")
     @Nullable
-    String findOldestLiveTs(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+    String findOldestLiveTs(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId);
 
     /**
      * Slack {@code message_changed}: replace the rendered {@code text} with the edited body and stamp
@@ -291,14 +325,88 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Modifying
     @Transactional
-    @Query(
-            "UPDATE SlackMessage m SET m.text = :text, m.editedAt = :editedAt WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs AND m.deletedAt IS NULL AND (m.editedAt IS NULL OR m.editedAt < :editedAt)")
+    @Query("UPDATE SlackMessage m SET m.text = :text, m.currentDetails = NULL, m.editedAt = :editedAt WHERE"
+            + " m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND m.slackChannelId = :slackChannelId"
+            + " AND m.slackTs = :slackTs AND m.deletedAt IS NULL AND (m.editedAt IS NULL OR m.editedAt <"
+            + " :editedAt)")
     int applyEdit(
             @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String teamId,
             @Param("slackChannelId") String slackChannelId,
             @Param("slackTs") String slackTs,
             @Param("text") @Nullable String text,
             @Param("editedAt") Instant editedAt);
+
+    record DetailsMonitor(String teamId, String channel, long connection, UUID epoch, Instant floor, long generation) {}
+
+    record ObservedMessage(
+            String ts, String author, String body, @Nullable Instant edited) {}
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack_message m SET current_details=CAST(:details AS jsonb)
+        FROM (SELECT * FROM slack_monitored_channel WHERE workspace_id=:workspaceId
+          AND slack_team_id=:#{#monitor.teamId()} AND slack_channel_id=:#{#monitor.channel()} AND connection_id=:#{#monitor.connection()}
+          AND consent_state='ACTIVE' AND consent_announcement_id=:#{#monitor.epoch()} AND ingest_after=:#{#monitor.floor()}
+          AND details_generation=:#{#monitor.generation()} FOR SHARE) c
+        WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:#{#monitor.teamId()} AND m.slack_channel_id=:#{#monitor.channel()}
+          AND m.connection_id=c.connection_id AND m.slack_ts=:#{#message.ts()} AND m.author_slack_user_id=:#{#message.author()} AND m.deleted_at IS NULL
+          AND m.text=:#{#message.body()} AND m.edited_at IS NOT DISTINCT FROM CAST(:#{#message.edited()} AS timestamptz)
+          AND m.current_details IS DISTINCT FROM CAST(:details AS jsonb)
+        """, nativeQuery = true)
+    int replaceDetails(long workspaceId, DetailsMonitor monitor, ObservedMessage message, @Nullable String details);
+
+    @Modifying
+    @Query("UPDATE SlackMessage m SET m.currentDetails=NULL WHERE m.workspaceId=:workspaceId AND"
+            + " m.slackTeamId=:teamId AND m.slackChannelId=:channel AND m.slackTs=:ts")
+    int clearDetails(long workspaceId, String teamId, String channel, String ts);
+
+    @Modifying
+    @Query(value = """
+        UPDATE slack_message SET current_details=NULL WHERE workspace_id=:workspaceId AND slack_team_id=:teamId
+        AND jsonb_exists(current_details->'files',:file)
+        """, nativeQuery = true)
+    int clearFile(long workspaceId, String teamId, String file);
+
+    interface DetailsRow {
+        String getStamp();
+
+        String getDetails();
+    }
+
+    @Query(value = """
+        SELECT m.slack_ts AS stamp, CAST(m.current_details AS text) AS details
+        FROM slack_message m JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        WHERE m.workspace_id=:workspaceId AND c.connection_id=:connection AND m.slack_channel_id=:channel
+          AND coalesce(m.slack_thread_ts,m.slack_ts)=:root AND m.current_details IS NOT NULL
+        """ + MESSAGE_READ_GUARD + " ORDER BY m.slack_ts DESC LIMIT 50", nativeQuery = true)
+    List<DetailsRow> details(long workspaceId, long connection, String activeTeamId, String channel, String root);
+
+    interface Activity {
+        long getThreadId();
+
+        String getLatestTs();
+
+        @Nullable
+        Instant getLatestEdit();
+
+        @Nullable
+        String getOpening();
+    }
+
+    /** Only the admitted opening can label a thread. An omitted turn cannot advance the date. */
+    @Query(value = """
+        SELECT t.id AS threadId, max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit,
+          max(left(m.text, 161)) FILTER (WHERE m.slack_ts=t.slack_thread_ts
+            AND m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$' AND btrim(m.author_slack_user_id)<>'') AS opening
+        FROM slack_thread t JOIN slack_message m
+          ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id AND m.slack_team_id=t.slack_team_id
+            AND m.slack_channel_id=t.slack_channel_id AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
+        JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.id IN (:threadIds)
+        """ + MESSAGE_READ_GUARD + " GROUP BY t.id", nativeQuery = true)
+    List<Activity> activity(long workspaceId, long connectionId, String activeTeamId, Collection<Long> threadIds);
 
     /**
      * Agent-owned {@code ThreadProjection} SPI: the non-tombstoned turns of one thread (root
@@ -313,15 +421,15 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Query(
             value = """
-        SELECT m.id AS id, m.slack_ts AS slackTs, m.slack_team_id AS slackTeamId,
-          m.author_slack_user_id AS authorSlackUserId, m.author_account_id AS authorAccountId, CASE WHEN NOT
-        """ + AUTHOR_CHOSE_NO_AI + """
-          THEN m.text END AS text, m.edited_at AS editedAt
-        FROM slack_message m JOIN slack_monitored_channel c
-          ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId
-          AND (m.slack_thread_ts=:threadTs OR m.slack_ts=:threadTs)
-        """ + MESSAGE_VISIBILITY_GUARD + " ORDER BY m.slack_ts",
+                SELECT m.id AS id, m.slack_ts AS slackTs, m.slack_team_id AS slackTeamId,
+                  m.author_slack_user_id AS authorSlackUserId, m.author_account_id AS authorAccountId, CASE WHEN NOT
+                """ + AUTHOR_CHOSE_NO_AI + """
+                  THEN m.text END AS text, m.edited_at AS editedAt
+                FROM slack_message m JOIN slack_monitored_channel c
+                  ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+                WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId
+                  AND (m.slack_thread_ts=:threadTs OR m.slack_ts=:threadTs)
+                """ + MESSAGE_VISIBILITY_GUARD + " ORDER BY m.slack_ts",
             nativeQuery = true)
     List<SlackThreadMessageRow> findThreadMessages(
             @Param("workspaceId") long workspaceId,
@@ -363,18 +471,22 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * Turns of one thread whose earlier words erasure recovery erased ({@link #eraseEditedText}): they have no words
      * until a history read of the channel stores Slack's.
      */
-    @Query(
-            "SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL AND m.text IS NULL")
+    @Query("SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND"
+            + " m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND"
+            + " m.deletedAt IS NULL AND m.text IS NULL")
     long countWordlessTurns(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);
 
     /** Agent-owned {@code ThreadCandidateSource} SPI: count of non-tombstoned turns in one thread, workspace-pinned. */
-    @Query(
-            "SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL")
+    @Query("SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND"
+            + " m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND"
+            + " m.deletedAt IS NULL")
     long countLiveTurns(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);
 
@@ -383,10 +495,12 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * {@code slack_ts} is strictly greater than {@code watermark} (lexicographic — the same Slack-{@code ts}
      * ordering invariant {@link SlackThreadRepository#upsertOnMessage} relies on), workspace-pinned.
      */
-    @Query(
-            "SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL AND m.slackTs > :watermark")
+    @Query("SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND"
+            + " m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND"
+            + " m.deletedAt IS NULL AND m.slackTs > :watermark")
     long countLiveTurnsSince(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs,
             @Param("watermark") String watermark);
@@ -401,4 +515,16 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     @WorkspaceAgnostic("Account absorption verifies source references before removing source memberships")
     boolean existsByAuthorAccountId(Long accountId);
+
+    /** Bound the version check before loading text in the same read snapshot. */
+    @Query(value = """
+        SELECT count(*) BETWEEN 1 AND 100 AND sum(bytes) <= 131072 AND count(bytes) = count(*)
+        FROM (
+          SELECT octet_length(m.text) AS bytes FROM slack_message m
+          WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.slack_channel_id=:channelId
+            AND (m.slack_thread_ts=:threadTs OR m.slack_ts=:threadTs) AND m.deleted_at IS NULL
+          LIMIT 101
+        ) windowed
+        """, nativeQuery = true)
+    boolean fitsEvidenceWindow(long workspaceId, String teamId, String channelId, String threadTs);
 }

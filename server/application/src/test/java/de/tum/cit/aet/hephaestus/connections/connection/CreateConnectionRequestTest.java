@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.ConnectOutlineRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -16,6 +19,7 @@ import io.swagger.v3.oas.models.media.Schema;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +27,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.validation.beanvalidation.SpringConstraintValidatorFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,14 +43,42 @@ class CreateConnectionRequestTest extends BaseUnitTest {
     private static final JsonMapper JSON = JsonMapper.builder()
             .addModule(CONFIGURATION.connectionRequestModule(TYPES))
             .build();
-    private static final Validator VALIDATOR =
-            Validation.buildDefaultValidatorFactory().getValidator();
+    private static final Validator VALIDATOR = validator();
+
+    private static Validator validator() {
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("endpoints", mock(ScmServerEndpointPolicy.class));
+        return Validation.byDefaultProvider()
+                .configure()
+                .constraintValidatorFactory(new SpringConstraintValidatorFactory(beans))
+                .buildValidatorFactory()
+                .getValidator();
+    }
+
+    @Test
+    void shouldRequireOneTargetAndAConsistentSelectionForGitLab() {
+        var body = new ReconnectGitLabRequestDTO(
+                "GITLAB", "token", null, "team/sub", 42L, null, RepositorySelection.SELECTED, List.of(7L));
+        assertThat(VALIDATOR.validate(body)).isEmpty();
+        assertThat(body.source()).isEqualTo(new CreateConnectionRequest.Source("team/sub", 42L, Set.of(7L)));
+        for (var invalid : List.of(
+                new ReconnectGitLabRequestDTO("GITLAB", "token", null, null, null, null, null, null),
+                new ReconnectGitLabRequestDTO("GITLAB", "token", 1L, "team", null, null, null, null),
+                new ReconnectGitLabRequestDTO("GITLAB", "token", null, " ", null, null, null, null),
+                new ReconnectGitLabRequestDTO("GITLAB", "token", null, "a".repeat(256), null, null, null, null),
+                new ReconnectGitLabRequestDTO("GITLAB", "token", null, "team", -1L, null, null, null),
+                new ReconnectGitLabRequestDTO("GITLAB", "token", null, "team", null, null, null, List.of(1L)),
+                new ReconnectGitLabRequestDTO(
+                        "GITLAB", "token", null, "team", null, null, RepositorySelection.SELECTED, List.of()))) {
+            assertThat(VALIDATOR.validate(invalid)).isNotEmpty();
+        }
+    }
 
     static Stream<Arguments> publishedExamples() {
         return Stream.of(
-                Arguments.of(ConnectGitHubRequestDTO.EXAMPLE, new ConnectGitHubRequestDTO("GITHUB", null)),
+                Arguments.of(ConnectGitHubRequestDTO.EXAMPLE, new ConnectGitHubRequestDTO("GITHUB", null, null)),
                 Arguments.of(
-                        ReconnectGitLabRequestDTO.EXAMPLE, new ReconnectGitLabRequestDTO("GITLAB", "example-token")),
+                        ReconnectGitLabRequestDTO.EXAMPLE, ReconnectGitLabRequestDTO.reconnect("example-token", 99L)),
                 Arguments.of(ConnectSlackRequestDTO.EXAMPLE, new ConnectSlackRequestDTO("SLACK")),
                 Arguments.of(
                         ConnectOutlineRequestDTO.EXAMPLE,
@@ -75,9 +109,9 @@ class CreateConnectionRequestTest extends BaseUnitTest {
     void shouldRefuseATokenThatIsTooLong() {
         String longest = "t".repeat(512);
 
-        assertThat(VALIDATOR.validate(new ReconnectGitLabRequestDTO("GITLAB", longest)))
+        assertThat(VALIDATOR.validate(ReconnectGitLabRequestDTO.reconnect(longest, 99L)))
                 .isEmpty();
-        assertThat(VALIDATOR.validate(new ReconnectGitLabRequestDTO("GITLAB", longest + "t")))
+        assertThat(VALIDATOR.validate(ReconnectGitLabRequestDTO.reconnect(longest + "t", 99L)))
                 .hasSize(1);
         assertThat(VALIDATOR.validate(new ConnectOutlineRequestDTO("OUTLINE", "https://wiki.example.com", longest)))
                 .isEmpty();
@@ -90,13 +124,13 @@ class CreateConnectionRequestTest extends BaseUnitTest {
     void shouldAcceptGitHubWithoutATokenAndRefuseABlankOrTooLongOne() {
         String longest = "t".repeat(512);
 
-        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", null)))
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", null, null)))
                 .isEmpty();
-        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest)))
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest, 99L)))
                 .isEmpty();
-        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", " ")))
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", " ", 99L)))
                 .hasSize(1);
-        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest + "t")))
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest + "t", 99L)))
                 .hasSize(1);
     }
 
@@ -122,8 +156,8 @@ class CreateConnectionRequestTest extends BaseUnitTest {
             delimiter = '|',
             quoteCharacter = '`',
             value = {
-                "{\"kind\":\"GITLAB\"} | accessToken",
-                "{\"kind\":\"GITLAB\",\"accessToken\":\" \"} | accessToken",
+                "{\"kind\":\"GITLAB\",\"connectionId\":1} | accessToken",
+                "{\"kind\":\"GITLAB\",\"connectionId\":1,\"accessToken\":\" \"} | accessToken",
                 "{\"kind\":\"OUTLINE\",\"apiKey\":\"t\"} | serverUrl",
                 "{\"kind\":\"OUTLINE\",\"serverUrl\":\"https://wiki.example.com\"} | apiKey"
             })

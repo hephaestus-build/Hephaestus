@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -15,21 +16,25 @@ import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** A workspace that reads GitHub with a token. This instance has no GitHub App that could be installed instead. */
@@ -99,7 +104,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 webTestClient
                         .post()
                         .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
-                        .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, "ghp_second")),
+                        .bodyValue(
+                                new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, "ghp_second", connectionId)),
                 admin,
                 "WORKSPACE_TOKEN_CONNECTION");
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -128,7 +134,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .post()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-stale-member-" + admin))
-                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null))
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null, null))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -163,7 +169,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
 
         assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
-                .isEqualTo("acme-labs");
+                .isEqualTo("acme");
+        assertThat(connection().getDisplayName()).isEqualTo("acme-labs");
         assertThat(connection().getConfig()).isEqualTo(new GitHubPatConfig(null, ACCOUNT_ID));
     }
 
@@ -200,9 +207,10 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         webTestClient
                 .post()
                 .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={repository}",
+                        "/workspaces/{slug}/repositories?nameWithOwner={repository}&connectionId={connectionId}",
                         workspace.getWorkspaceSlug(),
-                        repository)
+                        repository,
+                        connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -212,7 +220,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** The add starts no sync in a test, so this runs the one that it starts on a server. */
     private void syncAdded(String repository, long nativeId, String title) {
-        var monitor = monitors.findByWorkspaceIdAndNameWithOwner(workspace.getId(), repository)
+        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        workspace.getId(), connectionId, repository)
                 .orElseThrow();
         assertThat(monitor.getNativeId()).isEqualTo(nativeId);
 
@@ -222,9 +231,26 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(repositories.findByNameWithOwner(repository))
                 .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
-        assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
-                .extracting(ItemRefDTO::title)
-                .contains(title);
+        var admin = userRepository
+                .findByLoginAndProviderId("admin", monitor.getProviderId())
+                .orElseThrow();
+        syncTargets.recordRepositoryReaders(
+                syncTargets.beginReadersProof(workspace.getId(), monitor.getId(), nativeId, monitor.getProviderId()),
+                new ReaderListing.Listed(Set.of(admin.getNativeId())));
+        var previous = SecurityContextHolder.getContext();
+        try {
+            WorkspaceRequest.run(
+                    accountId(admin),
+                    workspace,
+                    WorkspaceRole.ADMIN,
+                    () -> assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
+                            .extracting(item -> item.reference() instanceof ProviderReference.Visible visible
+                                    ? visible.title()
+                                    : null)
+                            .contains(title));
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
     }
 
     private Connection connection() {
@@ -267,7 +293,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(catalog).stream()
-                .filter(entry -> entry.kind() == IntegrationKind.GITHUB)
+                .filter(entry -> Objects.equals(entry.connectionId(), connectionId))
                 .findFirst()
                 .orElseThrow();
     }
@@ -278,7 +304,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, token))
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, token, connectionId))
                 .exchange();
     }
 }

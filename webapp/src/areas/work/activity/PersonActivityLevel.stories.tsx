@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { Button } from "@/components/ui/button";
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
-import { withPageBehind, withProvider } from "@/stories/decorators";
+import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -34,11 +34,10 @@ const meta = preview.meta({
 	},
 	args: {
 		path: { behind: [{ label: "Work", depth: 0 }], onClose: fn() },
-		login: ada.login,
+		userId: ada.id,
 		user: ada,
-		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITHUB" />,
+		summary: <ActivityTiles state={readyOverview(OVERVIEW)} />,
 		repositories: memberRepositoryState(readyOverview(OVERVIEW)),
 		workLog: {
 			status: "ready",
@@ -75,8 +74,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
-		await expect(panel.getByRole("link", { name: /ada on GitHub/u })).toHaveAttribute(
+		await expect(panel.getByRole("heading", { name: /Ada Lovelace/u })).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
 			"href",
 			"https://github.com/ada",
 		);
@@ -104,14 +103,15 @@ export const Reflow = meta.story({
 export const Loading = meta.story({
 	args: {
 		user: undefined,
-		summary: <ActivityTiles state={{ status: "loading" }} providerType="GITHUB" />,
+		identityLoading: true,
+		summary: <ActivityTiles state={{ status: "loading" }} />,
 		repositories: undefined,
 		workLog: { status: "loading" },
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		// The login stands in for the name until the people list names them.
-		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
+
+		await expect(panel.getByRole("heading", { name: "Loading person…" })).toBeVisible();
 		await expect(panel.queryByRole("link", { name: /^Reviews/u })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
 	},
@@ -119,12 +119,7 @@ export const Loading = meta.story({
 
 export const UpdatingRepositories = meta.story({
 	args: {
-		summary: (
-			<ActivityTiles
-				state={{ status: "ready", overview: OVERVIEW, stale: true }}
-				providerType="GITHUB"
-			/>
-		),
+		summary: <ActivityTiles state={{ status: "ready", overview: OVERVIEW, stale: true }} />,
 		repositories: memberRepositoryState({ status: "ready", overview: OVERVIEW, stale: true }),
 	},
 	play: async () => {
@@ -161,7 +156,6 @@ export const Failed = meta.story({
 					error: new Error("Network down"),
 					onRetry: retry,
 				}}
-				providerType="GITHUB"
 			/>
 		),
 		repositories: undefined,
@@ -171,14 +165,6 @@ export const Failed = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getAllByRole("alert")).toHaveLength(2);
 		await expect(panel.queryByRole("table", { name: "Repositories" })).not.toBeInTheDocument();
-	},
-});
-
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: {
-		providerType: "GITLAB",
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
 	},
 });
 
@@ -203,11 +189,13 @@ export const WithAdminActions = meta.story({
 
 /** Provider data may have no display name or profile link; neither is fabricated. */
 export const LoginOnly = meta.story({
-	args: { user: { login: ada.login, name: "", avatarUrl: "", htmlUrl: "" } },
+	args: {
+		user: { login: ada.login, reference: { ...ada.reference, title: undefined, url: undefined } },
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: /^ada$/u })).toBeVisible();
-		await expect(panel.getByText("ada on GitHub", { exact: true })).toBeVisible();
-		await expect(panel.queryByRole("link", { name: /ada on GitHub/u })).not.toBeInTheDocument();
+		await expect(panel.getByRole("heading", { name: /ada.*GitHub/u })).toBeVisible();
+
+		await expect(panel.queryByRole("link", { name: /^ada.*GitHub/u })).not.toBeInTheDocument();
 	},
 });

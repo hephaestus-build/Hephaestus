@@ -59,6 +59,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     /** A purge or a restore must finish in the caller's transaction, or roll back with it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(WorkspaceConnectionRef ref) {
+        step.requireNoSharedData(ref);
         var ordered = ownersOf(ref.kind());
         ordered.forEach(owner -> owner.hold(ref));
         context.exclude(List.of(ref.workspaceId()));
@@ -80,7 +81,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     Optional<DisconnectEffects> effects(
             IntegrationKind kind, boolean ended, boolean appInstallation, boolean tokenEnds) {
         return strategies.stream()
-                .filter(strategy -> strategy.kind() == kind)
+                .filter(strategy -> strategy.kind().equals(kind))
                 .findFirst()
                 .map(strategy -> {
                     var steps = EnumSet.noneOf(ProviderStep.class);

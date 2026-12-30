@@ -19,11 +19,11 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
@@ -36,10 +36,8 @@ import java.lang.classfile.constantpool.Utf8Entry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -79,15 +77,11 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "rules",
             "webhook");
 
-    private static final Pattern PROVIDER_NAME = Pattern.compile(
-            Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
-            Pattern.CASE_INSENSITIVE);
-
     private static final Pattern SECRET_NAME =
             Pattern.compile("(?:token|secret|password|(?:api|private)Key)(?!Fingerprint)", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern PROVIDER_BEFORE_WORKSPACE =
-            Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
+            Pattern.compile("(?i:" + ProviderAdapters.NAME.pattern() + ")Workspace");
 
     private static final Path SOURCES = Path.of("src/main/java");
 
@@ -205,7 +199,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                                     .filter(member -> !member.getModifiers().contains(JavaModifier.PRIVATE))
                                     .filter(member -> !member.getModifiers().contains(JavaModifier.SYNTHETIC))
                                     .map(member -> member.getName()))
-                    .filter(name -> PROVIDER_NAME.matcher(name).find())
+                    .filter(name -> ProviderAdapters.NAME.matcher(name).find())
                     .forEach(name -> found.add(type.getName() + " names " + name));
         }
         assertThat(found)
@@ -246,8 +240,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         var found = new TreeSet<String>();
         for (JavaClass type : classes) {
             String caller = type.getPackageName();
-            String provider = Arrays.stream(caller.split("\\."))
-                    .filter(part -> PROVIDER_NAME.matcher(part).matches())
+            String provider = Stream.of(caller.split("\\."))
+                    .filter(ProviderAdapters.TOOLS::contains)
                     .findFirst()
                     .orElse("");
             if (provider.isEmpty() && !caller.equals(contract)) continue;
@@ -271,10 +265,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         .map(ConnectionFoldersArchTest::providerFolder)
                         .filter(name -> !name.isEmpty())
                         .distinct())
-                // Nobody connects Figma: its plugin sends the board.
-                .containsExactlyInAnyOrderElementsOf(Arrays.stream(IntegrationKind.values())
-                        .filter(kind -> kind != IntegrationKind.FIGMA)
-                        .map(kind -> kind.name().toLowerCase(Locale.ROOT))
+                .containsExactlyInAnyOrderElementsOf(DeclaredCapabilitiesTest.shipped(ConnectionStrategy.class).stream()
+                        .map(strategy -> strategy.kind().path())
                         .toList());
     }
 

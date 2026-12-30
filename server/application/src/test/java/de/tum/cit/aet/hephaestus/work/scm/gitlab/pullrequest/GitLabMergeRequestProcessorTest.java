@@ -198,7 +198,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean()))
+                        anyBoolean(),
+                        any()))
                 .thenReturn(1);
 
         // upsertUser is void - no stubbing needed
@@ -258,7 +259,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean());
+                        anyBoolean(),
+                        any());
     }
 
     /** A webhook sent by someone else stores the author that GitLab names, never the user who acted (#6206). */
@@ -310,7 +312,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean());
+                        anyBoolean(),
+                        any());
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
     }
 
@@ -739,7 +742,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             eq(author.getId()),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -930,7 +934,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
 
             // No PullRequestCreated/PullRequestUpdated events for stale webhooks
             verify(eventPublisher, never()).publishEvent(any());
@@ -1085,7 +1090,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            eq(true));
+                            eq(true),
+                            any());
         }
 
         private void whenTheGuardedWriteIsRefused() {
@@ -1123,7 +1129,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            eq(true)))
+                            eq(true),
+                            any()))
                     .thenReturn(0);
         }
 
@@ -1163,7 +1170,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 
@@ -1225,7 +1233,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1307,12 +1316,24 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             Issue closed = new Issue();
             closed.setId(9001L);
             closed.setNumber(41);
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 41)).thenReturn(Optional.of(closed));
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 42)).thenReturn(Optional.empty());
+            testRepo.setNativeId(278964L);
+            closed.setNativeId(81L);
+            closed.setRepository(testRepo);
+            Issue moved = new Issue();
+            moved.setId(9002L);
+            moved.setNumber(43);
+            moved.setNativeId(82L);
+            moved.setRepository(testRepo);
+            when(issueRepository.findAllIssuesByProviderIdAndNativeIdIn(PROVIDER_ID, List.of(81L, 82L)))
+                    .thenReturn(List.of(closed, moved));
             when(pullRequestRepository.save(pr)).thenReturn(pr);
 
             processor.processFromSync(
-                    syncDataWith(GitLabHeadPipeline.reported("FAILED", "d".repeat(40)), List.of(41, 42)),
+                    syncDataWith(
+                            GitLabHeadPipeline.reported("FAILED", "d".repeat(40)),
+                            List.of(
+                                    new GitLabClosingIssueClient.IssueRef(81, 278964, 41),
+                                    new GitLabClosingIssueClient.IssueRef(82, 278964, 42))),
                     ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
@@ -1365,7 +1386,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         }
 
         private GitLabMergeRequestProcessor.SyncMergeRequestData syncDataWith(
-                GitLabHeadPipeline pipeline, @Nullable List<Integer> closing) {
+                GitLabHeadPipeline pipeline, @Nullable List<GitLabClosingIssueClient.IssueRef> closing) {
             return new GitLabMergeRequestProcessor.SyncMergeRequestData(
                     "gid://gitlab/MergeRequest/999555",
                     "5",
@@ -1481,7 +1502,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     milestoneOfItem(3),
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1521,7 +1542,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
 
         @Test
@@ -1589,7 +1611,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     milestoneOfItem(99),
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1629,7 +1651,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
             verify(milestoneRepository)
                     .insertIfAbsent(
                             eq(7099L),
@@ -1712,7 +1735,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             var result = processor.processFromSync(
@@ -1837,7 +1860,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1941,7 +1964,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -1999,7 +2022,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            anyBoolean());
+                            anyBoolean(),
+                            any());
         }
     }
 
@@ -2413,7 +2437,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                    null // closingIssueNumbers
+                    null // closingIssues
                     ,
                     null);
             processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
@@ -2708,7 +2732,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 null,
                 null,
                 GitLabHeadPipeline.NOT_CAPTURED, // headPipeline
-                null // closingIssueNumbers
+                null // closingIssues
                 ,
                 null);
     }

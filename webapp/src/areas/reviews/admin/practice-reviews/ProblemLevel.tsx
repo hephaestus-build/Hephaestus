@@ -1,5 +1,7 @@
 import { cn } from "cn";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { CitationLocation } from "@/integrations/citations/CitationEvidence";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
 import {
@@ -19,12 +21,12 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { resultLevel } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 export interface ProblemLevelProps {
@@ -48,7 +50,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 			loading={state.status === "loading"}
 			chips={detail && <StatusBadge def={definitionFor(SEVERITY_DEFS, detail.severity)} />}
 			title={detail?.summary}
-			description={detail && <ReviewItemLink item={detail.item} />}
+			description={detail && <ItemReference to={detail.item.reference} level="placed" />}
 		/>
 	);
 	if (state.status !== "ready") {
@@ -86,7 +88,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 							</DescriptionListRow>
 							{location !== undefined && (
 								<DescriptionListRow label="Location">
-									<span className="font-mono text-xs break-all">{location}</span>
+									<CitationLocation reference={state.problem.item.reference} location={location} />
 								</DescriptionListRow>
 							)}
 							<DescriptionListRow label="Observation">
@@ -121,7 +123,9 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 							title="Evidence"
 							foldKey={levelFoldKey("problem", "evidence")}
 						>
-							<ResultEvidence citations={problem.citations} />
+							<EvidenceOrigin value={state.problem.item.reference}>
+								<ResultEvidence citations={problem.citations} />
+							</EvidenceOrigin>
 						</Section>
 					)}
 					{!state.problem.evidenceHidden && hasText(problem.nextStep) && (

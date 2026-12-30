@@ -2,6 +2,7 @@ import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
+import type { ComponentType } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { WorkspaceIcon } from "@/components/icons/concept-icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -16,14 +17,22 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getWorkspaceAvatarUrl } from "@/lib/provider/avatar";
+import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 
+export type WorkspaceAccount = ComponentType<{
+	name: string;
+	provider?: string;
+	className?: string;
+}>;
+
 function WorkspaceIdentity({
+	Account,
 	workspace,
 	inList = false,
 }: {
 	workspace?: WorkspaceListItem;
+	Account?: WorkspaceAccount;
 	/**
 	 * In the list, the organization tells two workspaces of one name apart. The list is inside the
 	 * sidebar, so it must not take the rule that hides the name in a folded one.
@@ -33,16 +42,14 @@ function WorkspaceIdentity({
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
 	const login = workspace?.accountLogin?.trim();
-	const image =
-		workspace?.providerType !== undefined && login !== undefined && login !== ""
-			? getWorkspaceAvatarUrl(workspace.providerType, login)
-			: undefined;
+	const onlySite = workspace?.sites.length === 1 ? workspace.sites[0] : undefined;
+	const site = isAvailableReference(onlySite) ? onlySite : undefined;
 	const suspended = workspace?.status === "SUSPENDED";
 	return (
 		<>
 			{/* Square, as an organization is: the round pictures are people. */}
 			<Avatar aria-hidden size="sm" shape="square">
-				<AvatarImage src={image ?? undefined} alt="" />
+				<AvatarImage src={site?.avatarUrl ?? undefined} alt="" />
 				<AvatarFallback>
 					{workspace ? name.slice(0, 2).toUpperCase() : <WorkspaceIcon aria-hidden />}
 				</AvatarFallback>
@@ -56,9 +63,19 @@ function WorkspaceIdentity({
 				<span className={cn("font-medium", !inList && (suspended ? "truncate" : "line-clamp-2"))}>
 					{name}
 				</span>
-				{inList && login !== undefined && login !== "" && login !== name.trim() && (
-					<span className="text-xs text-muted-foreground">{login}</span>
-				)}
+				{inList &&
+					login !== undefined &&
+					login !== "" &&
+					login !== name.trim() &&
+					(Account ? (
+						<Account
+							provider={site?.origin.provider}
+							name={login}
+							className="text-xs text-muted-foreground"
+						/>
+					) : (
+						<span className="text-xs text-muted-foreground">{login}</span>
+					))}
 				{suspended && <span className="text-xs leading-4 text-warning">Suspended</span>}
 			</span>
 		</>
@@ -66,6 +83,7 @@ function WorkspaceIdentity({
 }
 
 export function WorkspaceSwitcher({
+	Account,
 	workspaces,
 	activeWorkspace,
 	onWorkspaceChange,
@@ -73,6 +91,7 @@ export function WorkspaceSwitcher({
 	loading = false,
 }: {
 	workspaces: WorkspaceListItem[];
+	Account?: WorkspaceAccount;
 	activeWorkspace?: WorkspaceListItem;
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;
 	onAddWorkspace?: () => void;
@@ -140,7 +159,7 @@ export function WorkspaceSwitcher({
 										onSelect={() => onWorkspaceChange?.(workspace)}
 										className="py-1.5"
 									>
-										<WorkspaceIdentity workspace={workspace} inList />
+										<WorkspaceIdentity Account={Account} workspace={workspace} inList />
 										{current && <Check aria-hidden className="ms-auto text-highlight" />}
 									</DropdownMenuItem>
 								);

@@ -31,7 +31,7 @@ No integration hand-rolls a vendor DTO.
 | **Periodic reconcile** | `hephaestus.sync.cron`, default daily 03:00. The production profile and the chart run it each hour. [`SyncRuns`](#a-sync-job-continues-after-a-restart) requests one job per connection. | `hephaestus.sync.cron`. [`SyncRuns`](#a-sync-job-continues-after-a-restart) requests a full read when it is due. A new monitor requests a read of the projects that wait. | `hephaestus.integration.slack.sync.cron`, default daily 04:00 — replays `conversations.history` for ACTIVE channels. | `hephaestus.integration.outline.sync.cron`, default every 6 h. [`SyncRuns`](#a-sync-job-continues-after-a-restart) reads collections that still wait between two of these runs. |
 | **Backfill** | Supported. Scheduled cycle gated by `hephaestus.sync.backfill.enabled` (off by default, on in the production profile and the chart). Manual backfill always offered and loops until complete or canceled. | Supported. One batch per pending repository per click. The scheduled cycle drains the rest at its 5-minute cooldown. | **No separate backfill.** The first read after activation covers one retention window before the consent announcement. A resume never fetches the pause. | **Not supported.** The reconcile is a full enumeration. There is no older horizon to walk. |
 | **Upstream deletion** | `RECONCILIATION` sweep tombstones issues/PRs (fail-closed), and deletes an issue that GitHub calls deleted. The webhooks `issues.deleted`, `issue_comment.deleted` and `pull_request_review_comment.deleted` delete the row and keep the ID of the item, also if the mirror has no row. `repository.deleted` webhook removes repo + monitors. | `RECONCILIATION` sweep tombstones issues/MRs, deletes an issue or MR that GitLab says does not exist, and removes deleted issue/MR notes, including diff notes. Each parent requires a complete REST note listing with consistent pagination counts. Incomplete parents remove nothing. GitLab sends no issue/MR or note-deletion webhook. | **No inference from absence.** `message_deleted` → tombstone. `channel_deleted` → erase our copy. `channel_archive` / `channel_left` → PAUSED. | `RECONCILIATION` only: a **clean** full enumeration tombstones that collection's vanished documents (fail-closed). `collections.delete`, and a `documents.delete` or `documents.permanent_delete` that shows the document as deleted at a time, tombstone immediately, also in a suspended workspace. A collection that is missing from the catalog only gets an error: no sync tombstones its documents. |
-| **Erasure on disconnect / purge** | `ScmWorkspaceContentEraser` — hard delete, orphan-guarded. `installation.deleted` erases nothing. It closes the workspace (`workspace.closing_at`) only if it ends the active connection of the workspace (`ProviderUninstalls#record`). An event for a connection that ended before, or that another connection replaced, changes nothing. An installation on the same organization or personal account reopens a closed workspace. | Same eraser. Disconnect is GitLab's **only** erase trigger (no vendor uninstall signal). | `SlackDataEraser` — hard delete of messages, threads, monitored channels and consent. It runs right after a disconnect. After a removal of the app, `ConnectionDataSweeper` runs it on the erasure date (`connection.erase_after`). A person's choice about their channel messages stays on disconnect and ends with the workspace purge. It also erases the content of every Hephaestus entry written in Slack, stops their running turns, and clears the Slack identity of conversations. | Hard delete of `outline_document` and `outline_collection` + webhook deregistration. |
+| **Erasure on disconnect / purge** | `ScmWorkspaceContentEraser` — hard delete, orphan-guarded. `installation.deleted` erases nothing. It closes the workspace (`workspace.closing_at`) only if it ends the last active GitHub or GitLab connection of the workspace (`GitHubInstallationBinding#end`). An event for a connection that ended before, or that another connection replaced, changes nothing. An installation on the same organization or personal account reopens a closed workspace. | Same eraser. Disconnect is GitLab's **only** erase trigger (no vendor uninstall signal). | `SlackDataEraser` — hard delete of messages, threads, monitored channels and consent. It runs right after a disconnect. After a removal of the app, `ConnectionDataSweeper` runs it on the erasure date (`connection.erase_after`). A person's choice about their channel messages stays on disconnect and ends with the workspace purge. It also erases the content of every Hephaestus entry written in Slack, stops their running turns, and clears the Slack identity of conversations. | Hard delete of `outline_document` and `outline_collection` + webhook deregistration. |
 | **Rename / transfer healing** | Real time within the same owner: the mirrored row and **every** monitor are re-keyed by the stable `repository.id`. Cross-owner transfer heals on the next reconcile. The provider can show another repository at the path of a mirrored one. Then the older copy and its monitors at that path get the path `<path>~<native ID>` until its own next sync. A long path loses its end. | A project rename or move inside the connected group arrives on the connection subject. Admission re-keys the project by native ID. For a move out of the group, `GitLabRouteWrites` reads the group and the project by their IDs. It removes the monitor only when the project is not below the present path of the group. If GitLab does not answer, the inbox delivers the event again. A sync, and an event about a project outside the stored path, first reads the connected group by its ID. `GitLabOrganizationLinkService#storeGroupPath` then stores the present path for the workspace and the group in one transaction. A hook names the group by its ID and not by its path, so it stays the same. If GitLab shows another project at the path of a mirrored one, the older copy and its monitors move as in the GitHub column. | Channel rename handled on the consent/monitored-channel record. | Documents are keyed by `documentId`. A title or collection rename is ordinary metadata. |
 
 ## The rules the matrix depends on
@@ -75,9 +75,18 @@ The commit, line and file counts of a pull or merge request describe one diff:
 Reviews, conversations and practice workflows leave out a count that is not known.
 
 A GitHub sync first reads the changed pull requests of a repository.
-After a complete pass, it tries to read up to 20 live ones with unknown counts again by number.
-It does this also when no pull request changed since the last sync.
-It chooses them at random, so those whose read always fails do not keep the others out. A critical rate limit stops it.
+After a complete pass, it reads up to 20 live pull requests again by number.
+It selects pull requests with unknown counts.
+It also checks open pull requests and those closed or merged in the last seven days.
+It selects them if the current head has no stored result or its checks are pending, failed or canceled.
+
+It chooses them at random, so those whose read always fails do not keep the others out.
+A critical rate limit stops it.
+
+A single successful suite cannot confirm that all checks passed.
+If GitHub reports an error for the combined result, the stored check state stays the same.
+If the webhook cannot read the combined result, the sync can read it even when the pull request did not change.
+If the webhook cannot store the result, the inbox retries the event.
 
 After a page of issues or merge requests, a GitLab sync saves the cursor of the next page on the monitor.
 If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports a warning.
@@ -202,7 +211,15 @@ GitHub can refuse a token during a separate read of conversation comments on an 
 The server then stores the comments it already read.
 
 If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
-After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+After the last page, GitHub backfill reads partial discussions again, in order of decreasing pull request number.
+The pull request cursor holds `local:discussions` during this step. The checkpoint gives the next pull request number.
+Each batch reads at most `backfill.batch-size` pull requests with their reviews, review threads and conversation comments.
+
+If GitHub reports that the pull request is missing or forbidden, backfill logs the refusal and continues.
+If a read ends with a warning, backfill logs the partial discussion, moves past it and ends the batch.
+In both cases the scan can finish with a partial discussion. Scheduled backfill checks it again after one day.
+A rate limit or an interrupt keeps the checkpoint on the same pull request.
+The [repair guide](../admin/activity-history-repair.mdx#run-the-repair) explains how to check these discussions.
 
 The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
 If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.
@@ -429,46 +446,45 @@ See [ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/dec
 
 ### Erasure is orphan-guarded
 
-SCM tables carry no `workspace_id`: `repository` and its cascade are instance-global and shared
-between workspaces monitoring the same source repository. Thus, `ScmWorkspaceContentEraser` removes *this* workspace's `repository_to_monitor` rows, then flushes.
-It delegates each repository to `UnusedRepositories#deleteIfUnused`.
-**Only** if no monitor anywhere points to the repository, this method deletes the local clone.
-It then publishes `RepositoryAboutToBeDeletedEvent` and drops the row.
+Two connections can import the same repository, even in one workspace.
+The connections share the `repository` row and its issues.
+Each connection has its own monitors, items, activity and review results.
 
-Reads scope SCM work to a workspace the same way: through its `repository_to_monitor` rows.
-A monitor stores the repository name, but a name is unique only per provider.
-So a monitor covers a repository only when `MonitoredRepositoryScope` also agrees.
-The monitor's native id, once known, must be the repository's.
+For a read, `MonitoredRepositoryScope` checks the monitor against the active connection that owns it.
+The provider and its native repository ID must match.
+The provider identifies the tool and its server.
+A connection that ended grants no access.
 
-The repository's provider must be the instance registered for the workspace's GitHub or GitLab connection.
-Its kind and server URL must match.
-When no URL is configured, the registered default URL for that kind applies.
-Only active SCM connections authorize this scope.
-A connection that ended authorizes none.
+For erasure, `WorkspaceMirrorSources` uses the stored workspace and connection IDs.
+It finds repositories through the monitors and the live repository items, including stopped projects.
+It uses the provider and native ID because the repository path can change.
+A workspace purge includes all its connections and any rows without a connection.
 
-Without an eligible GitHub or GitLab connection, the monitor covers no repository.
-So an erasure does not use this scope.
-`WorkspaceMirrorSources` finds the repositories by the provider of the connection and the native IDs of the monitors.
-The purge of a workspace uses all its SCM connections, also the ones that ended.
+Reviews first erases the results and feedback for the items that the connection imported.
+Then `ScmWorkspaceContentEraser` publishes `ScmMirrorErasedEvent` in its transaction.
+Work clears the evidence and activity for that import and retires its repository items.
+The Mentor signals a change to the conversation context.
+After Work removes the monitors, `UnusedRepositories` checks for remaining monitors and live repository items across all workspaces.
+If neither remains, it publishes `RepositoryAboutToBeDeletedEvent` and deletes the repository.
 
-Repository removal captures the repository IDs before it removes the monitor.
-It then checks whether another workspace still monitors each repository.
-Both steps compare the provider's repository ID and the provider, not the path.
-A project can move before its row records the new path.
+The eraser releases the organization link of the connection.
+The organization row stays.
+If no other workspace holds the organization, the eraser removes its teams and memberships.
 
-The org tier (`team`, `team_membership`, `organization_membership`) has its own guard.
-No repository cascade reaches it.
-Erasure occurs only when no other non-purged workspace binds to the same `Organization`. The `Organization` row itself is global: unlinked, never deleted.
+A team without an organization can still have a parent team, a repository permission or a review request.
+The eraser checks these links before it deletes repositories.
+If another import in the workspace still has a link to the team, the team and its settings stay.
+A team can also stay while another workspace with settings for it waits for a team sync.
+`UnclaimedTeamRetentionJob` checks these teams again.
 
-The same step deletes the teams without an organization that hold something of this one.
-That is a repository permission, a review request, or a parent team. The eraser reads them before the repositories go.
-It keeps such a team while another workspace with settings for it has not finished a team sync since the upgrade. `UnclaimedTeamRetentionJob` then decides.
-The erasure of the mirror always deletes the settings that this workspace has for a team without an organization.
+If the upgrade cannot identify the connection of an SCM item, it retires the item.
+It clears the evidence and expiry of the occasion and stops any pending capture.
+The `item_event` row stays for review history.
+Personal export still includes the occasion, and personal erasure clears the matching actor or requester.
+[Retention](../admin/data-retention.mdx) removes old occasions after reviews release them.
 
-Derived rows go first, while the items they reference still exist.
-When a connection ends, Reviews erases the results and their feedback before the eraser runs.
-The eraser then publishes a synchronous `ScmMirrorErasedEvent` in its transaction.
-Work and the Mentor listen. Work erases `activity_event` and the item evidence. The Mentor revokes the running turns.
+Activity without a connection also stays available for personal export and erasure.
+A workspace purge removes both kinds of rows.
 
 Disconnect and purge call the same eraser for mirrored content.
 The connection purge contributor uses order `-300`.
@@ -970,7 +986,7 @@ Thus, an earlier read or delayed webhook cannot restore a state GitLab has since
 
 A later observation replaces the state outright, including a pipeline that passes on retry.
 A record of unknown age accepts any dated observation.
-GitHub's check paths remain undated and unchanged.
+GitHub records the combined check state without a timestamp.
 
 ### Check runs of the head
 

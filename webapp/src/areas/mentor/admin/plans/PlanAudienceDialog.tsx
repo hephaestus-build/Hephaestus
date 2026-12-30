@@ -29,6 +29,9 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RefGroup } from "@/integrations/items/ItemReference";
+import { group, writeSentence, sentence } from "@/integrations/items/sentence";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { nameOrder } from "@/lib/text";
 
@@ -38,10 +41,36 @@ type Audience = MentoringPlan["audience"];
 export interface PlanMember {
 	accountId: string;
 	name: string;
-	/** Tells two members with the same name apart. */
-	login?: string;
+	identities: readonly ProviderReference[];
 	/** Has signed in to Hephaestus. A plan can be for somebody who has not. */
 	signedIn: boolean;
+}
+
+/** Facet search and selected names must include every disclosed identity. */
+export function memberLabel({
+	accountId,
+	name,
+	identities,
+}: Pick<PlanMember, "accountId" | "name" | "identities">) {
+	const visible = identities.filter(isVisibleReference);
+	const fallback = `Member ${accountId}`;
+	const details =
+		visible.length === 0 ? fallback : writeSentence(sentence(group(visible, { level: "placed" })));
+	return {
+		label: `${name} (${details})`,
+		content: (
+			<>
+				{name}{" "}
+				<span className="text-xs text-muted-foreground">
+					{visible.length === 0 ? (
+						fallback
+					) : (
+						<RefGroup items={visible} level="placed" interactive={false} />
+					)}
+				</span>
+			</>
+		),
+	};
 }
 
 export interface PlanAudienceDialogProps {
@@ -106,11 +135,17 @@ function AudienceContent({
 		...plan.people.map((person): [string, string] => [person.accountId, person.name]),
 		...known.map((member): [string, string] => [member.accountId, member.name]),
 	]);
-	function labelOf(accountId: string): string {
+	const options = [...known]
+		.sort((one, other) => nameOrder.compare(one.name, other.name))
+		.map((member) => ({ value: member.accountId, ...memberLabel(member) }));
+	const labels = new Map(options.map(({ value, label, content }) => [value, { label, content }]));
+	function labelOf(accountId: string) {
 		const name = names.get(accountId) ?? "Unknown member";
-		const login = known.find((member) => member.accountId === accountId)?.login;
 		const shared = chosen.some((other) => other !== accountId && names.get(other) === name);
-		return shared && login !== undefined ? `${name} (${login})` : name;
+		if (!shared) {
+			return { label: name };
+		}
+		return labels.get(accountId) ?? { label: `${name} (Member ${accountId})` };
 	}
 	const named = audience === "NAMED_PEOPLE";
 	const tooMany = named && chosen.length > MOST_PEOPLE;
@@ -172,23 +207,13 @@ function AudienceContent({
 								<FacetMultiSelect
 									variant="field"
 									title="Members"
-									options={[...known]
-										.sort((one, other) => nameOrder.compare(one.name, other.name))
-										.map((member) => ({
-											value: member.accountId,
-											label: member.name,
-											description: member.login,
-										}))}
+									options={options}
 									// People who are not in the list keep their place beside a new choice.
 									selected={chosen}
 									onChange={(values) =>
 										setChosen((current) => [
-											...current.filter(
-												(accountId) => !known.some((member) => member.accountId === accountId),
-											),
-											...values.filter((accountId) =>
-												known.some((member) => member.accountId === accountId),
-											),
+											...current.filter((accountId) => !labels.has(accountId)),
+											...values.filter((accountId) => labels.has(accountId)),
 										])
 									}
 									disabled={pending}
@@ -198,12 +223,12 @@ function AudienceContent({
 							{chosen.length > 0 && (
 								<ul aria-label="Chosen people" className="flex flex-wrap gap-2">
 									{chosen.map((accountId) => {
-										const name = labelOf(accountId);
+										const selected = labelOf(accountId);
 										return (
 											<li key={accountId}>
 												<RemovableToken
-													label={name}
-													removeLabel={`Remove ${name}`}
+													{...selected}
+													removeLabel={`Remove ${selected.label}`}
 													disabled={pending}
 													onRemove={() =>
 														setChosen((current) => current.filter((other) => other !== accountId))

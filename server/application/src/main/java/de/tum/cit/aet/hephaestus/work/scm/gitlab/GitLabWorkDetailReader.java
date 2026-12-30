@@ -1,0 +1,53 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.spi.GitLabDetailDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class GitLabWorkDetailReader implements WorkDetailReader {
+    private final ScmWorkDetail details;
+
+    @Override
+    public Optional<Detail> detail(
+            ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
+        if (!IntegrationKind.GITLAB.name().equals(item.sourceTool())) return Optional.empty();
+        return details.read(item, accountId, reference, revision)
+                .map(read -> new Detail(
+                        read.history(),
+                        read.omitted(),
+                        null,
+                        new GitLabDetailDTO(
+                                read.work(),
+                                read.body(),
+                                read.labels(),
+                                read.sourceBranch(),
+                                read.targetBranch(),
+                                pipeline(read.work().checks()),
+                                read.checkRuns(),
+                                read.changedFiles(),
+                                read.additions(),
+                                read.deletions(),
+                                read.headSha(),
+                                read.commitUrl(),
+                                read.pipelineUrl(),
+                                read.changes()),
+                        null,
+                        null));
+    }
+
+    private static @Nullable String pipeline(@Nullable CheckState state) {
+        return state == null || state == CheckState.NONE ? null : state.name();
+    }
+}

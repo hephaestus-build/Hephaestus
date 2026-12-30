@@ -1,8 +1,10 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { MemberReviewReadiness, WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
-import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import { firstReviewContent } from "@/integrations/items/first-review";
 import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
@@ -115,20 +117,17 @@ function derived({
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
-			content: firstReviewContent(
-				{
-					workspaceName: "Acme",
-					readiness,
-					reviewed: false,
-					adminLinks: isAdmin
-						? {
-								setupSummary: (label) => <a href="#admin-settings">{label}</a>,
-								reviewScope: (label) => <a href="#review-scope">{label}</a>,
-							}
-						: undefined,
-				},
-				"GITHUB",
-			),
+			content: firstReviewContent({
+				workspaceName: "Acme",
+				readiness,
+				reviewed: false,
+				adminLinks: isAdmin
+					? {
+							setupSummary: (label) => <a href="#admin-settings">{label}</a>,
+							reviewScope: (label) => <a href="#review-scope">{label}</a>,
+						}
+					: undefined,
+			}),
 		},
 		links: {
 			setup: anchor("#setup"),
@@ -137,8 +136,10 @@ function derived({
 			...(isAdmin
 				? {
 						adminSetup: anchor("#admin-settings"),
-						adminIntegration: (providerType: string) =>
-							anchor(`#admin-${providerType.toLowerCase()}`),
+						adminIntegration: (reference: ProviderReference) =>
+							anchor(
+								`#admin-${isVisibleReference(reference) ? reference.origin.provider.toLowerCase() : "onboarding"}`,
+							),
 					}
 				: {}),
 		},
@@ -217,6 +218,13 @@ export const SecondWorkspace = meta.story({
 						connectionId: 8,
 						displayName: "Slack",
 						providerType: "SLACK",
+						reference: exampleReference({
+							provider: "SLACK",
+							kind: "tool",
+							id: "8",
+							sourceKey: "8",
+							title: "Slack",
+						}),
 						required: true,
 						available: true,
 						linked: true,
@@ -327,6 +335,13 @@ export const AdminIntegrationDown = meta.story({
 						connectionId: 8,
 						displayName: "Slack",
 						providerType: "SLACK",
+						reference: exampleReference({
+							provider: "SLACK",
+							kind: "tool",
+							id: "8",
+							sourceKey: "8",
+							title: "Slack",
+						}),
 						required: true,
 						available: false,
 						linked: false,
@@ -351,7 +366,12 @@ export const FirstCollectionSync = meta.story({
 			workspaceSetupOpen: true,
 			sources: [
 				{
-					provider: "OUTLINE",
+					reference: exampleReference({
+						provider: "OUTLINE",
+						id: "4",
+						kind: "tool",
+						title: "Outline",
+					}),
 					active: true,
 					usable: true,
 					selected: true,

@@ -10,7 +10,7 @@ import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDr
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { hasText } from "@/lib/text";
-import { withPageBehind, withProvider } from "@/stories/decorators";
+import { withPageBehind } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { holdTimers } from "@/stories/held-timers";
 import { recordScrollIntoView } from "@/stories/motion-preference";
@@ -123,7 +123,7 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 	},
 	component: PracticeDetailLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind, withProvider("GITHUB")],
+	decorators: [withPageBehind],
 	args: {
 		state: { status: "ready" },
 		path: {
@@ -305,7 +305,7 @@ const selectedArgs = {
 	tab: "results",
 	renderObservation: completeDetail,
 	observationFilter: {
-		query: detailResult.item.label,
+		query: "#902",
 		observationId: detailResult.id,
 		workId: detailResult.item.id,
 	},
@@ -325,7 +325,7 @@ export const SelectedObservation = meta.story({
 		const observations = screen.getByRole("tabpanel", { name: /^Observations/u });
 		await expect(
 			within(observations).getByRole("searchbox", { name: "Search observations" }),
-		).toHaveValue(detailResult.item.label);
+		).toHaveValue("#902");
 		await expect(within(history).getAllByText(newestSummary)).toHaveLength(1);
 		await expect(screen.queryByText(olderSummary)).not.toBeInTheDocument();
 		// The asked observation wears the accent's bar; no open row carries an outcome-colored rail.

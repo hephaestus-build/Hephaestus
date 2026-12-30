@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -68,6 +71,11 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
+    public Optional<ItemKind> monitoredKind() {
+        return Optional.of(ScmItemEvents.REPOSITORY);
+    }
+
+    @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
     }
@@ -82,7 +90,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                         .isPresent()
                 ? Boolean.TRUE
                 : null;
-        boolean vendorHealthDegraded = sources.findActive(workspaceId)
+        boolean vendorHealthDegraded = sources.findActive(workspaceId, connectionId)
                 .filter(source -> source.connectionId() == connectionId)
                 .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                 .isPresent();
@@ -91,10 +99,11 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
-                gitHub.limitOf(workspaceId).orElse(null),
+                gitHub.limitOf(workspaceId, connectionId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()
+                                .filter(m -> m.getConnectionId() == connectionId)
                                 .map(GitHubConnectionSyncStateProvider::toBackfillProgress)
                                 .toList()),
                 vendorHealthDegraded);
@@ -103,15 +112,18 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
+        List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId).stream()
+                .filter(m -> m.getConnectionId() == connectionId)
+                .toList();
         if (monitored.isEmpty()) {
             return List.of();
         }
 
         // Batch-resolve nameWithOwner -> local Repository id in one query, then one fixed set of
         // grouped per-entity-class count queries — avoids an N+1 per monitored repository.
-        Map<String, Long> repositoryIdByName = repositoryRepository.findAllByWorkspaceMonitors(workspaceId).stream()
-                .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
+        Map<String, Long> repositoryIdByName =
+                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
+                        .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
 
         Map<Long, ScmResourceCounts> countsByRepositoryId =
                 countReader.countsByRepositoryId(repositoryIdByName.values());

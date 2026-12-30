@@ -10,11 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -38,14 +39,34 @@ class DerivedResultEraserOrderTest {
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
     private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
-    private final ScanReportService reports = mock(ScanReportService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, copies, erasure, reports, results, context, items);
+            rows, Optional.empty(), calls, termination, copies, erasure, results, context, items);
+
+    @Test
+    void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        eraser.erase(WORKSPACE, ErasedWork.imports(source));
+        verify(items).imports(source);
+        verify(rows).lockReviews(WORKSPACE, "%", false, new Long[0], null, null);
+        verify(rows).eraseCases(WORKSPACE, null, new Long[0]);
+        verify(rows).resultIds(WORKSPACE, "%", false, new Long[0], null);
+    }
+
+    @Test
+    void shouldExpireOnlyTheSavedTrialsAndResultsOfTheImportedDocument() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        var local = List.of(101L);
+        when(items.documentImports(source, local)).thenReturn(List.of(56L));
+        eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
+        verify(rows).lockReviews(WORKSPACE, "docs.document", false, new Long[] {56L}, null, null);
+        verify(rows).eraseCases(WORKSPACE, "docs.document", new Long[] {56L});
+        verify(rows).resultIds(WORKSPACE, "docs.document", false, new Long[] {56L}, null);
+    }
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
@@ -57,9 +78,8 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, reports, results, calls, erasure, rows);
+        var order = inOrder(context, results, calls, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
         order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
@@ -95,7 +115,7 @@ class DerivedResultEraserOrderTest {
         var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
         var indexed = new ItemIndexService.Source("chat.thread", 32L);
         var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
-        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(indexed, 41L));
+        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(41L, indexed));
 
         eraser.erase(WORKSPACE, work);
 

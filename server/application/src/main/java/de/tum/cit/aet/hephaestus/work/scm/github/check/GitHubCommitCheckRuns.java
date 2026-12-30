@@ -82,7 +82,7 @@ public class GitHubCommitCheckRuns {
                     sha);
             return;
         }
-        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha, sync).orElse(null);
+        HeadCheckRuns runs = fetch(grant, nameWithOwner, sha, sync).orElse(null);
         if (runs == null) return;
         sourceWrites.write(grant, () -> {
             store.accept(runs);
@@ -90,13 +90,13 @@ public class GitHubCommitCheckRuns {
         });
     }
 
-    private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha, boolean sync) {
+    private Optional<HeadCheckRuns> fetch(SourceGrant grant, String nameWithOwner, String sha, boolean sync) {
         var name = GitHubRepositoryNameParser.parse(nameWithOwner).orElse(null);
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response =
-                    ScmGraphQlRead.execute(clients.forScope(scopeId, syncProperties.graphqlTimeout())
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    clients.forConnection(grant.workspaceId(), grant.connection(), syncProperties.graphqlTimeout())
                             .documentName(QUERY_DOCUMENT)
                             .variable("owner", name.owner())
                             .variable("name", name.name())
@@ -105,6 +105,7 @@ public class GitHubCommitCheckRuns {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();
             }
+            if (!sha.equals(response.field("repository.object.oid").getValue())) return Optional.empty();
             GHStatusCheckRollup rollup =
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
@@ -155,15 +156,26 @@ public class GitHubCommitCheckRuns {
         var contexts = rollup == null ? null : rollup.getContexts();
         if (rollup == null || contexts == null) return Optional.empty();
         List<HeadCheckRuns.Run> runs = new ArrayList<>();
+        boolean identified = contexts.getNodes() != null;
         for (GHStatusCheckRollupContext context :
                 Objects.requireNonNullElse(contexts.getNodes(), List.<GHStatusCheckRollupContext>of())) {
             if (context instanceof GHCheckRun run) {
+                if (!validId(run.getId())) {
+                    identified = false;
+                    continue;
+                }
                 if (!ownApp(
                         run.getCheckSuite() == null ? null : run.getCheckSuite().getApp(), ownAppId))
                     runs.add(checkRun(run));
-            } else if (context instanceof GHStatusContext status) runs.add(commitStatus(status));
+            } else if (context instanceof GHStatusContext status && validId(status.getId())) {
+                runs.add(commitStatus(status));
+            } else {
+                identified = false;
+            }
         }
-        boolean complete = whole(contexts.getPageInfo())
+        boolean complete = identified
+                && whole(contexts.getPageInfo())
+                && rollup.getState() != null
                 && rollup.getState() != GHStatusState.EXPECTED
                 && runs.stream().allMatch(HeadCheckRuns.Run::finished)
                 && suitesSettled(suites, ownAppId);
@@ -180,12 +192,14 @@ public class GitHubCommitCheckRuns {
      * that never posts a run leaves its suite queued for ever.
      */
     private static boolean suitesSettled(@Nullable GHCheckSuiteConnection suites, long ownAppId) {
-        if (suites == null || !whole(suites.getPageInfo())) return false;
-        return Objects.requireNonNullElse(suites.getNodes(), List.<GHCheckSuite>of()).stream()
-                .filter(suite -> suite != null && !ownApp(suite.getApp(), ownAppId))
-                .allMatch(suite -> suite.getStatus() == GHCheckStatusState.COMPLETED
-                        || suite.getCheckRuns() == null
-                        || suite.getCheckRuns().getTotalCount() == 0);
+        if (suites == null || suites.getNodes() == null || !whole(suites.getPageInfo())) return false;
+        for (var suite : suites.getNodes()) {
+            if (suite == null || suite.getCheckRuns() == null || suite.getStatus() == null) return false;
+            if (!ownApp(suite.getApp(), ownAppId)
+                    && suite.getStatus() != GHCheckStatusState.COMPLETED
+                    && suite.getCheckRuns().getTotalCount() != 0) return false;
+        }
+        return true;
     }
 
     /**
@@ -198,8 +212,8 @@ public class GitHubCommitCheckRuns {
                         .anyMatch(suite -> suite != null
                                 && !ownApp(suite.getApp(), ownAppId)
                                 && suite.getConclusion() == GHCheckConclusionState.ACTION_REQUIRED
-                                && (suite.getCheckRuns() == null
-                                        || suite.getCheckRuns().getTotalCount() == 0));
+                                && suite.getCheckRuns() != null
+                                && suite.getCheckRuns().getTotalCount() == 0);
     }
 
     /** Whether {@code app} is Hephaestus's own GitHub App; without a configured app id, none is. */
@@ -208,14 +222,19 @@ public class GitHubCommitCheckRuns {
     }
 
     private static boolean whole(@Nullable GHPageInfo page) {
-        return page == null || !page.getHasNextPage();
+        return page != null && !page.getHasNextPage();
+    }
+
+    private static boolean validId(@Nullable String id) {
+        return id != null && !id.isBlank() && id.length() <= 256 && id.chars().noneMatch(Character::isISOControl);
     }
 
     private static HeadCheckRuns.Run checkRun(GHCheckRun run) {
-        boolean finished = run.getStatus() == GHCheckStatusState.COMPLETED;
+        boolean finished = run.getStatus() == GHCheckStatusState.COMPLETED && run.getConclusion() != null;
         Enum<?> word = finished && run.getConclusion() != null ? run.getConclusion() : run.getStatus();
         var suite = run.getCheckSuite();
-        String group = suite != null && suite.getApp() != null ? suite.getApp().getName() : null;
+        var app = suite == null ? null : suite.getApp();
+        String group = app == null ? null : app.getName();
         return new HeadCheckRuns.Run(
                 run.getName(),
                 group,
@@ -223,13 +242,22 @@ public class GitHubCommitCheckRuns {
                 finished,
                 text(run.getDetailsUrl()),
                 instant(run.getStartedAt()),
-                instant(run.getCompletedAt()));
+                instant(run.getCompletedAt()),
+                new HeadCheckRuns.Occurrence(
+                        HeadCheckRuns.Kind.CHECK_RUN,
+                        run.getId(),
+                        app == null || app.getDatabaseId() == null
+                                ? null
+                                : app.getDatabaseId().longValue(),
+                        lower(run.getStatus()),
+                        run.getConclusion() == null ? null : lower(run.getConclusion())));
     }
 
     /** A commit status keeps only its latest state, so its one time is when it reported that state. */
     private static HeadCheckRuns.Run commitStatus(GHStatusContext status) {
         GHStatusState state = status.getState();
-        boolean finished = state != GHStatusState.PENDING && state != GHStatusState.EXPECTED;
+        boolean finished =
+                state == GHStatusState.SUCCESS || state == GHStatusState.FAILURE || state == GHStatusState.ERROR;
         Instant reportedAt = instant(status.getCreatedAt());
         return new HeadCheckRuns.Run(
                 status.getContext(),
@@ -238,7 +266,9 @@ public class GitHubCommitCheckRuns {
                 finished,
                 text(status.getTargetUrl()),
                 finished ? null : reportedAt,
-                finished ? reportedAt : null);
+                finished ? reportedAt : null,
+                new HeadCheckRuns.Occurrence(
+                        HeadCheckRuns.Kind.COMMIT_STATUS, status.getId(), null, lower(state), null));
     }
 
     private static String lower(@Nullable Enum<?> value) {

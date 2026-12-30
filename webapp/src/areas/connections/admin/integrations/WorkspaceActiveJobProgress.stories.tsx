@@ -23,6 +23,7 @@ const base: SyncJob = {
  */
 const meta = preview.meta({
 	component: WorkspaceActiveJobProgress,
+	args: { entry: { kind: "GITHUB" } },
 	parameters: { layout: "centered" },
 });
 
@@ -78,5 +79,22 @@ export const LongStep = meta.story({
 					"reconciling pull-request review threads for octocat/an-extremely-long-repository-name",
 			},
 		},
+	},
+});
+
+export const GitLabSync = meta.story({
+	args: {
+		entry: { kind: "GITLAB" },
+		job: { ...base, progress: { phase: "pullRequests" }, itemsTotal: 12 },
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Merge requests");
+		await expect(canvas.queryByRole("progressbar")).toBeNull();
+	},
+});
+export const Queued = meta.story({
+	args: { job: { ...base, status: "PENDING" } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Reconciliation queued");
 	},
 });

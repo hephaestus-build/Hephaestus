@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { STAT_TILE_GRID, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 
-import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
+import { activityCategory } from "./activity-kind-defs";
 import { activityPersonName, type ActivityPersonIdentity } from "./activity-people-rows";
-import { type ActivityPeriod, periodLabel } from "./activity-period";
+import type { ActivityPeriod } from "./activity-period";
 import type { ActivityStackEntry } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
@@ -25,7 +25,6 @@ import { PublicPersonSummary } from "./PublicPersonSummary";
 export interface PublicPersonDrawerProps {
 	stack: ActivityStackEntry[];
 	onClose: (depth: number) => void;
-	providerType: ProviderType;
 	period: ActivityPeriod;
 	person: PublicPersonActivityState;
 	/** The same login already published by the page, while its independent detail loads. */
@@ -38,13 +37,13 @@ export interface PublicPersonDrawerProps {
 export function PublicPersonDrawer({
 	stack,
 	onClose,
-	providerType,
 	period,
 	person,
 	seed,
 	workLog,
 	categoryWorkLog,
 }: PublicPersonDrawerProps) {
+	const grammar = useActivityGrammar();
 	let identity: ActivityPersonIdentity | undefined;
 	if (person.status === "ready") {
 		identity = person.person.person;
@@ -57,8 +56,8 @@ export function PublicPersonDrawer({
 		pageLabel: "Public activity",
 		labelOf: ({ target }) =>
 			target.kind === "person"
-				? activityPersonName(identity?.login === target.login ? identity : undefined, target.login)
-				: ACTIVITY_CATEGORY_DEFS[target.category].label(providerType),
+				? activityPersonName(identity?.login === target.login ? identity : undefined)
+				: activityCategory(target.category, grammar).label,
 	});
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
@@ -73,11 +72,11 @@ export function PublicPersonDrawer({
 							nested={level.nested}
 							path={pathAt(level)}
 							category={target.category}
-							description={`${periodLabel(period)} · ${activityPersonName(identity, target.person ?? "")}`}
-							providerType={providerType}
+							period={period}
+							person={identity}
 							chart={publicCategoryChartState(person, target.category)}
 							workLog={allowedCategoryWork}
-							subject={{ people: "one", login: target.person }}
+							subject={{ people: "one" }}
 						/>
 					);
 				}
@@ -89,13 +88,11 @@ export function PublicPersonDrawer({
 					<PersonActivityLevel
 						nested={level.nested}
 						path={pathAt(level)}
-						login={target.login}
 						user={identity}
 						identityLoading={person.status === "loading" && identity === undefined}
-						providerType={providerType}
 						period={period}
 						scope={ready && publicActivitySpanLabel(ready.person.from, ready.person.to)}
-						summary={<PublicPersonSummaryRead state={person} providerType={providerType} />}
+						summary={<PublicPersonSummaryRead state={person} />}
 						repositories={
 							ready && { status: "ready", rows: ready.person.repositories, stale: ready.stale }
 						}
@@ -125,13 +122,7 @@ function PersonSummarySkeleton() {
 	);
 }
 
-function PublicPersonSummaryRead({
-	state,
-	providerType,
-}: {
-	state: PublicPersonActivityState;
-	providerType: ProviderType;
-}) {
+function PublicPersonSummaryRead({ state }: { state: PublicPersonActivityState }) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -154,7 +145,6 @@ function PublicPersonSummaryRead({
 					contributions: counts.contributions,
 				})),
 			}}
-			providerType={providerType}
 			stale={state.stale}
 			span={{ from: state.person.from, to: state.person.to }}
 		/>

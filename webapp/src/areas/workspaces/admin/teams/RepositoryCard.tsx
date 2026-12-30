@@ -1,13 +1,16 @@
 import { Eye, EyeOff, Settings } from "lucide-react";
 import type { ComponentProps } from "react";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { LabelBadge } from "@/areas/workspaces/admin/teams/LabelBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
+import { describeText } from "@/integrations/items/ladder";
 import { hasText } from "@/lib/text";
+import { selectedLabels, byLabel } from "./repository-labels";
 
 import { RepositoryLabelsToggle } from "./RepositoryLabelsToggle";
 
@@ -32,22 +35,11 @@ export function RepositoryCard({
 	onRemoveLabel,
 	onToggleVisibility,
 }: RepositoryCardProps) {
-	// Keyed by lower-cased name so two labels differing only in case read as the one label they are.
-	const repoLabelsByName = new Map<string, LabelInfo>();
-	for (const label of team.labels) {
-		if (label.repository?.id !== repository.id) {
-			continue;
-		}
-		const key = label.name.toLowerCase();
-		if (key && !repoLabelsByName.has(key)) {
-			repoLabelsByName.set(key, label);
-		}
-	}
-
-	const filteredRepoLabels = [...repoLabelsByName.values()].sort((a, b) =>
-		a.name.localeCompare(b.name),
-	);
-
+	const labels = [...selectedLabels(team, repository).values()].sort(byLabel);
+	const scope = useRefScope();
+	const name = describeText(repository.reference, "placed", undefined, scope);
+	const available =
+		isAvailableReference(repository.reference) && isAvailableReference(team.reference);
 	let variant: ComponentProps<typeof Card>["variant"] = team.hidden ? "muted" : "default";
 	if (repository.hiddenFromContributions) {
 		variant = "dashed";
@@ -59,91 +51,81 @@ export function RepositoryCard({
 				<div className="flex items-start justify-between">
 					<div className="min-w-0 flex-1">
 						<div className="flex min-w-0 items-center gap-2">
-							<InlineLink
-								external
-								href={repository.htmlUrl}
-								size="sm"
-								tone={team.hidden || repository.hiddenFromContributions ? "muted" : "default"}
-								className="flex min-w-0 items-center"
-								title={repository.nameWithOwner}
-							>
-								<span className="min-w-0 truncate">{repository.nameWithOwner}</span>
-							</InlineLink>
+							<ItemReference to={repository.reference} level="placed" />
 						</div>
-						{repository.hiddenFromContributions && (
+						{available && repository.hiddenFromContributions && (
 							<div className="mt-1 flex flex-wrap items-center gap-1">
 								<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
 									Hidden in contributions
 								</span>
 							</div>
 						)}
-						{hasText(repository.description) && (
+						{available && hasText(repository.description) && (
 							<p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
 								{repository.description}
 							</p>
 						)}
 					</div>
-					<div className="ml-2 flex shrink-0 items-center gap-1">
-						{onToggleVisibility && (
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								pending={visibilityPending}
-								aria-busy={visibilityPending}
-								data-agent-confirm={`Hides or shows ${repository.nameWithOwner} in the activity of its team.`}
-								onClick={() => {
-									void onToggleVisibility(!repository.hiddenFromContributions);
-								}}
-								title={
-									repository.hiddenFromContributions
-										? `Show ${repository.nameWithOwner} in contributions`
-										: `Hide ${repository.nameWithOwner} from contributions`
-								}
-							>
-								{repository.hiddenFromContributions ? (
-									<EyeOff className="size-3.5" />
-								) : (
-									<Eye className="size-3.5" />
-								)}
-							</Button>
-						)}
-						<Popover>
-							<PopoverTrigger
-								render={
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										aria-label={`Configure labels for ${repository.nameWithOwner}`}
-									>
-										<Settings className="size-3.5" />
-									</Button>
-								}
-							/>
-							<PopoverContent className="w-[32rem] max-w-[calc(100vw-2rem)] p-3 sm:p-4" align="end">
-								<PopoverTitle className="sr-only">
-									Labels for {repository.nameWithOwner}
-								</PopoverTitle>
-								<RepositoryLabelsToggle
-									team={team}
-									repository={repository}
-									catalogLabels={catalogLabels}
-									isLabelPending={isLabelPending}
-									onAddLabel={onAddLabel}
-									onRemoveLabel={onRemoveLabel}
+					{available && (
+						<div className="ml-2 flex shrink-0 items-center gap-1">
+							{onToggleVisibility && (
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									pending={visibilityPending}
+									aria-busy={visibilityPending}
+									data-agent-confirm={`Hides or shows ${name} in the activity of its team.`}
+									onClick={() => {
+										void onToggleVisibility(!repository.hiddenFromContributions);
+									}}
+									title={
+										repository.hiddenFromContributions
+											? `Show ${name} in contributions`
+											: `Hide ${name} from contributions`
+									}
+								>
+									{repository.hiddenFromContributions ? (
+										<EyeOff className="size-3.5" />
+									) : (
+										<Eye className="size-3.5" />
+									)}
+								</Button>
+							)}
+							<Popover>
+								<PopoverTrigger
+									render={
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Configure labels for ${name}`}
+										>
+											<Settings className="size-3.5" />
+										</Button>
+									}
 								/>
-							</PopoverContent>
-						</Popover>
-					</div>
+								<PopoverContent
+									className="w-[32rem] max-w-[calc(100vw-2rem)] p-3 sm:p-4"
+									align="end"
+								>
+									<PopoverTitle className="sr-only">Labels for {name}</PopoverTitle>
+									<RepositoryLabelsToggle
+										team={team}
+										repository={repository}
+										catalogLabels={catalogLabels}
+										isLabelPending={isLabelPending}
+										onAddLabel={onAddLabel}
+										onRemoveLabel={onRemoveLabel}
+									/>
+								</PopoverContent>
+							</Popover>
+						</div>
+					)}
 				</div>
 			</CardHeader>
-			{filteredRepoLabels.length > 0 && (
+			{available && labels.length > 0 && (
 				<CardContent className="flex flex-wrap gap-1">
-					{filteredRepoLabels.map((label) => (
-						<LabelBadge
-							key={`${label.name}-${label.repository?.id ?? ""}`}
-							label={label.name}
-							color={label.color}
-						/>
+					{labels.map((label) => (
+						<LabelBadge key={label.id} label={label} />
 					))}
 				</CardContent>
 			)}

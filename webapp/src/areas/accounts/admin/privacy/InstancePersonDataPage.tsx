@@ -1,6 +1,8 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { AccountRef } from "@/integrations/items/AccountRef";
+import { loginProvider } from "@/integrations/login";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -18,7 +20,6 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +31,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -89,19 +91,36 @@ const STORE_STATE_LABELS = {
 } satisfies Record<PersonDataRequest["stores"][number]["state"], string>;
 
 function providerLabel(provider: PersonDataProvider): string {
-	return `${provider.type} · ${provider.serverUrl}`;
+	return `${loginProvider(provider.type).name} · ${provider.serverUrl}`;
 }
 
 /** The name of the account and the login of each identity, as far as Hephaestus knows them. */
 function namesOf(
 	scope: NonNullable<PersonDataRequest["scope"]>,
 	providerById: Map<number, PersonDataProvider>,
-): string[] {
-	const logins = scope.identities.flatMap(({ login, providerId }) => {
+) {
+	const names = new Map<string, ReactNode>();
+	if (scope.accountName !== undefined) {
+		names.set(scope.accountName, scope.accountName);
+	}
+	for (const { login, providerId } of scope.identities) {
+		if (login === undefined) {
+			continue;
+		}
 		const provider = providerById.get(providerId);
-		return login === undefined ? [] : [provider ? `${login} (${providerLabel(provider)})` : login];
-	});
-	return [...new Set(scope.accountName === undefined ? logins : [scope.accountName, ...logins])];
+		if (!provider) {
+			names.set(login, login);
+			continue;
+		}
+		const source = providerLabel(provider);
+		names.set(
+			`${login} (${source})`,
+			<>
+				<AccountRef name={login} provider={provider.type} /> ({source})
+			</>,
+		);
+	}
+	return Array.from(names, ([key, content]) => ({ key, content }));
 }
 
 function isWebAddress(locator: string): boolean {
@@ -142,9 +161,7 @@ function CopyLocator({ locator }: { locator: string }) {
 	return address === undefined ? (
 		<code>{unchecked?.copy ?? locator}</code>
 	) : (
-		<InlineLink href={address} external>
-			{address}
-		</InlineLink>
+		<ProviderLink href={address}>{address}</ProviderLink>
 	);
 }
 
@@ -215,9 +232,9 @@ export function InstancePersonDataPage({
 								<FieldDescription>Optional when you add a provider identity.</FieldDescription>
 							</Field>
 							{selection.identities.map((identity, index) => {
-								const isSlack =
-									providers.find((provider) => String(provider.id) === identity.providerId)
-										?.type === "SLACK";
+								const needsWorkspace = loginProvider(
+									providers.find((provider) => String(provider.id) === identity.providerId)?.type,
+								).workspaceId;
 								return (
 									<FieldSet key={identity.inputId} disabled={busy}>
 										<FieldLegend variant="label">Provider identity {index + 1}</FieldLegend>
@@ -251,7 +268,7 @@ export function InstancePersonDataPage({
 												onChange={(event) => updateIdentity(index, { subject: event.target.value })}
 											/>
 										</Field>
-										{isSlack && (
+										{needsWorkspace && (
 											<Field>
 												<FieldLabel>Slack workspace ID</FieldLabel>
 												<Input
@@ -370,7 +387,14 @@ function ResolvedPerson({
 									in Slack workspace <code>{identity.providerTeamId}</code>
 								</>
 							)}
-							, {identity.login === undefined ? "login not known" : `login ${identity.login}`}
+							,{" "}
+							{identity.login === undefined ? (
+								"login not known"
+							) : (
+								<>
+									login <AccountRef name={identity.login} provider={provider?.type} />
+								</>
+							)}
 						</li>
 					);
 				})}

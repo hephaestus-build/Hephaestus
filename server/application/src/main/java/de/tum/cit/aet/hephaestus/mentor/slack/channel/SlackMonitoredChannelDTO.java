@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,9 +31,6 @@ public record SlackMonitoredChannelDTO(
         @NonNull @Schema(description = "Slack channel id (stable C…/G… id; the natural key)")
         String slackChannelId,
 
-        @Schema(description = "Human-readable channel name, if known") @Nullable
-        String channelName,
-
         @NonNull @Schema(description = "Current per-channel consent lifecycle state")
         ConsentState consentState,
 
@@ -40,15 +39,27 @@ public record SlackMonitoredChannelDTO(
         Instant consentAnnouncedAt,
 
         @NonNull @Schema(description = "When the channel was first discovered / allow-listed")
-        Instant createdAt) {
-    public static SlackMonitoredChannelDTO from(SlackMonitoredChannel channel) {
+        Instant createdAt,
+
+        @NonNull ProviderReference reference) {
+    public static SlackMonitoredChannelDTO from(SlackMonitoredChannel channel, @Nullable MessageTeam team) {
+        ProviderReference reference = ProviderReference.UNAVAILABLE;
+        if (team != null
+                && team.workspaceId() == channel.getWorkspaceId()
+                && !team.teamId().isBlank()
+                && Long.valueOf(team.connection().connectionId()).equals(channel.getConnectionId())
+                && team.teamId().equals(channel.getSlackTeamId())) {
+            var origin = ProviderReference.Origin.connection(
+                    team.connection().connectionId(), team.connection().kind(), null);
+            reference = origin.channel(channel.getSlackChannelId(), channel.getChannelName());
+        }
         return new SlackMonitoredChannelDTO(
                 channel.getId().toString(),
                 channel.getSlackTeamId(),
                 channel.getSlackChannelId(),
-                channel.getChannelName(),
                 channel.getConsentState(),
                 channel.getConsentAnnouncedAt(),
-                channel.getCreatedAt());
+                channel.getCreatedAt(),
+                reference);
     }
 }

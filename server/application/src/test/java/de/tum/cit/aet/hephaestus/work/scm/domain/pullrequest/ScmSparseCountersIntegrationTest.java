@@ -185,7 +185,8 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ false);
+                /* sameItemOnly= */ false,
+                null);
     }
 
     private void upsertIssue(Fixture fixture, @Nullable Boolean locked, @Nullable Integer comments) {
@@ -213,7 +214,8 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                /* sameItemOnly= */ false);
+                /* sameItemOnly= */ false,
+                null);
     }
 
     private PullRequest readPullRequest(Fixture fixture) {

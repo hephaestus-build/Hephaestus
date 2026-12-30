@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -79,7 +80,7 @@ public class ScmWorkCapture {
     }
 
     Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
-        if (kind == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(kind)) {
             var notes = work.getDiscussionUnstoredNotes();
             if (notes == null) return Optional.of(ScmDiscussionSource.Target.of(work));
             // GitLab counts even the notes that we could not store. Sync owns the next read of a known gap.
@@ -125,6 +126,11 @@ public class ScmWorkCapture {
         return preparer.remote(pinned, ScmCapturedWork.of(current.work(), current.review()));
     }
 
+    Optional<Set<PersonIdentity>> changeAuthors(ItemSnapshot pinned) {
+        var remote = reviewedRepository(pinned, null);
+        return preparer.inMirror(remote).flatMap(contributors::changeAuthors);
+    }
+
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
@@ -132,16 +138,17 @@ public class ScmWorkCapture {
 
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
         var kind = reviewed.kind();
-        if (kind == IntegrationKind.GITHUB) return;
+        if (IntegrationKind.GITHUB.equals(kind)) return;
         preparation.fetchDiffVersion(() -> {
             var reader = diffVersions.stream()
-                    .filter(source -> source.kind() == kind)
+                    .filter(source -> source.kind().equals(kind))
                     .findFirst()
                     .orElseThrow(() -> new ItemCaptureException(
                             ItemCaptureCode.SOURCE_NOT_READY, "Diff version reader unavailable"));
             var work = reviewed.work();
             return reader.capture(
                     reviewed.key().workspaceId(),
+                    reviewed.connectionId(),
                     work.repositoryPath(),
                     work.number(),
                     Objects.requireNonNull(work.base()),
@@ -252,8 +259,7 @@ public class ScmWorkCapture {
     /** Refuses a capture of work whose connection or people changed since it was pinned. */
     static void requireUnchanged(ItemSnapshot pinned, ItemSnapshot verified) {
         if (!Objects.equals(verified.integration(), pinned.integration())
-                || !verified.roles().equals(pinned.roles()))
-            throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
+                || !verified.roles().equals(pinned.roles())) throw ScmVersion.versionUnavailable();
     }
 
     /**

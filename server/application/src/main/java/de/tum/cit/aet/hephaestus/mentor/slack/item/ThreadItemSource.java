@@ -109,18 +109,19 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var candidate = threads.findConsentedCandidateRow(workspaceId, sourceId);
         if (candidate.isEmpty()) return false;
         var thread = candidate.get();
-        var team = teamOf(item, thread, connections.findUse(workspaceId));
+        var team = teamOf(item, thread, connections.findUse(workspaceId, Objects.requireNonNull(item.connectionId())));
         if (team.isEmpty()) return false;
         var source = team.get().source();
         String channelId = thread.getSlackChannelId();
         String threadTs = thread.getSlackThreadTs();
         if (audience == SourceReadAudience.PROCESSING) {
-            var projectionResult = projection.threadReadability(workspaceId, channelId, threadTs);
+            var projectionResult =
+                    projection.threadReadability(workspaceId, thread.getSlackTeamId(), channelId, threadTs);
             return READS.decide(
                             new ItemReadRule.ProjectedThread(source, projectionResult == ThreadReadability.READABLE))
                     .allowed();
         }
-        long live = messages.countLiveTurns(workspaceId, channelId, threadTs);
+        long live = messages.countLiveTurns(workspaceId, thread.getSlackTeamId(), channelId, threadTs);
         if (ItemReadRule.liveRefusal(live).isPresent()) return false;
         long visible = messages.countVisibleTurns(workspaceId, source.threadTeam(), channelId, threadTs);
         return READS.decide(new ItemReadRule.ThreadStanding(source, live, visible))
@@ -129,31 +130,35 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
 
     @Override
     public boolean supports(ItemRef item) {
-        return READS.shape(item, ItemReadRule.Kind.THREAD).isEmpty();
+        return IntegrationKind.SLACK.name().equals(item.sourceTool())
+                && READS.shape(item, ItemReadRule.Kind.THREAD).isEmpty();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
+        var ids = new HashMap<Long, ItemRef>();
+        for (var item : items) {
+            if (item.workspaceId() == workspaceId && supports(item))
+                ids.put(Objects.requireNonNull(item.sourceId()), item);
+        }
+        if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (ItemRef item : items) {
-            if (item.workspaceId() != workspaceId || !supports(item)) continue;
-            Long sourceId = item.sourceId();
-            if (sourceId == null) continue;
-            threads.findByWorkspaceIdAndId(workspaceId, sourceId)
-                    .ifPresent(thread -> labels.put(
-                            item.itemId(),
-                            new ItemLabel(
-                                    item.itemId(),
-                                    "Conversation thread",
-                                    "Conversation thread",
-                                    "thread",
-                                    null,
-                                    threads.findConsentedCandidateRow(workspaceId, sourceId)
-                                            .map(SlackThreadRepository.SettledCandidateRow::getSlackChannelName)
-                                            .orElse(null),
-                                    null,
-                                    IntegrationKind.SLACK)));
+        for (var thread : threads.labels(workspaceId, ids.keySet())) {
+            var item = ids.get(thread.getId());
+            if (item == null || !Objects.equals(thread.getConnectionId(), item.connectionId())) continue;
+            long id = item.itemId();
+            labels.put(
+                    id,
+                    new ItemLabel(
+                            id,
+                            "Conversation thread",
+                            "Conversation thread",
+                            "thread",
+                            null,
+                            thread.getName(),
+                            null,
+                            IntegrationKind.SLACK));
         }
         return Map.copyOf(labels);
     }
@@ -168,7 +173,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var stored = connected(item);
         var thread = stored.thread();
         switch (projection.threadReadability(
-                item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
+                item.workspaceId(), thread.getSlackTeamId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
             case NOT_FOUND -> throw removed();
             case CONSENT_NOT_ACTIVE -> throw participantsRefuse();
             // The turn's current words come back with the next sync. Without them it reads as an empty reply.
@@ -178,8 +183,8 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         }
         long providerId =
                 providers.findProviderId("SLACK", "https://slack.com").orElseThrow(ThreadItemSource::invisible);
-        var payload =
-                projection.threadPayload(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
+        var payload = projection.threadPayload(
+                item.workspaceId(), thread.getSlackTeamId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
         var roles = messages
                 .findThreadMessages(
                         item.workspaceId(),
@@ -230,7 +235,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
-        var use = connections.findUse(item.workspaceId());
+        var use = connections.findUse(item.workspaceId(), Objects.requireNonNull(item.connectionId()));
         var connected = teamOf(item, thread, use).orElseThrow(() -> unusable(use));
         return new Connected(thread, connected.team().ref());
     }
@@ -240,8 +245,12 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public Map<String, String> currentState(ItemRef item) {
         var thread = connected(item).thread();
-        if (messages.countLiveTurns(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs()) == 0)
-            throw removed();
+        if (messages.countLiveTurns(
+                        item.workspaceId(),
+                        thread.getSlackTeamId(),
+                        thread.getSlackChannelId(),
+                        thread.getSlackThreadTs())
+                == 0) throw removed();
         return Map.of();
     }
 
@@ -286,7 +295,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         Long sourceId = item.sourceId();
         return supports(item)
                 && sourceId != null
-                && connections.findUse(item.workspaceId()).tokenRefused()
+                && connections
+                        .findUse(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
+                        .tokenRefused()
                 && threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
                         .isPresent();
     }
@@ -308,6 +319,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     private static Optional<ConnectedTeam> teamOf(
             ItemRef item, SlackThreadRepository.SettledCandidateRow thread, MessageUse use) {
         return use.allowed()
+                .filter(team -> team.workspaceId() == item.workspaceId()
+                        && Objects.equals(item.connectionId(), team.connection().connectionId())
+                        && Objects.equals(item.connectionId(), thread.getConnectionId()))
                 .filter(team -> ItemReadRule.teamRefusal(team.teamId()).isEmpty())
                 .map(team -> new ConnectedTeam(
                         team, new ItemReadRule.ThreadSource(item, team.teamId(), thread.getSlackTeamId())))
@@ -328,8 +342,9 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var integration = pinned.integration();
         if (!supports(pinned.item())
                 || integration == null
-                || integration.kind() != IntegrationKind.SLACK
-                || pinned.item().workspaceId() != integration.workspaceId())
+                || !IntegrationKind.SLACK.equals(integration.kind())
+                || pinned.item().workspaceId() != integration.workspaceId()
+                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured thread source does not match the pinned item");
         byte[] bytes = capturedFiles.get(ThreadCaptureSource.OUTPUT_KEY);

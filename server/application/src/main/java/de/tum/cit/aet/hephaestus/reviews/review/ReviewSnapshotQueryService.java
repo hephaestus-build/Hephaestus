@@ -135,13 +135,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         return pinned;
     }
 
-    String scanItemKind(long workspaceId, ReviewPractice practice) {
-        var pin = PracticeVersionFacts.pinned(
-                versionsOf(workspaceId, List.of(practice)), practice.getPracticeId(), practice.getPracticeVersionId());
-        if (pin == null) throw new IllegalArgumentException("The selected practice version is unavailable.");
-        return pin.definition().path("scan").path("itemKind").asString("");
-    }
-
     private Map<Long, PracticeVersionFacts> versionsOf(long workspaceId, List<ReviewPractice> rows) {
         var ids = rows.stream()
                 .map(ReviewPractice::getPracticeVersionId)
@@ -161,7 +154,7 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
             var definition = PracticeDefinition.readable(json, v.definition());
             if (definition == null) continue;
             pinned.add(new PinnedPractice(
-                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method, assignment.getLevel()));
+                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method));
         }
         return List.copyOf(pinned);
     }

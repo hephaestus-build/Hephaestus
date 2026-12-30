@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.review;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
@@ -13,8 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,9 +28,6 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     ReviewLookupData lookup;
-
-    @Autowired
-    ProductReferenceQuery references;
 
     @Autowired
     JdbcClient jdbc;
@@ -60,11 +54,9 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
     @Test
     void shouldResolveTheReviewedItemWhenTheFeedbackAddressShowsAGitHubTab() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var reference = Objects.requireNonNull(
-                references.items(item.workspaceId(), List.of(item.itemId())).get(item.itemId()));
         http.get()
                 .uri(b -> b.path(root() + "/practices/feedback/on-work")
-                        .queryParam("url", reference.url() + "/files?tab=checks")
+                        .queryParam("url", lookup.url(item) + "/files?tab=checks")
                         .build())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .exchange()
@@ -80,9 +72,7 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
     @Test
     void shouldLabelEachDeliveredCopyByItsKind() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var reference = Objects.requireNonNull(
-                references.items(item.workspaceId(), List.of(item.itemId())).get(item.itemId()));
-        var url = Objects.requireNonNull(reference.url());
+        var url = lookup.url(item);
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = UUID.randomUUID();
         var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);

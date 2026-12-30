@@ -29,9 +29,6 @@ import reactor.core.publisher.Mono;
 class GitHubPrNodeIdResolverTest extends BaseUnitTest {
 
     @Mock
-    private GitHubCalls gitHub;
-
-    @Mock
     private GitHubCalls.Access access;
 
     @Mock
@@ -44,8 +41,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new GitHubPrNodeIdResolver(gitHub);
-        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        resolver = new GitHubPrNodeIdResolver();
         when(access.graphQl(any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
@@ -58,7 +54,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         ClientGraphQlResponse response = mockGraphQlResponse("repository.pullRequest.id", "PR_node123");
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        String nodeId = resolver.resolve(1L, "owner", "repo", 42);
+        String nodeId = resolver.resolve(access, "owner", "repo", 42);
 
         assertThat(nodeId).isEqualTo("PR_node123");
         verify(client).documentName("GetPullRequestNodeId");
@@ -75,7 +71,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         ClientGraphQlResponse response = mockGraphQlResponse("repository.issue.id", "I_node789");
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        String nodeId = resolver.resolveIssue(1L, "owner", "repo", 7);
+        String nodeId = resolver.resolveIssue(access, "owner", "repo", 7);
 
         assertThat(nodeId).isEqualTo("I_node789");
         verify(client).documentName("GetIssueNodeId");
@@ -89,7 +85,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         // mark delivery failed, and rate-limit tracking must NOT be attempted on a null response.
         when(spec.execute()).thenReturn(Mono.empty());
 
-        assertThatThrownBy(() -> resolver.resolve(1L, "owner", "repo", 42))
+        assertThatThrownBy(() -> resolver.resolve(access, "owner", "repo", 42))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("returned no response")
                 .hasMessageContaining("owner/repo#42");
@@ -105,7 +101,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         when(response.getErrors()).thenReturn(List.<ResponseError>of(err));
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        assertThatThrownBy(() -> resolver.resolve(1L, "owner", "repo", 42))
+        assertThatThrownBy(() -> resolver.resolve(access, "owner", "repo", 42))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("PR not found through GraphQL")
                 .hasMessageContaining("owner/repo#42")
@@ -118,7 +114,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         when(response.getErrors()).thenReturn(List.of());
         when(spec.execute()).thenReturn(Mono.just(response));
 
-        assertThatThrownBy(() -> resolver.resolveIssue(1L, "owner", "repo", 7))
+        assertThatThrownBy(() -> resolver.resolveIssue(access, "owner", "repo", 7))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("Issue not found through GraphQL")
                 .hasMessageContaining("owner/repo#7");

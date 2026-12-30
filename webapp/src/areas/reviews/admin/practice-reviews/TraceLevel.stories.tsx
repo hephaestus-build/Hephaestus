@@ -3,7 +3,11 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import {
+	eventLabel,
+	reviewItem,
+	untouchedItemTrace,
+} from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -11,6 +15,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import { feedbackDetail, problemDetail, resultDetail, reviewDetail } from "./fixtures";
@@ -20,7 +25,6 @@ import { ProblemLevel } from "./ProblemLevel";
 import { ResultLevel } from "./ResultLevel";
 import { levelRecord, type RecordRef, recordLevel } from "./review-layers";
 import { parsePracticeReviewLevels } from "./review-levels";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevel } from "./ReviewLevel";
 import { DEFAULT_TRACE_DISPLAY, FULL_TRACE_DISPLAY, type TraceDisplay } from "./trace-display";
 import { ALL_STEPS, type TraceFilter } from "./trace-filter";
@@ -111,6 +115,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 				}
 				return record?.kind === "result" ? (
 					<ResultLevel
+						workspaceSlug="demo"
 						nested={level.nested}
 						path={path}
 						result={{
@@ -141,7 +146,11 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 	args: {
 		path: PATH,
-		title: "Review of #1423",
+		title: (
+			<>
+				Review of <ItemReference to={reviewItem.reference} level="short" interactive={false} />
+			</>
+		),
 		chain: { status: "ready", lineage: wholeReview },
 		here: { kind: "review" },
 		onOpen: fn(),
@@ -361,8 +370,17 @@ export const LoadError = meta.story({
 });
 
 const richReviewArgs = {
-	title: `Review of ${richReviewFixture.review.item.label}`,
-	description: <ReviewItemLink item={richReviewFixture.review.item} />,
+	title: (
+		<>
+			Review of{" "}
+			<ItemReference
+				to={richReviewFixture.review.item.reference}
+				level="short"
+				interactive={false}
+			/>
+		</>
+	),
+	description: <ItemReference to={richReviewFixture.review.item.reference} level="placed" />,
 	chain: { status: "ready", lineage: richReviewFixture.lineage },
 	review: richReviewFixture.review,
 	display: DEFAULT_TRACE_DISPLAY,

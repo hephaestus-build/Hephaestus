@@ -6,6 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 /** What Work knows about the item that a finding is about. */
 public interface Evidence {
+    /** The head pinned by this kind of work and its recorded base. Never consults the live work. */
+    @Nullable
+    String reviewedHead(String kind, String version, @Nullable String baseVersion);
+
     /**
      * The place of the item at its provider, as Work knows it now, with the commits of the reviewed version. Ask again
      * before each write: a repository can get a new path, and a workspace can stop monitoring it.
@@ -31,6 +35,7 @@ public interface Evidence {
      * @param head the commit that was reviewed; null when the version names none
      */
     record Place(
+            long connectionId,
             String provider,
             String serverUrl,
             String subject,
@@ -47,6 +52,7 @@ public interface Evidence {
      * @param path the path of the repository now
      */
     record Work(
+            long connectionId,
             String target,
             String serverUrl,
             String path,

@@ -10,6 +10,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 export type GitHubInstallationSetupState =
@@ -111,7 +112,10 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 			<Card className="w-full">
 				<CardHeader>
 					<CardTitle>
-						<h1>{title}</h1>
+						<h1 className="flex items-center gap-2">
+							<GitHubMark aria-hidden size={20} className="shrink-0" />
+							{title}
+						</h1>
 					</CardTitle>
 					<CardDescription aria-live="polite" aria-atomic="true">
 						{description}

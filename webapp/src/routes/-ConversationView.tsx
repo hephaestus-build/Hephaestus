@@ -74,6 +74,7 @@ function stoppableTurn(state: ConversationTimelineState): string | undefined {
 
 /** Who may do what, as the page that shows the conversation decides it. */
 interface ConversationAccess {
+	room?: string;
 	/** A composer to ask in. */
 	canAsk: boolean;
 }
@@ -93,6 +94,7 @@ export interface MainConversationProps extends ConversationAccess {
 
 export function MainConversation({
 	workspaceSlug,
+	room,
 	canAsk,
 	livePaused,
 	threadActions,
@@ -103,13 +105,16 @@ export function MainConversation({
 }: MainConversationProps) {
 	const developer = useDeveloper();
 	const workspaceName = useWorkspaceName(workspaceSlug);
-	const state = useConversationTimeline(workspaceSlug);
-	const actions = useConversationActions(workspaceSlug);
+	const state = useConversationTimeline(workspaceSlug, room);
+	const actions = useConversationActions(workspaceSlug, room);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
 	// sidebar's unread dot, for answers in its threads too.
-	useMarkConversationRead(workspaceSlug);
+	useMarkConversationRead(workspaceSlug, room);
 	const stoppable = stoppableTurn(state);
-	const draftKey = mainConversationDraftKey(workspaceSlug);
+	const draftKey =
+		room === undefined
+			? mainConversationDraftKey(workspaceSlug)
+			: JSON.stringify([workspaceSlug, room]);
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
 	const askExample = (question: string) => {
@@ -165,6 +170,7 @@ export interface ThreadConversationProps extends ConversationAccess {
 
 export function ThreadConversation({
 	workspaceSlug,
+	room,
 	parentEntryId,
 	canAsk,
 	livePaused,
@@ -174,8 +180,8 @@ export function ThreadConversation({
 }: ThreadConversationProps) {
 	const developer = useDeveloper();
 	const workspaceName = useWorkspaceName(workspaceSlug);
-	const thread = useConversationThread(workspaceSlug, parentEntryId);
-	const actions = useConversationActions(workspaceSlug);
+	const thread = useConversationThread(workspaceSlug, parentEntryId, room);
+	const actions = useConversationActions(workspaceSlug, room);
 	switch (thread.status) {
 		case "loading": {
 			return <ConversationTimelineSkeleton rows={2} label="Loading the thread…" />;

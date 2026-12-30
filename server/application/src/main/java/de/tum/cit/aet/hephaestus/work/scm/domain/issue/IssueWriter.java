@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.issue;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -23,12 +24,12 @@ public class IssueWriter {
     @NamedInterface("spi")
     public record Snapshot(
             long nativeId,
-            long providerId,
-            long repositoryId,
+            Repository repository,
             int number,
             String title,
             @Nullable String body,
             Issue.State state,
+            @Nullable String nativeState,
             @Nullable String stateReason,
             @Nullable String htmlUrl,
             @Nullable Boolean locked,
@@ -58,7 +59,7 @@ public class IssueWriter {
     private Result write(Snapshot issue, boolean sameItemOnly) {
         int written = issues.upsertCore(
                 issue.nativeId(),
-                issue.providerId(),
+                issue.repository().getProviderId(),
                 issue.number(),
                 issue.title(),
                 issue.body(),
@@ -72,7 +73,7 @@ public class IssueWriter {
                 issue.createdAt(),
                 issue.updatedAt(),
                 issue.authorId(),
-                issue.repositoryId(),
+                issue.repository().getId(),
                 issue.milestoneId(),
                 issue.issueTypeId(),
                 // Dependency and sub-issue sync own the parent and progress fields.
@@ -80,9 +81,10 @@ public class IssueWriter {
                 null,
                 null,
                 null,
-                sameItemOnly);
+                sameItemOnly,
+                issue.nativeState());
 
         // The native write clears the persistence context. Relationship updates need a managed issue.
-        return new Result(issues.findByRepositoryIdAndNumber(issue.repositoryId(), issue.number()), written != 0);
+        return new Result(issues.findByRepositoryIdAndNumber(issue.repository().getId(), issue.number()), written != 0);
     }
 }

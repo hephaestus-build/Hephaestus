@@ -1,12 +1,40 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The tenant root as providers bind and shape it. Each command joins the caller's transaction and locks the
  * workspace row. Only the workspace module changes the row.
  */
 public interface WorkspaceRoots {
+    /** Work owns the exclusive organization link, including while its workspace is closed. */
+    interface Organizations {
+        Optional<Long> workspaceOf(long organizationId);
+
+        Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace);
+
+        default Optional<Long> organizationOf(long workspaceId, @Nullable Long connectionId) {
+            if (connectionId == null) return Optional.empty();
+            return Optional.ofNullable(linked(Map.of(workspaceId, connectionId)).get(workspaceId));
+        }
+
+        default Optional<Long> organizationOf(Workspace workspace) {
+            return organizationOf(workspace.getId(), workspace.getMembershipConnectionId());
+        }
+
+        boolean link(long workspaceId, long connectionId, long organizationId);
+
+        void unlink(long workspaceId, long connectionId);
+
+        /** Releases the stored links under the workspace lock. A purge includes unassigned reservations. */
+        List<Long> release(long workspaceId, @Nullable Long connectionId);
+    }
+
     /**
      * Locks the workspace for a new connection attempt. A suspension permits repair, a purge ends all attempts. A
      * workspace that an owner deletes is refused too: the deletion would end the connection and remove it at the provider.
@@ -14,9 +42,14 @@ public interface WorkspaceRoots {
      * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace is purged or is being
      *     deleted
      */
-    Workspace beginConnection(long workspaceId);
+    LockedRoot beginConnection(long workspaceId);
 
-    void renameAccount(long workspaceId, String accountLogin);
+    record LockedRoot(@Nullable AccountType accountType) {}
+
+    /** Designates the organization's connection while the creator holds the new workspace. */
+    void designateRoster(long workspaceId, long connectionId);
+
+    void renameAccount(long workspaceId, long connectionId, String accountLogin);
 
     /**
      * Links the organization to a workspace that has none, if {@link #beginConnection} takes that workspace. So a
@@ -24,7 +57,7 @@ public interface WorkspaceRoots {
      *
      * @return whether the workspace has this organization afterwards
      */
-    boolean linkOrganization(long workspaceId, long organizationId);
+    boolean linkOrganization(long workspaceId, long connectionId, long organizationId);
 
     /** Unbinds the organization and writes it at once, so a following count of its workspaces sees it. */
     void unlinkOrganization(long workspaceId);

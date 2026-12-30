@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
@@ -323,6 +325,7 @@ public class ItemEventService {
 
     /** States that every occasion on an item no longer in the workspace's source keeps no record. */
     public void forgetEvidence(long workspaceId, long itemId) {
+        publisher.publishEvent(new SourceErased(workspaceId, SourceDependencies.item(workspaceId, itemId)));
         repository.forgetItemEvidence(workspaceId, itemId, ItemEventInput.REMOVED);
     }
 

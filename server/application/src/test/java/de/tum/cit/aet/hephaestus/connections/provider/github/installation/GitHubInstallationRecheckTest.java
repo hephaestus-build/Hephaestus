@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -78,7 +79,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenAnotherConnectionReplacedItMeanwhile() {
-        activeIs(CONNECTION + 1, APP);
+        when(connections.findActive(new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE, null, CONNECTION)))
+                .thenReturn(Optional.empty());
 
         check();
 
@@ -144,7 +146,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     }
 
     private void activeIs(long id, ConnectionConfig config) {
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
+        when(connections.findActive(new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE, null, id)))
                 .thenReturn(Optional.of(new StoredConnection(
                         WORKSPACE,
                         new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1),

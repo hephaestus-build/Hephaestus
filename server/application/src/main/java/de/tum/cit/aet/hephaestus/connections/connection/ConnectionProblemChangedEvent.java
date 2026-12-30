@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Instant;
 import org.springframework.modulith.NamedInterface;
 
@@ -12,7 +13,7 @@ import org.springframework.modulith.NamedInterface;
 public record ConnectionProblemChangedEvent(
         long connectionId,
         long workspaceId,
-        IntegrationKind kind,
+        @ContentFree IntegrationKind kind,
         ConnectionProblemType problem,
         boolean recovered,
         long revision,

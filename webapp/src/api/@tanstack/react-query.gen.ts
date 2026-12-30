@@ -351,6 +351,10 @@ export {
 	getAccountAiChoiceQueryKey,
 } from "./react-query/getAccountAiChoice.gen.js";
 export {
+	getActivityBySourceOptions,
+	getActivityBySourceQueryKey,
+} from "./react-query/getActivityBySource.gen.js";
+export {
 	getActivityFacetsOptions,
 	getActivityFacetsQueryKey,
 } from "./react-query/getActivityFacets.gen.js";
@@ -383,6 +387,10 @@ export {
 	getActivityWorkListQueryKey,
 } from "./react-query/getActivityWorkList.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
+export {
+	getBoardEvidenceOptions,
+	getBoardEvidenceQueryKey,
+} from "./react-query/getBoardEvidence.gen.js";
 export {
 	getCatalogGroupOptions,
 	getCatalogGroupQueryKey,
@@ -525,7 +533,15 @@ export {
 	getOutlineApiKeyStatusOptions,
 	getOutlineApiKeyStatusQueryKey,
 } from "./react-query/getOutlineApiKeyStatus.gen.js";
+export {
+	getOutlineComparisonOptions,
+	getOutlineComparisonQueryKey,
+} from "./react-query/getOutlineComparison.gen.js";
 export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
+export {
+	getOwnActivityBySourceOptions,
+	getOwnActivityBySourceQueryKey,
+} from "./react-query/getOwnActivityBySource.gen.js";
 export {
 	getOwnActivityWorkInfiniteOptions,
 	getOwnActivityWorkInfiniteQueryKey,
@@ -540,6 +556,7 @@ export {
 	getOwnDeliveredWorkFeedbackOptions,
 	getOwnDeliveredWorkFeedbackQueryKey,
 } from "./react-query/getOwnDeliveredWorkFeedback.gen.js";
+export { getOwnEvidenceOptions, getOwnEvidenceQueryKey } from "./react-query/getOwnEvidence.gen.js";
 export {
 	getOwnFeedbackResponseOptions,
 	getOwnFeedbackResponseQueryKey,
@@ -736,6 +753,16 @@ export {
 } from "./react-query/getSlackUserPreferences.gen.js";
 export { getStepOptions, getStepQueryKey } from "./react-query/getStep.gen.js";
 export {
+	getSourceActivityInfiniteOptions,
+	getSourceActivityInfiniteQueryKey,
+	getSourceActivityOptions,
+	getSourceActivityQueryKey,
+} from "./react-query/getSourceActivity.gen.js";
+export {
+	getSourceActivitySummaryOptions,
+	getSourceActivitySummaryQueryKey,
+} from "./react-query/getSourceActivitySummary.gen.js";
+export {
 	getStoppedGitLabProjectsOptions,
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
@@ -747,7 +774,9 @@ export {
 	getUsersWithTeamsOptions,
 	getUsersWithTeamsQueryKey,
 } from "./react-query/getUsersWithTeams.gen.js";
+export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
+export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,
@@ -1089,6 +1118,12 @@ export {
 	listSlackOptOutsQueryKey,
 } from "./react-query/listSlackOptOuts.gen.js";
 export { listWorkflowsOptions, listWorkflowsQueryKey } from "./react-query/listWorkflows.gen.js";
+export {
+	listWorkItemsInfiniteOptions,
+	listWorkItemsInfiniteQueryKey,
+	listWorkItemsOptions,
+	listWorkItemsQueryKey,
+} from "./react-query/listWorkItems.gen.js";
 export {
 	listWorkspaceConfigAuditEventsInfiniteOptions,
 	listWorkspaceConfigAuditEventsInfiniteQueryKey,

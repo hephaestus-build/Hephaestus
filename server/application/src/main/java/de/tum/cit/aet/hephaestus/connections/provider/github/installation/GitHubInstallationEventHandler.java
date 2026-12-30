@@ -59,7 +59,11 @@ public class GitHubInstallationEventHandler extends ProviderEventHandling<GitHub
             log.warn("Received installation event with missing data: action={}", event.action());
             return;
         }
-        GitHubInstallationAction.Installation action = event.actionType();
+        GitHubInstallationAction.Installation action;
+        if (delivery.connection() instanceof GitHubInstallationAction.Delivery verified) {
+            if (!(verified.action() instanceof GitHubInstallationAction.Installation installationAction)) return;
+            action = installationAction;
+        } else action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
         Instant arrivedAt = delivery.receivedAt();
         writeOnce(attempt, () -> apply(event, installation, action, status, arrivedAt));
@@ -144,8 +148,8 @@ public class GitHubInstallationEventHandler extends ProviderEventHandling<GitHub
                         .toList()
                 : Collections.emptyList();
 
-        InstallationData installationData =
-                new InstallationData(installationId, accountId, accountLogin, accountType, avatarUrl, repositories);
+        InstallationData installationData = new InstallationData(
+                installationId, accountId, accountLogin, accountType, avatarUrl, repositories, installation.htmlUrl());
 
         if (action == GitHubInstallationAction.Installation.UNSUSPEND) {
             unsuspended(installationData);

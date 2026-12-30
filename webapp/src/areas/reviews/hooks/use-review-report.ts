@@ -26,7 +26,6 @@ import type { ProblemBaselineState } from "@/areas/reviews/vocabulary/scan-basel
 import type { ScanEntryStatus } from "@/areas/reviews/vocabulary/scan-entry-defs";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 
-import { useRetryView } from "@/hooks/use-retry-view";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import {
@@ -35,6 +34,7 @@ import {
 	usePausedNextPage,
 } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
@@ -86,7 +86,8 @@ export function useReviewReport(
 	});
 	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
 	// A report that the reader may not read answers as unknown, so only a review whose content shows asks for it.
-	const shown = reviewQuery.data?.contentState === "SHOWN";
+	const review = retainedRead(reviewQuery).data;
+	const shown = review?.contentState === "SHOWN";
 	const reportOptions = getReviewReportOptions({ path });
 	const reportQuery = useQuery({
 		...reportOptions,
@@ -97,7 +98,8 @@ export function useReviewReport(
 				: false,
 	});
 	useQueryReadRefusal(reportOptions.queryKey, reportQuery.isError, reportQuery.error);
-	const reportActive = reportQuery.data !== undefined && isActiveReview(reportQuery.data.status);
+	const report = retainedRead(reportQuery).data;
+	const reportActive = report !== undefined && isActiveReview(report.status);
 	const listsPoll = reportActive ? ACTIVE_REVIEW_POLL_MS : false;
 
 	const problemsOptions = listReviewReportProblemsInfiniteOptions({
@@ -145,36 +147,23 @@ export function useReviewReport(
 		},
 	});
 
-	const blocking = [reviewQuery, reportQuery].find(
-		(query) => query.isError && (!query.isRefetchError || !problemIsRetryable(query.error)),
+	const failure = combineReadFailures(
+		[reviewQuery, reportQuery],
+		(problem) => !problemIsRetryable(problem),
 	);
-	const failure = combineReadFailures([reviewQuery, reportQuery]);
 	let state: ReviewReportState;
-	if (blocking !== undefined && failure !== undefined) {
-		state = { ...failure, error: blocking.error };
-	} else if (reviewQuery.data !== undefined && !shown) {
-		state = { status: "withheld", review: reviewQuery.data };
-	} else if (reviewQuery.data !== undefined && reportQuery.data !== undefined) {
-		state = { status: "ready", review: reviewQuery.data, report: reportQuery.data };
+	if (review !== undefined && !shown) {
+		state = { status: "withheld", review };
+	} else if (review !== undefined && report !== undefined) {
+		state = { status: "ready", review, report, refreshFailure: failure };
 	} else {
-		state = { status: "loading" };
+		state = failure ?? { status: "loading" };
 	}
 
-	const { view, failure: retry } = useRetryView(
-		JSON.stringify([workspaceSlug, reviewId]),
-		state,
-		failure,
-	);
 	const problemsPaused = usePausedNextPage(problemsOptions.queryKey, problemsQuery.fetchStatus);
 	const itemsPaused = usePausedNextPage(itemsOptions.queryKey, itemsQuery.fetchStatus);
-	let shownState = view;
-	if (view.status === "ready") {
-		shownState = { ...view, refreshFailure: retry };
-	} else if (view.status === "error" && retry !== undefined) {
-		shownState = { ...view, onRetry: retry.onRetry, pending: retry.pending };
-	}
 	return {
-		state: shownState,
+		state,
 		problems: listState(problemsQuery, problemsPaused),
 		files: listState(itemsQuery, itemsPaused),
 		exportSarif: {

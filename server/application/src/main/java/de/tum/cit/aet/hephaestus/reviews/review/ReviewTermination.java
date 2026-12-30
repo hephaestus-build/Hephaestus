@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -31,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReviewTermination {
     private final ReviewRepository reviews;
-    private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
@@ -48,13 +46,7 @@ public class ReviewTermination {
         if (readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The active invocation must settle before closure.");
-        boolean incomplete = (review.getKind() == ReviewKind.SCAN
-                        && (!review.inventoryComplete()
-                                || assignments
-                                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId)
-                                        .stream()
-                                        .anyMatch(p -> !Boolean.TRUE.equals(p.getListingComplete()))))
-                || memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
+        boolean incomplete = memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
@@ -117,7 +109,6 @@ public class ReviewTermination {
      * for a fault, is execution that did not finish. Measured practices count neither way.
      */
     private ReviewStopReason unmeasuredReason(Review review) {
-        if (review.getKind() == ReviewKind.SCAN) return ReviewStopReason.EXECUTION_INCOMPLETE;
         var reasons = new HashSet<@Nullable String>();
         for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                 review.getWorkspaceId(), review.getId())) {

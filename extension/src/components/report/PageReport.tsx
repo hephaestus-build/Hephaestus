@@ -284,13 +284,13 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 			break;
 		}
 		case "not-found": {
-			text = `Either none of your workspaces follows ${state.workLabel}, or you cannot see it. Hephaestus does not say which.`;
+			text =
+				"Either none of your workspaces follows this work, or you can’t see it. Hephaestus doesn’t say which.";
 			next = app;
 			break;
 		}
 		case "unsupported-page": {
-			text =
-				"Practice reviews appear on the page of a single pull request, merge request or issue. Open one to see its practice review.";
+			text = "Open a code change or issue to see its practice review.";
 			break;
 		}
 		case "choose-workspace": {

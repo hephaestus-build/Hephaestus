@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -59,7 +61,7 @@ public class ConnectionAdminService {
     private final IntegrationCatalog tools;
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final ConnectableKinds connectable;
+    private final ConnectedRepositories repositories;
     private final ConnectionDataSweeper dataSweeper;
     private final EndingTokens endingTokens;
 
@@ -73,11 +75,11 @@ public class ConnectionAdminService {
             ProviderResourceAdoption adoption,
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
-            ConnectableKinds connectable,
+            ConnectedRepositories repositories,
             ConnectionDataSweeper dataSweeper,
             EndingTokens endingTokens) {
         this.endingTokens = endingTokens;
-        this.connectable = connectable;
+        this.repositories = repositories;
         this.dataSweeper = dataSweeper;
         this.sourceNamespaces = sourceNamespaces;
         this.adoption = adoption;
@@ -96,6 +98,10 @@ public class ConnectionAdminService {
      */
     @Transactional(readOnly = true)
     public Connection findInWorkspaceOrThrow(long workspaceId, long id) {
+        return requireConnection(workspaceId, id);
+    }
+
+    private Connection requireConnection(long workspaceId, long id) {
         return connectionRepository
                 .findByIdAndWorkspaceId(id, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
@@ -126,6 +132,28 @@ public class ConnectionAdminService {
         }
     }
 
+    @Transactional
+    public InlineConnection addSource(
+            long workspaceId, IntegrationKind kind, WorkspaceTokens.Confirmed confirmed, long actorAccountId) {
+        sourceNamespaces.holdBeforeConnection();
+        var workspace = workspaces
+                .findStateForUpdate(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        requireAdmin(memberLocks.holdAdmin(workspaceId, actorAccountId));
+        if (!workspace.active()) throw new InvalidInputException("Resume this workspace before connecting a source.");
+        var choice = Objects.requireNonNull(confirmed.selection());
+        try {
+            long id = confirmed.attach(workspaceId);
+            repositories.followFirst(workspaceId, id, choice.mode(), choice.repositories());
+            connectionRepository.flush();
+            return new InlineConnection(requireConnection(workspaceId, id), true);
+        } catch (DataIntegrityViolationException violation) {
+            if (TokenInUseException.caused(violation)) throw new TokenInUseException(violation);
+            if (!DataIntegrityViolationConstraints.isDuplicateIn(violation, "connection")) throw violation;
+            throw alreadyConnected(kind, violation);
+        }
+    }
+
     static void requireAdmin(boolean held) {
         if (!held)
             throw new AccessForbiddenException(
@@ -135,8 +163,10 @@ public class ConnectionAdminService {
     private ResponseStatusException alreadyConnected(IntegrationKind kind, @Nullable Throwable cause) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "This workspace already has a connection to " + kind.displayName()
-                        + ". Disconnect it before you connect another one.",
+                kind.family() == IntegrationFamily.SCM
+                        ? "This workspace already has a connection to this " + kind.displayName() + " account."
+                        : "This workspace already has a connection to " + kind.displayName()
+                                + ". Disconnect it before you connect another one.",
                 cause);
     }
 
@@ -194,7 +224,11 @@ public class ConnectionAdminService {
 
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         if (inline instanceof CheckedConnect.ReconnectSource source) {
-            connectable.reconnected(kind, workspaceId, source.account());
+            Connection.Root root = connection.getRoot();
+            if (root != null) {
+                connection.confirmRoot(new Connection.Root(root.nativeId(), root.type(), source.account(), null));
+            }
+            connection.setDisplayName(source.account());
         }
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
         return new InlineConnection(connection, previous.isEmpty());
@@ -231,18 +265,17 @@ public class ConnectionAdminService {
         if (!active) {
             throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
         }
-        if (connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.kind().family() == kind.family()
-                        && connection.state() != ConnectionState.DISCONNECTED)) {
-            throw new InvalidInputException(
-                    "Disconnect the current source-control integration before reconnecting " + provider + ".");
-        }
-
         Connection previous = connectionRepository
                 .findByIdAndWorkspaceId(reconnect.connectionId(), workspaceId)
-                .filter(connection -> connection.getKind() == kind)
+                .filter(connection -> connection.getKind().equals(kind))
                 .orElseThrow(() ->
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
+        var current = previous.getConfig();
+        String accountId = current.tokenAccountId();
+        if (!ScmOrigin.same(current.configuredUrl(), reconnect.confirmed().configuredUrl())
+                || (accountId != null && !accountId.equals(reconnect.confirmed().tokenAccountId()))) {
+            throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
+        }
         long previousId = previous.getId();
         ConnectionConfig planned = previous.getConfig().reconnected(reconnect.confirmed());
         Long expectedVersion = previous.getVersion();

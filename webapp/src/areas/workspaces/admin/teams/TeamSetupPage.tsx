@@ -1,15 +1,20 @@
 import { Users } from "lucide-react";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
+import { isAvailableReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import type { LabelInfo, TeamInfo } from "@/api/types.gen";
+import type { LabelInfo, TeamInfo, RepositoryInfo } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SearchInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { refKey } from "@/integrations/items/ladder";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
+import { byLabel } from "./repository-labels";
 import { TeamTree, type TeamChangesPending } from "./TeamTree";
 
 export interface TeamSetupPageProps {
@@ -50,7 +55,7 @@ function teamsMatchingSearch(
 		if (cached !== undefined) {
 			return cached;
 		}
-		if (team.name.toLowerCase().includes(normalizedSearch)) {
+		if (refText(team.reference, "placed").toLowerCase().includes(normalizedSearch)) {
 			memo.set(team.id, true);
 			return true;
 		}
@@ -103,40 +108,51 @@ export function TeamSetupPage({
 		}
 	}
 	for (const siblings of childrenMap.values()) {
-		siblings.sort((a, b) => a.name.localeCompare(b.name));
+		siblings.sort((a, b) =>
+			refText(a.reference, "named").localeCompare(refText(b.reference, "named")),
+		);
 	}
 
 	// A team whose parent is missing from the page is a root here rather than an orphan nobody renders.
 	const rootsAll = teams
 		.filter((t) => t.parentId === undefined || !allTeamsById.has(t.parentId))
-		.sort((a, b) => a.name.localeCompare(b.name));
+		.sort((a, b) => refText(a.reference, "named").localeCompare(refText(b.reference, "named")));
 
 	const displaySet = teamsMatchingSearch(search, teams, rootsAll, childrenMap);
 	const roots = rootsAll.filter((team) => displaySet.has(team.id));
 
-	const repoLabelCatalog = new Map<number, Map<number, LabelInfo>>();
+	const repoLabelCatalog = new Map<string, Map<number, LabelInfo>>();
 	for (const t of teams) {
+		if (!isAvailableReference(t.reference)) {
+			continue;
+		}
 		for (const repo of t.repositories) {
-			const byId = repoLabelCatalog.get(repo.id) ?? new Map<number, LabelInfo>();
+			if (!isAvailableReference(repo.reference)) {
+				continue;
+			}
+			const key = refKey(repo.reference);
+			const byId = repoLabelCatalog.get(key) ?? new Map<number, LabelInfo>();
 			for (const lbl of repo.labels ?? []) {
 				byId.set(lbl.id, lbl);
 			}
-			repoLabelCatalog.set(repo.id, byId);
+			repoLabelCatalog.set(key, byId);
 		}
 	}
 
-	const getCatalogLabels = (repoId: number): LabelInfo[] => {
-		const byId = repoLabelCatalog.get(repoId);
+	const getCatalogLabels = (repo: RepositoryInfo): LabelInfo[] => {
+		const byId = isAvailableReference(repo.reference)
+			? repoLabelCatalog.get(refKey(repo.reference))
+			: undefined;
 		if (!byId) {
 			return [];
 		}
-		return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+		return [...byId.values()].sort(byLabel);
 	};
 
 	const header = (
 		<PageHeader
 			title={PAGE_LABELS["team-setup"]}
-			description="Choose which teams and repositories count in workspace activity, and which labels count toward a team."
+			description="Choose which teams, groups, repositories and projects count in workspace activity. Use labels to limit which issues and code changes count."
 		/>
 	);
 
@@ -189,22 +205,29 @@ export function TeamSetupPage({
 					}
 				/>
 			) : (
-				<div className="space-y-4">
-					{roots.map((team) => (
-						<TeamTree
-							key={team.id}
-							team={team}
-							childrenMap={childrenMap}
-							displaySet={displaySet}
-							pending={pending}
-							onToggleVisibility={async (teamId, hidden) => onHideTeam(teamId, hidden)}
-							onToggleRepositoryVisibility={onToggleRepositoryVisibility}
-							onAddLabel={onAddLabelToTeam}
-							onRemoveLabel={onRemoveLabelFromTeam}
-							getCatalogLabels={getCatalogLabels}
-						/>
-					))}
-				</div>
+				<ItemScope
+					items={teams.flatMap((team) => [
+						team.reference,
+						...team.repositories.map((repo) => repo.reference),
+					])}
+				>
+					<div className="space-y-4">
+						{roots.map((team) => (
+							<TeamTree
+								key={team.id}
+								team={team}
+								childrenMap={childrenMap}
+								displaySet={displaySet}
+								pending={pending}
+								onToggleVisibility={async (teamId, hidden) => onHideTeam(teamId, hidden)}
+								onToggleRepositoryVisibility={onToggleRepositoryVisibility}
+								onAddLabel={onAddLabelToTeam}
+								onRemoveLabel={onRemoveLabelFromTeam}
+								getCatalogLabels={getCatalogLabels}
+							/>
+						))}
+					</div>
+				</ItemScope>
 			)}
 		</PageLayout>
 	);

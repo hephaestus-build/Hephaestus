@@ -75,20 +75,29 @@ public class SlackThreadEventScheduler {
         long offered = 0;
         for (var candidate : candidates.settledCandidates(MIN_TURNS)) {
             try {
+                Long connectionId = candidate.connectionId();
+                if (connectionId == null) continue;
                 Long last = SlackTs.toEpochMicros(candidate.lastTs());
                 if (last == null || Instant.EPOCH.plus(last, ChronoUnit.MICROS).isAfter(now.minus(QUIESCENCE)))
                     continue;
-                if (candidates.liveTurnCount(candidate.workspaceId(), candidate.channelId(), candidate.threadTs())
+                if (candidates.liveTurnCount(
+                                        candidate.workspaceId(),
+                                        candidate.teamId(),
+                                        candidate.channelId(),
+                                        candidate.threadTs())
                                 < MIN_TURNS
                         || candidates.liveTurnCountSince(
                                         candidate.workspaceId(),
+                                        candidate.teamId(),
                                         candidate.channelId(),
                                         candidate.threadTs(),
                                         candidate.lastReviewedTs())
                                 < MIN_GROWTH) continue;
                 Boolean recorded = transactions.execute(status -> {
-                    var item = items.upsert(new ItemRegistration(
-                            candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null));
+                    var item = items.importRoot(
+                            new ItemRegistration(
+                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null),
+                            connectionId);
                     ItemSnapshot pinned;
                     try {
                         pinned = source.pin(item, null);

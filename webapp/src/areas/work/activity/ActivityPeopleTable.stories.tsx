@@ -1,9 +1,17 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { isVisibleReference } from "@/lib/item-reference";
 
-import { LARGE_PEOPLE, PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import {
+	ada,
+	gitLabUser,
+	LARGE_PEOPLE,
+	PEOPLE,
+	peopleOf,
+	readyPeople,
+} from "@/stories/activity-story-data";
+import { withStandardPage } from "@/stories/decorators";
 import { recordScrollIntoView } from "@/stories/motion-preference";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -17,7 +25,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		state: readyPeople(peopleOf(PEOPLE)),
-		providerType: "GITHUB",
 		audience: "members",
 		order: { sort: "last-work", desc: true },
 		onOrderChange: fn(),
@@ -46,7 +53,7 @@ function names(table: HTMLElement): (string | undefined)[] {
 	return within(table)
 		.getAllByRole("row")
 		.slice(1)
-		.map((row) => within(row).getAllByRole("link")[0]?.textContent);
+		.map((row) => within(row).getAllByRole("link")[0]?.querySelector("bdi")?.textContent);
 }
 
 /** The cell of a row under the column with this name. */
@@ -81,7 +88,10 @@ export const Default = meta.story({
 		// first contribution in the range is marked new.
 		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
 		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
-		await expect(cellUnder(table, /^Pull requests/u, chen).textContent).toBe("—None");
+		await expect(cellUnder(table, /^Issues/u, chen).textContent).toBe("—None");
+		await expect(
+			within(cellUnder(table, /^Work/u, chen)).getByRole("img", { name: /^1 .*merged$/u }),
+		).toBeVisible();
 		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
 		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });
 		await expect(
@@ -156,16 +166,18 @@ export const NoLastWork = meta.story({
 /** In a row, every icon is reachable by the pointer and says what it counts. */
 export const ChipTooltips = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const ada = within(canvas.getByRole("table", { name: "People" })).getByRole("row", {
+		const firstPerson = within(canvas.getByRole("table", { name: "People" })).getByRole("row", {
 			name: /Ada Lovelace/u,
 		});
-		for (const part of within(ada).getAllByRole("img")) {
+		for (const part of within(firstPerson).getAllByRole("img")) {
 			// What a pointer at the part's centre hits: the part, not the row's stretched link over it.
 			const box = part.getBoundingClientRect();
 			const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
 			await expect(part.contains(hit)).toBe(true);
 		}
-		const helped = within(ada).getByRole("img", { name: /^Reviewed the work of \d+ people$/u });
+		const helped = within(firstPerson).getByRole("img", {
+			name: /^Reviewed the work of \d+ people$/u,
+		});
 		await userEvent.hover(helped);
 		await expect(await settledPopup()).toHaveTextContent(/^Reviewed the work of \d+ people$/u);
 	},
@@ -347,21 +359,19 @@ export const RefreshFailedEmpty = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
-/** GitLab's own icons and colours: Pajamas merge requests, merged in blue. */
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+const sameLogin = PEOPLE.flatMap((row) =>
+	row.person.id === ada.id ? [row, { ...row, person: gitLabUser({ ...ada, id: 1001 }) }] : [],
+);
+export const SameLogin = meta.story({
+	args: { state: readyPeople(peopleOf(sameLogin)) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
-		await expect(canvas.getAllByRole("img", { name: /merged$/u }).length).toBeGreaterThan(0);
+		const people = canvas.getAllByRole("link", { name: /^Ada Lovelace/u });
+		await expect(people).toHaveLength(2);
+		await expect(people[0]).toHaveAttribute("href", "https://github.com/ada");
+		await expect(people[1]).toHaveAttribute("href", "https://gitlab.example.com/ada");
 	},
 });
-
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
+export const SameLoginDark = meta.story({ ...SameLogin.input, globals: { theme: "dark" } });
 
 const LONG_NAME = "Maximiliane Alexandra Featherstonehaugh-Wolfeschlegelsteinhausen";
 const TWO_WORD_NAME = "Konstantin Abernathy";
@@ -380,10 +390,13 @@ const BUSY = {
 };
 
 function renamed(row: (typeof large.people)[number]) {
+	if (!isVisibleReference(row.person.reference)) {
+		return row;
+	}
 	if (row === longFirst) {
 		return {
 			...row,
-			person: { ...row.person, name: LONG_NAME },
+			person: { ...row.person, reference: { ...row.person.reference, title: LONG_NAME } },
 			counts: {
 				...row.counts,
 				...BUSY,
@@ -392,7 +405,10 @@ function renamed(row: (typeof large.people)[number]) {
 		};
 	}
 	if (row === twoWordSecond) {
-		return { ...row, person: { ...row.person, name: TWO_WORD_NAME } };
+		return {
+			...row,
+			person: { ...row.person, reference: { ...row.person.reference, title: TWO_WORD_NAME } },
+		};
 	}
 	return row;
 }
@@ -423,7 +439,7 @@ export const Large = meta.story({
 		await expect(bodyRows()).toHaveLength(50);
 		await expect(canvas.getByText("250 people")).toBeVisible();
 		const head = within(table).getAllByRole("columnheader");
-		const pullRequests = head.findIndex((header) => header.textContent.includes("Pull requests"));
+		const pullRequests = head.findIndex((header) => header.textContent.includes("Work"));
 		const longRow = within(table).getByText(LONG_NAME).closest("tr");
 		const cell = longRow?.cells[pullRequests];
 		const [opened, merged] = cell ? within(cell).getAllByRole("img") : [];
@@ -529,7 +545,7 @@ async function expectNarrowTable(
 	await expectKeyboardSortReveal({ args, canvas, userEvent }, expected.pullRequests);
 
 	// The keyboard reaches the full name through the sort buttons, and it is not covered.
-	const link = within(longRow).getByRole("link", { name: LONG_NAME });
+	const link = within(longRow).getByRole("link", { name: new RegExp(LONG_NAME, "u") });
 	canvas.getByRole("searchbox", { name: "Search people" }).focus();
 	for (let step = 0; step < 12 && document.activeElement !== link; step += 1) {
 		await userEvent.tab();
@@ -548,10 +564,10 @@ async function expectNarrowTable(
 	await expectNoPageOverflow();
 
 	const lineHeight = Number.parseFloat(getComputedStyle(link).lineHeight);
-	await expect(link.clientHeight).toBeLessThanOrEqual(2 * lineHeight + 1);
+
 	await expect(link.clientHeight).toBeGreaterThan(lineHeight + 1);
-	await expect(link.scrollHeight).toBeGreaterThan(link.clientHeight);
-	const twoWord = within(table).getByRole("link", { name: TWO_WORD_NAME });
+	await expect(link.scrollHeight).toBeLessThanOrEqual(link.clientHeight + 1);
+	const twoWord = within(table).getByRole("link", { name: new RegExp(TWO_WORD_NAME, "u") });
 	await expect(twoWord.clientHeight).toBeGreaterThan(lineHeight + 1);
 	await expect(twoWord.scrollHeight).toBeLessThanOrEqual(twoWord.clientHeight + 1);
 	await expect(
@@ -614,7 +630,7 @@ export const NarrowScroll = meta.story({
 		await expectNarrowTable(context, {
 			width: 320,
 			region: 288,
-			pullRequests: /^PRs \(Pull requests\)/u,
+			pullRequests: /^Work/u,
 		});
 	},
 });
@@ -625,16 +641,11 @@ export const NarrowScrollPublic = meta.story({
 	args: { ...NarrowScroll.input.args, audience: "public" },
 });
 
-/** GitLab's short column header at 320px, which starts its full name. */
-export const NarrowGitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
+export const NarrowSameLogin = meta.story({
+	...SameLogin.input,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("columnheader", { name: /^MRs \(Merge requests\)/u }),
-		).toBeVisible();
+	play: async () => {
 		await expectNoPageOverflow();
 	},
 });
@@ -664,8 +675,8 @@ async function expectInstantSortReveal({
 	canvas,
 	userEvent,
 }: StoryContext<ActivityPeopleTableProps>) {
-	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Pull requests/u);
-	const sort = canvas.getByRole("button", { name: /^Pull requests/u });
+	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Work/u);
+	const sort = canvas.getByRole("button", { name: /^Work/u });
 	await expect(sortScroll.behaviorsFor(sort)).toEqual(["instant", "instant"]);
 	await waitFor(async () => {
 		await expect(sort).toHaveFocus();
@@ -688,7 +699,7 @@ export const KeyboardFocusWide = meta.story({
 		await expect(window.innerWidth).toBe(700);
 		await expectInstantSortReveal(context);
 		await context.userEvent.click(context.canvas.getByRole("button", { name: "Person" }));
-		await expectKeyboardSortReveal(context, /^Pull requests/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await expectNoPageOverflow();
 	},
 });
@@ -706,9 +717,9 @@ export const KeyboardFocusWideSparse = meta.story({
 	args: { state: readyPeople(peopleOf(PEOPLE)) },
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);
-		await expectKeyboardSortReveal(context, /^Pull requests/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await context.userEvent.click(context.canvas.getByRole("button", { name: "Person" }));
-		await expectKeyboardSortReveal(context, /^Pull requests/u);
+		await expectKeyboardSortReveal(context, /^Work/u);
 		await expectNoPageOverflow();
 	},
 });

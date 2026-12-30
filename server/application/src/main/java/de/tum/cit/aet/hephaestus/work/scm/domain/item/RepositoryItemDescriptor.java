@@ -42,13 +42,13 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
 
     @Override
     public boolean reviewable() {
-        return true;
+        return false;
     }
 
     @Override
     public Set<ItemKind> memberKinds() {
         return Set.of(
-                ScmItemEvents.FILE, ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.ISSUE);
+                ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.ISSUE);
     }
 
     @Override
@@ -66,6 +66,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of(),
-                Set.of(ScmItemEvents.FILE));
+                Set.of());
     }
 }

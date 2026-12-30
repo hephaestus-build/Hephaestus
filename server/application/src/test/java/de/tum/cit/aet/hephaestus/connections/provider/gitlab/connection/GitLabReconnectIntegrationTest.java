@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
@@ -56,9 +55,6 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @Autowired
-    private WorkspaceRoots roots;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -91,7 +87,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getProviderAccountId()).isEqualTo("41");
         // The group was renamed after the disconnect.
         assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
-                .isEqualTo("renamed-group");
+                .isEqualTo(workspace.getAccountLogin());
+        assertThat(stored.getDisplayName()).isEqualTo("renamed-group");
         assertThat(connections
                         .findByIdAndWorkspaceId(second, workspace.getId())
                         .orElseThrow()
@@ -175,7 +172,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     private CheckedConnect checked(Workspace workspace, long groupOfTheToken) {
         var instance = mock(ConfiguredGitLabInstance.class);
         when(instance.require(null)).thenReturn(SERVER);
-        var reached = new GitLabConnectionStrategy(storedConnections, roots, instance)
+        var reached = new GitLabConnectionStrategy(storedConnections, instance)
                         .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))
                         .candidates()
                         .stream()

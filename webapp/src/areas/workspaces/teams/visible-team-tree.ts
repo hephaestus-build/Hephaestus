@@ -1,11 +1,15 @@
 import type { TeamInfo } from "@/api/types.gen";
+import { refText } from "@/integrations/items/sentence";
 
-type TeamNode = Pick<TeamInfo, "id" | "name" | "hidden" | "parentId">;
+type TeamNode = Pick<TeamInfo, "id" | "reference" | "hidden" | "parentId">;
 
 export interface VisibleTeamTree<TTeam> {
 	roots: TTeam[];
 	childrenOf: Map<number, TTeam[]>;
 }
+
+const byName = (first: TeamNode, second: TeamNode) =>
+	refText(first.reference, "named").localeCompare(refText(second.reference, "named"));
 
 /**
  * The tree of the teams that are not hidden. Only an admin gets hidden teams from the server. One is
@@ -14,8 +18,6 @@ export interface VisibleTeamTree<TTeam> {
  * cycle in `parentId` reads as "no parent" on the way up, and a team reachable only round a cycle is
  * in no tree.
  */
-const byName = (first: TeamNode, second: TeamNode) => first.name.localeCompare(second.name);
-
 export function visibleTeamTree<TTeam extends TeamNode>(teams: TTeam[]): VisibleTeamTree<TTeam> {
 	const byId = new Map(teams.map((team) => [team.id, team]));
 	const visibleParentId = (team: TTeam): number | undefined => {

@@ -10,7 +10,6 @@ import {
 	WITHHELD_CONTENT,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import {
@@ -19,9 +18,12 @@ import {
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { ReviewRecordLink } from "./ReviewRecordLink";
 
 import { feedbackLevel, practiceLevel, resultLevel } from "./review-levels";
 import {
@@ -82,7 +84,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 					),
 				}))}
 				practiceLink={(practiceSlug) => (
-					<DetailStackLink entry={practiceLevel(practiceSlug)} single />
+					<ReviewRecordLink entry={practiceLevel(practiceSlug)} single />
 				)}
 				outcomeLink={(practiceSlug, outcome) => (
 					<ReviewListLink
@@ -156,23 +158,29 @@ function Observation({ result, onWork, onPracticePage }: TracedObservation) {
 				<span className="block text-muted-foreground">{WITHHELD_CONTENT.UNAVAILABLE}</span>
 			)}
 			{hasText(result.summary) && (
-				<InlineLink className="block" render={<DetailStackLink entry={resultLevel(result.id)} />}>
+				<InlineLink className="block" render={<ReviewRecordLink entry={resultLevel(result.id)} />}>
 					{result.summary}
 				</InlineLink>
 			)}
 			{onWork.map((feedback) => {
-				const posted = feedback.comments.find((comment) => hasText(comment.url));
+				const posted = [
+					...new Set(
+						feedback.comments.flatMap(({ state, url }) =>
+							state === "POSTED" ? (address(url ?? undefined)?.href ?? []) : [],
+						),
+					),
+				];
 				return (
 					<span key={feedback.id} className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-						<InlineLink render={<DetailStackLink entry={feedbackLevel(feedback.id)} />}>
+						<InlineLink render={<ReviewRecordLink entry={feedbackLevel(feedback.id)} />}>
 							Feedback on the work: {deliveryLabel(feedback).toLowerCase()}
 						</InlineLink>
-						{hasText(posted?.url) && (
-							<InlineLink href={posted.url} external>
-								Open the comment
-							</InlineLink>
-						)}
-						{posted === undefined &&
+						{posted.map((href, index) => (
+							<ProviderLink key={href} href={href}>
+								{posted.length === 1 ? "Comment" : `Comment ${index + 1}`}
+							</ProviderLink>
+						))}
+						{posted.length === 0 &&
 							feedback.comments.some((comment) => comment.state === "REMOVED") && (
 								<span>Comment removed</span>
 							)}

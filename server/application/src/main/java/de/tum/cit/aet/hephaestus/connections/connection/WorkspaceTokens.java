@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.Av
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.Disconnected;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -13,13 +15,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Starts a workspace from a token. It asks the same check of the tool as a new token of a connection. */
+/** Checks tokens for workspace creation, additional connections and reconnects before any write transaction. */
 @Component
 class WorkspaceTokens {
     private final Map<IntegrationKind, FirstSourceRules> rules;
@@ -60,7 +63,25 @@ class WorkspaceTokens {
         rulesOf(tool).requireLinkedPerson(serverUrl);
     }
 
+    CheckedConnect.Install install(IntegrationKind kind, Question question) {
+        var confirmed = checks.requireConfirmed(kind, question, "connected nothing");
+        return new CheckedConnect.Install(new BearerToken(question.token(), null), confirmed.config());
+    }
+
+    CheckedConnect.ReconnectSource reconnect(IntegrationKind kind, List<Disconnected> candidates, long id) {
+        return checks.requireConfirmed(kind, candidates, id);
+    }
+
+    Confirmed confirmAdditional(Request request) {
+        requireLinkedPerson(request.tool(), request.serverUrl());
+        return confirm(request, true);
+    }
+
     Confirmed confirm(Request request) {
+        return confirm(request, false);
+    }
+
+    private Confirmed confirm(Request request, boolean additional) {
         FirstSourceRules tool = rulesOf(request.tool());
         String serverUrl = tool.serverUrl(request.serverUrl());
         Set<Long> chosen = request.repositoryIds();
@@ -73,7 +94,7 @@ class WorkspaceTokens {
                         request.account(),
                         List.of(),
                         chosen == null ? Set.of() : chosen),
-                "created no workspace");
+                additional ? "connected nothing" : "created no workspace");
         var account = Objects.requireNonNull(confirmed.account(), "The check of a named account confirms the account");
         return new Confirmed(
                 serverUrl,
@@ -87,7 +108,7 @@ class WorkspaceTokens {
                                                 new SelectedRepository(repository.nativeId(), repository.fullPath()))
                                         .toList())
                         : null,
-                new ConfirmedToken(connect, confirmed.config(), account.name(), request.token()));
+                new ConfirmedToken(connect, confirmed.config(), account.name(), request.token(), additional));
     }
 
     private FirstSourceRules rulesOf(IntegrationKind tool) {
@@ -131,28 +152,31 @@ class WorkspaceTokens {
             AccountType accountType,
             @Nullable Choice selection,
             Attachment connection) {
-        /** Connects the new workspace, in the transaction that creates it. It asks the tool nothing. */
-        public void attach(long workspaceId) {
-            connection.attach(workspaceId);
+        /** Attaches the source in the caller's transaction. It asks the tool nothing. */
+        public long attach(long workspaceId) {
+            return connection.attach(workspaceId);
         }
     }
 
     @FunctionalInterface
     interface Attachment {
-        void attach(long workspaceId);
+        long attach(long workspaceId);
     }
 
     /** The token with the account that the tool confirmed for it, so nothing else can be connected with it. */
-    private record ConfirmedToken(ConnectionProvisioning connect, ConnectionConfig config, String account, String token)
+    private record ConfirmedToken(
+            ConnectionProvisioning connect, ConnectionConfig config, String account, String token, boolean additional)
             implements Attachment {
         @Override
-        public void attach(long workspaceId) {
+        public long attach(long workspaceId) {
             // On its own, the connection would stay when the workspace is rolled back.
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-                throw new IllegalStateException(
-                        "A first source connects in the transaction that creates the workspace");
+                throw new IllegalStateException("A source must connect in the caller's transaction");
             }
-            connect.withToken(workspaceId, config, account, token, "create-workspace-" + workspaceId);
+            if (additional) {
+                return connect.addSource(workspaceId, config, account, token, "add-source-" + UUID.randomUUID());
+            }
+            return connect.withToken(workspaceId, config, account, token, "create-workspace-" + workspaceId);
         }
 
         @Override

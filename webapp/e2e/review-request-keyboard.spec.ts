@@ -14,18 +14,19 @@ import { getResponse, http, HttpResponse } from "msw";
 
 import type { ReviewDetail } from "@/api/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { activityFor } from "@/mocks/fixtures/activity";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { exampleReference } from "@/stories/integrations/test-data";
 import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
-import { ownActivity } from "@/test/confirm-sweep-fixtures";
 
 import { expect, motionEnded, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
-import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { NOW, WORKSPACE, daysAgo, story } from "./screenshots/story.ts";
 import { handlers as workspaceHandlers } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
 
@@ -36,7 +37,22 @@ const EVENTS = "/conversation/events";
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
 const completed = reviewDetail();
-const WORK = "pull request #1423";
+const WORK = "Hephaestus#1423";
+const { alex } = story.people;
+const ownActivity = activityFor(
+	{
+		id: alex.id,
+		login: alex.login,
+		reference: exampleReference({
+			provider: "GITHUB",
+			kind: "person",
+			id: String(alex.id),
+			title: alex.name,
+		}),
+	},
+	new Date(daysAgo(90)),
+	NOW,
+);
 
 /**
  * The review side of the server for one ask: the Reviews table shows one finished review of the work
@@ -58,6 +74,7 @@ function reviewServer() {
 	return [
 		// Read ahead for the sidebar's links: focus that rests on one for 50 ms loads its page.
 		http.get(`*/workspaces/${WORKSPACE}/teams`, () => HttpResponse.json([])),
+		http.get(`*/workspaces/${WORKSPACE}/work/sources`, () => HttpResponse.json([])),
 		http.get(`*/workspaces/${WORKSPACE}/activity/me`, () => HttpResponse.json(ownActivity)),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),

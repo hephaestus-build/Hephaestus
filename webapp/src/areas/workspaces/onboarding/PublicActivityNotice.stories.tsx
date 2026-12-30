@@ -1,7 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 import { Stateful } from "@/stories/stateful";
 
 import { PublicActivityNotice } from "./PublicActivityNotice";
@@ -17,7 +17,6 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		workspaceName: "Hephaestus",
-		providerType: "GITHUB",
 		currentlyVisible: false,
 		answer: { status: "idle" },
 		onAnswer: fn(),
@@ -33,6 +32,8 @@ export const Default = meta.story({
 		const notice = canvas.getByRole("region", { name: "Hephaestus has a public activity page" });
 		await expect(canvas.queryByRole("alertdialog")).toBeNull();
 		await expect(notice).toHaveTextContent("Right now, public pages hide you.");
+		await expect(notice).toHaveTextContent("For public repositories only");
+		await expect(notice).toHaveTextContent("code changes you opened and reviewed");
 		const show = canvas.getByRole("button", { name: "Show me" });
 		const hide = canvas.getByRole("button", { name: "Hide me" });
 		// Both answers look the same and neither has focus, so neither is the default.
@@ -111,16 +112,6 @@ export const AlreadyShown = meta.story({
 		await expect(canvas.getByRole("region", NOTICE)).toHaveTextContent(
 			"Right now, public pages show you.",
 		);
-	},
-});
-
-/** GitLab’s words: merge requests, projects. */
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/For public projects only/u)).toBeVisible();
-		await expect(canvas.getByText(/the merge requests you opened and reviewed/u)).toBeVisible();
 	},
 });
 

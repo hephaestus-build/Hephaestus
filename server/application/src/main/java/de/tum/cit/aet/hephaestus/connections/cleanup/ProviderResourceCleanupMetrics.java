@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
@@ -22,10 +24,13 @@ public final class ProviderResourceCleanupMetrics {
     private final MeterRegistry meters;
 
     public ProviderResourceCleanupMetrics(
-            ProviderResourceOperationRepository operations, StoredGauges gauges, MeterRegistry meters) {
+            ProviderResourceOperationRepository operations,
+            StoredGauges gauges,
+            MeterRegistry meters,
+            List<ConnectableTool> tools) {
         this.meters = meters;
         var read = gauges.read(ProviderResourceCleanupMetricNames.OPEN, operations::countOpenByKindAndState);
-        for (IntegrationKind kind : IntegrationKind.values()) {
+        for (IntegrationKind kind : tools.stream().map(ConnectableTool::kind).toList()) {
             for (ProviderResourceOperationState state : ProviderResourceOperationState.values()) {
                 read.gauge(
                         ProviderResourceCleanupMetricNames.OPEN,
@@ -34,7 +39,7 @@ public final class ProviderResourceCleanupMetrics {
                                 "kind", kind.path(),
                                 "state", state.name().toLowerCase(Locale.ROOT)),
                         counts -> counts.stream()
-                                .filter(count -> count.getKind() == kind && count.getState() == state)
+                                .filter(count -> count.getKind().equals(kind) && count.getState() == state)
                                 .mapToLong(OpenCount::getAmount)
                                 .sum());
             }

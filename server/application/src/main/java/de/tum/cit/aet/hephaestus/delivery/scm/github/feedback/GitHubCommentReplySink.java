@@ -62,10 +62,17 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
             """;
 
     @Override
-    public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
+    public Target read(
+            long workspaceId,
+            long connectionId,
+            ConnectionPurpose purpose,
+            String address,
+            String command,
+            String marker) {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
-        String subject = pullRequestNodes.resolve(workspaceId, purpose, pr.owner(), pr.name(), pr.number());
-        var client = gitHub.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
+        var access = gitHub.ofWorkspace(workspaceId, connectionId, purpose);
+        String subject = pullRequestNodes.resolve(access, pr.owner(), pr.name(), pr.number());
+        var client = access.graphQl(READ_TIMEOUT);
         var read = new ReplyScan(marker);
         WorkMarkerPages.pages(
                 after -> {
@@ -83,10 +90,10 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     }
 
     @Override
-    public String reply(long workspaceId, Target target, String body) {
+    public String reply(long workspaceId, long connectionId, Target target, String body) {
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
-        var request = gitHub.ofWorkspace(workspaceId)
+        var request = gitHub.ofWorkspace(workspaceId, connectionId)
                 .graphQl(GRAPHQL_TIMEOUT, write)
                 .documentName("AddPullRequestComment")
                 .variable("subjectId", target.subject())

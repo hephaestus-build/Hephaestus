@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
@@ -12,7 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,7 +40,7 @@ public class ManualMonitorGrants {
         this.monitorSources = monitorSources;
         this.connections = connections;
         this.eventPublisher = eventPublisher;
-        Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new EnumMap<>(IntegrationKind.class);
+        Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new HashMap<>();
         for (RepositoryIdentityLookup lookup : repositoryIdentityLookupList) {
             identityLookupMap.put(lookup.kind(), lookup);
         }
@@ -51,39 +52,33 @@ public class ManualMonitorGrants {
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
     public RepositoryIdentity confirmWithOwnCredential(
-            IntegrationKind kind, SyncedWorkspace workspace, String nameWithOwner) {
-        RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(kind);
+            ConnectionFencingToken grant, SyncedWorkspace workspace, String nameWithOwner) {
+        RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(grant.kind());
         if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.slug());
-        return lookup.resolve(workspace.id(), nameWithOwner)
+        return lookup.resolve(workspace.id(), grant, nameWithOwner)
                 .filter(reported -> nameWithOwner.equalsIgnoreCase(reported.fullPath()))
                 .orElseThrow(() -> new EntityNotFoundException("Repository", nameWithOwner));
     }
 
-    /**
-     * Holds the workspace's active {@code kind} connection until the caller's transaction ends; refused unless it is
-     * still the connection that answered the provider lookup.
-     */
-    public LockedConnection lockAnsweringConnection(
-            long workspaceId, IntegrationKind kind, long answeringConnectionId, String slug) {
-        return connections
-                .holdActive(workspaceId, kind)
-                .filter(held -> held.fencingToken().connectionId() == answeringConnectionId)
-                .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
+    /** Reject a reconnect or a changed credential, even if the same row still owns the repository. */
+    public LockedConnection lockAnsweringConnection(long workspaceId, ConnectionFencingToken grant) {
+        return connections.hold(workspaceId, grant).orElseThrow(RepositorySelectionChangedException::new);
     }
 
     /** Adds the monitor inside the caller's transaction and announces what it reads. */
-    public RepositoryToMonitor grant(long workspaceId, String nameWithOwner, long nativeId) {
+    public RepositoryToMonitor grant(long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
         RepositoryToMonitor saved;
         try {
-            saved = monitorCommands.add(workspaceId, nameWithOwner, nativeId);
+            saved = monitorCommands.add(workspaceId, connectionId, nameWithOwner, nativeId);
         } catch (DataIntegrityViolationException exception) {
-            if (DataIntegrityViolationConstraints.hasName(exception, "uk_repository_to_monitor_workspace_name")) {
+            if (DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_path")
+                    || DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_native")) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner, exception);
             }
             throw exception;
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, monitorSources.sourceRepositoryIds(saved.getId())));
+        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
+                workspaceId, connectionId, monitorSources.sourceRepositoryIds(saved.getId())));
         return saved;
     }
 }

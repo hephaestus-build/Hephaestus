@@ -159,7 +159,9 @@ class RunOutcomesTest {
         outcomes.close(locked, body, evidence);
         outcomes.close(locked, body, evidence);
         assertThat(target.getReason()).isEqualTo(reason);
-        verifyNoInteractions(claims, events);
+        verifyNoInteractions(claims);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -177,6 +179,7 @@ class RunOutcomesTest {
         assertThatThrownBy(() -> outcomes.close(locked, body, evidence)).isInstanceOf(IllegalArgumentException.class);
         verify(claims).write(eq(7L), eq(review), any(), any(), any(), isNull());
         verify(events).publishEvent(new ResultAccepted(7, review.getId(), result.getId(), 13));
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(claims, events);
     }
 
@@ -188,7 +191,9 @@ class RunOutcomesTest {
         assertThat(reply.path("kind").asString()).isEqualTo("trial");
         assertThat(review.getReport()).isNotNull();
         assertThat(target.getResultId()).isNull();
-        verifyNoInteractions(events, claims);
+        verifyNoInteractions(claims);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -258,7 +263,9 @@ class RunOutcomesTest {
         assertThat(target.getResultId()).isEqualTo(result);
         verify(entityManager).persist(any(RunEvent.class));
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
-        verifyNoInteractions(events, claims);
+        verifyNoInteractions(claims);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -302,7 +309,9 @@ class RunOutcomesTest {
         assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
         assertThat(target.getResultId()).isEqualTo(result);
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
-        verifyNoInteractions(events, claims);
+        verifyNoInteractions(claims);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @ParameterizedTest
@@ -329,7 +338,10 @@ class RunOutcomesTest {
             assertThat(target.getResultId()).isEqualTo(result);
             assertThat(target.getReason()).isNull();
         }
-        verifyNoInteractions(events, claims, closure);
+        verifyNoInteractions(claims, closure);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -461,7 +473,9 @@ class RunOutcomesTest {
         assertThat(run.getEndedAt()).isNotNull();
         verify(controls).stop(review, run);
         verify(payments).stopWaiting(7, run.getRunId());
-        verifyNoInteractions(events, claims);
+        verifyNoInteractions(claims);
+        verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
+        verifyNoMoreInteractions(events);
     }
 
     @Test

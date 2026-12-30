@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Component;
 public class ReviewClosure {
     private final ReviewItemRepository memberships;
     private final ReviewPracticeRepository assignments;
-    private final ScanReportService reports;
     private final ReviewOutcomeMeters outcomes;
     private final ApplicationEventPublisher events;
     private final ProductItemQuery items;
@@ -75,7 +73,6 @@ public class ReviewClosure {
         closeMembers(review, at);
         long workspace = review.getWorkspaceId();
         var id = review.getId();
-        if (review.getKind() == ReviewKind.SCAN) reports.freeze(workspace, id);
         // A trial is no production review: it has its own signal and stays out of the review outcome meters.
         if (review.getKind() == ReviewKind.TRIAL) outcomes.trialEnded(review);
         else outcomes.ended(review);
@@ -168,16 +165,14 @@ public class ReviewClosure {
      * Ends what the closed review still holds open. It is the one place that ends a practice of an item review: done
      * exactly when its run produced a candidate ({@link ReviewItem#producedCandidate}), kept or refused, and withheld
      * otherwise, for the reason of its withheld membership or for the reason the review stopped, however far its capture
-     * got. A scan keeps its listed files: its report counts them as not reached. A practice that no file started is withheld.
+     * got.
      */
     private void closeMembers(Review review, Instant at) {
         long workspaceId = review.getWorkspaceId();
         var reason = ReviewWithholdings.unmeasured(
                         Objects.requireNonNullElse(review.getStopReason(), ReviewStopReason.EXECUTION_INCOMPLETE))
                 .name();
-        var members = review.getKind().checksOneItem()
-                ? memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId())
-                : List.<ReviewItem>of();
+        var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId());
         for (var member : members) {
             if (member.getState() != ReviewItemState.LISTED) continue;
             member.withhold(
@@ -193,11 +188,6 @@ public class ReviewClosure {
             if (status == ReviewPracticeStatus.DONE
                     || status == ReviewPracticeStatus.WITHHELD
                     || status == ReviewPracticeStatus.FAILED) continue;
-            if (review.getKind() == ReviewKind.SCAN) {
-                if (status == ReviewPracticeStatus.QUEUED) assignment.withhold(reason);
-                else assignment.finish();
-                continue;
-            }
             // A queued practice follows the same rule: a failed preparation or an ended version can withhold its
             // membership before capture decides the practice.
             var own = byPractice.getOrDefault(assignment.getPracticeId(), List.of());

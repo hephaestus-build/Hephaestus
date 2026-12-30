@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
-import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
+import { listOpenedBy } from "@/test/detail-stack";
 
 import { resultCounts, reviews } from "./fixtures";
 import { WorkReviewList } from "./WorkReviewList";
@@ -57,9 +57,9 @@ export const Default = meta.story({
 		await expect(rows[0]).toHaveTextContent(/^Review.*Event · /u);
 		await expect(rows[1]).toHaveTextContent(/^Review.*Requested · /u);
 		const links = canvas.getAllByRole("link", { name: /review, /iu });
-		await expect(links.map((link) => levelsOpenedBy(link))).toEqual([
-			[`review:${newest.id}`],
-			[`review:${requested.id}`],
+		await expect(links.map((link) => link.getAttribute("href"))).toEqual([
+			`/w/demo/reviews/${newest.id}?view=workspace`,
+			`/w/demo/reviews/${requested.id}?view=workspace`,
 		]);
 	},
 });

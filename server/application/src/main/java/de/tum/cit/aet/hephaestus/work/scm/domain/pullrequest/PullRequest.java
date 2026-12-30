@@ -178,8 +178,8 @@ public class PullRequest extends Issue {
      * For GitLab merge requests, populated from GraphQL {@code MergeRequest.mergeCommitSha}.
      * This is the anchor used by the commit→MR linker fallback when
      * {@code commitsWithoutMergeCommits} harvest does not cover historical MRs.
-     * Null for unmerged pull requests and for GitHub, which links its merge commit through
-     * {@code upsertMergeCommit} instead.
+     * GitHub can supply a test merge before the pull request merges. Only a merged pull request
+     * can supply its resulting commit here.
      */
     @Nullable
     @Column(name = "merge_commit_sha", length = 40)
@@ -267,6 +267,12 @@ public class PullRequest extends Issue {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "head_check_runs", columnDefinition = "jsonb")
     private HeadCheckRuns headCheckRuns;
+
+    /** GitLab jobs for the current pipeline observation. They do not determine review readiness. */
+    @Nullable
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "head_pipeline_details", columnDefinition = "jsonb")
+    private HeadPipelineDetails headPipelineDetails;
 
     /**
      * When the provider was last asked for the discussions whose resolution is stored on this pull request's threads: a
@@ -442,11 +448,9 @@ public class PullRequest extends Issue {
     }
 
     /**
-     * Records what the checks said about {@code sha}. A head observed for the first time takes the
-     * state as given; a further observation of the same head only worsens it — one failed suite or
-     * cancelled pipeline fails the head whatever the others report, and a success arriving after a
-     * failure is another suite's, not the rollup's — until a sync reads the provider's own rollup,
-     * which replaces the state outright. The observation is not dated, so the stored one's age becomes unknown.
+     * A provider rollup replaces the state of the head. A single suite or status can only worsen it.
+     * A first success stays pending until the rollup confirms that all checks passed.
+     * A change without a date makes the stored observation's age unknown.
      *
      * @return whether the observation changed anything
      */
@@ -460,7 +464,8 @@ public class PullRequest extends Issue {
 
     /**
      * Records what the checks said about {@code sha}, as {@link #observeHeadChecks(String, CheckState, boolean)}
-     * does, when the provider was asked or sent it at {@code observedAt}. An observation older than the stored one
+     * does, including the need for a rollup to confirm success. The provider was asked or sent it at
+     * {@code observedAt}. An observation older than the stored one
      * changes nothing, whichever commit either is about: a read begun before a pipeline finished, or a delayed
      * pipeline hook, would otherwise put back a state the provider has since replaced. One at the same instant, to the
      * microsecond PostgreSQL stores, applies, so a redelivery restates it. A stored observation of unknown age takes
@@ -509,8 +514,10 @@ public class PullRequest extends Issue {
 
     private boolean recordHeadChecks(String sha, CheckState state, boolean rollup) {
         CheckState next = state;
-        if (!rollup && sha.equals(this.headCheckSha) && this.headCheckState != null) {
-            next = worse(this.headCheckState, state);
+        if (!rollup) {
+            CheckState previous = sha.equals(headCheckSha) ? headCheckState : null;
+            if (previous != null) next = worse(previous, state);
+            if (next == CheckState.SUCCESS && previous != CheckState.SUCCESS) next = CheckState.PENDING;
         }
         if (sha.equals(this.headCheckSha) && next == this.headCheckState) {
             return false;

@@ -2,7 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { refText } from "@/integrations/items/sentence";
+import { isVisibleReference } from "@/lib/item-reference";
 import { toast } from "@/lib/toast";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getPracticeTrialQueryKey,
@@ -40,7 +43,6 @@ import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/re
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { itemName } from "@/lib/item-kinds";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { apiPathOf } from "@/test/api-path";
@@ -564,7 +566,15 @@ describe("a review's trace while the review runs", () => {
 			const secondId = "6f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84";
 			const first = reviewAs(RUNNING_ID, "RUNNING");
 			const second = reviewAs(secondId, "COMPLETE");
-			const secondItem = { ...second.item, label: "Second selected work", title: undefined };
+			const secondItem = {
+				...second.item,
+				reference: exampleReference({
+					provider: "GITHUB",
+					id: second.item.id,
+					kind: second.item.kind,
+					title: "Second selected work",
+				}),
+			};
 			const lineages = new Map([
 				[RUNNING_ID, async () => HttpResponse.json(lineageOf(first))],
 				[secondId, async () => HttpResponse.json(lineageOf(second, secondItem))],
@@ -781,9 +791,6 @@ const readsOf = (reviewId: string) =>
 const listReads = () =>
 	requestsTo("/practices/reviews").filter((url) => url.searchParams.get("size") !== "1");
 
-/** The name of a piece of work inside a sentence. */
-const lowerFirst = (name: string) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
-
 it("shows the answer of this practice test only while the trial read allows it", async () => {
 	const { id } = reviewDetailCompleted;
 	const path = { workspaceSlug: "acme", trialId: id };
@@ -882,7 +889,11 @@ describe("the way to a review an accepted ask created", () => {
 	const NEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 	const OLD_SHEET = `${REVIEWS}?detail=review:${OLD_ID}`;
 	const base = reviewDetail();
-	const sheetName = base.item.title ?? itemName(base.item);
+	const { reference } = base.item;
+	assert(isVisibleReference(reference));
+	const { title } = reference;
+	assert(title !== undefined);
+	const sheetName = (name: string) => name.includes(title);
 	const accepted = {
 		status: "SUBMITTED",
 		reviewId: NEW_ID,
@@ -943,7 +954,7 @@ describe("the way to a review an accepted ask created", () => {
 			},
 		);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
-		const work = lowerFirst(itemName(base.item));
+		const work = refText(base.item.reference, "short");
 		const [button] = await screen.findAllByRole(
 			"button",
 			{ name: `Request review of ${work}` },
@@ -979,8 +990,14 @@ describe("the way to a review an accepted ask created", () => {
 
 		// The list does not show the new review, and it has already finished.
 		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Complete");
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
+		await screen.findAllByText("Complete", undefined, ROUTE_RENDER_WAIT);
+		await act(async () => router.history.back());
+		await waitFor(() => expect(router.history.location.pathname).toBe(REVIEWS));
 		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
 			"PARTIAL",
 		]);
@@ -1031,8 +1048,12 @@ describe("the way to a review an accepted ask created", () => {
 		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
 
 		// In the old review's place, read by its own id; nothing is asked for again.
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Running");
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
+		await screen.findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(0);
 		expect(bodies).toHaveLength(1);
 		expect(
@@ -1084,17 +1105,21 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const bodies = answerAsks(() => HttpResponse.json(accepted));
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
+		const sheet = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request review");
 
 		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
-		expect(front(router)).toStrictEqual([`item:${base.item.id}`]);
+		expect(router.state.location.pathname).toBe(`/w/acme/work/items/${base.item.id}`);
 		await userEvent.click(
 			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),
 		);
-		await opens(router, `review:${NEW_ID}`);
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
 		// The failed read is tried again; the review is not asked for again.
-		await sheetReading("Queued");
+		await screen.findAllByText("Queued", undefined, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(1);
 		expect(bodies).toHaveLength(1);
 	});
@@ -1105,7 +1130,17 @@ describe("the way to a review an accepted ask created", () => {
 		const second = {
 			...first,
 			id: "6f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84",
-			item: { ...first.item, id: "98765", label: "#200", title: "Another piece of work" },
+			item: {
+				...first.item,
+				id: "98765",
+				reference: exampleReference({
+					provider: "GITHUB",
+					kind: first.item.kind,
+					id: "98765",
+					nativeLabel: "#200",
+					title: "Another piece of work",
+				}),
+			},
 		};
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
@@ -1124,7 +1159,7 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(REVIEWS);
 		for (const [index, review] of [first, second].entries()) {
-			await askFrom(document.body, `Request review of ${lowerFirst(itemName(review.item))}`);
+			await askFrom(document.body, `Request review of ${refText(review.item.reference, "short")}`);
 			await waitFor(() => expect(bodies).toHaveLength(index + 1));
 		}
 		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);

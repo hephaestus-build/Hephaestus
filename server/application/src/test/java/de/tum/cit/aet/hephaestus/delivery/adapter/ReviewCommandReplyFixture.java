@@ -39,7 +39,7 @@ public final class ReviewCommandReplyFixture {
         return new Message(
                 "review-command:" + workspaceId + ":GITHUB:" + comment,
                 workspaceId,
-                new Message.Place(IntegrationKind.GITHUB.name(), itemId, address, comment),
+                new Message.Place(IntegrationKind.GITHUB.name(), 8L, itemId, address, comment),
                 text);
     }
 

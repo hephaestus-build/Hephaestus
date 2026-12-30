@@ -179,3 +179,18 @@ describe("result outcome filter", () => {
 		expect(resultsQuery(resultsSearchSchema.parse({ outcome }), 25).outcome).toStrictEqual(outcome);
 	});
 });
+
+it("keeps a retired work kind removable and discards malformed kind filters", () => {
+	const itemKind = "tracker.ticket";
+	expect(resultsQuery(resultsSearchSchema.parse({ itemKind }), 25).itemKind).toBe(itemKind);
+	for (const invalid of [
+		undefined,
+		14,
+		"ticket",
+		"tracker.",
+		"tracker.ticket?",
+		`tracker.${"x".repeat(57)}`,
+	]) {
+		expect(reviewsSearchSchema.parse({ itemKind: invalid }).itemKind).toBeUndefined();
+	}
+});

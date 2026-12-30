@@ -78,19 +78,15 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCaptureCompleteFileEvidenceForEveryBundledScan() {
-        var scans = loader.catalog().practices().stream()
-                .map(entry -> entry.definition().definition().scan())
+    void shouldLimitChangedFilesToTheLanguagesOfThePractice() {
+        var filters = loader.catalog().practices().stream()
+                .map(entry -> entry.definition().definition().reads().extensions())
                 .filter(Objects::nonNull)
                 .map(Objects::requireNonNull)
                 .toList();
-        assertThat(scans).hasSize(13).allSatisfy(scan -> {
-            assertThat(scan.reads().sources())
-                    .extracting(source -> source.source().value())
-                    .containsExactly("scm.repository.tree");
-            assertThat(scan.reads().sources())
-                    .extracting(source -> source.need())
-                    .containsExactly(ReadNeed.COMPLETE);
-        });
+        assertThat(filters).hasSize(10);
+        assertThat(filters).filteredOn(List.of(".swift")::equals).hasSize(5);
+        assertThat(filters).filteredOn(list -> list.size() > 1).hasSize(5).allSatisfy(list ->
+                assertThat(list).hasSize(26).contains(".swift", ".java", ".ts"));
     }
 }

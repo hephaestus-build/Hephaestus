@@ -1,22 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import {
-	BugIcon,
-	ClockIcon,
-	GitBranchIcon,
-	GitCommitHorizontalIcon,
-	GitPullRequestIcon,
-	LightbulbIcon,
-	MessagesSquareIcon,
-	ServerIcon,
-	TagIcon,
-} from "lucide-react";
+import { ClockIcon, ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useWorkGlyph } from "@/integrations/registry";
 
 import { InstitutionalAttribution } from "@/areas/site/landing/InstitutionalAttribution";
 import type { SiteReader } from "@/areas/site/OperatorText";
 import { SiteDocument } from "@/areas/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
-import { GitHubIcon } from "@/components/icons/brand";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { TITLE_LINE } from "@/components/patterns/page/PageHeader";
@@ -25,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
 import {
@@ -60,6 +52,10 @@ export function AboutPage({
 	environmentName,
 	showPublicUsage = false,
 }: AboutPageProps) {
+	const MessagesSquareIcon = useWorkGlyph("scm.discussion", "GITHUB");
+	const LightbulbIcon = useWorkGlyph("scm.idea", "GITHUB");
+	const GitPullRequestIcon = useWorkGlyph("scm.pull_request", "GITHUB");
+	const BugIcon = useWorkGlyph("scm.bug", "GITHUB");
 	return (
 		<SiteDocument
 			page="about"
@@ -115,8 +111,7 @@ export function AboutPage({
 				title="Help and contributions"
 				actions={
 					<InlineLink tone="muted" size="sm" external href={REPOSITORY_URL}>
-						<GitHubIcon className="me-1.5 inline size-4 align-text-bottom" />
-						GitHub
+						<SourceLabel source={providerGrammar({ kinds: [] }).source({ provider: "GITHUB" })} />
 					</InlineLink>
 				}
 			>
@@ -258,6 +253,9 @@ function LinkCard({
 
 /** What runs here. A release on production is its version. Any other server also needs its commit and its age. */
 function Build({ build, environmentName }: Pick<AboutPageProps, "build" | "environmentName">) {
+	const TagIcon = useWorkGlyph("scm.release", "GITHUB");
+	const GitCommitHorizontalIcon = useWorkGlyph("scm.commit", "GITHUB");
+	const GitBranchIcon = useWorkGlyph("scm.branch", "GITHUB");
 	const { version, branch, commit, startedAt } = build;
 	const isPlainRelease = isRelease(version) && !hasText(environmentName);
 	return (

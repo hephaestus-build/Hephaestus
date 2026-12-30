@@ -1,20 +1,18 @@
 import { cn } from "cn";
 import type { ReviewFeedback } from "@/api/types.gen";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import {
 	FEEDBACK_LOCATION_DEFS,
 	feedbackLocationSentence,
-} from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+} from "@/integrations/items/feedback-location-defs";
+import { Sentence } from "@/integrations/items/sentence";
 
 export interface FeedbackLocationLabelProps {
 	feedback: Pick<ReviewFeedback, "location" | "item">;
 	className?: string;
 }
 
-/**
- * Where one piece of feedback appears, as the provider's mark and a sentence: "Comment on GitHub
- * pull request #12". The mark is decoration, because the sentence names the provider too.
- */
+/** The receipt and the referenced work describe separate destinations. */
 export function FeedbackLocationLabel({ feedback, className }: FeedbackLocationLabelProps) {
 	const def = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location);
 	const Icon = def.icon;
@@ -22,7 +20,7 @@ export function FeedbackLocationLabel({ feedback, className }: FeedbackLocationL
 		<span className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}>
 			<Icon aria-hidden className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))} />
 			<span className="min-w-0 break-words">
-				{feedbackLocationSentence(feedback.location, feedback.item)}
+				<Sentence parts={feedbackLocationSentence(feedback.location, feedback.item)} />
 			</span>
 		</span>
 	);

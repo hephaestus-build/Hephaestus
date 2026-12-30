@@ -1,0 +1,116 @@
+.stamp {
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--meta);
+	font-size: var(--sl-type-caption);
+}
+.uncertain {
+	display: inline-block;
+	position: relative;
+	padding-inline-end: var(--sl-space-7);
+}
+.uncertain > span:first-child {
+	display: inline-block;
+	border: var(--sl-line-2) dotted var(--blue);
+	border-radius: var(--sl-radius-4);
+	padding-inline: var(--sl-space-3);
+	line-height: 1.28;
+}
+.uncertain > span[aria-hidden] {
+	position: absolute;
+	display: grid;
+	place-items: center;
+	inset-block-start: calc(-1 * var(--sl-space-5));
+	inset-inline-end: 0;
+	border-radius: 100%;
+	height: var(--sl-size-dot);
+	width: var(--sl-size-dot);
+	color: var(--white);
+	background: var(--action);
+	font-size: var(--sl-type-caption);
+	font-weight: 900;
+}
+.count {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	font-size: var(--sl-type-caption);
+	line-height: 1.35;
+	font-weight: 900;
+	min-height: var(--sl-size-counter);
+	min-width: var(--sl-size-counter);
+	border-radius: var(--sl-round);
+	padding: 0 var(--sl-space-7);
+	background: var(--counter);
+	color: var(--counter-ink);
+}
+.count[data-tone="unread"] {
+	background: var(--active);
+	color: var(--white);
+}
+.app {
+	background: var(--label);
+	color: var(--meta);
+	font-size: var(--sl-type-app-label);
+	line-height: 1.45;
+	padding: 0 var(--sl-space-3);
+	border-radius: var(--sl-radius-3);
+	letter-spacing: 0.02em;
+	font-weight: 700;
+}
+.guest {
+	font-weight: 900;
+	color: var(--meta);
+}
+
+.faces,
+.channel,
+.glyph,
+.external {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--sl-space-4);
+}
+.channel {
+	font-weight: 700;
+	align-items: flex-start;
+	line-height: 1.25;
+	max-width: 100%;
+	min-width: 0;
+}
+.channel[data-register="native"] {
+	font-size: var(--sl-type-title);
+}
+.channel bdi {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.glyph {
+	flex: none;
+	min-height: 1.25em;
+}
+.faces {
+	flex-wrap: wrap;
+	line-height: 1;
+}
+.faces[data-overlap="true"] > span + span:not(.total) {
+	margin-inline-start: calc(-1 * var(--sl-space-10));
+}
+.faces[data-overlap="true"] > span:not(.total) {
+	box-shadow: 0 0 0 var(--sl-space-2) var(--paper);
+	border-radius: var(--sl-radius-5);
+}
+.total {
+	margin-inline-start: var(--sl-space-4);
+	color: var(--meta);
+	font-size: var(--sl-type-detail);
+	font-weight: 700;
+}
+.external {
+	display: flex;
+	gap: var(--sl-space-6);
+	background: var(--blue-wash);
+	font-size: var(--sl-type-detail);
+	padding: var(--sl-space-5) var(--sl-space-8);
+	border-radius: var(--sl-radius-6);
+}

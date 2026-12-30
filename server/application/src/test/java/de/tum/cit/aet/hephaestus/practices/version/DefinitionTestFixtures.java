@@ -34,7 +34,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 null,
-                null,
                 true,
                 new PracticeGuidance(
                         "Makes the change clear.",
@@ -56,7 +55,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each decision on the board names the step that leads to it.",
                 null,
-                null,
                 false,
                 new PracticeGuidance(null, null, null, null, null));
     }
@@ -75,7 +73,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(by, null, List.of()),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -98,7 +95,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 criteria,
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -126,7 +122,6 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
-                null,
                 kind.value().equals("scm.pull_request"),
                 new PracticeGuidance(null, null, null, null, null));
     }
@@ -141,7 +136,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -156,7 +150,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -171,7 +164,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 lineNotes,
                 original.guidance());
     }
@@ -186,7 +178,6 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 script,
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }

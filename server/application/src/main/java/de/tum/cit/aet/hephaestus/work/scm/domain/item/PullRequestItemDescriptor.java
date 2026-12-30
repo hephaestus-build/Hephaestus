@@ -24,7 +24,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PullRequestItemDescriptor implements ItemDescriptor {
+public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+    @Override
+    public List<ItemKind> ancestors() {
+        return List.of(ScmItemEvents.REPOSITORY);
+    }
+
     /** A submitted review is captured with the same sources. */
     static final Map<SourceKind, String> ORDINARY_GAPS = Map.of(
             PullRequestContentSource.CORE, PullRequestContentSource.RETAINED_BODY_UNKNOWN,
@@ -40,10 +45,7 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords(
-                "Pull or merge request",
-                new Words("pull or merge request", "pull or merge requests"),
-                new Words("file", "files"));
+        return new WorkWords("Work", new Words("work", "work"), new Words("file", "files"), "Code changes", List.of());
     }
 
     @Override

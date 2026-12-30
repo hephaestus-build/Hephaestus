@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,9 +115,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private GitLabInitializationService gitLabInitialization;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private StubInstallationRepositoryListing repositories;
@@ -397,8 +393,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(() ->
-                connect.withToken(workspace.getId(), new GitHubPatConfig(null), login, "token", "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() -> connect.withToken(
+                workspace.getId(), new GitHubPatConfig(null, accountId), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
@@ -492,7 +488,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "Organization",
                                 List.of(),
                                 List.of(),
-                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
+                                new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png"),
+                                null),
                         List.of()));
     }
 
@@ -509,14 +506,18 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void gitHubHasTheInstallation() {
         doReturn(new AppInstallation(
-                        installationId, "Organization", new AppInstallation.Account(accountId, login, null), null))
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(accountId, login, null),
+                        null,
+                        null))
                 .when(appTokens)
                 .installation(installationId);
     }
 
     private void connectedByAPerson(Workspace workspace) {
-        var installation =
-                new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
+        var installation = new InstallationData(
+                installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of(), null);
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 new VerifiedInstallation(installation).completed(appTokens.appId()));
@@ -554,8 +555,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 ? installation
                                 : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        return new GitHubInstallationReconciler(
-                appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
+        return new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github));
     }
 
     /** The shared test executor runs the requested syncs inline. */

@@ -75,8 +75,19 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                                 true,
                                 "https://github.com/acme/web/actions/runs/1/job/2",
                                 Instant.parse("2026-10-26T11:50:00Z"),
-                                Instant.parse("2026-10-26T11:58:00Z")),
-                        new HeadCheckRuns.Run("lint", "Linter App", "in_progress", false, null, null, null),
+                                Instant.parse("2026-10-26T11:58:00Z"),
+                                new HeadCheckRuns.Occurrence(
+                                        HeadCheckRuns.Kind.CHECK_RUN, "run1", 15L, "completed", "failure")),
+                        new HeadCheckRuns.Run(
+                                "lint",
+                                "Linter App",
+                                "in_progress",
+                                false,
+                                null,
+                                null,
+                                null,
+                                new HeadCheckRuns.Occurrence(
+                                        HeadCheckRuns.Kind.CHECK_RUN, "run2", null, "in_progress", null)),
                         new HeadCheckRuns.Run(
                                 "ci/jenkins",
                                 null,
@@ -84,10 +95,29 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                                 true,
                                 "https://jenkins.example/job/7",
                                 null,
-                                Instant.parse("2026-10-26T11:59:00Z")));
+                                Instant.parse("2026-10-26T11:59:00Z"),
+                                new HeadCheckRuns.Occurrence(
+                                        HeadCheckRuns.Kind.COMMIT_STATUS, "report", null, "success", null)));
         // GitHub reports a failure while lint still runs: the list is not all that is to come.
         assertThat(runs.complete()).isFalse();
         assertThat(runs.finished()).isFalse();
+    }
+
+    @Test
+    void distinguishesRerunsAndRepeatedReportsWithIdenticalDisplayFields() {
+        var suites = suites("COMPLETED", 3);
+        var original = GitHubCommitCheckRuns.toRuns(SHA, rollup(false, "FAILURE", LINT_PASSED), suites, NO_APP, READ_AT)
+                .orElseThrow();
+        for (var changed : List.of(
+                rollup(false, "FAILURE", LINT_PASSED, "rerun", "report"),
+                rollup(false, "FAILURE", LINT_PASSED, "run1", "another"))) {
+            var next = GitHubCommitCheckRuns.toRuns(SHA, changed, suites, NO_APP, READ_AT)
+                    .orElseThrow();
+            assertThat(next.runsDigest()).isNotEqualTo(original.runsDigest());
+        }
+        assertThat(GitHubCommitCheckRuns.toRuns(
+                        SHA, rollup(false, "FAILURE", LINT_PASSED, "", "report"), suites, NO_APP, READ_AT))
+                .hasValueSatisfying(part -> assertThat(part.finished()).isFalse());
     }
 
     @Test
@@ -95,7 +125,8 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         assertThat(GitHubCommitCheckRuns.toRuns(
                         SHA, rollup(false, "FAILURE", LINT_PASSED), suites("COMPLETED", 3), NO_APP, READ_AT))
                 .hasValueSatisfying(runs -> assertThat(runs.finished()).isTrue());
-        // Every listed run ended, but a suite with runs is still under way and can add a run that waits for another.
+        // Every listed run ended, but a suite with runs is still under way and can add a run that waits
+        // for another.
         assertThat(GitHubCommitCheckRuns.toRuns(
                         SHA, rollup(false, "FAILURE", LINT_PASSED), suites("IN_PROGRESS", 2), NO_APP, READ_AT))
                 .hasValueSatisfying(runs -> assertThat(runs.complete()).isFalse());
@@ -130,13 +161,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
     @Test
     void shouldCallTheListIncompleteWhileASuiteWaitsForApprovalOfItsWorkflows() {
-        // A fork pull request: the gated suites complete as ACTION_REQUIRED with no runs, and the rollup reads success.
+        // A fork pull request: the gated suites complete as ACTION_REQUIRED with no runs, and the
+        // rollup reads success.
         String json = """
-                {"pageInfo": {"hasNextPage": false},
-                 "nodes": [
-                   {"status": "COMPLETED", "conclusion": "SUCCESS", "checkRuns": {"totalCount": 2}},
-                   {"status": "COMPLETED", "conclusion": "ACTION_REQUIRED", "checkRuns": {"totalCount": 0}}]}
-                """;
+            {"pageInfo": {"hasNextPage": false},
+             "nodes": [
+               {"status": "COMPLETED", "conclusion": "SUCCESS", "checkRuns": {"totalCount": 2}},
+               {"status": "COMPLETED", "conclusion": "ACTION_REQUIRED", "checkRuns": {"totalCount": 0}}]}
+            """;
         var awaiting = GitHubGraphQlTestMapper.create().readValue(json, GHCheckSuiteConnection.class);
 
         HeadCheckRuns runs = GitHubCommitCheckRuns.toRuns(
@@ -146,7 +178,8 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         assertThat(runs.complete()).isFalse();
         assertThat(runs.finished()).isFalse();
         assertThat(runs.limitation()).isEqualTo(HeadCheckRuns.AWAITING_APPROVAL);
-        // A suite whose runs ended asking for action ran its CI: its runs say so, and nothing waits for approval.
+        // A suite whose runs ended asking for action ran its CI: its runs say so, and nothing waits for
+        // approval.
         var ran = GitHubGraphQlTestMapper.create()
                 .readValue(json.replace("\"totalCount\": 0", "\"totalCount\": 1"), GHCheckSuiteConnection.class);
         assertThat(GitHubCommitCheckRuns.toRuns(SHA, rollup(false, "SUCCESS", LINT_PASSED), ran, NO_APP, READ_AT))
@@ -168,14 +201,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         when(request.execute())
                 .thenReturn(Mono.error(new GraphQlTransportException(
                         "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
-        when(clients.forScope(eq(1L), any())).thenReturn(client);
+        when(clients.forConnection(eq(1L), any(), any())).thenReturn(client);
 
         assertNothingRead();
     }
 
     @Test
     void shouldReadNothingWhenGitHubNoLongerKnowsTheInstallation() {
-        when(clients.forScope(eq(1L), any())).thenThrow(new InstallationNotFoundException(42L));
+        when(clients.forConnection(eq(1L), any(), any())).thenThrow(new InstallationNotFoundException(42L));
 
         assertNothingRead();
         assertThatThrownBy(() -> reader().read(1L, "acme/web", SHA, runs -> {}, true))
@@ -188,7 +221,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         List<String> after = new ArrayList<>();
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
-                    when(clients.forScope(eq(1L), any())).thenAnswer(call -> {
+                    when(clients.forConnection(eq(1L), any(), any())).thenAnswer(call -> {
                         attempt.claim("credential");
                         return mock(HttpGraphQlClient.class);
                     });
@@ -207,11 +240,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var rollup = mock(ClientResponseField.class);
         var suites = mock(ClientResponseField.class);
-        when(clients.forScope(eq(1L), any())).thenReturn(client);
+        when(clients.forConnection(eq(1L), any(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
         when(response.isValid()).thenReturn(true);
+        var oid = mock(ClientResponseField.class);
+        when(response.field("repository.object.oid")).thenReturn(oid);
+        when(oid.getValue()).thenReturn(SHA);
         when(response.field("repository.object.statusCheckRollup")).thenReturn(rollup);
         when(rollup.toEntity(GHStatusCheckRollup.class)).thenReturn(rollup(false, "SUCCESS", LINT_PASSED));
         when(response.field("repository.object.checkSuites")).thenReturn(suites);
@@ -241,60 +277,66 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
     private static GHCheckSuiteConnection suitesWithOwn(String ownStatus) {
         String json = """
-                {"pageInfo": {"hasNextPage": false},
-                 "nodes": [
-                   {"status": "COMPLETED", "app": {"databaseId": 15368}, "checkRuns": {"totalCount": 1}},
-                   {"status": "%s", "app": {"databaseId": 4242}, "checkRuns": {"totalCount": 1}}]}
-                """.formatted(ownStatus);
+            {"pageInfo": {"hasNextPage": false},
+             "nodes": [
+               {"status": "COMPLETED", "app": {"databaseId": 15368}, "checkRuns": {"totalCount": 1}},
+               {"status": "%s", "app": {"databaseId": 4242}, "checkRuns": {"totalCount": 1}}]}
+            """.formatted(ownStatus);
         return GitHubGraphQlTestMapper.create().readValue(json, GHCheckSuiteConnection.class);
     }
 
     private static GHStatusCheckRollup rollupWithOwnRun(String state) {
         String json = """
-                {
-                  "state": "%s",
-                  "contexts": {
-                    "pageInfo": {"hasNextPage": false},
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "server tests",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS",
-                        "detailsUrl": null,
-                        "startedAt": null,
-                        "completedAt": null,
-                        "checkSuite": {"app": {"name": "GitHub Actions", "databaseId": 15368}}
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "Hephaestus",
-                        "status": "IN_PROGRESS",
-                        "conclusion": null,
-                        "detailsUrl": null,
-                        "startedAt": null,
-                        "completedAt": null,
-                        "checkSuite": {"app": {"name": "Hephaestus", "databaseId": 4242}}
-                      }
-                    ]
+            {
+              "state": "%s",
+              "contexts": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [
+                  {
+                    "__typename": "CheckRun",
+                    "id": "run1", "name": "server tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "detailsUrl": null,
+                    "startedAt": null,
+                    "completedAt": null,
+                    "checkSuite": {"app": {"name": "GitHub Actions", "databaseId": 15368}}
+                  },
+                  {
+                    "__typename": "CheckRun",
+                    "id": "own", "name": "Hephaestus",
+                    "status": "IN_PROGRESS",
+                    "conclusion": null,
+                    "detailsUrl": null,
+                    "startedAt": null,
+                    "completedAt": null,
+                    "checkSuite": {"app": {"name": "Hephaestus", "databaseId": 4242}}
                   }
-                }
-                """.formatted(state);
+                ]
+              }
+            }
+            """.formatted(state);
         return GitHubGraphQlTestMapper.create().readValue(json, GHStatusCheckRollup.class);
     }
 
     private static GHCheckSuiteConnection suites(String status, int runs) {
         String json = """
-                {"pageInfo": {"hasNextPage": false},
-                 "nodes": [
-                   {"status": "COMPLETED", "checkRuns": {"totalCount": 2}},
-                   {"status": "%s", "checkRuns": {"totalCount": %d}}]}
-                """.formatted(status, runs);
+            {"pageInfo": {"hasNextPage": false},
+             "nodes": [
+               {"status": "COMPLETED", "checkRuns": {"totalCount": 2}},
+               {"status": "%s", "checkRuns": {"totalCount": %d}}]}
+            """.formatted(status, runs);
         return GitHubGraphQlTestMapper.create().readValue(json, GHCheckSuiteConnection.class);
     }
 
     private static GHStatusCheckRollup rollup(boolean hasNextPage, String state, String lint) {
-        String json = """
+        return rollup(hasNextPage, state, lint, "run1", "report");
+    }
+
+    private static GHStatusCheckRollup rollup(
+            boolean hasNextPage, String state, String lint, String runId, String statusId) {
+        String json =
+                """
                 {
                   "state": "%s",
                   "contexts": {
@@ -302,17 +344,17 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                     "nodes": [
                       {
                         "__typename": "CheckRun",
-                        "name": "server tests",
+                        "id": "run1", "name": "server tests",
                         "status": "COMPLETED",
                         "conclusion": "FAILURE",
                         "detailsUrl": "https://github.com/acme/web/actions/runs/1/job/2",
                         "startedAt": "2026-10-26T11:50:00Z",
                         "completedAt": "2026-10-26T11:58:00Z",
-                        "checkSuite": {"app": {"name": "GitHub Actions"}}
+                        "checkSuite": {"app": {"name": "GitHub Actions", "databaseId": 15}}
                       },
                       {
                         "__typename": "CheckRun",
-                        "name": "lint",
+                        "id": "run2", "name": "lint",
                         %s,
                         "detailsUrl": null,
                         "startedAt": null,
@@ -321,7 +363,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                       },
                       {
                         "__typename": "StatusContext",
-                        "context": "ci/jenkins",
+                        "id": "report", "context": "ci/jenkins",
                         "state": "SUCCESS",
                         "targetUrl": "https://jenkins.example/job/7",
                         "createdAt": "2026-10-26T11:59:00Z"
@@ -329,7 +371,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                     ]
                   }
                 }
-                """.formatted(state, hasNextPage, lint);
+                """.formatted(state, hasNextPage, lint).replace("run1", runId).replace("report", statusId);
         return GitHubGraphQlTestMapper.create().readValue(json, GHStatusCheckRollup.class);
     }
 }

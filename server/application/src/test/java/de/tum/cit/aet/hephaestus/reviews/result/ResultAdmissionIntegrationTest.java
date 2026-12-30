@@ -1987,7 +1987,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance()));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
@@ -2013,7 +2012,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .build())
                 .build();
         doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(workspace, List.of()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         return service.request(new ReviewRequest(
@@ -2051,7 +2050,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
@@ -2118,7 +2116,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance()));
         long workspace = scenario.workspace().getId();
@@ -2141,7 +2138,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doReturn(new ProductItemQuery.CurrentWorkVersion.Known(version.value()))
                 .when(productItems)
                 .currentWorkVersion(workspace, ref.itemId());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -2340,7 +2337,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     @Test
     void shouldRecordBudgetWaitingAndStartTheSameEventAfterBudgetBecomesAvailable() {
         var input = eventInput();
-        when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(false);
+        when(budget.canRequest(input.workspaceId())).thenReturn(false);
         var offeredAt = Instant.now();
         var id = itemEvents.record(input);
         var waiting = eventRows
@@ -2358,7 +2355,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var laterAt = Instant.now();
         var later =
                 data.result(scenario, ResultOutcome.MET, laterAt, laterAt, Objects.requireNonNull(input.itemVersion()));
-        when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(input.workspaceId())).thenReturn(true);
         driver.run(
                 input.workspaceId(),
                 input.itemId(),
@@ -3192,7 +3189,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         long workspaceId = scenario.workspace().getId();
         var ref = productItems.require(workspaceId, scenario.item().getId());
         var url = "https://github.com/example/project/pull/1";
-        doReturn(Optional.of(ref)).when(productItems).atUrl(workspaceId, url);
+        doReturn(Optional.of(ref)).when(productItems).atUrl(workspaceId, url, null);
         doReturn(ItemFixtures.snapshot(ref, Map.of()).build())
                 .when(productItems)
                 .pin(eq(ref), isNull());

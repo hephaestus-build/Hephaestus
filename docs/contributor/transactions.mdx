@@ -430,6 +430,11 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.
   A report draft locks its filing and its run before the budget, and the row of the GitHub destinations after the model.
+  To delete reports, Instance locks the filings in report ID order, then the reports in ID order.
+  AI locks their draft runs in run ID order, then the calls of those runs in call ID order.
+  A call can still refer to a run after an earlier erasure step removed the report ID from the call.
+  AI takes these locks before it settles the open calls and updates the installation budget.
+  It deletes the locked runs before Instance deletes the reports.
   The purge of a workspace settles the open calls of its report drafts, so it holds the installation budget until it ends.
 - A settlement locks the usage row and updates the budget in the same transaction.
   After a settlement, the transaction must not lock another run or usage row.

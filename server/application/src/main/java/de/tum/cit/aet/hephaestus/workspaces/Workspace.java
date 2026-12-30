@@ -12,6 +12,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -37,7 +38,9 @@ import org.jspecify.annotations.Nullable;
 @Entity
 // Sync timestamps must not restore administrative fields from an earlier managed snapshot.
 @DynamicUpdate
-@Table(name = "workspace")
+@Table(
+        name = "workspace",
+        indexes = @Index(name = "idx_workspace_membership_connection", columnList = "membership_connection_id"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -123,7 +126,7 @@ public class Workspace {
     /** How long a closed workspace stays after an owner confirms its erasure. */
     public static final Duration ERASURE_GRACE = Duration.ofDays(30);
 
-    public static final int ACCOUNT_LOGIN_MAX_LENGTH = 120;
+    public static final int ACCOUNT_LOGIN_MAX_LENGTH = 255;
 
     /**
      * From this time on, the closed workspace is erased unless the app is installed again first. Only an owner's
@@ -184,8 +187,9 @@ public class Workspace {
     @Column(name = "account_type", length = 10)
     private @Nullable AccountType accountType;
 
-    @Column(name = "organization_id", unique = true)
-    private @Nullable Long organizationId;
+    /** The sole source of automatic membership. Connections verifies the grant before each roster change. */
+    @Column(name = "membership_connection_id")
+    private @Nullable Long membershipConnectionId;
 
     // Audit Timestamps
 
@@ -240,7 +244,8 @@ public class Workspace {
         refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
-                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal account to reopen this workspace.");
+                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal"
+                            + " account to reopen this workspace.");
         }
         suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");

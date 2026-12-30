@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
@@ -95,12 +95,17 @@ const meta = preview.meta({
 
 export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
-		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
+		const heading = canvas.getByRole("heading", { level: 1, name: /ls1intum\/hephaestus/u });
+		await expect(
+			within(heading).getByRole("link", { name: /ls1intum\/hephaestus/u }),
+		).toHaveAttribute("href", "https://github.com/ls1intum/hephaestus");
+		await expect(canvas.getByText(/^Started by Ada Lovelace/u)).toHaveTextContent(
+			/Ada Lovelace.*ada/u,
+		);
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
+			`/w/aet/reviews/${COMPLETE_REVIEW.id}?view=workspace`,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();
@@ -171,7 +176,11 @@ export const Partial = meta.story({
 			),
 		).toBeVisible();
 		await expect(canvas.getByText("Not comparable")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
+		const download = canvas.getByRole("button", { name: "Export SARIF" });
+		await expect(download).toBeEnabled();
+		await expect(download).toHaveAccessibleDescription(
+			"The file list is incomplete. The export can omit problems in files the review did not reach.",
+		);
 	},
 });
 
@@ -460,6 +469,18 @@ export const ErrorState = meta.story({
 	},
 });
 
+export const RefusedDuringRetry = meta.story({
+	args: { state: { status: "error", error: { status: 403 }, pending: true, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You do not have access to this report")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).toBeNull();
+	},
+});
+
 export const NotFound = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
@@ -494,7 +515,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "Problems in this review" })).toBeVisible();
 		await expect(canvas.getByText("The report may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -505,7 +526,7 @@ export const RefreshFailed = meta.story({
 export const BoardReview = meta.story({
 	args: { state: { status: "withheld", review: withheldReview(COMPLETE_REVIEW, "HIDDEN") } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Captured board" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Work unavailable" })).toBeVisible();
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
 		// Its time is its UTC day (ADR 0125 decision 14).

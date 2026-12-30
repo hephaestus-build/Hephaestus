@@ -47,7 +47,6 @@ const deletedWorkspace: AdminWorkspaceView = {
 	displayName: "Old Course",
 	status: "PURGED",
 	accountLogin: "old-course",
-	providerType: "GITHUB",
 	hasOwner: false,
 	memberCount: 0,
 	createdAt: new Date("2025-10-01T00:00:00Z"),
@@ -86,12 +85,14 @@ export const Default = meta.story({
 		await expect(within(deleted).queryByRole("link")).toBeNull();
 		await expect(within(deleted).queryByRole("button")).toBeNull();
 		await expect(within(deleted).getByText("Available when active")).toBeVisible();
-		// Statuses and providers in words, never the constants the wire carries.
+		// Statuses in words, never the constants the wire carries.
 		await expect(canvas.getByText("Active")).toBeVisible();
 		await expect(canvas.getByText("Suspended")).toBeVisible();
 		await expect(canvas.getByText("Being deleted")).toBeVisible();
-		await expect(canvas.getAllByText("GitHub")).toHaveLength(2);
-		canvas.getByText("GitLab");
+		await expect(within(suspended).getByText("ase/ios")).toBeVisible();
+		await expect(within(suspended).getByText("GitLab")).toBeVisible();
+		await expect(within(deleted).queryByText(/GitHub|GitLab/u)).toBeNull();
+		await expect(canvas.queryByRole("columnheader", { name: "Provider" })).toBeNull();
 		await expect(
 			canvas.queryByText(/^(?:ACTIVE|SUSPENDED|PURGED|GITHUB|GITLAB)$/u),
 		).not.toBeInTheDocument();

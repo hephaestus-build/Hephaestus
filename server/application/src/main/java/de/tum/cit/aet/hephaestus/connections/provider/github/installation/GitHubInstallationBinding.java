@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -98,10 +99,9 @@ public class GitHubInstallationBinding {
 
     /**
      * A person connects the workspace to the installation. The organization filter does not apply to their decision.
-     * The workspace takes the name of the account before {@code connection} stores the connection row, and its
-     * organization after it. The binding is recorded last. The caller holds the copy fence and no workspace.
+     * The caller holds the copy fence. The installation and workspace are locked before choosing the connection.
      *
-     * @throws ConnectRefusedException if the workspace was connected to another account before
+     * @throws ConnectRefusedException if a previous binding cannot be verified
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public <T> T connect(VerifiedInstallation verified, long workspaceId, Supplier<T> connection) {
@@ -118,21 +118,29 @@ public class GitHubInstallationBinding {
         return stored;
     }
 
-    /**
-     * A disconnected workspace keeps its members, practices and settings, so it takes no other account. GitHub's ID
-     * decides, because the login can change. If no connection stored an ID, only the login is left, so an account that
-     * was renamed since is refused.
-     */
+    /** Only the provider's immutable account ID can confirm a previous binding. */
     private void requireSameAccount(long workspaceId, InstallationData installation) {
         var earlier = connections.findAll(workspaceId, IntegrationKind.GITHUB);
         if (earlier.isEmpty()) return;
+        var id = installation.accountId();
+        if (id != null) {
+            var existing = earlier.stream()
+                    .filter(row -> Long.toString(installation.installationId())
+                            .equals(row.config().providerAccountId()))
+                    .toList();
+            if (existing.size() == 1
+                    && accountId(existing.getFirst().config()).map(id::equals).orElse(true)) return;
+            if (existing.isEmpty()) {
+                // A new installation can coexist with a verified active source. Reconnecting an ended
+                // account still needs proof of that account, even if the login has since been reused.
+                if (earlier.stream()
+                        .anyMatch(row -> row.active() && accountId(row.config()).isPresent())) return;
+                if (earlier.stream()
+                        .anyMatch(row ->
+                                accountId(row.config()).filter(id::equals).isPresent())) return;
+            }
+        }
         String expected = accounts.providerAccount(workspaceId).orElseThrow().accountLogin();
-        boolean same = earlier.stream()
-                .flatMap(connection -> accountId(connection.config()).stream())
-                .findFirst()
-                .map(stored -> stored.equals(installation.accountId()))
-                .orElseGet(() -> expected.equalsIgnoreCase(installation.accountLogin()));
-        if (same) return;
         throw new ConnectRefusedException(
                 ConnectFailure.OTHER_ACCOUNT,
                 "This workspace was connected to the GitHub account " + expected + " before. The app is installed on "
@@ -167,7 +175,7 @@ public class GitHubInstallationBinding {
      * finds no record afterwards. Only the installation that the workspace uses ends a connection. An admin can have
      * disconnected it before, or a newer installation replaced it.
      *
-     * <p>The workspace of the ended connection closes in the same transaction, before a new installation can reopen it.
+     * <p>When its last source ends, the workspace closes in the same transaction.
      * It keeps all its data, and an owner can still delete it.
      */
     @Transactional
@@ -182,7 +190,7 @@ public class GitHubInstallationBinding {
                         "PROVIDER_UNINSTALLED",
                         "provider-uninstall-github-" + installationId,
                         "GitHub reported the installation was deleted"));
-        ended.ifPresent(workspaceId -> {
+        ended.filter(workspaceId -> !connections.hasActiveSource(workspaceId)).ifPresent(workspaceId -> {
             accountWorkspaces.close(workspaceId);
             log.info(
                     "Closed workspace after vendor-side uninstall: workspaceId={}, installationId={}",
@@ -204,11 +212,10 @@ public class GitHubInstallationBinding {
     public void reportSuspension(long installationId, boolean suspended) {
         appTokens.forget(installationId);
         lockKnownWorkspace(installationId)
-                .ifPresent(workspace -> connections
-                        .findActive(workspace.id(), IntegrationKind.GITHUB)
+                .ifPresent(workspace -> connections.active(workspace.id(), IntegrationKind.GITHUB).stream()
                         .filter(connection -> Long.toString(installationId)
                                 .equals(connection.config().providerAccountId()))
-                        .ifPresent(connection -> recorder.report(
+                        .forEach(connection -> recorder.report(
                                 connection.id(),
                                 workspace.id(),
                                 ConnectionProblemType.PROVIDER_SUSPENDED,
@@ -241,7 +248,7 @@ public class GitHubInstallationBinding {
         boolean usesToken = false;
         if (accountId != null && accountType == GitHubAccountType.ORGANIZATION) {
             var holder = installedAccounts
-                    .findHolder(accountOf(accountId, accountLogin, accountType, null), IntegrationKind.GITHUB)
+                    .findHolder(accountOf(accountId, accountLogin, accountType, null, null), IntegrationKind.GITHUB)
                     .orElse(null);
             if (holder != null
                     && (holder.workspace().purged() || holder.workspace().beingDeleted())) {
@@ -389,19 +396,34 @@ public class GitHubInstallationBinding {
     }
 
     private InstalledAccounts.Installation installationOf(InstallationData installation) {
+        var config = new GitHubAppConfig(installation.installationId(), appTokens.appId(), null);
+        String login = installation.accountLogin();
+        String management = login == null || installation.accountId() == null
+                ? null
+                : config.managementUrl(
+                        installation.accountType() == GitHubAccountType.ORGANIZATION
+                                ? AccountType.ORG
+                                : AccountType.USER,
+                        login,
+                        installation.managementUrl());
         return new InstalledAccounts.Installation(
                 installation.installationId(),
-                new GitHubAppConfig(installation.installationId(), appTokens.appId(), null),
+                config,
                 accountOf(
                         installation.accountId(),
                         installation.accountLogin(),
                         installation.accountType(),
-                        installation.avatarUrl()),
+                        installation.avatarUrl(),
+                        management),
                 installation.repositories());
     }
 
     private InstalledAccount accountOf(
-            @Nullable Long id, @Nullable String login, GitHubAccountType type, @Nullable String avatarUrl) {
+            @Nullable Long id,
+            @Nullable String login,
+            GitHubAccountType type,
+            @Nullable String avatarUrl,
+            @Nullable String managementUrl) {
         return new InstalledAccount(
                 gitHubInstallations.gitHubProviderId(),
                 id,
@@ -410,7 +432,8 @@ public class GitHubInstallationBinding {
                     case ORGANIZATION -> InstalledAccount.Type.ORGANIZATION;
                     case USER -> InstalledAccount.Type.USER;
                 },
-                avatarUrl);
+                avatarUrl,
+                managementUrl);
     }
 
     private void recordWaiting(InstallationData installation) {

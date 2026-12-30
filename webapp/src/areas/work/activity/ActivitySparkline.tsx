@@ -1,9 +1,8 @@
-import { cn } from "cn";
 import type { ActivitySparklineWeek } from "@/api/types.gen";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
+import { count } from "@/integrations/items/phrasing";
 import { contributionWeekRows } from "./activity-tally";
-import { ACTIVITY_TONES } from "./activity-tones";
 
 export interface ActivitySparklineProps {
 	/** The weeks with contributions; the server leaves out a week without any. */
@@ -19,13 +18,12 @@ const INSET = 1.5;
 
 /**
  * Contributions per week over the period, on the row's own scale from zero: the shape of a person's
- * work, never a comparison with the next row. It takes the provider's accent, because a grey line
- * reads as disabled, and the accent drains with the rest of a stale row. A plain SVG, because a chart
+ * work, never a comparison with the next row. A plain SVG, because a chart
  * library per row of a table of hundreds costs far more than the line it draws. Its words say the
  * busiest week.
  */
 export function ActivitySparkline({ weeks, span }: ActivitySparklineProps) {
-	const values = contributionWeekRows(weeks, span).map(({ count }) => count);
+	const values = contributionWeekRows(weeks, span).map(({ count: total }) => total);
 	const peak = Math.max(0, ...values);
 	const step = values.length > 1 ? (WIDTH - 2 * INSET) / (values.length - 1) : 0;
 	const y = (value: number) =>
@@ -38,7 +36,7 @@ export function ActivitySparkline({ weeks, span }: ActivitySparklineProps) {
 	const label =
 		peak === 0
 			? "No contributions"
-			: `Busiest week: ${peak} ${peak === 1 ? "contribution" : "contributions"}`;
+			: `Busiest week: ${count(peak, { one: "contribution", many: "contributions" })}`;
 	return (
 		<Tooltip>
 			<TooltipTrigger
@@ -51,7 +49,7 @@ export function ActivitySparkline({ weeks, span }: ActivitySparklineProps) {
 					viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
 					width={WIDTH}
 					height={HEIGHT}
-					className={cn("overflow-visible", ACTIVITY_TONES.accent.text)}
+					className="overflow-visible text-chart-3"
 				>
 					<polyline
 						points={line}

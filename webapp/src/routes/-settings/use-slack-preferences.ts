@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { loginProvider } from "@/integrations/login";
 
 import {
 	getSlackUserPreferencesOptions,
@@ -183,10 +184,11 @@ export function useSlackPreferences(returnTo: string): SlackPreferencesSectionPr
 		}) > 0;
 
 	const slackProvider = identityProvidersQuery.data?.find(
-		(provider) => provider.providerType?.toUpperCase() === "SLACK",
+		(provider) =>
+			loginProvider(provider.providerType).slackSettings && hasText(provider.registrationId),
 	);
 	const slackIdentity = linkedIdentitiesQuery.data?.find(
-		(identity) => identity.providerType.toUpperCase() === "SLACK",
+		(identity) => loginProvider(identity.providerType).slackSettings,
 	);
 	const slackPreferencesQuery = useQuery({
 		...getSlackUserPreferencesOptions({}),

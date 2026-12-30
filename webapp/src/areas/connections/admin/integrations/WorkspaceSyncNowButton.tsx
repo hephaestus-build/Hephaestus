@@ -54,6 +54,9 @@ export function WorkspaceSyncNowButton({
 			text = "Checking…";
 		}
 		announcement = `${jobTypeLabel(activeJob.type)} stopping`;
+	} else if (activeJob?.status === "PENDING" && !waitsToContinue(activeJob)) {
+		text = "Queued";
+		announcement = `${jobTypeLabel(activeJob.type)} queued`;
 	} else if (activeJob != null) {
 		const waits = waitsToContinue(activeJob);
 		text = waits ? "Waiting to continue…" : "Syncing…";

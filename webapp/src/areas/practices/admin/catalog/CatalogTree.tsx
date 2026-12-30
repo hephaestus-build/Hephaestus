@@ -1,4 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
+import type { CatalogWorkType } from "@/areas/practices/admin/practice-editor/constants";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import {
@@ -25,7 +26,7 @@ import {
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
@@ -50,6 +51,7 @@ const REVIEWED_BY_BADGE = {
 } as const satisfies Record<CatalogPractice["definition"]["reviewedBy"]["by"], string | undefined>;
 
 export interface CatalogTreeProps {
+	itemTypes?: readonly CatalogWorkType[];
 	groups: readonly CatalogGroup[];
 	practices: readonly CatalogPractice[];
 	visibleGroupSlugs: ReadonlySet<string>;
@@ -67,6 +69,7 @@ export interface CatalogTreeProps {
 }
 
 export function CatalogTree({
+	itemTypes,
 	groups,
 	practices,
 	visibleGroupSlugs,
@@ -138,7 +141,12 @@ export function CatalogTree({
 					onExclude={onExcludeGroup}
 				/>
 			)}
-			renderEntryContent={(entry) => <PracticeDetails entry={entry} />}
+			renderEntryContent={(entry) => (
+				<PracticeDetails
+					entry={entry}
+					itemType={itemTypes?.find((type) => type.kind === entry.practice.kind)}
+				/>
+			)}
 			renderEntryActions={(entry, move) => (
 				<PracticeActions
 					entry={entry}
@@ -242,7 +250,7 @@ function GroupActions({
 	);
 }
 
-function PracticeDetails({ entry }: { entry: TreePractice }) {
+function PracticeDetails({ entry, itemType }: { entry: TreePractice; itemType?: CatalogWorkType }) {
 	const { practice } = entry;
 	const parentUnavailable =
 		hasText(entry.missingGroupSlug) || (!practice.excluded && !practice.offered);
@@ -258,7 +266,7 @@ function PracticeDetails({ entry }: { entry: TreePractice }) {
 				</DetailStackLink>
 			</ItemTitle>
 			<ItemDescription className="flex flex-wrap items-center gap-1.5">
-				<span>{itemKindLabel(practice.kind)}</span>
+				<WorkTypeLabel itemKind={practice.kind} events={itemType?.events} />
 				{reviewedBy !== undefined && <Badge variant="outline">{reviewedBy}</Badge>}
 				{hasText(practice.blockedReason) && (
 					<span className="wrap-anywhere">{practice.blockedReason}</span>

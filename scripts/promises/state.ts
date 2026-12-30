@@ -156,12 +156,15 @@ export async function teamWorkspace(
 		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
 		[slug, `${gitlab}/${slug}`, native, providerId],
 	);
-	await query("UPDATE workspace SET organization_id = $2 WHERE id = $1", [id, group]);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
 			gitlab_group_id, config, created_at, updated_at, version)
 		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
 		[id, gitlab, native],
+	);
+	await query(
+		"INSERT INTO workspace_organization (workspace_id, connection_id, organization_id) VALUES ($1, $2, $3)",
+		[id, connectionId, group],
 	);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
@@ -171,13 +174,13 @@ export async function teamWorkspace(
 		[`${gitlab}/${project}`, project, native, providerId],
 	);
 	await query(
-		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, native_id, generated_paths)
-		VALUES ($1, $2, $3, '[]'::jsonb)`,
-		[project, id, native],
+		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths)
+		VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)`,
+		[project, id, connectionId, providerId, native],
 	);
 	const repositoryId = await insert(
-		"INSERT INTO item (workspace_id, kind, source_id) VALUES ($1, 'scm.repository', $2)",
-		[id, mirrored],
+		"INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool) VALUES ($1, 'scm.repository', $2, $3, 'GITLAB')",
+		[id, mirrored, connectionId],
 	);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
@@ -212,13 +215,14 @@ export async function listedReaders({
 		`UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
 			proof_reason = 'READERS_LISTED', readers_synced_at = now(),
 			proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
-		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id AND m.workspace_id = $1`,
+		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id
+			AND source.connection_id = m.connection_id AND source.provider_id = m.provider_id AND m.workspace_id = $1`,
 		[id],
 	);
 	await query(
 		`INSERT INTO resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
 		SELECT m.workspace_id, m.id, source.provider_id, reader
-		FROM repository_to_monitor m JOIN workspace_source_provider source ON source.workspace_id = m.workspace_id
+		FROM repository_to_monitor m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
 		WHERE m.workspace_id = $1`,
 		[id, people.map((reader) => reader.id)],
@@ -328,12 +332,15 @@ export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> 
 
 /** The workspace now gets its work through this installation of the GitHub App, not from GitLab. */
 export async function useGitHubApp(workspace: TeamWorkspace, installation: number): Promise<void> {
+	await query("UPDATE connection SET state = 'DISCONNECTED' WHERE id = $1", [
+		workspace.connectionId,
+	]);
 	await query(
-		`UPDATE connection SET kind = 'GITHUB', server_url = 'https://github.com', origin = 'https://github.com',
-			gitlab_group_id = NULL, github_app_id = 1, github_installation_id = $2,
-			config = '{"mode":"GITHUB_APP"}'::jsonb
-		WHERE id = $1`,
-		[workspace.connectionId, installation],
+		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
+			github_app_id, github_installation_id, config, created_at, updated_at, version)
+		VALUES ($1, 'GITHUB', $2::bigint::text, 'ACTIVE', 'https://github.com', 'https://github.com',
+			1, $2::bigint, '{"mode":"GITHUB_APP"}'::jsonb, now(), now(), 0)`,
+		[workspace.id, installation],
 	);
 }
 
@@ -380,8 +387,8 @@ export async function openMergeRequest(
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
 	const itemId = await insert(
-		"INSERT INTO item (workspace_id, kind, parent_id, source_id) VALUES ($1, 'scm.pull_request', $2, $3)",
-		[workspace.id, workspace.repositoryId, work?.id],
+		"INSERT INTO item (workspace_id, kind, parent_id, source_id, connection_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, $4, 'GITLAB')",
+		[workspace.id, workspace.repositoryId, work?.id, workspace.connectionId],
 	);
 	return {
 		itemId,
@@ -612,8 +619,9 @@ export async function teamAtProvider(
 	const native = String(400_000_000 + Number(workspace.id));
 	const id = await insert(
 		`INSERT INTO team (name, slug, organization_id, privacy, native_id, provider_id, created_at, updated_at)
-		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace WHERE id = $4`,
-		[name, native, workspace.providerId, workspace.id],
+		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace_organization
+		WHERE workspace_id = $4 AND connection_id = $5`,
+		[name, native, workspace.providerId, workspace.id, workspace.connectionId],
 	);
 	const [repository] = await query("SELECT source_id FROM item WHERE id = $1", [
 		workspace.repositoryId,

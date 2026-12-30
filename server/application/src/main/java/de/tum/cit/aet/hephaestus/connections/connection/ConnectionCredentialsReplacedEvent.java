@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +16,6 @@ import org.jspecify.annotations.Nullable;
 public record ConnectionCredentialsReplacedEvent(
         long connectionId,
         long workspaceId,
-        IntegrationKind kind,
+        @ContentFree IntegrationKind kind,
         @Nullable ConnectionProblemType endedProblem,
         @Nullable Instant replacedAt) {}

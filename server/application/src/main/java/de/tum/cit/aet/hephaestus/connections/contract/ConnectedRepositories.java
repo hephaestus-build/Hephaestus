@@ -21,13 +21,13 @@ public interface ConnectedRepositories {
     boolean isExcluded(String nameWithOwner, @Nullable Long nativeId);
 
     /** Also a repository that the provider reported as missing. */
-    Set<Long> followedIds(long workspaceId);
+    Set<Long> followedIds(long workspaceId, long connectionId);
 
     /** The names of those that the workspace follows, in order. An ID that it does not follow has no name here. */
-    List<String> names(long workspaceId, Set<Long> ids);
+    List<String> names(long workspaceId, long connectionId, Set<Long> ids);
 
     /** The followed repositories without those that the provider reported as missing. */
-    Set<Long> reachableIds(long workspaceId);
+    Set<Long> reachableIds(long workspaceId, long connectionId);
 
     /**
      * The workspaces that follow the repository with exactly this name, if the instance's repository filter allows it.
@@ -60,5 +60,6 @@ public interface ConnectedRepositories {
      * @param selection which repositories to follow. For {@code ALL}, a sync finds them
      * @param first the repositories to follow from the start, empty for {@code ALL}
      */
-    void followFirst(long workspaceId, RepositorySelection selection, List<SelectedRepository> first);
+    void followFirst(
+            long workspaceId, long connectionId, RepositorySelection selection, List<SelectedRepository> first);
 }

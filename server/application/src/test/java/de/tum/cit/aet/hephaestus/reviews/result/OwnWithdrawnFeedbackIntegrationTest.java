@@ -80,6 +80,8 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        Mockito.when(evidenceAuthorization.asOneRead(ArgumentMatchers.anyLong(), ArgumentMatchers.any()))
+                .thenCallRealMethod();
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenAnswer(i -> {

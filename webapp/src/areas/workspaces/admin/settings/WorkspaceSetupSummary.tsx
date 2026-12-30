@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
+import { integrationRoute } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { Section } from "@/components/patterns/page/Section";
+import { ItemReference, ItemScope, useRefScope } from "@/integrations/items/ItemReference";
+import { refKey, describeText } from "@/integrations/items/ladder";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -20,7 +24,6 @@ import type { PanelState } from "@/lib/panel-state";
 import {
 	type WorkspaceSetupFacts,
 	type WorkspaceSetupRow,
-	type WorkspaceSetupRowId,
 	workspaceSetupRows,
 } from "./workspace-setup";
 
@@ -32,21 +35,16 @@ export interface WorkspaceSetupSummaryProps {
 }
 
 /** The page that changes each fact. */
-function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
+function rowLink({ id, reference }: WorkspaceSetupRow, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
-		case "channels": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={params} />;
-		}
-		case "collections": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={params} />;
-		}
-		case "boards":
 		case "sources": {
-			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
-		}
-		case "repositories": {
-			return <Link to="/w/$workspaceSlug/admin/integrations/scm" params={params} />;
+			return (
+				<Link
+					to={integrationRoute(reference) ?? "/w/$workspaceSlug/admin/integrations"}
+					params={params}
+				/>
+			);
 		}
 		case "practiceReviews": {
 			return (
@@ -81,6 +79,8 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 /** Links each setup step to its settings. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
 	const id = useId();
+	const peers =
+		state.status === "ready" ? (state.facts.sources?.map((source) => source.reference) ?? []) : [];
 	return (
 		<Section size="lg" title="Setup summary" id={id}>
 			{state.status === "error" ? (
@@ -97,13 +97,23 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
 				>
-					{state.status === "loading"
-						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
-								<SetupRowSkeleton key={index} />
-							))
-						: workspaceSetupRows(state.facts).map((setupRow) => (
-								<SetupRow key={setupRow.id} row={setupRow} workspaceSlug={workspaceSlug} />
+					{state.status === "loading" ? (
+						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)
+					) : (
+						<ItemScope items={peers}>
+							{workspaceSetupRows(state.facts).map((setupRow, index) => (
+								<SetupRow
+									key={
+										setupRow.reference && isVisibleReference(setupRow.reference)
+											? refKey(setupRow.reference)
+											: `${setupRow.id}-${index}`
+									}
+									row={setupRow}
+									workspaceSlug={workspaceSlug}
+								/>
 							))}
+						</ItemScope>
+					)}
 				</ItemGroup>
 			)}
 		</Section>
@@ -113,6 +123,10 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 const SETUP_ROW_COUNT = 6;
 
 function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlug: string }) {
+	const scope = useRefScope();
+	const label = row.reference
+		? [describeText(row.reference, "named", undefined, scope), row.title].filter(Boolean).join(" ")
+		: undefined;
 	const summaryId = useId();
 	const statusId = useId();
 	return (
@@ -120,10 +134,15 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, workspaceSlug)}
-						className="inline-flex min-h-6 items-center"
+						render={rowLink(row, workspaceSlug)}
+						aria-label={label}
+						className="inline-flex min-h-6 flex-wrap items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
+						{row.reference && (
+							<ItemReference to={row.reference} level="named" interactive={false} />
+						)}
+						{row.reference && row.title && " "}
 						{row.title}
 					</InlineLink>
 				</ItemTitle>

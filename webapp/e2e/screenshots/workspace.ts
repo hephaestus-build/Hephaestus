@@ -392,7 +392,19 @@ const membership = (role: WorkspaceMembership["role"]) =>
 			id: String(alex.id),
 			status: "ACTIVE",
 			displayName: alex.name,
-			identities: [{ provider: "GITHUB", login: alex.login, displayName: alex.name }],
+			identities: [
+				{
+					reference: {
+						availability: "AVAILABLE",
+						kind: "account",
+						id: "alex",
+						origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+						noun: { one: "account", many: "accounts" },
+						title: alex.name,
+						nativeLabel: alex.login,
+					},
+				},
+			],
 		},
 		joinedAt: daysAgo(120),
 	});
@@ -438,6 +450,9 @@ const consent: ConsentStatus = {
 	participateInResearch: false,
 };
 const workspaceDetail: Wire<Workspace> = {
+	hasScmIdentity: true,
+	ownActivitySources: ["GITHUB/cloud", "GITLAB/orbit"],
+	hasRoster: true,
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
@@ -463,6 +478,9 @@ export const thesisWorkOptions: WorkOptions = {
 			part: { one: "section", many: "sections" },
 			roles: ["AUTHOR"],
 			onWork: [],
+			peopleRoles: [],
+			sources: [],
+			group: "Work",
 			events: [
 				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
 				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
@@ -472,14 +490,49 @@ export const thesisWorkOptions: WorkOptions = {
 	],
 };
 
+const practiceOptions = {
+	...mockPracticeDefinitionOptions,
+	itemTypes: [
+		...mockPracticeDefinitionOptions.itemTypes,
+		{
+			kind: "scm.pull_request_review",
+			label: "Pull request review",
+			aboutRoles: ["AUTHOR"],
+			events: [],
+			readSources: [],
+			reviewOnStateDimensions: [],
+			scanSupported: false,
+			feedbackOnWork: false,
+			scanItemKinds: [],
+			applicabilityClauses: [],
+			applicabilitySources: [],
+		},
+	],
+};
+
 export const orbitWorkOptions: WorkOptions = {
 	kinds: [
+		{
+			kind: "scm.pull_request_review",
+			provider: "GITHUB",
+			name: { one: "pull request review", many: "pull request reviews" },
+			part: { one: "file", many: "files" },
+			roles: ["AUTHOR"],
+			group: "Code",
+			sources: [],
+			peopleRoles: ["AUTHOR"],
+			onWork: [],
+			events: [],
+		},
 		{
 			kind: "scm.pull_request",
 			provider: "GITHUB",
 			name: { one: "pull request", many: "pull requests" },
 			part: { one: "file", many: "files" },
 			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+			group: "Code",
+			sources: [],
+			peopleRoles: [],
 			onWork: ["SUMMARY", "LINE_NOTE"],
 			events: mockPracticeDefinitionOptions.itemTypes
 				.filter((item) => item.kind === "scm.pull_request")
@@ -498,6 +551,9 @@ export const orbitWorkOptions: WorkOptions = {
 			part: { one: "message", many: "messages" },
 			roles: ["AUTHOR"],
 			onWork: [],
+			peopleRoles: [],
+			sources: [],
+			group: "Work",
 			events: [
 				{
 					key: "chat.thread.settled",
@@ -519,6 +575,14 @@ const integrations: IntegrationCatalogEntry[] = [
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		scope: { one: "repository", many: "repositories" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "GITHUB/cloud",
+			title: "GitHub",
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "GITHUB",
 	},
 	{
@@ -527,6 +591,14 @@ const integrations: IntegrationCatalogEntry[] = [
 		credentialsStored: false,
 		displayName: "Slack",
 		scope: { one: "channel", many: "channels" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "SLACK/cloud",
+			title: "Slack",
+			origin: { provider: "SLACK", name: "Slack", sourceKey: "SLACK/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "SLACK",
 	},
 	{
@@ -535,11 +607,27 @@ const integrations: IntegrationCatalogEntry[] = [
 		credentialsStored: false,
 		displayName: "Outline",
 		scope: { one: "collection", many: "collections" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "OUTLINE/cloud",
+			title: "Outline",
+			origin: { provider: "OUTLINE", name: "Outline", sourceKey: "OUTLINE/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "OUTLINE",
 	},
 ];
 
 const githubSync: Wire<ConnectionSyncStatus> = {
+	reference: {
+		availability: "AVAILABLE",
+		kind: "tool",
+		id: "GITHUB/cloud",
+		title: "GitHub",
+		origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+		noun: { one: "tool", many: "tools" },
+	},
 	connectionId: 1,
 	connectionState: "ACTIVE",
 	kind: "GITHUB",
@@ -680,12 +768,8 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
 	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
-	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practices/definition-options`, () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
+	http.get("*/admin/practice-catalog/definition-options", () => HttpResponse.json(practiceOptions)),
+	http.get(`${ws}/practices/definition-options`, () => HttpResponse.json(practiceOptions)),
 	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
@@ -746,3 +830,84 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			}),
 	),
 ];
+
+/** One GitLab site for the example, or two sites with the same change number for the practice page. */
+export function sourceHandlers(mode: "gitlab" | "mixed") {
+	const gitlab = { provider: "GITLAB", name: "GitLab", sourceKey: "GITLAB/orbit" };
+	const github = { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" };
+	const sites = (mode === "mixed" ? [github, gitlab] : [gitlab]).map((origin) => ({
+		availability: "AVAILABLE" as const,
+		id: origin.sourceKey,
+		kind: "site",
+		noun: { one: "site", many: "sites" },
+		title: origin.name,
+		origin,
+	}));
+	const merge = { one: "merge request", many: "merge requests" };
+	const options: WorkOptions = {
+		kinds: orbitWorkOptions.kinds.flatMap((option) => {
+			if (option.provider !== "GITHUB") {
+				return [option];
+			}
+			const name =
+				option.kind === "scm.pull_request"
+					? merge
+					: { one: "merge request review", many: "merge request reviews" };
+			return sites.map((site) => ({
+				...option,
+				provider: site.origin.provider,
+				sources: [site],
+				name: site.origin === github ? option.name : name,
+			}));
+		}),
+	};
+	const sources = [
+		http.get("*/workspaces", () => HttpResponse.json([{ ...workspace, sites }])),
+		http.get(ws, () =>
+			HttpResponse.json({
+				...workspaceDetail,
+				providerType: mode === "gitlab" ? "GITLAB" : undefined,
+			}),
+		),
+		http.get(`${ws}/work-options`, () => HttpResponse.json(options)),
+	];
+	if (mode === "gitlab") {
+		return sources;
+	}
+	const change: Wire<ItemRef> = {
+		id: "mr-219",
+		kind: "scm.pull_request",
+		reference: {
+			availability: "AVAILABLE",
+			id: "mr-219",
+			kind: "scm.pull_request",
+			path: "orbit-labs/dashboard",
+			nativeLabel: "!219",
+			origin: gitlab,
+			noun: merge,
+			title: "Show queue depth in the dashboard",
+			url: "https://gitlab.example.com/orbit-labs/dashboard/-/merge_requests/219",
+		},
+	};
+	const cards = practiceFeedback.map((card) =>
+		card.id === story.feedback.verify.id
+			? {
+					...card,
+					body: "Neither description tells a reviewer how to check the change.",
+					evidence: card.evidence.map((piece) =>
+						piece.item.id === metrics.id
+							? {
+									...piece,
+									item: change,
+									summary: "The description does not say how to check the queue depth.",
+								}
+							: piece,
+					),
+				}
+			: card,
+	);
+	return [
+		...sources,
+		http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(cards)),
+	];
+}

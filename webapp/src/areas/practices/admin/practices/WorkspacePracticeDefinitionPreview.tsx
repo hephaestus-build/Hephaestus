@@ -4,6 +4,7 @@ import type {
 	PracticeDefinitionOptions,
 	WorkflowPackage,
 } from "@/api/types.gen";
+import { readSourceContent } from "@/areas/practices/admin/practice-editor/read-source-content";
 import {
 	appliesWhenLines,
 	readSourceLabel,
@@ -16,7 +17,6 @@ import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/Pract
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -33,6 +33,7 @@ import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/c
 import { CopyButton } from "@/components/ui/copy-button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Separator } from "@/components/ui/separator";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
 export interface WorkspacePracticeDefinitionPreviewProps {
@@ -128,7 +129,7 @@ export function WorkspacePracticeDefinitionPreview({
 			<section aria-label="Review settings">
 				<DescriptionList>
 					<DescriptionListRow label="Reviews">
-						<WorkTypeLabel itemKind={kind} />
+						<WorkTypeLabel itemKind={kind} events={itemType?.events} />
 					</DescriptionListRow>
 					<DescriptionListRow label="Review on">
 						<Lines lines={reviewOnLines(definition.reviewOn, itemType)} />
@@ -142,12 +143,16 @@ export function WorkspacePracticeDefinitionPreview({
 					</DescriptionListRow>
 					{definition.reads.sources.length > 0 && (
 						<DescriptionListRow label="Reads">
-							<Lines
-								lines={definition.reads.sources.map(
-									({ source, need }) =>
-										`${readSourceLabel(source, itemType)} (${READ_NEED_LABELS[need]})`,
-								)}
-							/>
+							<ul className="space-y-0.5">
+								{definition.reads.sources.map(({ source, need }) => (
+									<li key={source}>
+										{readSourceContent({
+											source,
+											label: `${readSourceLabel(source, itemType)} (${READ_NEED_LABELS[need]})`,
+										})}
+									</li>
+								))}
+							</ul>
 						</DescriptionListRow>
 					)}
 					{hasScript && <DescriptionListRow label="Script">Practice script</DescriptionListRow>}

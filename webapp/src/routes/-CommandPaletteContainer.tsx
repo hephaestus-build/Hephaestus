@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { type RegisteredRouter, linkOptions, useNavigate } from "@tanstack/react-router";
 
 import {
+	listMyReviewsOptions,
 	getOwnPracticeStandingsOptions,
-	getRepositoriesToMonitorOptions,
+	getActivityFacetsOptions,
+	getIntegrationCatalogOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { activitySources } from "@/areas/work/activity/activity-source";
+import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -19,11 +23,16 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
+import { formatDateTime } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface CommandPaletteContainerProps {
 	open: boolean;
@@ -69,24 +78,49 @@ export default function CommandPaletteContainer({
 	const workspaceSlug = chromeWorkspace?.workspaceSlug ?? "";
 	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
-	const providerType = chromeWorkspace?.providerType;
+	const sites = activitySources(chromeWorkspace?.sites ?? []);
+	const searchCode = open && workspaceAdmin && sites.length > 0;
 
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
 	const path = { path: { workspaceSlug } };
+	const { detailLink } = useDetailDestination(workspaceSlug);
+	const showReviews =
+		open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled;
+	const reviews = useQuery({
+		...listMyReviewsOptions({ ...path, query: { size: 20 } }),
+		enabled: showReviews,
+		gcTime: 0,
+		staleTime: 0,
+		retry: false,
+	});
 	const practices = useQuery({
 		...getOwnPracticeStandingsOptions(path),
-		enabled: open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled,
+		enabled: showReviews,
 	});
 	const practiceSettings = useQuery({
 		...listPracticesOptions(path),
 		enabled: open && workspaceAdmin,
 	});
-	const repositories = useQuery({
-		...getRepositoriesToMonitorOptions(path),
-		enabled: open && workspaceAdmin && (providerType === "GITHUB" || providerType === "GITLAB"),
+	const facetsOptions = getActivityFacetsOptions(path);
+	const facets = useQuery({ ...facetsOptions, enabled: searchCode });
+	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
+	const catalogOptions = getIntegrationCatalogOptions(path);
+	const catalog = useQuery({ ...catalogOptions, enabled: searchCode });
+	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
+	// A path alone can open the wrong connection. Match the opaque source key before building the link.
+	const sources = sites.flatMap((site) => {
+		const matches = catalog.data?.filter(
+			(entry) =>
+				entry.connectionState === "ACTIVE" &&
+				isAvailableReference(entry.reference) &&
+				entry.reference.origin.sourceKey === site.sourceKey &&
+				entry.reference.origin.provider === site.provider,
+		);
+		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
+		return connectionId === undefined ? [] : [{ ...site, connectionId }];
 	});
-
+	const codeFailed = searchCode && (facets.isError || catalog.isError);
 	const named =
 		chromeWorkspace === undefined
 			? []
@@ -102,12 +136,40 @@ export default function CommandPaletteContainer({
 						name: currentVersion.name ?? slug,
 						level: practiceFormLevel(slug),
 					})),
-					repositories: repositories.data,
+					sources,
+					repositoryMark: (reference) => (
+						<ItemReference to={reference} level="mark" interactive={false} />
+					),
+					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
+	const reviewLinks = new Map<string, ReturnType<typeof detailLink>>();
+	if (showReviews && reviews.isSuccess && !reviews.isFetching) {
+		for (const review of reviews.data.content) {
+			if (!isAvailableReference(review.reference)) {
+				continue;
+			}
+			const id = `review:${workspaceSlug}:${review.reviewId}`;
+			const link = linkOptions({
+				to: "/w/$workspaceSlug/reviews/$reviewId",
+				params: { workspaceSlug, reviewId: review.reviewId },
+			});
+			reviewLinks.set(id, detailLink(link));
+			named.push({
+				kind: "data-page",
+				group: "My reviews",
+				id,
+				label: `${refText(review.reference, "named")} · ${formatDateTime(review.createdAt)}`,
+				keywords: ["review", review.reviewId],
+				mark: <ItemReference to={review.reference} level="mark" interactive={false} />,
+				link,
+			});
+		}
+	}
 	const failed: DataPageGroup[] = [
+		...(reviews.isError ? (["My reviews"] as const) : []),
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
-		...(repositories.isError ? (["Repositories"] as const) : []),
+		...(codeFailed ? (["Source control"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.
@@ -127,7 +189,12 @@ export default function CommandPaletteContainer({
 			recordRecentPage(accountId, entry.id);
 		}
 		if (entry.kind === "data-page") {
-			void navigate(entry.link);
+			const review = reviewLinks.get(entry.id);
+			if (review) {
+				void navigate<RegisteredRouter, string, string, string, string>(review);
+			} else {
+				void navigate(entry.link);
+			}
 		} else {
 			run(entry);
 		}
@@ -139,7 +206,7 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[practices, practiceSettings, repositories].some(
+			dataPagesLoading={[reviews, practices, practiceSettings, facets, catalog].some(
 				(query) => query.isLoading,
 			)}
 			dataPagesFailed={failed}

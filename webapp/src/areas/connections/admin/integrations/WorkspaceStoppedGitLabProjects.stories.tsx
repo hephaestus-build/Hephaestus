@@ -35,14 +35,17 @@ async function openRemove(canvas: StoryContext["canvas"], nameWithOwner: string)
 	await userEvent.click(
 		canvas.getByRole("button", { name: `Remove synced work from ${nameWithOwner}` }),
 	);
-	return screen.findByRole("alertdialog", { name: `Remove the synced work of ${nameWithOwner}?` });
+	return screen.findByRole("alertdialog", {
+		name: (name) =>
+			name.replace(/ +\?$/u, "?") === `Remove the synced work of GitLab ${nameWithOwner}?`,
+	});
 }
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list", { name: "Stopped projects" });
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-		canvas.getByText(/add it under Manage repositories with its current path/iu);
+		canvas.getByText(/add it under Manage projects with its current path/iu);
 	},
 });
 
@@ -92,7 +95,7 @@ export const RemovePending = meta.story({
 		await userEvent.keyboard("{Escape}");
 		await expectSettledVisible(
 			await screen.findByRole("alertdialog", {
-				name: "Remove the synced work of acme/platform/api?",
+				name: /Remove the synced work of GitLab acme\/platform\/api\s*\?/u,
 			}),
 		);
 	},

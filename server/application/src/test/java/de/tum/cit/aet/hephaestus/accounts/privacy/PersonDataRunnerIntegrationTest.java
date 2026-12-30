@@ -418,14 +418,14 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))
                 .getId());
         jdbc.update(
-                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'C1','1.0','1.0','1.0',1,'{}')",
+                "INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'T1','C1','1.0','1.0','1.0',1,'{}')",
                 workspaceId);
         insertMessage(subject, "1.0");
         var late = new Step("late");
         late.afterFirstErase = () -> {
             insertMessage(subject, "2.0");
             jdbc.update(
-                    "UPDATE slack_thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_channel_id='C1'",
+                    "UPDATE slack_thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                     workspaceId);
         };
         var erasure = service(
@@ -444,7 +444,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack_thread WHERE workspace_id=? AND slack_channel_id='C1'",
+                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack_thread WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                         Boolean.class,
                         workspaceId))
                 .isTrue();

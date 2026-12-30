@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 
@@ -15,7 +16,12 @@ const meta = preview.meta({
 	args: {
 		team: {
 			id: 1,
-			name: "Platform Team",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "team",
+				id: "1",
+				title: "Platform Team",
+			}),
 			hidden: false,
 			membershipCount: 1,
 			repoPermissionCount: 0,
@@ -24,36 +30,46 @@ const meta = preview.meta({
 				{
 					id: 10,
 					login: "alice",
-					name: "Alice",
-					avatarUrl: "",
-					htmlUrl: "https://github.com/alice",
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "person",
+						id: "10",
+						nativeLabel: "alice",
+						title: "Alice",
+						url: "https://github.com/alice",
+					}),
 				},
 			],
 			repositories: [
 				{
 					id: 101,
-					name: "repo",
-					nameWithOwner: "org/repo",
-					htmlUrl: "https://github.com/org/repo",
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "scm.repository",
+						id: "101",
+						title: "org/repo",
+						url: "https://github.com/org/repo",
+					}),
 					hiddenFromContributions: false,
 				},
 			],
 			labels: [],
 		} satisfies TeamInfo,
-		memberCount: 1,
 	},
 });
 
 export const Default = meta.story({
 	args: {
 		onToggleVisibility: fn(),
-		getCatalogLabels: () => [],
 		children: <div className="text-sm text-muted-foreground">Repositories/children slot</div>,
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: "Hide Platform Team from workspace activity" }),
-		).toHaveAttribute("data-agent-confirm", "Hides or shows Platform Team in workspace activity.");
+			canvas.getByRole("button", { name: "Hide Platform Team · GitHub from workspace activity" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Hides or shows Platform Team · GitHub in workspace activity.",
+		);
 	},
 });
 
@@ -61,17 +77,21 @@ export const Hidden = meta.story({
 	args: {
 		team: {
 			id: 1,
-			name: "Platform Team",
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "team",
+				id: "1",
+				title: "Platform Team",
+			}),
 			hidden: true,
-			membershipCount: 5,
+			membershipCount: 0,
 			repoPermissionCount: 0,
 			slug: "team-1",
 			members: [],
 			repositories: [],
 			labels: [],
 		} satisfies TeamInfo,
-		memberCount: 5,
+
 		onToggleVisibility: fn(),
-		getCatalogLabels: () => [],
 	},
 });

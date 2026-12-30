@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -43,13 +48,18 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -67,8 +77,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.interceptor.BeanFactoryTransactionAttributeSourceAdvisor;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -80,6 +94,15 @@ import tools.jackson.databind.ObjectMapper;
 class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INSTANCE = "https://gitlab.context.example";
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private AccountSummaryQuery accounts;
+
+    @Autowired
+    private ConversationWorkQuery workQuery;
 
     @Autowired
     private MergeReadinessContentSource mergeReadiness;
@@ -485,8 +508,92 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
         JsonNode payload = userContext.buildPayload(workspace.getId(), developer);
 
-        assertThat(payload.path("thisWeek").valueStream().map(JsonNode::asLong)).containsOnly(0L);
-        assertThat(payload.path("lastWeek").valueStream().map(JsonNode::asLong)).containsOnly(0L);
+        assertThat(payload.path("openWork").valueStream().map(JsonNode::asLong)).containsOnly(0L);
+        for (String period : List.of("recentPeriod", "previousPeriod")) {
+            assertThat(payload.path(period)
+                            .valueStream()
+                            .filter(JsonNode::isNumber)
+                            .map(JsonNode::asLong))
+                    .containsOnly(0L);
+        }
+    }
+
+    @Test
+    void shouldCountTwoPullRequestsFromOneAuthorAndGiveTheAgeOfTheOlderPullRequest() {
+        Instant today = Instant.now();
+        Instant monthAgo = today.truncatedTo(ChronoUnit.SECONDS).minus(Duration.ofDays(30));
+        for (int number : List.of(86, 87)) {
+            askForReview(number, number == 86 ? monthAgo : monthAgo.plus(Duration.ofDays(1)), today);
+        }
+
+        JsonNode counts = read(userContext, UserContentSource.OUTPUT_KEY);
+        JsonNode lists = read(workspaceContext, WorkspaceContentSource.OUTPUT_KEY);
+        assertAll(
+                () -> {
+                    assertThat(lists.path("pendingReviewRequests")).hasSize(2);
+                    JsonNode older = lists.path("pendingReviewRequests").get(1);
+                    assertThat(older.path("prCreatedAt").asString()).isEqualTo(monthAgo.toString());
+                    assertThat(older.path("prOpenDays").asInt()).isEqualTo(30);
+                    assertThat(lists.toString()).doesNotContain("waiting", "focusSuggestions");
+                },
+                () -> {
+                    assertThat(counts.at("/openWork/openPullRequestsAwaitingYourReview")
+                                    .asInt())
+                            .isEqualTo(2);
+                    assertThat(counts.toString()).doesNotContain("teammates", "insights");
+                });
+    }
+
+    @Test
+    void shouldReadTheOtherListAfterPostgresAbortsAListQuery() {
+        askForReview(88, yesterday, Instant.now());
+        var work = mock(ConversationWorkQuery.class, delegatesTo(workQuery));
+        var transactions = context.getBean(TransactionTemplate.class);
+        doAnswer(call -> transactions.execute(status -> {
+                    jdbc.queryForObject("SELECT 1 / 0", Integer.class);
+                    return List.of();
+                }))
+                .when(work)
+                .findAssignedOpenIssues(workspace.getId(), accountId(student));
+        var proxy = new ProxyFactory(
+                new WorkspaceContentSource(accounts, context.getBean(Workspaces.class), work, objectMapper));
+        proxy.addAdvisor(context.getBean(BeanFactoryTransactionAttributeSourceAdvisor.class));
+
+        JsonNode lists = read((ContentSource) proxy.getProxy(), WorkspaceContentSource.OUTPUT_KEY);
+
+        assertThat(lists.at("/unavailableLists/assignedIssues").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(lists.has("assignedIssues")).isFalse();
+        assertThat(lists.has("assignedIssuesTruncated")).isFalse();
+        assertThat(lists.path("pendingReviewRequests")
+                        .valueStream()
+                        .map(review -> review.path("prNumber").asInt()))
+                .containsExactly(88);
+    }
+
+    @Test
+    void shouldCountMergesOnEitherSideOfTheRollingBoundaryInANonUtcZone() {
+        var localNow = ZonedDateTime.of(2026, 3, 31, 1, 0, 0, 0, ZoneId.of("Europe/Berlin"));
+        Instant end = localNow.toInstant();
+        Instant boundary = end.minus(Duration.ofDays(7));
+        for (int secondsFromBoundary : List.of(-1, 0, 1)) {
+            PullRequest pr = pullRequest(course, 110 + secondsFromBoundary, student);
+            pr.setCreatedAt(end.minus(Duration.ofDays(10)));
+            pr.setState(PullRequest.State.CLOSED);
+            pr.setMergedAt(boundary.plusSeconds(secondsFromBoundary));
+            pullRequestRepository.save(pr);
+        }
+
+        var source = new UserContentSource(accounts, workQuery, objectMapper, Clock.fixed(end, localNow.getZone()));
+        JsonNode counts = read(source, UserContentSource.OUTPUT_KEY);
+
+        JsonNode recent = counts.path("recentPeriod");
+        assertThat(recent.path("periodStartAt").asString()).isEqualTo("2026-03-23T23:00:00Z");
+        assertThat(recent.path("periodEndAt").asString()).isEqualTo("2026-03-30T23:00:00Z");
+        assertThat(recent.path("mergedAuthoredPullRequests").asInt()).isEqualTo(1);
+        JsonNode previous = counts.path("previousPeriod");
+        assertThat(previous.path("periodStartAt").asString()).isEqualTo("2026-03-16T23:00:00Z");
+        assertThat(previous.path("periodEndAt").asString()).isEqualTo("2026-03-23T23:00:00Z");
+        assertThat(previous.path("mergedAuthoredPullRequests").asInt()).isEqualTo(2);
     }
 
     @Test
@@ -719,7 +826,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
             assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
             assertThat(payload.path("reason").asString()).contains("no linked identity");
         });
-        assertThat(payloads.getFirst().has("thisWeek"))
+        assertThat(payloads.getFirst().has("recentPeriod"))
                 .as("unknown counts are absent, never zero")
                 .isFalse();
     }
@@ -764,6 +871,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void monitor(Workspace target, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(target.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(target.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);
@@ -798,6 +906,15 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 new WorkspaceTeamRepositorySettings(workspace.getId(), teamRepository.save(team), repository);
         settings.setHiddenFromContributions(true);
         teamRepositorySettings.save(settings);
+    }
+
+    private void askForReview(int number, Instant createdAt, Instant observedAt) {
+        PullRequest pr = pullRequest(course, number, tutor);
+        pr.setCreatedAt(createdAt);
+        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
+        reviewers.put(student, RequestedReviewer.ReviewState.UNREVIEWED);
+        pr.replaceRequestedReviewers(reviewers, observedAt);
+        pullRequestRepository.save(pr);
     }
 
     private PullRequest pullRequest(Repository repository, int number, User author) {

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -30,16 +31,17 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup.CommentIds;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -74,6 +76,9 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     private RepositoryRepository repositories;
 
     @Autowired
+    private IssueRepository storedIssues;
+
+    @Autowired
     private PullRequestRepository pullRequests;
 
     @Autowired
@@ -94,6 +99,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     @Autowired
     private FeedbackCopyRepository copies;
 
+    private record Source(long workspaceId, long providerId) {}
+
+    private final Map<Source, Long> sources = new HashMap<>();
+
     private Workspace workspace;
     private Workspace elsewhere;
     private User owner;
@@ -109,14 +118,28 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     @Test
     void shouldFindOnlySummariesOfTheSameIssueAcrossWorkspacesEvenAfterRetraction() {
+        var project = project(ensureGitLabProvider(), 90_002L);
+        var issue = new Issue();
+        issue.setNativeId(44L);
+        issue.setProviderId(project.getProviderId());
+        issue.setRepository(project);
+        issue.setNumber(7);
+        issue.setTitle("An issue");
+        issue.setState(Issue.State.OPEN);
+        issue.setAuthor(owner);
+        issue.setHtmlUrl(project.getHtmlUrl() + "/-/issues/7");
+        issue.setCreatedAt(Instant.now());
+        issue.setUpdatedAt(Instant.now());
+        long issueId = storedIssues.save(issue).getId();
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent =
-                    itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, 42L, null, null));
+            var parent = itemWriter.importRoot(
+                    new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                    source(scope, project));
             var item = itemWriter.upsert(
-                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, 44L, parent.itemId(), null));
+                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, issueId, parent.itemId(), null));
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
-            copy(summary, FeedbackCopyKind.SUMMARY, scope.getWorkspaceSlug(), null);
+            copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
             jdbc.update(
                     "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND owner_id=?",
                     scope.getId(),
@@ -124,23 +147,19 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             copy(
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED),
                     FeedbackCopyKind.LINE_NOTE,
-                    "inline",
+                    "gid://gitlab/Note/987654321",
                     null);
         }
-        var result = reads.measure(() -> issues.findForIssue(44L, ScmItemEvents.ISSUE));
-        assertThat(result.value())
-                .containsExactlyInAnyOrder(
-                        new DeliveredComment(workspace.getWorkspaceSlug(), null),
-                        new DeliveredComment(elsewhere.getWorkspaceSlug(), null));
+        var result = reads.measure(() -> issues.findForIssue(issueId, ScmItemEvents.ISSUE));
+        assertThat(result.value()).containsExactlyInAnyOrder(workspace.getId(), elsewhere.getId());
         assertThat(result.cost().statements()).isEqualTo(2);
-        assertThat(issues.findForIssue(45L, ScmItemEvents.ISSUE)).isEmpty();
+        assertThat(issues.findForIssue(issueId + 1, ScmItemEvents.ISSUE)).isEmpty();
     }
 
     @Test
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
-        var item = itemWriter.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null, null));
+        var item = imported(workspace, work);
         jdbc.update("UPDATE item SET removed_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), item.itemId());
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
@@ -248,8 +267,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             var work = pullRequest(provider, 94_001L, 7);
             var other = pullRequest(provider, 94_002L, 8);
             for (var scope : Set.of(workspace, elsewhere)) {
-                itemWriter.upsert(
-                        new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null, null));
+                imported(scope, work);
             }
             general(work, 101, "Edited command");
             inline(work, 201);
@@ -275,7 +293,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         return DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspace.getId(), key));
     }
 
-    private PullRequest pullRequest(IdentityProvider provider, long nativeId, int number) {
+    private Repository project(IdentityProvider provider, long nativeId) {
         Repository project = new Repository();
         project.setNativeId(nativeId);
         project.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -283,7 +301,11 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         project.setNameWithOwner("team/project-" + nativeId);
         project.setHtmlUrl(provider.getServerUrl() + "/team/project-" + nativeId);
         project.setDefaultBranch("main");
-        project = repositories.save(project);
+        return repositories.save(project);
+    }
+
+    private PullRequest pullRequest(IdentityProvider provider, long nativeId, int number) {
+        Repository project = project(provider, nativeId);
         PullRequest work = new PullRequest();
         work.setNativeId(nativeId);
         work.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -332,9 +354,29 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         inlineComments.save(comment);
     }
 
+    private long source(Workspace scope, Repository project) {
+        return sources.computeIfAbsent(new Source(scope.getId(), project.getProviderId()), key -> {
+            connectActivitySource(
+                    scope, gitProviderRepository.findById(key.providerId()).orElseThrow());
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT connection_id FROM workspace_source_provider WHERE workspace_id=? AND provider_id=?",
+                    Long.class,
+                    key.workspaceId(),
+                    key.providerId()));
+        });
+    }
+
+    private ItemRef imported(Workspace scope, PullRequest work) {
+        var project = work.requireRepository();
+        var parent = itemWriter.importRoot(
+                new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                source(scope, project));
+        return itemWriter.upsert(
+                new ItemRegistration(scope.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), parent.itemId(), null));
+    }
+
     private Feedback save(Workspace scope, PullRequest work, FeedbackState state) {
-        var item = itemWriter.upsert(
-                new ItemRegistration(scope.getId(), new ItemKind("scm.pull_request"), work.getId(), null, null));
+        var item = imported(scope, work);
         return RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, state);
     }
 

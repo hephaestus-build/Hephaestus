@@ -1,0 +1,171 @@
+import {
+	CommentIcon,
+	PencilIcon,
+	LinkIcon,
+	EyeIcon,
+	BugIcon,
+	LightBulbIcon,
+	GitPullRequestIcon,
+	IssueOpenedIcon,
+	RepoIcon,
+	GitBranchIcon,
+	GitCommitIcon,
+	ChecklistIcon,
+	PeopleIcon,
+	CodeReviewIcon,
+	FileCodeIcon,
+	PersonIcon,
+	TagIcon,
+	MilestoneIcon,
+	GitMergeQueueIcon,
+	ProjectIcon,
+	WorkflowIcon,
+	AppsIcon,
+	OrganizationIcon,
+	RocketIcon,
+	ReleaseIcon,
+	IssueTracksIcon,
+	HubotIcon,
+	CommentDiscussionIcon,
+} from "@primer/octicons-react";
+import { createElement, lazy } from "react";
+import { nativeViews, type Glyph, type Artwork } from "@/integrations/define-integration";
+import {
+	checks,
+	suiteChecks,
+	issueReasons,
+	merge,
+	signature,
+	branch,
+	releases,
+	queue,
+	conversation,
+	decisions,
+	deployments,
+	discussion,
+	issues,
+	milestones,
+	pulls,
+	reviews,
+	rollup,
+	type GitHubSignal,
+} from "@/integrations/github/components/states";
+import { adapter as integration } from "./integration";
+
+const kinds = new Map<string, Glyph>([
+	["scm.pull_request", GitPullRequestIcon],
+	["scm.issue", IssueOpenedIcon],
+	["scm.repository", RepoIcon],
+	["scm.pull_request_review", CodeReviewIcon],
+	["scm.comment", CommentIcon],
+	["comment", CommentIcon],
+	["branch", GitBranchIcon],
+	["scm.snippet", FileCodeIcon],
+	["scm.discussion", CommentDiscussionIcon],
+	["scm.file", FileCodeIcon],
+	["scm.branch", GitBranchIcon],
+	["scm.commit", GitCommitIcon],
+	["scm.label", TagIcon],
+	["scm.check", ChecklistIcon],
+	["scm.check_run", ChecklistIcon],
+	["person", PersonIcon],
+	["team", PeopleIcon],
+	["account", PersonIcon],
+
+	["scm.milestone", MilestoneIcon],
+	["scm.merge_queue", GitMergeQueueIcon],
+	["scm.project", ProjectIcon],
+	["scm.workflow_run", WorkflowIcon],
+	["scm.deployment", RocketIcon],
+	["scm.release", ReleaseIcon],
+	["scm.sub_issue", IssueTracksIcon],
+	["scm.check_rollup", ChecklistIcon],
+	["scm.review_decision", CodeReviewIcon],
+	["scm.pull_request_review_thread", CommentDiscussionIcon],
+	["scm.pull_request_review_comment", CommentIcon],
+	["scm.issue_comment", CommentIcon],
+	["scm.tag", TagIcon],
+	["scm.check_suite", ChecklistIcon],
+	["check", ChecklistIcon],
+	["app", AppsIcon],
+	["bot", HubotIcon],
+	["organization", OrganizationIcon],
+	["scm.organization", OrganizationIcon],
+	["scm.account", PersonIcon],
+	["scm.team", PeopleIcon],
+	["monitor", RepoIcon],
+	["scm.bug", BugIcon],
+	["scm.idea", LightBulbIcon],
+	["scm.pull_request.opened", pulls.OPEN.icon],
+	["scm.pull_request.ready", EyeIcon],
+	["scm.pull_request.synchronized", GitCommitIcon],
+	["scm.pull_request.checks_completed", ChecklistIcon],
+	["scm.pull_request.edited", PencilIcon],
+	["scm.pull_request.linked_issue_updated", LinkIcon],
+	["scm.pull_request.merged", pulls.MERGED.icon],
+	["scm.pull_request.closed", pulls.CLOSED.icon],
+	["scm.pull_request_review.submitted", CodeReviewIcon],
+	["scm.issue.opened", issues.OPEN.icon],
+	["scm.issue.updated", PencilIcon],
+	["scm.issue.closed", issues.CLOSED.icon],
+]);
+const commentStates = {
+	EDITED: { ...conversation.EDITED, icon: CommentIcon },
+	DELETED: conversation.DELETED,
+};
+const issueStates = { ...issues, ...issueReasons };
+const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
+	["scm.pull_request", { ...pulls, QUEUED: merge.QUEUED }],
+	["scm.issue", issueStates],
+	["scm.sub_issue", issueStates],
+	["scm.comment", commentStates],
+	["comment", commentStates],
+	["scm.issue_comment", commentStates],
+	["scm.pull_request_review_comment", commentStates],
+	["scm.pull_request_review_thread", conversation],
+	["scm.branch", branch],
+	["branch", branch],
+	["scm.release", releases],
+	["scm.commit", signature],
+	["scm.merge_queue", queue],
+	["scm.check_run", checks],
+	["scm.check_suite", suiteChecks],
+	["scm.check", checks],
+	["check", checks],
+	["scm.check_rollup", rollup],
+	["scm.pull_request_review", reviews],
+	["scm.review_decision", decisions],
+	["scm.workflow_run", checks],
+	["scm.deployment", deployments],
+	["scm.discussion", discussion],
+	["scm.milestone", milestones],
+]);
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
+export const adapter = {
+	workDetail({ github }, level) {
+		if (!github) {
+			return;
+		}
+		return {
+			shownCommit: github.headSha,
+			work: github.work,
+			content: createElement(WorkContent, { detail: github, level }),
+		};
+	},
+	...integration,
+	...nativeViews(async () => import("@/integrations/github/components/Preview")),
+
+	kind(kind: string, traits?: readonly { code: string }[]) {
+		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
+			? pulls.DRAFT.icon
+			: kinds.get(kind);
+	},
+	state(kind, state): GitHubSignal | undefined {
+		const known = states.get(kind);
+		return known && Object.hasOwn(known, state) ? known[state] : undefined;
+	},
+} satisfies Artwork;

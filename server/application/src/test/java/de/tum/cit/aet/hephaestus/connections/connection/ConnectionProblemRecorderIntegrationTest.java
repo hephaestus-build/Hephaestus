@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -303,9 +303,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"SLACK", "OUTLINE"})
+    @ValueSource(strings = {"SLACK", "OUTLINE"})
     void shouldWarnAboutTheStoredTokenOnlyAndClearWhenTheProviderAcceptsIt(IntegrationKind kind) {
         Connection connection = active(kind);
         long workspace = connection.getWorkspaceId();
@@ -374,9 +372,9 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     private Connection active(IntegrationKind kind) {
         Connection connection = connection(
                 kind,
-                switch (kind) {
-                    case SLACK -> new SlackConfig("T1", "Problem test", null);
-                    case GITLAB -> new GitLabConfig("https://gitlab.example.com", 42L, null);
+                switch (kind.name()) {
+                    case "SLACK" -> new SlackConfig("T1", "Problem test", null);
+                    case "GITLAB" -> new GitLabConfig("https://gitlab.example.com", 42L, null);
                     default -> new OutlineConfig("https://wiki.example.com", "wiki-team");
                 });
         connection.setCredentials(new BearerToken("stored", null), converter);

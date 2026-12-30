@@ -98,6 +98,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
         channel.setSlackTeamId(team);
+        channel.setConnectionId(connection.getId());
         channel.setSlackChannelId(CHANNEL);
         channel.setChannelName("general");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);

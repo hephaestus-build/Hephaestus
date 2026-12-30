@@ -75,7 +75,7 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
     private void read(WorkspaceConnectionRef ref, SyncExecutionHandle handle, Consumer<Access> body) {
         // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
         access.access(ref.workspaceId())
-                .filter(grant -> ref.kind() == kind() && grant.connectionId() == ref.connectionId())
+                .filter(grant -> ref.kind().equals(kind()) && grant.connectionId() == ref.connectionId())
                 .filter(grant -> ref.providerAccountId() == null
                         || ref.providerAccountId().equals(grant.teamId()))
                 .ifPresentOrElse(

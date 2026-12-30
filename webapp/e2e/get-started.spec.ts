@@ -7,13 +7,14 @@
  */
 import type { BrowserContext, Page } from "@playwright/test";
 
-import { getResponse, http, HttpResponse } from "msw";
+import { getResponse, http, HttpResponse, type RequestHandler } from "msw";
 
 import { accountRow, expect, test } from "./fixtures.ts";
 import { API, APP } from "./journey-cost.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
+import { settled } from "./screenshots/settled.ts";
 import { NOW, story, WORKSPACE } from "./screenshots/story.ts";
-import { handlers, onboarding } from "./screenshots/workspace.ts";
+import { handlers, onboarding, sourceHandlers } from "./screenshots/workspace.ts";
 
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
 const PROFILE = `/w/${WORKSPACE}/practices?view=yours`;
@@ -52,7 +53,10 @@ const dayOne = [
 ];
 
 /** Answers the API from the synthetic workspace and records every request the page makes. */
-async function member(context: BrowserContext): Promise<string[]> {
+async function member(
+	context: BrowserContext,
+	overrides: RequestHandler[] = dayOne,
+): Promise<string[]> {
 	const requests: string[] = [];
 	await context.route(
 		(url) => url.origin !== APP,
@@ -63,7 +67,7 @@ async function member(context: BrowserContext): Promise<string[]> {
 		const request = route.request();
 		requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
 		const response = await getResponse(
-			[...dayOne, ...handlers("MEMBER")],
+			[...overrides, ...handlers("MEMBER")],
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);
 		if (response === undefined) {
@@ -176,3 +180,62 @@ test("on a wide window the sidebar has Get started, and Help keeps it after Hide
 	await page.getByRole("menuitem", { name: "Get started 1 of 2" }).click();
 	await expect(page.getByRole("heading", { level: 2, name: "Get started" })).toBeFocused();
 });
+
+for (const display of ["light", "dark", "phone"] as const) {
+	test.describe(`work references in the ${display} view`, () => {
+		test.use({
+			viewport: display === "phone" ? { width: 390, height: 844 } : { width: 1120, height: 900 },
+			colorScheme: display === "dark" ? "dark" : "light",
+			reducedMotion: "reduce",
+		});
+
+		test("the example follows a GitLab workspace", async ({ page, context }) => {
+			await member(context, [...sourceHandlers("gitlab"), ...dayOne]);
+			await page.clock.setFixedTime(NOW);
+			await page.goto(`/w/${WORKSPACE}/example`);
+			await expect(
+				page.getByRole("region", { name: "This is an example, not your work" }),
+			).toContainText("GitLab");
+			await expect(page.getByText(/!28 fixed.*!34 fixed/u)).toBeVisible();
+			await expect(page.getByText("Recurring in two merge requests")).toBeVisible();
+			await settled(page);
+			await shot(page, `gitlab-card-${display}`);
+			await page.getByRole("link", { name: /^Next: What the review found/u }).click();
+			await expect(
+				page.getByRole("heading", { name: "What the review found on !34" }),
+			).toBeVisible();
+			await expect(page.getByRole("main")).not.toContainText(/pull request|#34/u);
+			await settled(page);
+			await shot(page, `gitlab-evidence-${display}`);
+		});
+
+		test("one feedback list distinguishes GitHub and GitLab changes with the same number", async ({
+			page,
+			context,
+		}) => {
+			await member(context, sourceHandlers("mixed"));
+			await page.clock.setFixedTime(NOW);
+			await page.goto(PROFILE);
+			await settled(page);
+			for (const [label, url] of [
+				[
+					"Recurring in one pull request on GitHub",
+					"https://github.com/orbit-labs/dashboard/pull/219",
+				],
+				[
+					"Recurring in one merge request on GitLab",
+					"https://gitlab.example.com/orbit-labs/dashboard/-/merge_requests/219",
+				],
+			] as const) {
+				const trigger = page.getByRole("button", { name: label });
+				await trigger.click();
+				const panel = page.getByRole("dialog", { name: label, exact: true });
+				await expect(panel.getByRole("link")).toHaveAttribute("href", url);
+				await page.keyboard.press("Escape");
+				await expect(trigger).toBeFocused();
+			}
+			await settled(page);
+			await shot(page, `mixed-${display}`);
+		});
+	});
+}

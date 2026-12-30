@@ -2,16 +2,21 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,10 +28,13 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     private final RepositorySources repositorySources;
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
+    private final SystemSecrets secrets;
 
     @Override
-    public Optional<Provider> find(long workspaceId) {
-        return sources.findActive(workspaceId).map(source -> new Provider(source.kind(), source.serverUrl()));
+    public List<Provider> activeSources(long workspaceId) {
+        return sources.activeSources(workspaceId).stream()
+                .map(source -> new Provider(source.connectionId(), source.kind(), source.serverUrl()))
+                .toList();
     }
 
     @Override
@@ -39,19 +47,40 @@ class ConnectedProviderAdapter implements ConnectedProvider {
         return listings;
     }
 
-    private static Listing listing(List<WorkspaceConfigRow> active) {
-        IntegrationKind kind = SourceConnectionReader.onlyActive(active.stream()
-                        .filter(row -> SourceConnectionReader.SOURCE_KINDS.contains(row.kind()))
-                        .toList())
-                .filter(row ->
-                        SourceConnectionReader.access(row.kind(), row.config()).isPresent())
-                .map(WorkspaceConfigRow::kind)
-                .orElse(null);
+    private Listing listing(List<WorkspaceConfigRow> active) {
+        var hosts = new HashSet<String>();
+        var kinds = new HashSet<IntegrationKind>();
+        var sites = new ArrayList<ProviderReference>();
+        var teamSources = new ArrayList<TeamSource>();
+        var activitySources = new ArrayList<ProviderReference>();
+        for (var row : active) {
+            if (!row.config().kind().equals(row.kind())) continue;
+            hosts.addAll(row.config().linkHosts());
+            if (row.kind().family() != IntegrationFamily.SCM) {
+                row.config().accountLink().ifPresent(link -> {
+                    var team = link.teamId();
+                    if (team != null && !team.isBlank())
+                        ScmOrigin.serverUrl(link.serverUrl())
+                                .ifPresent(origin -> teamSources.add(
+                                        new TeamSource(row.connectionId(), row.kind(), origin, team, link.teamName())));
+                });
+                continue;
+            }
+            row.config().sourceAccess().ifPresent(access -> {
+                kinds.add(row.kind());
+                ScmOrigin.serverUrl(access.serverUrl()).ifPresent(origin -> {
+                    var source = ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin);
+                    activitySources.add(source.activityTool(row.accountPath(), secrets));
+                    if (origin.startsWith("https://")) sites.add(source.tool(row.accountPath(), false));
+                });
+            });
+        }
         return new Listing(
-                kind,
-                active.stream()
-                        .flatMap(row -> row.config().linkHosts().stream())
-                        .collect(Collectors.toUnmodifiableSet()));
+                Set.copyOf(hosts),
+                Set.copyOf(kinds),
+                List.copyOf(sites),
+                List.copyOf(activitySources),
+                List.copyOf(teamSources));
     }
 
     @Override
@@ -60,32 +89,27 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     @Override
-    public Optional<Instant> findConnectedAt(long workspaceId) {
-        return sources.findActive(workspaceId)
+    public Optional<Instant> findConnectedAt(long workspaceId, long connectionId) {
+        return sources.findActive(workspaceId, connectionId)
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
     }
 
-    /** Two active source connections are no error here: a join by link then stays refused. */
     @Override
-    public boolean syncsMembers(long workspaceId) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && connection.state() == ConnectionState.ACTIVE);
-    }
-
-    @Override
-    public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
-        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
-        for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
-            if (row.state() == ConnectionState.DISCONNECTED) {
-                result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);
-            } else {
-                boolean stopped = row.problems().stream()
-                        .anyMatch(problem -> problem.type().stopsSync());
-                result.put(row.kind(), stopped ? SourceState.STOPPED : SourceState.ACTIVE);
-            }
-        }
-        return result;
+    public List<RecordedSource> sourceStates(long workspaceId) {
+        return connections.findSummaryRows(workspaceId, tools.readableKinds()).stream()
+                .map(row -> {
+                    boolean stopped = row.problems().stream()
+                            .anyMatch(problem -> problem.type().stopsSync());
+                    var status = row.state() == ConnectionState.DISCONNECTED
+                            ? SourceState.DISCONNECTED
+                            : stopped ? SourceState.STOPPED : SourceState.ACTIVE;
+                    return new RecordedSource(
+                            row.id(),
+                            row.kind(),
+                            status,
+                            ConnectionSummaryDTO.reference(row.id(), row.config(), row.displayName(), row.state()));
+                })
+                .toList();
     }
 
     @Override

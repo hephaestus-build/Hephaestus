@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * One thing that happened in a workspace: who did what to which target, and when.
  *
  * <h3>Idempotency</h3>
- * <p>Deduplicated by {@code (workspace_id, event_key)}.
+ * <p>Deduplicated by {@code (workspace_id, connection_id, event_key)}.
  *
  * <h3>Indexes</h3>
  * <ul>
@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_activity_event_workspace_key",
-                    columnNames = {"workspace_id", "event_key"}),
+                    columnNames = {"workspace_id", "connection_id", "event_key"}),
         },
         indexes = {
             @Index(
@@ -93,6 +93,10 @@ public class ActivityEvent {
 
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
+
+    /** Survives removal of the shared repository. Unattributed events grant no source access. */
+    @Column(name = "connection_id", updatable = false)
+    private @Nullable Long connectionId;
 
     @Column(name = "repository_id")
     private @Nullable Long repositoryId;

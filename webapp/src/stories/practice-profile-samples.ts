@@ -3,18 +3,23 @@
 // story can never show a real developer's feedback.
 
 import type { ItemRef } from "@/api/types.gen";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { type PracticePattern, practicePatternOf } from "@/areas/mentor/feedback/practice-pattern";
 
 const HOUR = 3_600_000;
 
 const pullRequest = (number: number, title: string): ItemRef => ({
-	kind: "scm.pull_request",
 	id: String(9000 + number),
-	label: `#${number}`,
-	title,
-	provider: "GITHUB",
+	kind: "scm.pull_request",
+	reference: exampleReference({
+		kind: "scm.pull_request",
+		provider: "GITHUB",
+		id: String(number),
+		nativeLabel: `#${number}`,
+		title,
+	}),
 });
 
 const DESCRIBE = { slug: "describe-what-and-why", name: "Describe what changed and why" };
@@ -66,7 +71,7 @@ export function sampleOpenCards(now: number): PracticeFeedbackCardEntry[] {
 			"sample-1",
 			CRITERIA,
 			2,
-			"Merge requests close their issue without naming the criteria they meet",
+			"Pull requests close their issue without naming the criteria they meet",
 			[pullRequest(12, "Add the login form"), pullRequest(14, "Show the course list")],
 		),
 		card(

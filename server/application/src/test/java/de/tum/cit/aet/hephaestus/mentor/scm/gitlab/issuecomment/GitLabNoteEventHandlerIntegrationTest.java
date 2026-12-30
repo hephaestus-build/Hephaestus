@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -245,6 +247,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
     private MeterRegistry meters;
 
     private long workspaceId;
+    private long connectionId;
     private Repository savedRepo;
     private IdentityProvider savedProvider;
     private Issue savedIssue;
@@ -1141,8 +1144,11 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         private long registerMergeRequest() {
-            return items.upsert(
-                            new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), null, null))
+            var repository = items.importRoot(
+                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, savedRepo.getId(), null, null),
+                    connectionId);
+            return items.upsert(new ItemRegistration(
+                            workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), repository.itemId(), null))
                     .itemId();
         }
 
@@ -1840,7 +1846,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         private GitLabDiscussionSyncService service(Map<String, @Nullable Object>... pages) {
             AtomicInteger next = new AtomicInteger();
             GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            var client = ScriptedGraphQlClient.of(request -> {
                 Map<String, @Nullable Object> page = pages[Math.min(next.getAndIncrement(), pages.length - 1)];
                 return Mono.just(GraphQlResponses.of(
                         Map.of(
@@ -1853,7 +1859,13 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                                                 "discussions",
                                                 page))),
                         List.of()));
-            }));
+            });
+            var grant = connections
+                    .findByIdAndWorkspaceId(connectionId, workspaceId)
+                    .orElseThrow()
+                    .fencingToken();
+            when(clients.forConnection(eq(workspaceId), eq(grant), any())).thenReturn(client);
+            when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
             return new GitLabDiscussionSyncService(
                     clients,
                     graphQlResponseHandler,
@@ -1872,7 +1884,7 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
             AtomicInteger asked = new AtomicInteger();
             GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
             AtomicInteger next = new AtomicInteger();
-            when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            var client = ScriptedGraphQlClient.of(request -> {
                 if (asked.getAndIncrement() == 0) {
                     first.run();
                 }
@@ -1888,7 +1900,13 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                                                 "discussions",
                                                 page))),
                         List.of()));
-            }));
+            });
+            var grant = connections
+                    .findByIdAndWorkspaceId(connectionId, workspaceId)
+                    .orElseThrow()
+                    .fencingToken();
+            when(clients.forConnection(eq(workspaceId), eq(grant), any())).thenReturn(client);
+            when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
             return new GitLabDiscussionSyncService(
                     clients,
                     graphQlResponseHandler,
@@ -2177,7 +2195,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
@@ -2185,10 +2202,13 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspaceId = workspace.getId();
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(savedProvider.getServerUrl(), 42L, null));
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, FIXTURE_ORG_LOGIN, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        connectionId = connections.saveAndFlush(connection).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
         monitor.setNameWithOwner(savedRepo.getNameWithOwner());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);
@@ -2215,7 +2235,12 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private void handleOnRoute(GitLabNoteEventDTO event) {
         onRoute(event, () -> {
-            handle(handler, event);
+            TestEventAttempt.handleIn(
+                    workspaceId,
+                    connectionId,
+                    handler,
+                    event,
+                    new TestEventAttempt(Instant.now(), transactionTemplate, false));
             return null;
         });
     }

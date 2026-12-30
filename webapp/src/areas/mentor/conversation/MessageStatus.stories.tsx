@@ -61,7 +61,7 @@ export const Stopped = meta.story({
  * none. The full answer is here, and the line says so without claiming which.
  */
 export const NotFullyDeliveredToSlack = meta.story({
-	args: { state: { kind: "notFullyInSlack" } },
+	args: { state: { kind: "incompleteDelivery", destination: "Slack" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Not fully delivered to Slack. The full answer is here."),

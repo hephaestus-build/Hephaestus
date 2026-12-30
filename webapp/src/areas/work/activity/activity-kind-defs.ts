@@ -1,53 +1,33 @@
 import {
-	QuestionIcon,
+	CircleHelpIcon,
 	CheckIcon,
-	CodeReviewIcon,
-	CommentDiscussionIcon,
+	CodeXmlIcon,
+	MessagesSquareIcon,
 	EyeIcon,
 	FileDiffIcon,
 	GitMergeIcon,
 	GitPullRequestClosedIcon,
 	GitPullRequestIcon,
-	IssueClosedIcon,
-	IssueOpenedIcon,
-} from "@primer/octicons-react";
+	CircleCheckIcon,
+	CircleDotIcon,
+} from "lucide-react";
+import type { ActivityAction, WorkNoun } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-
-import type { ActivityAction } from "@/api/types.gen";
-import {
-	GitLabCheckCircleIcon,
-	GitLabCodeIcon,
-	GitLabCommentIcon,
-	GitLabCommentsIcon,
-	GitLabErrorIcon,
-	GitLabEyeIcon,
-	GitLabIssueClosedIcon,
-	GitLabIssueOpenIcon,
-	GitLabMergeIcon,
-	GitLabMergeRequestClosedIcon,
-	GitLabMergeRequestIcon,
-} from "@/components/icons/gitlab-icons";
-import type { IconComponent } from "@/components/icons/provider-icons";
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import type { Glyph, Artwork, LibraryAdapter } from "@/integrations/define-integration";
+import { count, countable } from "@/integrations/items/phrasing";
+import { collective, ITEM_KIND } from "@/lib/item-kinds";
+import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
-
+import type { ActivityCategory } from "./activity-search";
 import type { ActivityTally } from "./activity-tally";
-import { type ActivityTone, providerIcon } from "./activity-tones";
+import type { ActivityTone } from "./activity-tones";
 
 export type ActivityKind = ActivityAction["kind"];
 
-/** A count's noun in both numbers: "comment on code", "comments on code". */
-export interface Noun {
-	one: string;
-	many: string;
-}
-
 export interface ActivityKindDef {
-	/** The provider's own icon for it: an octicon on GitHub, a Pajamas icon on GitLab. */
-	icon: (provider: ProviderType) => IconComponent;
-	/** The provider colour role it wears, on its icon and its bars; never on its count. */
+	icon: Glyph;
 	tone: ActivityTone;
+	fill: string;
 	/**
 	 * What happened, as a row's chip and a chart's row name it: "Merged", "Approved". A count kind
 	 * names where it happened instead: "In conversations", "On code". Always its `countLabel` with a
@@ -56,7 +36,7 @@ export interface ActivityKindDef {
 	label: string;
 	/**
 	 * What a count of it is, right after the number where there is room for words: "4 opened",
-	 * "82 on code". The same in both providers' words.
+	 * "82 on code".
 	 */
 	countLabel: string;
 	/**
@@ -65,35 +45,36 @@ export interface ActivityKindDef {
 	 */
 	chip: "label" | "count";
 	/** What one or many of it are, for accessible names and Markdown: "3 comments on code". */
-	noun: (provider: ProviderType) => Noun;
+	noun: WorkNoun;
 	/**
 	 * Whom it counts for. A review, a comment or an opening is the actor's own doing; a merge or a
 	 * close is counted for the work's author, who is not necessarily the person who merged or closed it.
 	 */
 	credit: "actor" | "author";
 	/** What it happens on, which is how a row names the work once the provider no longer has it. */
-	work: "pull-request" | "issue" | "any";
+	work: "change" | "issue" | "any";
 }
 
-export const UNKNOWN_ACTIVITY_KIND_DEF: ActivityKindDef = {
-	icon: () => QuestionIcon,
+export const UNKNOWN_ACTIVITY_KIND_DEF: Omit<ActivityKindDef, "credit"> = {
+	icon: CircleHelpIcon,
 	tone: "muted",
+	fill: "var(--color-chart-3)",
 	label: "Unknown activity",
 	countLabel: "unknown activity",
 	chip: "label",
-	noun: () => ({ one: "unknown activity", many: "unknown activities" }),
-	credit: "actor",
+	noun: { one: "unknown activity", many: "unknown activities" },
 	work: "any",
 };
 
-const pullRequestNoun =
-	(verb: string) =>
-	(provider: ProviderType): Noun => ({
-		one: `${itemKindNoun(ITEM_KIND.pullRequest, 1, provider)} ${verb}`,
-		many: `${itemKindNoun(ITEM_KIND.pullRequest, 2, provider)} ${verb}`,
-	});
+// An unavailable source has no provider vocabulary.
+const work = collective(ITEM_KIND.pullRequest);
+export function requestNoun(grammar: ActivityGrammar = {}) {
+	return grammar.adapter?.nouns?.get(ITEM_KIND.pullRequest) ?? countable(work);
+}
 
-const fixedNoun = (one: string, many: string) => (): Noun => ({ one, many });
+function changeNoun(verb: string, change = requestNoun()) {
+	return { one: `${change.one} ${verb}`, many: `${change.many} ${verb}` };
+}
 
 /**
  * One registry for what someone did, in the order the server lists a piece of work's actions. Every
@@ -101,102 +82,112 @@ const fixedNoun = (one: string, many: string) => (): Noun => ({ one, many });
  */
 export const ACTIVITY_KIND_DEFS = {
 	PULL_REQUEST_OPENED: {
-		icon: providerIcon(GitPullRequestIcon, GitLabMergeRequestIcon),
+		icon: GitPullRequestIcon,
 		tone: "open",
+		fill: "var(--color-chart-3)",
 		label: "Opened",
 		countLabel: "opened",
 		chip: "label",
-		noun: pullRequestNoun("opened"),
+		noun: changeNoun("opened"),
 		credit: "actor",
-		work: "pull-request",
+		work: "change",
 	},
 	PULL_REQUEST_MERGED: {
-		icon: providerIcon(GitMergeIcon, GitLabMergeIcon),
+		icon: GitMergeIcon,
 		tone: "done",
+		fill: "var(--color-chart-5)",
 		label: "Merged",
 		countLabel: "merged",
 		chip: "label",
-		noun: pullRequestNoun("merged"),
+		noun: changeNoun("merged"),
 		credit: "author",
-		work: "pull-request",
+		work: "change",
 	},
 	PULL_REQUEST_CLOSED: {
-		icon: providerIcon(GitPullRequestClosedIcon, GitLabMergeRequestClosedIcon),
+		icon: GitPullRequestClosedIcon,
 		tone: "closed",
+		fill: "var(--color-chart-4)",
 		label: "Closed",
 		countLabel: "closed",
 		chip: "label",
-		noun: pullRequestNoun("closed without merging"),
+		noun: changeNoun("closed without merging"),
 		credit: "author",
-		work: "pull-request",
+		work: "change",
 	},
 	REVIEW_APPROVED: {
-		icon: providerIcon(CheckIcon, GitLabCheckCircleIcon),
+		icon: CheckIcon,
 		tone: "success",
+		fill: "var(--color-chart-2)",
 		label: "Approved",
 		countLabel: "approved",
 		chip: "label",
-		noun: fixedNoun("approval", "approvals"),
+		noun: { one: "approval", many: "approvals" },
 		credit: "actor",
-		work: "pull-request",
+		work: "change",
 	},
 	REVIEW_CHANGES_REQUESTED: {
-		icon: providerIcon(FileDiffIcon, GitLabErrorIcon),
+		icon: FileDiffIcon,
 		tone: "danger",
+		fill: "var(--color-chart-4)",
 		label: "Changes requested",
 		countLabel: "changes requested",
 		chip: "label",
-		noun: fixedNoun("review requesting changes", "reviews requesting changes"),
+		noun: { one: "review requesting changes", many: "reviews requesting changes" },
 		credit: "actor",
-		work: "pull-request",
+		work: "change",
 	},
 	REVIEW_COMMENTED: {
-		icon: providerIcon(EyeIcon, GitLabEyeIcon),
+		icon: EyeIcon,
 		tone: "muted",
+		fill: "var(--color-chart-3)",
 		label: "Commented",
 		countLabel: "commented",
 		chip: "label",
-		noun: fixedNoun("comment-only review", "comment-only reviews"),
+		noun: { one: "comment-only review", many: "comment-only reviews" },
 		credit: "actor",
-		work: "pull-request",
+		work: "change",
 	},
 	COMMENTED: {
-		icon: providerIcon(CommentDiscussionIcon, GitLabCommentIcon),
+		icon: MessagesSquareIcon,
 		tone: "muted",
+		fill: "var(--color-chart-3)",
 		label: "In conversations",
 		countLabel: "in conversations",
 		chip: "count",
-		noun: fixedNoun("comment in a conversation", "comments in conversations"),
+		noun: { one: "comment in a conversation", many: "comments in conversations" },
 		credit: "actor",
 		work: "any",
 	},
 	CODE_COMMENTED: {
-		icon: providerIcon(CodeReviewIcon, GitLabCodeIcon),
+		icon: CodeXmlIcon,
 		tone: "muted",
+		fill: "var(--color-chart-5)",
 		label: "On code",
 		countLabel: "on code",
 		chip: "count",
-		noun: fixedNoun("comment on code", "comments on code"),
+		noun: { one: "comment on code", many: "comments on code" },
 		credit: "actor",
-		work: "pull-request",
+		work: "change",
 	},
 	ISSUE_OPENED: {
-		icon: providerIcon(IssueOpenedIcon, GitLabIssueOpenIcon),
+		icon: CircleDotIcon,
 		tone: "open",
+		fill: "var(--color-chart-2)",
 		label: "Opened",
 		countLabel: "opened",
 		chip: "label",
-		noun: fixedNoun("issue opened", "issues opened"),
+		noun: { one: "issue opened", many: "issues opened" },
 		credit: "actor",
 		work: "issue",
 	},
 	ISSUE_CLOSED: {
-		icon: providerIcon(IssueClosedIcon, GitLabIssueClosedIcon),
+		icon: CircleCheckIcon,
 		tone: "done",
+		fill: "var(--color-chart-5)",
 		label: "Closed",
 		countLabel: "closed",
 		chip: "label",
-		noun: fixedNoun("issue closed", "issues closed"),
+		noun: { one: "issue closed", many: "issues closed" },
 		credit: "author",
 		work: "issue",
 	},
@@ -220,24 +211,21 @@ export const ACTIVITY_KINDS = [
 ] as const satisfies readonly ActivityKind[];
 
 /** "3 comments on code", "1 approval": a count of a kind as its chip and its copied line name it. */
-export function countPhrase(kind: ActivityKind, count: number, provider: ProviderType): string {
-	const { one, many } = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).noun(
-		provider,
-	);
-	return `${count} ${count === 1 ? one : many}`;
+export function countPhrase(kind: ActivityKind, amount: number, grammar?: ActivityGrammar) {
+	return count(amount, activityKind(kind, grammar).noun);
 }
 
 /**
  * One piece of work's action as a row reads it: a lifecycle event by its label ("merged", "approved
  * 2 times"), a comment by its count ("3 comments on code").
  */
-export function actionPhrase({ kind, count }: ActivityAction, provider: ProviderType): string {
+export function actionPhrase({ kind, count: total }: ActivityAction): string {
 	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
 	if (def.chip === "count") {
-		return countPhrase(kind, count, provider);
+		return countPhrase(kind, total);
 	}
 	const label = def.label.toLowerCase();
-	return count === 1 ? label : `${label} ${count} times`;
+	return total === 1 ? label : `${label} ${formatNumber(total)} times`;
 }
 
 /** A tally's non-zero counts of `kinds`, in the registry's order. */
@@ -250,56 +238,36 @@ export function tallyActions(
 		.filter((action) => action.count > 0);
 }
 
-/**
- * The work a row stands for is gone from the provider, but what happened on it stays, so the counts
- * stay true: "A pull request that is no longer available".
- */
-export function goneWork(kinds: readonly ActivityKind[], provider: ProviderType): string {
-	const work = workOf(kinds);
-	if (work === "pull-request") {
-		return `A ${itemKindNoun(ITEM_KIND.pullRequest, 1, provider)} that is no longer available`;
-	}
-	return work === "issue"
-		? "An issue that is no longer available"
-		: "Work that is no longer available";
-}
-
-/** What the kinds happened on: a pull request if any of them says so, else an issue, else either. */
-export function workOf(kinds: readonly ActivityKind[]): ActivityKindDef["work"] {
+/** An absent work record can keep its event counts without identifying a source. */
+export function goneWork(kinds: readonly ActivityKind[], change = requestNoun()) {
 	const works = new Set(
 		kinds.map((kind) => definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).work),
 	);
-	if (works.has("pull-request")) {
-		return "pull-request";
+	if (works.has("change")) {
+		return `A ${change.one} that is no longer available`;
 	}
-	return works.has("issue") ? "issue" : "any";
+	if (works.has("issue")) {
+		return "An issue that is no longer available";
+	}
+	return "Work that is no longer available";
 }
 
-export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "issues"] as const;
-
-export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
-
 export interface ActivityCategoryDef {
-	/** The category's title, in the provider's words where it has its own: "Merge requests". */
-	label: (provider: ProviderType) => string;
-	icon: (provider: ProviderType) => IconComponent;
-	/**
-	 * The tone of its icon and its tile's bars: its headline's, where one state is the headline
-	 * (merged, opened); the accent where the headline sums several, since no one state's colour is
-	 * true of the sum and grey would read as disabled.
-	 */
+	label: string;
+	icon: Glyph;
 	tone: ActivityTone;
+	fill: string;
 	/** Every kind it holds, in the registry's order: its chart rows and its level's timeline. */
 	kinds: readonly ActivityKind[];
 	/**
 	 * The one number its tile leads with and charts over time, what the number counts in a sentence
-	 * ("3 pull requests merged"), and — only where the tile's title does not already say it — the
+	 * ("3 pieces of work merged"), and — only where the tile's title does not already say it — the
 	 * word after the number ("3 merged"). A headline that is not one of the kinds names its own
-	 * column in the level's table: reviews count each pull request once, however many verdicts it got.
+	 * column in the level's table: reviews count each piece of work once, however many verdicts it got.
 	 */
 	headline: {
 		count: (tally: ActivityTally) => number;
-		noun: (provider: ProviderType) => Noun;
+		noun: WorkNoun;
 		qualifier?: string;
 		column?: string;
 	};
@@ -312,52 +280,124 @@ const COMMENT_KINDS = ["COMMENTED", "CODE_COMMENTED"] as const;
 
 export const ACTIVITY_CATEGORY_DEFS = {
 	"pull-requests": {
-		label: (provider) => capitalise(itemKindNoun(ITEM_KIND.pullRequest, 2, provider)),
-		icon: providerIcon(GitMergeIcon, GitLabMergeIcon),
+		label: capitalise(work.many),
+		icon: GitMergeIcon,
 		tone: "done",
+		fill: "var(--color-chart-5)",
 		kinds: ["PULL_REQUEST_OPENED", "PULL_REQUEST_MERGED", "PULL_REQUEST_CLOSED"],
 		headline: {
 			count: (tally) => tally.PULL_REQUEST_MERGED,
-			noun: pullRequestNoun("merged"),
+			noun: changeNoun("merged"),
 			qualifier: "merged",
 		},
 		chips: ["PULL_REQUEST_OPENED", "PULL_REQUEST_CLOSED"],
 	},
 	reviews: {
-		label: () => "Reviews",
-		icon: providerIcon(EyeIcon, GitLabEyeIcon),
+		label: "Reviews",
+		icon: EyeIcon,
 		tone: "accent",
+		fill: "var(--color-chart-2)",
 		kinds: REVIEW_KINDS,
 		headline: {
 			count: (tally) => tally.pullRequestsReviewed,
-			noun: pullRequestNoun("reviewed"),
+			noun: changeNoun("reviewed"),
 			qualifier: "reviewed",
 			column: "Reviewed",
 		},
 		chips: REVIEW_KINDS,
 	},
 	comments: {
-		label: () => "Comments",
-		icon: providerIcon(CommentDiscussionIcon, GitLabCommentsIcon),
+		label: "Comments",
+		icon: MessagesSquareIcon,
 		tone: "accent",
+		fill: "var(--color-chart-3)",
 		kinds: COMMENT_KINDS,
 		headline: {
 			count: (tally) => tally.comments,
-			noun: fixedNoun("comment", "comments"),
+			noun: { one: "comment", many: "comments" },
 			column: "Total",
 		},
 		chips: COMMENT_KINDS,
 	},
 	issues: {
-		label: () => "Issues",
-		icon: providerIcon(IssueOpenedIcon, GitLabIssueOpenIcon),
+		label: "Issues",
+		icon: CircleDotIcon,
 		tone: "open",
+		fill: "var(--color-chart-2)",
 		kinds: ["ISSUE_OPENED", "ISSUE_CLOSED"],
 		headline: {
 			count: (tally) => tally.ISSUE_OPENED,
-			noun: fixedNoun("issue opened", "issues opened"),
+			noun: { one: "issue opened", many: "issues opened" },
 			qualifier: "opened",
 		},
 		chips: ["ISSUE_CLOSED"],
 	},
 } as const satisfies Record<ActivityCategory, ActivityCategoryDef>;
+
+export interface ActivityGrammar {
+	adapter?: LibraryAdapter;
+	artwork?: Artwork;
+}
+
+const actions: Record<ActivityKind, [kind: string, state?: string]> = {
+	PULL_REQUEST_OPENED: [ITEM_KIND.pullRequest, "OPEN"],
+	PULL_REQUEST_CLOSED: [ITEM_KIND.pullRequest, "CLOSED"],
+	PULL_REQUEST_MERGED: [ITEM_KIND.pullRequest, "MERGED"],
+	REVIEW_APPROVED: [ITEM_KIND.pullRequestReview, "APPROVED"],
+	REVIEW_COMMENTED: [ITEM_KIND.pullRequestReview, "COMMENTED"],
+	REVIEW_CHANGES_REQUESTED: [ITEM_KIND.pullRequestReview, "CHANGES_REQUESTED"],
+	COMMENTED: ["scm.comment"],
+	CODE_COMMENTED: ["scm.comment"],
+	ISSUE_OPENED: [ITEM_KIND.issue, "OPEN"],
+	ISSUE_CLOSED: [ITEM_KIND.issue, "CLOSED"],
+};
+
+function glyph({ adapter, artwork }: ActivityGrammar, fallback: Glyph, kind: string) {
+	return artwork?.kind?.(kind) ?? adapter?.mark ?? fallback;
+}
+
+export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) {
+	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
+	if (!grammar.adapter || !Object.hasOwn(actions, kind)) {
+		return def;
+	}
+	const noun =
+		kind === "PULL_REQUEST_OPENED" ||
+		kind === "PULL_REQUEST_MERGED" ||
+		kind === "PULL_REQUEST_CLOSED"
+			? changeNoun(
+					kind === "PULL_REQUEST_CLOSED" ? "closed without merging" : def.countLabel,
+					requestNoun(grammar),
+				)
+			: def.noun;
+	const [itemKind, code] = actions[kind];
+	const state = code === undefined ? undefined : grammar.artwork?.state?.(itemKind, code);
+	return { ...def, noun, icon: state?.icon ?? glyph(grammar, def.icon, itemKind), ink: state?.ink };
+}
+
+const categoryKinds = {
+	"pull-requests": ITEM_KIND.pullRequest,
+	reviews: ITEM_KIND.pullRequestReview,
+	issues: ITEM_KIND.issue,
+	comments: "scm.comment",
+} satisfies Record<ActivityCategory, string>;
+
+export function activityCategory(
+	category: ActivityCategory,
+	grammar: ActivityGrammar = {},
+): ActivityCategoryDef {
+	const def = ACTIVITY_CATEGORY_DEFS[category];
+	const change = grammar.adapter?.nouns?.get(ITEM_KIND.pullRequest);
+	return {
+		...def,
+		icon: glyph(grammar, def.icon, categoryKinds[category]),
+		label: category === "pull-requests" && change ? capitalise(change.many) : def.label,
+		headline:
+			category === "pull-requests" || category === "reviews"
+				? {
+						...def.headline,
+						noun: changeNoun(category === "reviews" ? "reviewed" : "merged", change),
+					}
+				: def.headline,
+	};
+}

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
@@ -33,9 +32,6 @@ public record PracticeDefinition(
 
         @JsonProperty(value = "script", required = true) @Nullable
         String script,
-
-        @JsonProperty(value = "scan", required = true) @Nullable
-        ScanDefinition scan,
 
         @JsonProperty(value = "lineNotes", required = true) @JsonSetter(nulls = Nulls.FAIL)
         boolean lineNotes,
@@ -83,7 +79,6 @@ public record PracticeDefinition(
                 reviewedBy,
                 newCriteria,
                 newScript,
-                scan,
                 lineNotes,
                 guidance);
     }
@@ -97,12 +92,6 @@ public record PracticeDefinition(
                 || about != current.about
                 || !reads.equals(current.reads)
                 || !Objects.equals(script, current.script)
-                || !Objects.equals(scan, current.scan)
                 || !reviewedBy.limits().equals(current.reviewedBy.limits());
-    }
-
-    /** What a pair of this practice reads at {@code level}: each listed file as the scan names it, or the item itself. */
-    public PracticeReads reads(PracticeLevel level) {
-        return level == PracticeLevel.MEMBER ? Objects.requireNonNull(scan).reads() : reads;
     }
 }

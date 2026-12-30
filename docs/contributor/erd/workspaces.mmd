@@ -46,8 +46,7 @@ erDiagram
 
     Workspace {
         BIGINT id PK
-        VARCHAR(120) account_login
-        BIGINT organization_id FK,UK
+        VARCHAR(255) account_login
         VARCHAR(10) account_type
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(120) display_name "NOT NULL"
@@ -74,6 +73,7 @@ erDiagram
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
         TIMESTAMPTZ deletion_requested_at
+        BIGINT membership_connection_id
     }
 
     WorkspaceJoinLink {
@@ -102,11 +102,9 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    Organization["Organization · Work"]
 
     %% Relationships
     %% One-to-One relationships
-    Organization ||--|| Workspace : has
     Account ||--|| Workspace : has
     Workspace ||--|| WorkspaceJoinLink : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
@@ -124,5 +122,4 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class Organization referenceEntity
     class Workspace primaryEntity

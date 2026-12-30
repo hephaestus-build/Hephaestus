@@ -1,6 +1,7 @@
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import type { ReviewEntry } from "@/areas/reviews/profile/reviews";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { refText } from "@/integrations/items/sentence";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -54,7 +55,11 @@ export function hasOwnObservationFilter(filter: ObservationFilter): boolean {
 export function observationLinkFilter(
 	result: Pick<ResultList, "id" | "item">,
 ): Required<Pick<ObservationFilter, "query" | "observationId" | "workId">> {
-	return { query: result.item.label, observationId: result.id, workId: result.item.id };
+	return {
+		query: refText(result.item.reference, "short"),
+		observationId: result.id,
+		workId: result.item.id,
+	};
 }
 
 /**
@@ -80,9 +85,8 @@ export function changedObservationFilter(
 function textOf(result: ResultList): string {
 	return [
 		result.summary,
-		result.item.label,
-		result.item.title,
-		result.item.container,
+		refText(result.item.reference, "short"),
+		refText(result.item.reference, "placed"),
 		...result.problems.map((problem) => problem.summary),
 	]
 		.filter(hasText)

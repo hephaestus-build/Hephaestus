@@ -21,7 +21,7 @@ class ActivationChecks {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionLifecycleEvent.Activated event) {
         checks.stream()
-                .filter(check -> check.kind() == event.kind())
+                .filter(check -> check.kind().equals(event.kind()))
                 .forEach(check -> check.check(event.workspaceId(), event.connectionId()));
     }
 }

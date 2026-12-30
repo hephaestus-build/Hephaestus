@@ -2,7 +2,6 @@ import { expect, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ITEM_KIND } from "@/lib/item-kinds";
-import { withProvider } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 
 import { statusValues } from "@/components/patterns/status/status-def";
@@ -17,7 +16,6 @@ const meta = preview.meta({
 	component: StandingBadge,
 	parameters: { layout: "centered" },
 	args: { standing: "STRENGTH", scope: "group" },
-	decorators: [withProvider("GITHUB")],
 });
 
 export const Default = meta.story({
@@ -65,21 +63,26 @@ const fourPieces = {
 
 /**
  * A settled standing names the work it is read from in its sentence, never beside the badge: the
- * newest reviewed pull requests it reads, and all the pull requests reviewed for the practice.
+ * newest reviewed code changes it reads, and all the code changes reviewed for the practice.
  */
 export const WithItsWork = meta.story({
 	args: { scope: "practice", support: fourPieces },
 	play: async ({ canvas }) => {
 		// No count beside the badge: it lives in the sentence, which a screen reader hears too.
 		const CLOSED_TOOLTIP = { ignore: "script, style, [role=tooltip]" };
-		await expect(canvas.queryByText(/pieces? of work|pull requests/u, CLOSED_TOOLTIP)).toBeNull();
+		await expect(
+			canvas.queryByText(
+				/pieces? of work|pull request|merge request|code changes/u,
+				CLOSED_TOOLTIP,
+			),
+		).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Going well" })).toHaveAccessibleDescription(
-			/11 pull requests were reviewed for this practice/u,
+			/11 code changes were reviewed for this practice/u,
 		);
 		await userEvent.hover(canvas.getByRole("button", { name: "Going well" }));
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent(
-			"Recent reviews here were almost entirely positive. Read from your last 4 reviewed pull requests. In the last 90 days, 11 pull requests were reviewed for this practice.",
+			"Recent reviews here were almost entirely positive. Read from your last 4 reviewed code changes. In the last 90 days, 11 code changes were reviewed for this practice.",
 		);
 	},
 });
@@ -91,7 +94,7 @@ export const GroupWork = meta.story({
 		await userEvent.hover(canvas.getByRole("button", { name: "Going well" }));
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent(
-			"Read from the last reviewed pull requests of each practice here, 6 in all. In the last 90 days, 15 pull requests were reviewed for this group.",
+			"Read from the last reviewed code changes of each practice here, 6 in all. In the last 90 days, 15 code changes were reviewed for this group.",
 		);
 	},
 });
@@ -101,28 +104,27 @@ export const EarlyRead = meta.story({
 	args: { scope: "practice", support: { ...fourPieces, standingWork: 1, reviewedWork: 1 } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.queryByText(/pieces? of work|pull request/u, {
+			canvas.queryByText(/pieces? of work|pull request|merge request|code change/u, {
 				ignore: "script, style, [role=tooltip]",
 			}),
 		).toBeNull();
 		await userEvent.hover(canvas.getByRole("button", { name: "Going well" }));
 		const tooltip = await settledPopup();
 		await expect(tooltip).toHaveTextContent(
-			"An early read from the only pull request reviewed for this practice in the last 90 days.",
+			"An early read from the only code change reviewed for this practice in the last 90 days.",
 		);
 		await expect(tooltip).not.toHaveTextContent("almost entirely positive");
 	},
 });
 
-/** On GitLab the same sentence counts merge requests. */
-export const OnGitLab = meta.story({
+/** This aggregate has no provider, even in a workspace with GitLab. */
+export const WithoutProvider = meta.story({
 	args: { scope: "practice", support: fourPieces },
-	decorators: [withProvider("GITLAB")],
 	play: async ({ canvas }) => {
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "Going well" })).toHaveFocus();
 		const tooltip = await settledPopup();
-		await expect(tooltip).toHaveTextContent("Read from your last 4 reviewed merge requests.");
+		await expect(tooltip).toHaveTextContent("Read from your last 4 reviewed code changes.");
 	},
 });
 
@@ -136,7 +138,7 @@ export const TapToRead = meta.story({
 		const badge = canvas.getByRole("button", { name: "Going well" });
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		const popup = await settledPopup();
-		await expect(popup).toHaveTextContent("11 pull requests were reviewed for this practice.");
+		await expect(popup).toHaveTextContent("11 code changes were reviewed for this practice.");
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await waitFor(async () => {
 			await expect(document.querySelector("[data-slot='tooltip-content'][data-open]")).toBeNull();

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type {
+	FeedbackLocation,
 	ListReviewFeedbackData,
 	ListReviewProblemsData,
 	ListReviewResultsData,
@@ -8,7 +9,7 @@ import type {
 } from "@/api/types.gen";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
+
 import {
 	reasonsInFamilies,
 	WITHHOLDING_FAMILY_DEFS,
@@ -20,7 +21,7 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
-import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
+import { workKindFilter } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 
@@ -33,6 +34,14 @@ import { positiveIdParam, uuidParam } from "./review-selection";
  * different number of rows than the first page it replaces.
  */
 export const REVIEW_PAGE_SIZE = 25;
+// Search validation runs at startup. Importing the rendered labels here loads every citation view.
+const feedbackLocations = [
+	"GITHUB",
+	"GITLAB",
+	"OTHER_WORK",
+	"CONVERSATION",
+	"PRACTICE_PAGES",
+] as const satisfies readonly FeedbackLocation[];
 
 /**
  * How often a queued or running review is re-asked for, on every screen that watches one. Applied
@@ -92,7 +101,7 @@ const scope = {
 	problemId: uuidParam,
 	feedbackId: uuidParam,
 	selectedPractice: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
-	itemKind: z.enum(ITEM_KIND_VALUES).optional().catch(undefined),
+	itemKind: workKindFilter,
 	itemId: positiveIdParam,
 	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),
@@ -122,7 +131,7 @@ export const feedbackSearchSchema = z
 		state: enumValues(statusValues(DELIVERY_STATE_DEFS)),
 		destination: enumValues(statusValues(REVIEW_FEEDBACK_DESTINATION_DEFS)),
 		withheldFamily: enumValues(statusValues(WITHHOLDING_FAMILY_DEFS)),
-		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
+		location: z.enum(feedbackLocations).optional().catch(undefined),
 		withdrawn: flag,
 		partlyDelivered: flag,
 	})

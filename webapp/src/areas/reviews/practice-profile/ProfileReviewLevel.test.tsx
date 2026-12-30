@@ -1,19 +1,15 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ProfileReviewDetail } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { InLevelStack } from "@/stories/level-stack";
 import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import { ProfileReviewLevel } from "./ProfileReviewLevel";
 
 afterEach(cleanup);
 
-const providers = new Map<string, ProfileReviewDetail["review"]["item"]["provider"]>([
-	["docs.document", "OUTLINE"],
-	["chat.message", "SLACK"],
-	["scm.pull_request", "GITLAB"],
-]);
-
 function reviewOf(
+	provider: string,
 	kind: string,
 	label: string,
 	url: string | null,
@@ -28,13 +24,14 @@ function reviewOf(
 			item: {
 				...openProfileReviewDetail.review.item,
 				kind,
-				provider: providers.get(kind),
-				container:
-					kind === "scm.pull_request" ? openProfileReviewDetail.review.item.container : undefined,
-				label,
-				// The wire leaves out a missing title or link.
-				title: title ?? undefined,
-				url: url ?? undefined,
+				reference: exampleReference({
+					provider,
+					kind,
+					id: "1",
+					nativeLabel: label,
+					title: title ?? undefined,
+					url: url ?? undefined,
+				}),
 			},
 		},
 	} satisfies ProfileReviewDetail;
@@ -58,33 +55,43 @@ function reviewOf(
 	return screen.getByRole("heading", { level: 2 });
 }
 
-it.each(["docs.document", "chat.message"])(
-	"keeps a %s link when the work has no provider number",
-	(kind) => {
-		const heading = reviewOf(kind, "Architecture notes", "https://example.com/architecture");
-		screen.getByRole("dialog", { name: "Architecture notes" });
-		expect(
-			within(heading)
-				.getByRole("link", { name: /^Architecture notes/u })
-				.getAttribute("href"),
-		).toBe("https://example.com/architecture");
-	},
-);
-
-it("keeps unlinked work as plain text", () => {
+it.each([
+	{ provider: "OUTLINE", kind: "docs.document" },
+	{ provider: "SLACK", kind: "chat.message" },
+])("keeps a $provider link when the work has no provider number", ({ provider, kind }) => {
+	const heading = reviewOf(
+		provider,
+		kind,
+		"Architecture notes",
+		"https://example.com/architecture",
+	);
+	screen.getByRole("dialog", { name: /Architecture notes/u });
 	expect(
-		within(reviewOf("docs.document", "Architecture notes", null)).queryByRole("link"),
+		within(heading)
+			.getByRole("link", { name: /Architecture notes/u })
+			.getAttribute("href"),
+	).toBe("https://example.com/architecture");
+});
+
+it("does not invent a link for work with no URL", () => {
+	expect(
+		within(reviewOf("OUTLINE", "docs.document", "Architecture notes", null)).queryByRole("link"),
 	).toBeNull();
 });
 
 it("keeps the provider number as the link for numbered work", () => {
-	const heading = reviewOf("scm.pull_request", "!12", "https://example.com/merge_requests/12");
-	expect(within(heading).getByRole("link", { name: /^!12/u }).getAttribute("href")).toBe(
+	const heading = reviewOf(
+		"GITLAB",
+		"scm.pull_request",
+		"!12",
+		"https://example.com/merge_requests/12",
+	);
+	expect(within(heading).getByRole("link", { name: /!12/u }).getAttribute("href")).toBe(
 		"https://example.com/merge_requests/12",
 	);
 });
 
 it("names untitled numbered work without the link's new-tab instruction", () => {
-	reviewOf("scm.pull_request", "!12", "https://example.com/merge_requests/12", null);
-	screen.getByRole("dialog", { name: "Merge request !12" });
+	reviewOf("GITLAB", "scm.pull_request", "!12", "https://example.com/merge_requests/12", null);
+	screen.getByRole("dialog", { name: /^!12.*GitLab$/u });
 });

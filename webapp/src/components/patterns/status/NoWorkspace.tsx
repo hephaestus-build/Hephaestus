@@ -3,6 +3,7 @@ import { Folders, PlusIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { buttonVariants } from "@/components/ui/button";
+import { memberships } from "@/runtime/tool-navigation";
 
 /** Whether the reader may create a workspace on this instance, or only an instance admin may. */
 export type WorkspaceCreation = "allowed" | "instance-admin-only";
@@ -23,7 +24,7 @@ export function NoWorkspace({ creation }: NoWorkspaceProps) {
 			headingLevel={1}
 			description={
 				creation === "instance-admin-only"
-					? `${NOT_A_MEMBER} Ask the person who manages your GitHub organization or GitLab group to add you. An instance admin can also create a workspace for you.`
+					? `${NOT_A_MEMBER} Ask the person who manages your ${memberships} to add you. An instance admin can also create a workspace for you.`
 					: NOT_A_MEMBER
 			}
 			action={

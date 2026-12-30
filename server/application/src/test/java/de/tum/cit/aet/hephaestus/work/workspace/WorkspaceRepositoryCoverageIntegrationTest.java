@@ -45,12 +45,12 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -223,6 +223,37 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         .build());
     }
 
+    @Autowired
+    private StoppedRepositories stops;
+
+    @Test
+    void shouldRespectAnUnassignedExclusionOnInstallationEventsAndFullSync() {
+        var workspace = persistWorkspace(RepositorySelection.ALL);
+        long id = workspace.getId();
+        long source = WorkspaceTestFixtures.sourceId(id);
+        var project = snapshot(92L, "HephaestusTest/excluded", "excluded", true);
+        transactionTemplate.executeWithoutResult(status -> {
+            stops.stop(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L, null);
+            jdbc.update(
+                    "UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND connection_id=?",
+                    id,
+                    source);
+        });
+        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+                INSTALLATION_ID, project, Instant.now());
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
+        repositoryEnumerator.returns(List.of(project));
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
+
+        transactionTemplate.executeWithoutResult(
+                status -> stops.include(id, source, IdentityProviderType.GITHUB, "https://github.com", 92L));
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id))
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactly(92L);
+    }
+
     @Test
     void shouldApplyInstallationEnumerationWithoutHoldingADatabaseTransaction() {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
@@ -352,6 +383,14 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         repositoryEnumerator.answers(id -> {
+            jdbc.update(
+                    "DELETE FROM workspace_sync_state WHERE workspace_id=? AND connection_id=?",
+                    workspace.getId(),
+                    connection.getId());
+            jdbc.update(
+                    "UPDATE workspace SET membership_connection_id=NULL WHERE id=? AND membership_connection_id=?",
+                    workspace.getId(),
+                    connection.getId());
             connectionRepository.deleteById(connection.getId());
             return List.of(snapshot(102L, "HephaestusTest/after-connection-erasure", "after-connection-erasure", true));
         });
@@ -748,7 +787,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> repositorySyncTargets(Workspace workspace) {
-        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId()).stream()
+        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB).stream()
                 .map(SyncTargetProvider.SyncTarget::id)
                 .toList();
     }
@@ -773,7 +812,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository mirror = persistGitHubRepository(78L, "HephaestusTest/current");
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var captured = workspaceSyncTargetProvider
-                .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
+                .beginRepositoryReads(workspace.getId(), mirror.getProviderId(), monitor.getConnectionId())
                 .forRepository(mirror.getNativeId());
         var queued = snapshot(mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true);
 
@@ -855,7 +894,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     /** Its workspace is the last user, so an accepted removal would erase the repository. */
     @Test
-    void shouldLeaveARefusedRemovalToTheFirstSyncOfTheNextInstallation() {
+    void shouldKeepThePreviousImportsMonitorWhenTheNextInstallationSyncs() {
         long nextInstallationId = INSTALLATION_ID + 1;
         Workspace workspace = persistWorkspace(RepositorySelection.SELECTED);
         Repository removed = persistGitHubRepository(85L, "HephaestusTest/removed-too-late");
@@ -883,9 +922,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .filteredOn(row -> row.getConnectionId() == next.getId())
                 .extracting(RepositoryToMonitor::getNativeId)
                 .containsExactly(86L);
-        assertThat(repositoryRepository.findById(removed.getId())).isEmpty();
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isPresent();
+        assertThat(repositoryRepository.findById(removed.getId())).isPresent();
     }
 
     @Test
@@ -942,7 +983,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         existing = repositoryToMonitorRepository.saveAndFlush(existing);
 
         assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        workspace.getWorkspaceSlug(), SHARED_NAME))
+                        workspace.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(workspace.getId()), SHARED_NAME))
                 .isInstanceOf(RepositoryAlreadyMonitoredException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getId)
@@ -1005,7 +1046,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = persistGitHubTokenWorkspace();
         persistRepository(IdentityProviderType.GITLAB, GITLAB_SERVER_URL, 701L);
 
-        workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+        workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                workspace.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(workspace.getId()), SHARED_NAME);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -1013,7 +1055,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void reconcileReplacesAnIdTakenFromAGitLabRepositoryOfTheSameName() {
+    void reconcileDoesNotMoveAProofToAnotherRepositoryWithTheSameName() {
         Workspace workspace = persistGitHubTokenWorkspace();
         persistRepository(IdentityProviderType.GITLAB, GITLAB_SERVER_URL, 701L);
         persistRepository(IdentityProviderType.GITHUB, "https://github.com", 9001L);
@@ -1032,11 +1074,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceSyncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), 9001L, SHARED_NAME);
 
         var rebound = repositoryToMonitorRepository.findById(monitor.getId()).orElseThrow();
-        assertThat(rebound.getNativeId()).isEqualTo(9001L);
-        assertThat(rebound.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        assertThat(rebound.getReaders().getProofGeneration()).isGreaterThan(previousGeneration);
-        assertThat(rebound.getRepositoryVisibilityConfirmedAt()).isNull();
-        assertThat(rebound.getPublicObservationAt()).isNull();
+        assertThat(rebound.getNativeId()).isEqualTo(701L);
+        assertThat(rebound.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.WORKSPACE);
+        assertThat(rebound.getReaders().getProofGeneration()).isEqualTo(previousGeneration);
+        assertThat(rebound.getRepositoryVisibilityConfirmedAt()).isNotNull();
+        assertThat(rebound.getPublicObservationAt()).isNotNull();
     }
 
     @Test
@@ -1044,16 +1086,18 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = persistGitHubTokenWorkspace();
         persistRepository(IdentityProviderType.GITHUB, "https://github.com", 9001L);
         Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("ws-other-pat"));
+        WorkspaceTestFixtures.retainedSource(other.getId());
         repositoryToMonitorRepository.saveAndFlush(buildMonitor(other, SHARED_NAME));
         Connection connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         assertThatThrownBy(() -> holdLockWhile(() -> disconnect(connection), List.of(() -> {
-                    workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+                    workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                            workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                     return true;
                 })))
                 .isInstanceOf(ExecutionException.class)
-                .hasCauseInstanceOf(RepositoryProviderNotConnectedException.class);
+                .hasCauseInstanceOf(RepositorySelectionChangedException.class);
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
@@ -1061,7 +1105,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(other.getId(), SHARED_NAME))
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), SHARED_NAME))
                 .isPresent();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_NAME)).isPresent();
     }
@@ -1079,7 +1124,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 List.of(
                         () -> {
                             workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                                    workspace.getWorkspaceSlug(), SHARED_NAME);
+                                    workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                             return true;
                         },
                         () -> {
@@ -1114,11 +1159,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         },
                         List.of(() -> {
                             workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                                    workspace.getWorkspaceSlug(), SHARED_NAME);
+                                    workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                             return true;
                         })))
                 .isInstanceOf(ExecutionException.class)
-                .hasCauseInstanceOf(RepositoryManagementNotAllowedException.class);
+                .hasCauseInstanceOf(RepositorySelectionChangedException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
     }
@@ -1132,7 +1177,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         Callable<Boolean> create = () -> {
             try {
-                workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+                workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                        workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                 return true;
             } catch (RepositoryAlreadyMonitoredException exception) {
                 return false;

@@ -15,49 +15,68 @@ import org.springframework.stereotype.Repository;
 /** The transaction must have bound the workspace, or row security hides the row and refuses each write. */
 @Repository
 interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
-    @Query("SELECT s.repositorySelection FROM WorkspaceSyncState s WHERE s.workspaceId = :workspaceId")
-    Optional<RepositorySelection> findSelection(@Param("workspaceId") long workspaceId);
+    // An unassigned choice still restricts discovery until this connection gets an explicit choice.
+    @Query(value = """
+            SELECT repository_selection FROM workspace_sync_state
+            WHERE workspace_id=:workspaceId AND (connection_id=:connectionId OR connection_id IS NULL)
+                AND repository_selection IS NOT NULL
+            ORDER BY connection_id NULLS LAST LIMIT 1
+            """, nativeQuery = true)
+    Optional<RepositorySelection> findSelection(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates$Times(
-                s.issueTypesSyncedAt, s.issueDependenciesSyncedAt, s.subIssuesSyncedAt)
-            FROM WorkspaceSyncState s WHERE s.workspaceId = :workspaceId
-            """)
-    Optional<Times> findTimes(@Param("workspaceId") long workspaceId);
+    @Query(value = """
+            SELECT link.organization_id, s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
+            FROM workspace_source_provider src
+            LEFT JOIN workspace_sync_state s USING (workspace_id, connection_id)
+            LEFT JOIN workspace_organization link USING (workspace_id, connection_id)
+            WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
+            """, nativeQuery = true)
+    Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Modifying
     @Query(value = """
-            INSERT INTO workspace_sync_state (workspace_id, repository_selection) VALUES (:workspaceId, :selection)
-            ON CONFLICT (workspace_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
+            INSERT INTO workspace_sync_state (workspace_id, connection_id, repository_selection) VALUES (:workspaceId, :connectionId, :selection)
+            ON CONFLICT (workspace_id, connection_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
             """, nativeQuery = true)
-    void select(@Param("workspaceId") long workspaceId, @Param("selection") String selection);
+    void select(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("selection") String selection);
 
     /** Stores the given times. A null keeps the stored one. */
     @Modifying
     @Query(value = """
             INSERT INTO workspace_sync_state AS stored (
-                workspace_id, teams_synced_at, issue_types_synced_at, issue_dependencies_synced_at, sub_issues_synced_at)
-            VALUES (:workspaceId, CAST(:teams AS timestamptz), CAST(:issueTypes AS timestamptz),
-                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz))
-            ON CONFLICT (workspace_id) DO UPDATE SET
-                teams_synced_at = COALESCE(EXCLUDED.teams_synced_at, stored.teams_synced_at),
-                issue_types_synced_at = COALESCE(EXCLUDED.issue_types_synced_at, stored.issue_types_synced_at),
+                workspace_id, connection_id, teams_synced_at, issue_types_synced_at, issue_dependencies_synced_at, sub_issues_synced_at)
+            SELECT :workspaceId, src.connection_id, CAST(:teams AS timestamptz), CAST(:issueTypes AS timestamptz),
+                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz) FROM workspace_source_provider src
+            WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
+            ON CONFLICT (workspace_id, connection_id) DO UPDATE SET
+                teams_synced_at = GREATEST(EXCLUDED.teams_synced_at, stored.teams_synced_at),
+                issue_types_synced_at = GREATEST(EXCLUDED.issue_types_synced_at, stored.issue_types_synced_at),
                 issue_dependencies_synced_at =
-                    COALESCE(EXCLUDED.issue_dependencies_synced_at, stored.issue_dependencies_synced_at),
-                sub_issues_synced_at = COALESCE(EXCLUDED.sub_issues_synced_at, stored.sub_issues_synced_at)
+                    GREATEST(EXCLUDED.issue_dependencies_synced_at, stored.issue_dependencies_synced_at),
+                sub_issues_synced_at = GREATEST(EXCLUDED.sub_issues_synced_at, stored.sub_issues_synced_at)
             """, nativeQuery = true)
-    void recordSynced(
+    int recordSynced(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("teams") @Nullable Instant teams,
             @Param("issueTypes") @Nullable Instant issueTypes,
             @Param("issueDependencies") @Nullable Instant issueDependencies,
             @Param("subIssues") @Nullable Instant subIssues);
 
     /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
-    @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it can"
-            + " claim it")
-    @Query(value = "SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since)", nativeQuery = true)
-    boolean anyAwaitsTeamSync(@Param("workspaceIds") Long[] workspaceIds, @Param("since") Instant since);
+    @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
+            + " can claim it")
+    @Query(
+            value = "SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since, :providerId)",
+            nativeQuery = true)
+    boolean anyAwaitsTeamSync(
+            @Param("workspaceIds") Long[] workspaceIds,
+            @Param("providerId") long providerId,
+            @Param("since") Instant since);
 
     @Modifying
     @Query("DELETE FROM WorkspaceSyncState s WHERE s.workspaceId = :workspaceId")

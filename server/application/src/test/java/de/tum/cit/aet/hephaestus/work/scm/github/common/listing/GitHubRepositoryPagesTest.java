@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Quer
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -44,6 +45,21 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
             new Connection.Grant(new Connection(42L, 7L, IntegrationKind.GITHUB.path(), null), 1L, 2L);
     private final AtomicInteger selections = new AtomicInteger();
     private final ArrayDeque<GitHubContent.Answer> answers = new ArrayDeque<>();
+
+    @Test
+    void shouldStayOnTheBoundInstallationWhenAnotherCanReadTheSameList() {
+        var sources = mock(RepositorySources.class);
+        when(sources.requestGrant(42L, 7L)).thenReturn(Optional.of(grant));
+        var reads = new GitHubReads(
+                sources,
+                mock(GitHubContent.class),
+                new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
+                mock(GitHubGraphQlSyncCoordinator.class));
+        assertThat(WorkReadTarget.withConnection(42L, 7L, () -> reads.find(42L)))
+                .contains(grant);
+        assertThat(WorkReadTarget.withConnection(42L, 8L, () -> reads.find(42L)))
+                .isEmpty();
+    }
 
     private Optional<GitHubReads.Listing<GHLabel>> read() {
         var sources = mock(RepositorySources.class);

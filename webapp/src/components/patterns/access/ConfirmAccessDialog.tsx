@@ -2,7 +2,6 @@ import { formatDuration, intervalToDuration } from "date-fns";
 import type { ReactNode, Ref } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
-import type { IdentityProviderView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -14,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { SignInProviderButton } from "./SignInProviderButton";
+import { SignInProviderButton, type SignInChoice } from "./SignInProviderButton";
 
 export interface ConfirmAccessDialogProps {
 	open: boolean;
@@ -25,7 +24,7 @@ export interface ConfirmAccessDialogProps {
 	 * instance offers with what the account is linked to. Offering anything else resolves or
 	 * provisions a *different* account and signs the operator out of their own session.
 	 */
-	state: PanelState<{ providers: IdentityProviderView[] }>;
+	state: PanelState<{ providers: SignInChoice[] }>;
 	/** How recent the sign-in has to be, in whole seconds, when the server named a window. */
 	maxAgeSeconds?: number;
 	onSignIn: (registrationId: string) => void;

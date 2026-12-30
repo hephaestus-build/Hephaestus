@@ -174,6 +174,7 @@ public class SlackSubjectKeyDeriver {
         if (event == null || event.isMissingNode() || event.isNull()) {
             return "workspace";
         }
+        if (eventType.startsWith("reaction_") || eventType.startsWith("file_")) return "workspace";
         return switch (eventType) {
             case "message" -> event.path("channel").asString("");
             // An edit names its author only in the message, and it must keep its place after that message.

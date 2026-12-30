@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.util.List;
-import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,9 +24,6 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewLookupData lookup;
-
-    @Autowired
-    ProductReferenceQuery references;
 
     @Autowired
     SyncTargetProvider syncTargets;
@@ -58,20 +54,20 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"/files", "?tab=checks", "/files?tab=checks#diff"})
     void shouldResolveGitHubPullRequestWhenAddressShowsATabOrQuery(String suffix) {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        assertLookup(url(item) + suffix, item);
+        assertLookup(lookup.url(item) + suffix, item);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"issues", "work_items"})
     void shouldResolveGitLabIssueWhenAddressUsesAnIssueOrWorkItemRoute(String route) {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, false);
-        assertLookup(url(item).replace("/issues/", "/" + route + "/"), item);
+        assertLookup(lookup.url(item).replace("/issues/", "/" + route + "/"), item);
     }
 
     @Test
     void shouldResolveGitLabMergeRequestWhenAddressShowsDiffs() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, true);
-        assertLookup(url(item) + "/diffs", item);
+        assertLookup(lookup.url(item) + "/diffs", item);
     }
 
     @Test
@@ -93,10 +89,34 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldResolveOnlyTheSelectedImportEvenWhenItsSiblingIsStillActive() {
+        var workspace = scenario.workspace();
+        var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
+        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored, true);
+        String path = "/practices/review-context?url=" + mirrored.url() + "&source=" + mirrored.connectionId();
+
+        assertLookup(mirrored.url(), sibling);
+        get(path).expectStatus().isNotFound();
+
+        var selected = lookup.register(workspace, mirrored, true);
+        context(mirrored.url()).expectStatus().isNotFound();
+        get(path).expectStatus().isOk().expectBody().jsonPath("$.item.id").isEqualTo(Long.toString(selected.itemId()));
+    }
+
+    @Test
+    void shouldRejectInvalidSourceKeys() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        String path = "/practices/review-context?url=" + lookup.url(item) + "&source=";
+        get(path).expectStatus().isBadRequest();
+        get(path + "x".repeat(65)).expectStatus().isBadRequest();
+        get(path + "unknown").expectStatus().isNotFound();
+    }
+
+    @Test
     void shouldGiveNoRefusalLabelWhenTheCallerMayRequestAReview() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
 
-        context(url(item))
+        context(lookup.url(item))
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -111,7 +131,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         var member = data.member(scenario.workspace().getId());
 
-        context(url(item), "mock-jwt-member-" + member.getId())
+        context(lookup.url(item), "mock-jwt-member-" + member.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -130,17 +150,10 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnAddressWhenOriginDiffersFromTheConnection() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        context(url(item).replace("https://github.com", "https://github.com.example.test"))
+        context(lookup.url(item).replace("https://github.com", "https://github.com.example.test"))
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-    }
-
-    private String url(ItemRef item) {
-        return Objects.requireNonNull(Objects.requireNonNull(references
-                        .items(item.workspaceId(), List.of(item.itemId()))
-                        .get(item.itemId()))
-                .url());
     }
 
     private void assertLookup(String url, ItemRef item) {
@@ -160,7 +173,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldOfferTheReviewDetailsOnlyToAWorkspaceAdminByMembership() {
-        var address = url(lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true));
+        var address = lookup.url(lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true));
         var elevated = "mock-jwt-admin-"
                 + accounts.save(new Account("Elevated instance admin")).getId();
 

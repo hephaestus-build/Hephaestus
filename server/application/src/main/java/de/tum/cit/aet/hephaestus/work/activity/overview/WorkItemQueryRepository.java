@@ -18,8 +18,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored
- * repositories, and to {@code repositoryIds}: those that the signed-in reader may read, which
- * {@link ActivityPeopleService#readableBy} decides (ADR 0093 decision 1). It lives here rather than in
+ * repositories that the reader may read on the selected connection (ADR 0093 decision 1). It lives here rather than in
  * {@code work.scm} because it joins workspace entities.
  */
 @org.springframework.stereotype.Repository
@@ -28,11 +27,12 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
     String MONITORED = """
             EXISTS (
                 SELECT 1 FROM RepositoryToMonitor rtm
-                WHERE rtm.workspaceId = :workspaceId
+                WHERE rtm.workspaceId = :workspaceId AND rtm.connectionId = :connectionId
                 AND rtm.nameWithOwner = work.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm.workspaceId, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
+                    AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, work.repository.nativeId, work.repository.providerId) = true
             )
             AND work.repository.id IN :repositoryIds
+            AND work.repository.providerId = (SELECT u.providerId FROM User u WHERE u.id = :userId)
             """;
 
     @Query("""
@@ -51,6 +51,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     Slice<PullRequest> findReviewRequests(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryIds") Collection<Long> repositoryIds,
             @Param("userId") long userId,
             Pageable pageable);
@@ -90,6 +91,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     Slice<PullRequest> findTeamReviewRequests(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryIds") Collection<Long> repositoryIds,
             @Param("userId") long userId,
             @Param("teamIds") Collection<Long> teamIds,
@@ -108,6 +110,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     Slice<PullRequest> findOpenPullRequests(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryIds") Collection<Long> repositoryIds,
             @Param("userId") long userId,
             Pageable pageable);
@@ -127,6 +130,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     Slice<Issue> findAssignedIssues(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryIds") Collection<Long> repositoryIds,
             @Param("userId") long userId,
             Pageable pageable);
@@ -153,7 +157,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName
+            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName, team.providerId AS providerId
             FROM PullRequest work
             JOIN work.requestedTeams teamRequest
             JOIN teamRequest.team team
@@ -190,6 +194,8 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
         Long getTeamId();
 
         String getTeamName();
+
+        long getProviderId();
     }
 
     interface StandingReview {

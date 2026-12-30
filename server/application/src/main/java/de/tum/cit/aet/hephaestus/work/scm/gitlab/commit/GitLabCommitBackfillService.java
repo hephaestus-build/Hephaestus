@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
@@ -96,7 +97,7 @@ public class GitLabCommitBackfillService {
     }
 
     public SyncResult backfillCommits(Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
-        if (syncTargetProvider.getSyncTargetsForScope(scopeId).stream()
+        if (syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB).stream()
                 .anyMatch(target -> (target.repositoryNameWithOwner().equals(repository.getNameWithOwner())
                                 || target.nativeId().equals(repository.getNativeId()))
                         && syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))) {
@@ -104,7 +105,8 @@ public class GitLabCommitBackfillService {
         }
         if (!gitRepositoryManager.isEnabled()) {
             log.warn(
-                    "Skipped JGit commit backfill: reason=gitDisabled, repoId={}, repoName={} — caller should fall through to REST commit sync",
+                    "Skipped JGit commit backfill: reason=gitDisabled, repoId={}, repoName={} — caller should fall"
+                            + " through to REST commit sync",
                     repository.getId(),
                     sanitizeForLog(repository.getNameWithOwner()));
             return SyncResult.abortedError(0);
@@ -114,7 +116,8 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(repository.getNameWithOwner());
         try {
-            String serverUrl = repositoryFetch.fetch(key, repository.getNameWithOwner());
+            String serverUrl = repositoryFetch.fetch(
+                    key, repository.getNameWithOwner(), read.connection().connectionId());
 
             Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(

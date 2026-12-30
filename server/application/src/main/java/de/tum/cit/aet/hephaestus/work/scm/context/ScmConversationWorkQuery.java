@@ -11,19 +11,24 @@ import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Account identity translation stays on the connected SCM instance. */
 @Component
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ScmConversationWorkQuery implements ConversationWorkQuery {
     private final GitProviderRegistry providers;
     private final RepositorySources repositorySources;
@@ -43,86 +48,126 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         }
     }
 
-    /** The account's actors on the connected instance; empty when the workspace connects no instance. */
-    public Optional<Actors> actors(long workspaceId, long accountId) {
-        return linked(workspaceId, accountId)
-                .map(found -> found.userIds().isEmpty()
-                        ? found
-                        : new Actors(
-                                found.providerId(),
-                                found.kind(),
-                                found.userIds(),
-                                access.confirmedFor(workspaceId, accountId)));
+    /** One query per provider. Two imports of the same mirror must not count the work twice. */
+    public List<Actors> actors(long workspaceId, long accountId) {
+        return linked(workspaceId, accountId, true);
     }
 
-    private Optional<Actors> linked(long workspaceId, long accountId) {
-        return repositorySources.providerId(workspaceId).map(connected -> {
-            var linked = providers.accountActors(accountId).stream()
-                    .filter(actor -> actor.providerId() == connected)
-                    .toList();
-            return new Actors(
-                    connected,
-                    linked.isEmpty()
-                            ? null
-                            : IntegrationKind.valueOf(linked.getFirst().providerType()),
-                    linked.stream()
-                            .map(GitProviderRegistry.ActorProfile::actorId)
+    private List<Actors> linked(long workspaceId, long accountId, boolean withAccess) {
+        var imports = repositorySources.providerIds(workspaceId);
+        if (imports.isEmpty()) return List.of();
+        var byProvider = providers.accountActors(accountId).stream()
+                .filter(actor -> imports.containsValue(actor.providerId()))
+                .collect(Collectors.groupingBy(GitProviderRegistry.ActorProfile::providerId));
+        Map<Long, Set<Long>> allowed =
+                !withAccess || byProvider.isEmpty() ? Map.of() : access.confirmedByConnection(workspaceId, accountId);
+        return imports.values().stream()
+                .distinct()
+                .sorted()
+                .map(provider -> {
+                    var linked = byProvider.getOrDefault(provider, List.of());
+                    var kinds = linked.stream()
+                            .map(GitProviderRegistry.ActorProfile::providerType)
                             .distinct()
-                            .toList(),
-                    Set.of());
-        });
+                            .toList();
+                    if (kinds.size() != 1) return new Actors(provider, null, List.of(), Set.of());
+                    var confirmed = imports.entrySet().stream()
+                            .filter(entry -> entry.getValue().equals(provider))
+                            .flatMap(entry -> allowed.getOrDefault(entry.getKey(), Set.of()).stream())
+                            .collect(Collectors.toSet());
+                    return new Actors(
+                            provider,
+                            IntegrationKind.fromName(kinds.getFirst()),
+                            linked.stream()
+                                    .map(GitProviderRegistry.ActorProfile::actorId)
+                                    .distinct()
+                                    .toList(),
+                            confirmed);
+                })
+                .toList();
     }
 
     @Override
     public Reach reach(Long workspaceId, Long accountId) {
-        return reachOf(linked(workspaceId, accountId));
+        return reachOf(linked(workspaceId, accountId, false));
     }
 
-    /** What {@link #actors} found, as a reach: no connected instance, no linked actor on it, or readable work. */
-    public static Reach reachOf(Optional<Actors> actors) {
-        return actors.map(found -> found.userIds().isEmpty() ? Reach.NOT_LINKED : Reach.READABLE)
-                .orElse(Reach.NO_INSTANCE);
+    static Reach reachOf(List<Actors> actors) {
+        if (actors.isEmpty()) return Reach.NO_INSTANCE;
+        return actors.stream().anyMatch(found -> !found.userIds().isEmpty()) ? Reach.READABLE : Reach.NOT_LINKED;
+    }
+
+    /** Apply one limit after merging each provider's newest rows. */
+    public static <T> List<T> recent(
+            List<Actors> actors, int limit, Function<Actors, List<T>> load, Function<T, @Nullable Instant> time) {
+        return actors.stream()
+                .filter(scope -> !scope.userIds().isEmpty())
+                .flatMap(scope -> load.apply(scope).stream())
+                .sorted(Comparator.comparing(time, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(limit)
+                .toList();
+    }
+
+    public static @Nullable Instant lastUpdated(Issue issue) {
+        return issue.getUpdatedAt() == null ? issue.getCreatedAt() : issue.getUpdatedAt();
     }
 
     @Override
     public Optional<ConversationUserCounts> fetchUserCounts(
             Long workspaceId, Long accountId, Instant twoWeeksAgo, Instant weekAgo, Instant now) {
-        return actors(workspaceId, accountId)
-                .filter(actors -> !actors.userIds().isEmpty())
-                .map(actors -> queries.fetchUserCounts(
+        var weeks = new ConversationContextQueryRepository.Weeks(twoWeeksAgo, weekAgo, now);
+        return actors(workspaceId, accountId).stream()
+                .filter(scope -> !scope.userIds().isEmpty())
+                .map(scope -> queries.fetchUserCounts(
                         workspaceId,
-                        actors.providerId(),
-                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
-                        actors.userIds(),
-                        actors.confirmed(),
-                        new ConversationContextQueryRepository.Weeks(twoWeeksAgo, weekAgo, now)));
+                        scope.providerId(),
+                        IntegrationKind.GITLAB.equals(scope.kind()),
+                        scope.userIds(),
+                        scope.confirmed(),
+                        weeks))
+                .reduce((a, b) -> new ConversationUserCounts(
+                        a.openPRs() + b.openPRs(),
+                        a.mergedThisWeek() + b.mergedThisWeek(),
+                        a.mergedLastWeek() + b.mergedLastWeek(),
+                        a.openIssues() + b.openIssues(),
+                        a.reviewsGivenThisWeek() + b.reviewsGivenThisWeek(),
+                        a.reviewsGivenLastWeek() + b.reviewsGivenLastWeek(),
+                        a.reviewsReceivedThisWeek() + b.reviewsReceivedThisWeek(),
+                        a.pendingReviewRequests() + b.pendingReviewRequests(),
+                        a.unresolvedThreads() + b.unresolvedThreads()));
+    }
+
+    private List<Actors> readable(long workspaceId, long accountId) {
+        var scopes = actors(workspaceId, accountId);
+        if (reachOf(scopes) != Reach.READABLE) throw new NoSuchElementException();
+        return scopes;
     }
 
     @Override
     public List<AssignedIssue> findAssignedOpenIssues(Long workspaceId, Long accountId) {
-        return actors(workspaceId, accountId)
-                .filter(actors -> !actors.userIds().isEmpty())
-                .map(
-                        actors -> queries
-                                .findAssignedOpenIssues(
-                                        workspaceId, actors.providerId(), actors.userIds(), actors.confirmed())
-                                .stream()
-                                .map(ScmConversationWorkQuery::assigned)
-                                .toList())
-                .orElse(List.of());
+        return recent(
+                        readable(workspaceId, accountId),
+                        Integer.MAX_VALUE,
+                        scope -> queries.findAssignedOpenIssues(
+                                workspaceId, scope.providerId(), scope.userIds(), scope.confirmed()),
+                        Issue::getCreatedAt)
+                .stream()
+                .map(ScmConversationWorkQuery::assigned)
+                .toList();
     }
 
     @Override
     public List<RequestedReview> findPendingReviewRequestPrs(Long workspaceId, Long accountId) {
-        return actors(workspaceId, accountId)
-                .filter(actors -> !actors.userIds().isEmpty())
-                .map(actors -> queries.findPendingReviewRequestPrs(
+        return recent(
+                readable(workspaceId, accountId),
+                Integer.MAX_VALUE,
+                scope -> queries.findPendingReviewRequestPrs(
                         workspaceId,
-                        actors.providerId(),
-                        Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
-                        actors.userIds(),
-                        actors.confirmed()))
-                .orElse(List.of());
+                        scope.providerId(),
+                        IntegrationKind.GITLAB.equals(scope.kind()),
+                        scope.userIds(),
+                        scope.confirmed()),
+                RequestedReview::createdAt);
     }
 
     private static AssignedIssue assigned(Issue issue) {

@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
@@ -96,6 +97,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** The deletion check against real rows: what a lost deletion leaves behind, and what it must keep. */
 class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
@@ -192,6 +194,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     private SlackHistoryReconciler reconciler;
     private SlackMonitoredChannel channel;
+
     private long workspaceId;
     private MessageGrant connection;
     private long otherWorkspaceId;
@@ -206,10 +209,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
                 .getId();
         channel = active(workspaceId, TEAM);
-        var row = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, "Slack", null));
-        ConnectionFixtures.reachState(row, ConnectionState.ACTIVE);
-        connectionRows.saveAndFlush(row);
-        connection = new MessageGrant(workspaceId, row.getId(), TEAM, 1L, ConnectionPurpose.WORK, null);
+        connection = new MessageGrant(
+                workspaceId, Objects.requireNonNull(channel.getConnectionId()), TEAM, 1L, ConnectionPurpose.WORK, null);
         when(slack.connection(workspaceId)).thenReturn(Optional.of(connection));
         when(teams.findUse(workspaceId))
                 .thenReturn(messageUse(new WorkspaceConnectionRef(
@@ -217,6 +218,13 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         active(otherWorkspaceId, OTHER_TEAM);
         MessageHistory storedMessages = mock(MessageHistory.class);
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(teams.findActive(workspaceId))
+                .thenReturn(ConnectionFixtures.messageUse(new WorkspaceConnectionRef(
+                                IntegrationKind.SLACK,
+                                workspaceId,
+                                TEAM,
+                                Objects.requireNonNull(channel.getConnectionId())))
+                        .allowed());
         when(storedMessages.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 storedMessages,
@@ -252,7 +260,14 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(transactions);
         var store = (SlackIngestService) proxy.getProxy();
         reconciler = new SlackHistoryReconciler(
-                messages, writes, channels, slack, store, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+                messages,
+                writes,
+                channels,
+                slack,
+                store,
+                properties,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new ObjectMapper());
         var sync = new SlackChannelHistorySyncService(
                 writes, channels, threads, slack, store, storedMessages, reconciler, properties, Clock.systemUTC());
         runner = new SlackIntegrationSyncRunner(
@@ -274,6 +289,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackMonitoredChannel active(long workspace, String team) {
         SlackMonitoredChannel monitored = new SlackMonitoredChannel();
         monitored.setWorkspaceId(workspace);
+        monitored.setConnectionId(SlackThreadTestSupport.connect(connectionRows, workspace, team)
+                .connection()
+                .connectionId());
         monitored.setSlackTeamId(team);
         monitored.setSlackChannelId(CHANNEL);
         monitored.setConsentState(ConsentState.ACTIVE);
@@ -359,7 +377,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         reconciler.removeAbsent(
                 connection,
                 channel,
-                reconciler.stored(workspaceId, CHANNEL, oldest, SlackTs.ofInstant(NOW)),
+                reconciler.stored(workspaceId, "T1", CHANNEL, oldest, SlackTs.ofInstant(NOW)),
                 Map.of(),
                 new SlackSyncBudget(5, Duration.ZERO),
                 () -> false);
@@ -418,6 +436,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var added = new SlackMonitoredChannel();
         added.setWorkspaceId(workspaceId);
         added.setSlackTeamId(team);
+        if (team.equals(connection.teamId())) added.setConnectionId(connection.connectionId());
         added.setSlackChannelId(id);
         added.setConsentState(ConsentState.ACTIVE);
         added.setConsentAnnouncedAt(ANNOUNCED);

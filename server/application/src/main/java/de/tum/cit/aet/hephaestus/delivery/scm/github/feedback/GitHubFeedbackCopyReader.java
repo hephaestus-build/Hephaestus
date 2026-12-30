@@ -45,7 +45,7 @@ public class GitHubFeedbackCopyReader implements CommentCopyReader {
     @Override
     public void checkEditLimit(CommentTarget target) {
         long workspace = target.item().workspaceId();
-        gitHub.limitOf(workspace)
+        gitHub.limitOf(workspace, target.integration().connectionId())
                 .filter(known -> known.remaining() != null && known.remaining() < CALLS_OF_AN_EDIT)
                 .ifPresent(spent -> {
                     throw new ProviderReply.ThrottleException(
@@ -59,13 +59,14 @@ public class GitHubFeedbackCopyReader implements CommentCopyReader {
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         long workspace = target.item().workspaceId();
         try {
-            String subject = subjects.resolveSubject(workspace, targets.subject(target, kind()));
+            String address = targets.subject(target, kind());
+            var access = gitHub.ofWorkspace(workspace, target.integration().connectionId());
+            String subject = subjects.resolveSubject(access, address);
             var ids = copies.stream()
                     .map(GitHubFeedbackCopyReader::nodeId)
                     .distinct()
                     .toList();
-            var response = gitHub.ofWorkspace(workspace)
-                    .graphQl(GRAPHQL_TIMEOUT)
+            var response = access.graphQl(GRAPHQL_TIMEOUT)
                     .documentName("GetOwnedFeedbackCopies")
                     .variable("ids", ids)
                     .execute()

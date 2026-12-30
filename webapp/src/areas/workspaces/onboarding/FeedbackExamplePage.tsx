@@ -1,19 +1,25 @@
 import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef } from "react";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ResultDetail } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { itemKindNoun } from "@/lib/item-kinds";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
+import { refText } from "@/integrations/items/sentence";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 
 import type { FeedbackExample } from "./feedback-example";
+
+const grammar = providerGrammar({ kinds: [] });
 
 /** The example's three views, in the order a reader follows them. */
 export const FEEDBACK_EXAMPLE_VIEWS = ["card", "evidence", "revision"] as const;
@@ -54,7 +60,8 @@ export function FeedbackExamplePage({
 	const titleId = useId();
 	const heading = useRef<HTMLHeadingElement>(null);
 	const focusStep = useFocusOnLeave(heading);
-	const work = example.work.label;
+	const { reference } = example.work;
+	const work = refText(reference, "number");
 
 	return (
 		<PageLayout width="reading">
@@ -67,8 +74,15 @@ export function FeedbackExamplePage({
 				<FlaskConicalIcon aria-hidden />
 				<AlertTitle id={titleId}>This is an example, not your work</AlertTitle>
 				<AlertDescription>
-					A made-up {itemKindNoun(example.work.kind, 1, example.work.provider)} in a made-up web
-					shop. Nothing you do here is sent.
+					A made-up{" "}
+					{isVisibleReference(reference) ? (
+						<>
+							{reference.noun.one} on <SourceLabel source={grammar.source(reference.origin)} />
+						</>
+					) : (
+						"change"
+					)}{" "}
+					shows a fix for a web shop. Nothing you do here is sent.
 				</AlertDescription>
 			</Alert>
 			<nav aria-label="Steps of the example">
@@ -146,7 +160,7 @@ function StepBody({
 	view,
 	renderObservation,
 }: Pick<FeedbackExamplePageProps, "example" | "view" | "renderObservation">) {
-	const work = example.work.label;
+	const work = <ItemReference to={example.work.reference} level="short" interactive={false} />;
 	switch (view) {
 		case "card": {
 			return (
@@ -166,8 +180,9 @@ function StepBody({
 				<Lead
 					words={
 						<>
-							The first review of {work}, “{example.work.title}”, found a missing test. The cited
-							lines show which case the author missed.
+							The first review of{" "}
+							<ItemReference to={example.work.reference} level="named" interactive={false} /> found
+							a missing test. The cited lines show which case the author missed.
 						</>
 					}
 				>

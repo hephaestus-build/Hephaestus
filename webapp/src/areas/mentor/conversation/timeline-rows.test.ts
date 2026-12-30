@@ -13,6 +13,7 @@ function entry(
 	return {
 		id,
 		conversationId: "main",
+		position: 1,
 		seq: Number(id.replaceAll(/\D/gu, "")),
 		surface: "APP",
 		text: id,
@@ -35,6 +36,7 @@ function turn(
 		status,
 		attempt: status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		position: 1,
 		scopeEpoch: 0,
 		surface: "APP",
 		createdAt: new Date(`${DAY}T09:00:00`),
@@ -54,7 +56,9 @@ const shape = (rows: ReturnType<typeof timelineRows>) =>
 					row.outcome
 						? `${row.outcome.status}${row.outcome.error === undefined ? "" : ` ${row.outcome.error}`}`
 						: "",
-					row.notFullyInSlack === true ? "not fully in Slack" : "",
+					row.incompleteDestination === undefined
+						? ""
+						: `not fully in ${row.incompleteDestination}`,
 				]
 					.filter(Boolean)
 					.join(" ");

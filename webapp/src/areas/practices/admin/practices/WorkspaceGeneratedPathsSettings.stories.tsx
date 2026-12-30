@@ -1,10 +1,11 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { ItemRef } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { Stateful } from "@/stories/stateful";
 import { pending } from "@/test/async";
-import { reviewSettings } from "./review/fixtures";
+import { repository, reviewSettings } from "./review/fixtures";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 
 const meta = preview.meta({
@@ -19,8 +20,8 @@ const meta = preview.meta({
 		repositories: {
 			status: "ready",
 			options: [
-				{ itemId: "101", name: "owner/repo" },
-				{ itemId: "102", name: "group/nested/project" },
+				repository("101", "owner/repo", "GITHUB"),
+				repository("102", "group/nested/project", "GITLAB"),
 			],
 		},
 		pending: false,
@@ -28,7 +29,13 @@ const meta = preview.meta({
 	},
 });
 
-export const EmptyPatterns = meta.story();
+export const EmptyPatterns = meta.story({
+	play: async ({ canvas }) => {
+		const title = canvas.getByTitle("owner/repo · item 101");
+		await expect(title.querySelector("a, button")).toBeVisible();
+		await expect(within(title).getByText("owner/repo").getClientRects()).toHaveLength(1);
+	},
+});
 export const Configured = meta.story({
 	args: {
 		settings: reviewSettings({
@@ -57,8 +64,8 @@ export const LoadingMoreRepositories = meta.story({
 		repositories: {
 			status: "ready",
 			options: [
-				{ itemId: "101", name: "owner/repo" },
-				{ itemId: "102", name: "group/nested/project" },
+				repository("101", "owner/repo", "GITHUB"),
+				repository("102", "group/nested/project", "GITLAB"),
 			],
 			total: 40,
 			more: { hasMore: true, isLoadingMore: true, onLoadMore: fn() },
@@ -173,11 +180,37 @@ export const SavedPatternsChanged = meta.story({
 	},
 });
 
-const RETAINED = Array.from({ length: 74 }, (_, index) => ({
-	itemId: String(200 + index),
-	name: "Repository",
-	nameKnown: false,
-	removedAt: index % 3 === 0 ? new Date("2026-09-01T00:00:00Z") : null,
+export const SamePathOnTwoHosts = meta.story({
+	args: {
+		repositories: {
+			status: "ready",
+			options: [
+				repository("101", "owner/repo", "GITLAB", "east.example.org"),
+				repository("102", "owner/repo", "GITLAB", "west.example.org"),
+			],
+		},
+		settings: reviewSettings({ generatedPaths: { "101": ["east/**"], "102": ["west/**"] } }),
+	},
+	play: async ({ canvas, userEvent: interaction }) => {
+		await expect(canvas.getByRole("textbox", { name: /east\.example\.org/u })).toHaveValue(
+			"east/**",
+		);
+		await interaction.type(
+			canvas.getByRole("searchbox", { name: "Search repositories" }),
+			"west.example.org",
+		);
+		await expect(canvas.getByRole("textbox", { name: /west\.example\.org/u })).toHaveValue(
+			"west/**",
+		);
+		await expect(canvas.queryByRole("textbox", { name: /east\.example\.org/u })).toBeNull();
+	},
+});
+
+const RETAINED: ItemRef[] = Array.from({ length: 74 }, (_, index): ItemRef => ({
+	id: String(200 + index),
+	kind: "scm.repository",
+	reference: { availability: "UNAVAILABLE" },
+	removedAt: index % 3 === 0 ? new Date("2026-09-01T00:00:00Z") : undefined,
 }));
 
 /**
@@ -189,7 +222,7 @@ export const ManyRetainedRepositories = meta.story({
 		settings: reviewSettings({ generatedPaths: { "101": ["client/**"] } }),
 		repositories: {
 			status: "ready",
-			options: [{ itemId: "101", name: "owner/repo" }, ...RETAINED],
+			options: [repository("101", "owner/repo", "GITHUB"), ...RETAINED],
 			total: 75,
 		},
 	},

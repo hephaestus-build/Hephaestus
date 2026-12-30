@@ -17,7 +17,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,9 +71,9 @@ public class SyncRuns implements SyncSourceRequests {
     private final SyncRequests requests;
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
-    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
-    private final Map<IntegrationKind, Semaphore> slots = new EnumMap<>(IntegrationKind.class);
-    private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new EnumMap<>(IntegrationKind.class);
+    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new HashMap<>();
+    private final Map<IntegrationKind, Semaphore> slots = new HashMap<>();
+    private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new HashMap<>();
 
     public SyncRuns(
             SyncJobService jobs,
@@ -93,7 +93,8 @@ public class SyncRuns implements SyncSourceRequests {
         this.transactions = transactions;
         this.executor = executor;
         for (var runner : runners) {
-            this.runners.put(runner.kind(), runner);
+            if (this.runners.putIfAbsent(runner.kind(), runner) != null)
+                throw new IllegalStateException("Duplicate scheduled runner for " + runner.kind());
             slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
             String cron = runner.schedule();
             // An invalid schedule stops the start, as Spring does for a scheduled method.
@@ -169,10 +170,10 @@ public class SyncRuns implements SyncSourceRequests {
         if (runners.isEmpty()) return;
         Instant now = rows.databaseNow();
         for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
-        var oldest = new EnumMap<IntegrationKind, Long>(IntegrationKind.class);
+        var oldest = new HashMap<IntegrationKind, Long>();
         for (var waiting : rows.findWaiting(kinds())) {
             if (requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId())) {
-                oldest.merge(IntegrationKind.valueOf(waiting.getKind()), waiting.getWaitedSeconds(), Math::max);
+                oldest.merge(IntegrationKind.fromName(waiting.getKind()), waiting.getWaitedSeconds(), Math::max);
             }
         }
         oldestWaitingSeconds.forEach((kind, age) -> age.set(oldest.getOrDefault(kind, 0L)));
@@ -307,7 +308,7 @@ public class SyncRuns implements SyncSourceRequests {
     private @Nullable Claim claim(SyncRunRepository.Waiting waiting) {
         var source = requests.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
         requests.refuseWhileProviderSuspends(waiting.getWorkspaceId(), waiting.getConnectionId());
-        var started = jobs.claim(waiting.getId());
+        var started = jobs.claim(waiting.getId(), source.generation());
         return started == null ? null : new Claim(started, source.toRef());
     }
 
@@ -316,6 +317,6 @@ public class SyncRuns implements SyncSourceRequests {
     }
 
     private List<String> kinds() {
-        return runners.keySet().stream().map(Enum::name).toList();
+        return runners.keySet().stream().map(IntegrationKind::name).toList();
     }
 }

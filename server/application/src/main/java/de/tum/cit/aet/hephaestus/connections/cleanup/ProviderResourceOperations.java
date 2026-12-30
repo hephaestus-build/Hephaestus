@@ -180,7 +180,7 @@ public class ProviderResourceOperations {
     }
 
     Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
-        return adapters.stream().filter(adapter -> adapter.kind() == kind).findFirst();
+        return adapters.stream().filter(adapter -> adapter.kind().equals(kind)).findFirst();
     }
 
     /**

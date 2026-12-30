@@ -16,7 +16,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PullRequestReviewItemDescriptor implements ItemDescriptor {
+public class PullRequestReviewItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+    @Override
+    public List<ItemKind> ancestors() {
+        return List.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.REPOSITORY);
+    }
+
     @Override
     public ItemKind kind() {
         return ScmItemEvents.PULL_REQUEST_REVIEW;
@@ -24,10 +29,7 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
 
     @Override
     public WorkWords words() {
-        return new WorkWords(
-                "Pull or merge request review",
-                new Words("pull or merge request review", "pull or merge request reviews"),
-                new Words("file", "files"));
+        return new WorkWords("Review", new Words("review", "reviews"), new Words("file", "files"));
     }
 
     @Override

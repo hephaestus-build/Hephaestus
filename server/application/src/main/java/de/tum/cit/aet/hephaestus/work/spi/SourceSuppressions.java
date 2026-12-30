@@ -14,6 +14,8 @@ import java.util.Set;
  * checks access itself.
  */
 public interface SourceSuppressions {
+    SourceSuppression document(ItemRef item);
+
     boolean isSuppressed(long workspaceId, String itemKind, long sourceId);
 
     /** {@link #isSuppressed} with its cause, for a stage that records why it stopped. */

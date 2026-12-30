@@ -882,7 +882,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
@@ -1459,7 +1458,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
         return new ReviewAssignmentSnapshot(
@@ -1718,12 +1716,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                new ScanDefinition(
-                        scan.itemKind(),
-                        scan.include(),
-                        scan.exclude(),
-                        scan.context(),
-                        new PracticeReads(List.of(read("outline.documents", ReadNeed.OPTIONAL)))),
                 d.lineNotes(),
                 d.guidance());
         var p = original.practice();

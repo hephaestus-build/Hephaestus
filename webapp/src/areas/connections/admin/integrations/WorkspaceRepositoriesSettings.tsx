@@ -1,5 +1,10 @@
-import { CircleStopIcon, FolderGitIcon, Trash2Icon } from "lucide-react";
+import { CircleStopIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import { connectionScope, scmSettings, type ScmSettings } from "@/areas/connections/lib/settings";
+import { AccountRef } from "@/integrations/items/AccountRef";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { useScopeGlyph } from "@/integrations/registry";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -33,16 +38,8 @@ interface RepositoryItem {
 	nameWithOwner: string;
 }
 
-type ScmProvider = "GITHUB" | "GITLAB";
-
-function StopDescription({
-	provider,
-	providerLabel,
-}: {
-	provider: ScmProvider | undefined;
-	providerLabel: string;
-}) {
-	if (provider === "GITLAB") {
+function StopDescription({ settings }: { settings: ScmSettings }) {
+	if (settings.keepsStoppedWork) {
 		return (
 			<>
 				Hephaestus stops syncing this project and leaves it out when it finds new projects in the
@@ -54,7 +51,7 @@ function StopDescription({
 	}
 	return (
 		<>
-			Hephaestus stops syncing this repository. The repository on {providerLabel} is not affected.
+			Hephaestus stops syncing this repository. The repository on {settings.name} is not affected.
 			If no other workspace on this instance still monitors it, Hephaestus also erases the work it
 			mirrored from it. Practice reviews and feedback can remain. To sync it again, add it below.
 		</>
@@ -63,32 +60,31 @@ function StopDescription({
 
 function RepositoryRow({
 	repo,
-	provider,
-	providerLabel,
+	settings,
 	pending,
 	onRemove,
 }: {
 	repo: RepositoryItem;
-	provider: ScmProvider | undefined;
-	providerLabel: string;
+	settings: ScmSettings;
 	pending: boolean;
 	onRemove: (nameWithOwner: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	// A GitLab Stop keeps the synced work, so it is not a destructive action there.
-	const keepsWork = provider === "GITLAB";
+	const keepsWork = settings.keepsStoppedWork;
 	const StopIcon = keepsWork ? CircleStopIcon : Trash2Icon;
 
 	const handleRemove = () => {
 		onRemove(repo.nameWithOwner);
 	};
 
+	const reference = (
+		<AccountRef kind="repository" provider={settings.kind} name={repo.nameWithOwner} />
+	);
 	return (
 		<Item variant="outline" size="sm" role="listitem">
 			<ItemContent>
-				<ItemTitle className="truncate font-mono" title={repo.nameWithOwner}>
-					{repo.nameWithOwner}
-				</ItemTitle>
+				<ItemTitle className="font-mono wrap-anywhere">{reference}</ItemTitle>
 			</ItemContent>
 			<ItemActions>
 				<AlertDialog
@@ -112,9 +108,9 @@ function RepositoryRow({
 					/>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Stop monitoring {repo.nameWithOwner}?</AlertDialogTitle>
+							<AlertDialogTitle>Stop monitoring {reference}?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<StopDescription provider={provider} providerLabel={providerLabel} />
+								<StopDescription settings={settings} />
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
@@ -136,8 +132,7 @@ function RepositoryRow({
 
 interface WorkspaceRepositoriesSettingsProps {
 	repositories: RepositoryItem[];
-	provider?: ScmProvider;
-	providerLabel?: string;
+	entry: Pick<IntegrationCatalogEntry, "kind" | "scope" | "reference"> | undefined;
 	state: RetainedReadState;
 	addState: { status: "idle" | "pending" } | { status: "error"; error: unknown };
 	removingRepository?: string;
@@ -148,8 +143,7 @@ interface WorkspaceRepositoriesSettingsProps {
 
 export function WorkspaceRepositoriesSettings({
 	repositories,
-	provider,
-	providerLabel = "GitHub or GitLab",
+	entry,
 	state,
 	addState,
 	removingRepository,
@@ -157,6 +151,12 @@ export function WorkspaceRepositoriesSettings({
 	onRemoveRepository,
 }: WorkspaceRepositoriesSettingsProps) {
 	const [repositoryInput, setRepositoryInput] = useState("");
+	const settings = scmSettings(entry?.kind);
+	const ScopeIcon = useScopeGlyph(entry?.kind);
+	if (!entry || !settings) {
+		return null;
+	}
+	const scope = connectionScope(entry);
 	const isValidInput = repositoryInput.includes("/");
 
 	const handleAddRepository = async () => {
@@ -196,7 +196,7 @@ export function WorkspaceRepositoriesSettings({
 		list = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the monitored repositories"
+				title={`We could not load the monitored ${scope.many}`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -209,8 +209,7 @@ export function WorkspaceRepositoriesSettings({
 						<RepositoryRow
 							key={repo.nameWithOwner}
 							repo={repo}
-							provider={provider}
-							providerLabel={providerLabel}
+							settings={settings}
 							pending={removingRepository === repo.nameWithOwner}
 							onRemove={onRemoveRepository}
 						/>
@@ -222,9 +221,9 @@ export function WorkspaceRepositoriesSettings({
 		list = (
 			<EmptyState
 				variant="plain"
-				icon={<FolderGitIcon />}
-				title="No repositories monitored yet"
-				description="Add a repository below to start monitoring it for practice reviews."
+				icon={<ScopeIcon aria-hidden />}
+				title={`No ${scope.many} monitored yet`}
+				description={`Add a ${scope.one} below to start monitoring it for practice reviews.`}
 			/>
 		);
 	}
@@ -233,17 +232,18 @@ export function WorkspaceRepositoriesSettings({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle render={<h2>Manage repositories</h2>} />
+					<CardTitle render={<h2>Manage {scope.many}</h2>} />
 					<CardDescription>
-						Add or remove the repositories that Hephaestus watches for practice reviews and
+						Add or remove the {scope.many} that Hephaestus watches for practice reviews and
 						conversations. The sync table above shows how recently each one synced.
 					</CardDescription>
 				</CardHeader>
 
 				<CardContent className="space-y-4">
+					<ItemReference to={entry.reference} level="placed" interactive={false} />
 					{refreshFailure !== undefined && (
 						<QueryErrorAlert
-							title="The monitored repositories may be out of date"
+							title={`The monitored ${scope.many} may be out of date`}
 							{...refreshFailure}
 						/>
 					)}
@@ -257,7 +257,7 @@ export function WorkspaceRepositoriesSettings({
 							}}
 						>
 							<Field invalid={addState.status === "error"}>
-								<FieldLabel>Add a repository</FieldLabel>
+								<FieldLabel>Add a {scope.one}</FieldLabel>
 								<InputGroup>
 									<InputGroupInput
 										value={repositoryInput}
@@ -271,12 +271,12 @@ export function WorkspaceRepositoriesSettings({
 											variant="default"
 											disabled={!isValidInput || addState.status === "pending"}
 										>
-											Add repository
+											{addState.status === "pending" ? "Adding…" : `Add ${scope.one}`}
 										</InputGroupButton>
 									</InputGroupAddon>
 								</InputGroup>
 								<FieldDescription>
-									Enter the repository as <code>owner/name</code>.
+									Enter the {scope.one} path, for example <code>{settings.pathExample}</code>.
 								</FieldDescription>
 								{addState.status === "error" && (
 									<FieldError match>{problemDetailOf(addState.error)}</FieldError>

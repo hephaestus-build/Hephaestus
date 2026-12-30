@@ -52,10 +52,10 @@ public interface ScmDiscussionSource {
             @Nullable IntegrationKind kind, @Nullable Boolean readWhole, @Nullable UnstoredNotes notes) {
         if (notes != null && notes != UnstoredNotes.NONE)
             return Outcome.forNotes(notes).name();
-        if (!Boolean.TRUE.equals(readWhole) || (kind != IntegrationKind.GITHUB && notes == null))
+        if (!Boolean.TRUE.equals(readWhole) || (!IntegrationKind.GITHUB.equals(kind) && notes == null))
             return ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE;
         return null;
     }
 
-    ScmDiscussionRead read(long workspaceId, Target target);
+    ScmDiscussionRead read(long workspaceId, long connectionId, Target target);
 }

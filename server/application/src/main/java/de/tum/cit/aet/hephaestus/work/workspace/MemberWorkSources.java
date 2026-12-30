@@ -4,16 +4,19 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
-import java.util.EnumSet;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,43 +25,52 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class MemberWorkSources {
-    private final ActiveConnections scm;
-    private final ConnectedProvider connections;
+    private final IdentityProviderLookup.WorkspaceSources connections;
     private final BoardSubmissions submissions;
     private final BoardReviewChoices choices;
     private final RepositoryReadAccess access;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
 
-    /** Only vocabulary crosses this boundary. A link to the same team does not grant access to any item. */
-    public Set<IntegrationKind> visible(long workspaceId, long accountId) {
-        var kinds = EnumSet.noneOf(IntegrationKind.class);
-        scm.findActive(workspaceId)
-                .filter(source -> !access.confirmedFor(workspaceId, accountId).isEmpty())
-                .ifPresent(source -> kinds.add(source.kind()));
+    public Map<IntegrationKind, List<ProviderReference>> visible(long workspaceId, long accountId) {
+        var sources = new HashMap<IntegrationKind, List<ProviderReference>>();
+        var readable = access.confirmedByConnection(workspaceId, accountId);
         var links = identities.activeLinksForAccount(accountId);
-        if (!links.isEmpty()) {
-            var byId = providers.requireByIds(links.stream()
-                    .map(AccountIdentityQuery.IdentityView::providerId)
-                    .collect(Collectors.toSet()));
-            for (var connection : connections.findLinkable(workspaceId)) {
-                var team = connection.teamId();
-                if (!connection.active()
-                        || connection.kind().family() == IntegrationFamily.SCM
-                        || team == null
-                        || team.isBlank()) continue;
-                if (links.stream().anyMatch(link -> {
-                    var provider = byId.get(link.providerId());
-                    return provider != null
-                            && IntegrationKind.of(provider.type()) == connection.kind()
-                            && ScmOrigin.same(provider.serverUrl(), connection.serverUrl())
-                            && team.equals(link.providerTeamId());
-                })) kinds.add(connection.kind());
-            }
+        var ids = links.stream()
+                .map(AccountIdentityQuery.IdentityView::providerId)
+                .collect(Collectors.toSet());
+        var byId = providers.requireByIds(ids);
+        var current = connections.activeSources(workspaceId);
+        for (var source : current) {
+            var kind = IntegrationKind.of(source.type());
+            if (kind == null) continue;
+            boolean visible = kind.family() == IntegrationFamily.SCM
+                    ? !readable.getOrDefault(source.connectionId(), Set.of()).isEmpty()
+                    : !source.teamId().isBlank()
+                            && current.stream()
+                                    .noneMatch(other -> other.connectionId() != source.connectionId()
+                                            && other.type() == source.type()
+                                            && other.origin().equals(source.origin())
+                                            && other.teamId().equals(source.teamId()))
+                            && links.stream()
+                                    .anyMatch(link -> source.teamId().equals(link.providerTeamId())
+                                            && matches(byId.get(link.providerId()), source));
+            if (visible)
+                sources.computeIfAbsent(kind, _ -> new ArrayList<>())
+                        .add(ProviderReference.Origin.connection(source.connectionId(), kind, source.origin())
+                                .tool(null, false));
         }
         var permitted = submissions.permitted(workspaceId);
         if (!permitted.isEmpty() && choices.forReview(workspaceId, accountId) == BoardReviewChoices.Answer.PERMITTED)
-            kinds.addAll(permitted);
-        return kinds;
+            permitted.forEach(kind -> sources.computeIfAbsent(kind, _ -> new ArrayList<>())
+                    .add(ProviderReference.Origin.submission(kind).tool(null, false)));
+        return sources;
+    }
+
+    private static boolean matches(
+            IdentityProviderLookup.@Nullable Provider provider, IdentityProviderLookup.WorkspaceSources.Source source) {
+        return provider != null
+                && provider.type() == source.type()
+                && ScmOrigin.same(provider.serverUrl(), source.origin());
     }
 }

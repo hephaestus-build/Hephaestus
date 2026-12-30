@@ -1,6 +1,7 @@
 import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { address } from "@/lib/external-address";
 
 import type {
 	FeedbackBasis,
@@ -20,7 +21,6 @@ import {
 	FEEDBACK_DECISION_DEFS,
 	feedbackDecisionReasonLabel,
 } from "@/areas/reviews/vocabulary/feedback-decision-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import {
 	anotherAccountLine,
 	FEEDBACK_SEND_STATE_DEFS,
@@ -60,20 +60,20 @@ import {
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
-import { accountName } from "@/lib/account-name";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	ERASED_ACCOUNT,
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
@@ -85,7 +85,6 @@ import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
 import { problemLevel, resultLevel } from "./review-levels";
 import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
-import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
 import { ReviewPerson } from "./ReviewPerson";
@@ -168,7 +167,7 @@ export function FeedbackLevel({
 				)
 			}
 			title={feedback && feedbackTitle(feedback)}
-			description={feedback?.item && <ReviewItemLink item={feedback.item} />}
+			description={feedback?.item && <ItemReference to={feedback.item.reference} level="placed" />}
 		/>
 	);
 
@@ -292,11 +291,6 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 			<DescriptionListRow label="Destination">
 				<FeedbackLocationLabel feedback={feedback} />
 			</DescriptionListRow>
-			{hasText(feedback.item?.title) && (
-				<DescriptionListRow label="Work">
-					<span className="break-words">{feedback.item.title}</span>
-				</DescriptionListRow>
-			)}
 		</DescriptionList>
 	);
 }
@@ -482,7 +476,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 		key: decision.id,
 		at: decision.decidedAt,
 		title: definitionFor(FEEDBACK_DECISION_DEFS, decision.action).label,
-		by: decision.actor === null ? ERASED_ACCOUNT : accountName(decision.actor),
+		by: decision.actor,
 		detail:
 			reasonCode !== null || hasText(note) ? (
 				<>
@@ -501,7 +495,8 @@ function copyEvent(
 ): SheetEvent | undefined {
 	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
 	const anchor = copyAnchor(copy);
-	const where = anchor !== undefined && <code className="break-all">{anchor}</code>;
+	const href = address(copy.externalUrl ?? undefined)?.href;
+	const where = anchor === undefined ? undefined : <code className="break-all">{anchor}</code>;
 	switch (copy.state) {
 		case "PLANNED": {
 			return undefined;
@@ -514,11 +509,10 @@ function copyEvent(
 				title: `${kind} posted`,
 				detail: (
 					<span className="flex flex-wrap items-center gap-x-2">
-						{where}
-						{hasText(copy.externalUrl) && (
-							<InlineLink href={copy.externalUrl} external>
-								Open the comment
-							</InlineLink>
+						{href === undefined ? (
+							where
+						) : (
+							<ProviderLink href={href}>{where ?? "Comment"}</ProviderLink>
 						)}
 						{writtenByAnotherAccount(copy) ? (
 							<span className="w-full">{anotherAccountLine(copy)}</span>

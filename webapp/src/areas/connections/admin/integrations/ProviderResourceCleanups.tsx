@@ -5,8 +5,9 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
+import { setupSource, needsManualTokenRevocation } from "@/areas/connections/lib/settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor } from "@/components/patterns/status/status-def";
+import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> = {
 	INSTALLATION: "App installation",
@@ -63,7 +66,7 @@ const ACCESS_TOKEN_COPY: Record<ProviderResourceCleanup["state"], string> = {
 
 /** A GitLab token is one that a person made, and not one that an app of Hephaestus got. */
 function wordsOf({ kind, resourceType, state }: ProviderResourceCleanup) {
-	return kind === "GITLAB" && resourceType === "BOT_TOKEN"
+	return needsManualTokenRevocation(kind, resourceType)
 		? { label: "Access token", state: ACCESS_TOKEN_COPY[state] }
 		: { label: RESOURCE_LABELS[resourceType], state: STATE_COPY[state] };
 }
@@ -84,16 +87,6 @@ export interface ProviderResourceCleanupsProps {
 	page?: number;
 	totalPages?: number;
 	onPageChange?: (page: number) => void;
-}
-
-function owningPage(kind: ProviderResourceCleanup["kind"]) {
-	if (kind === "SLACK") {
-		return "/w/$workspaceSlug/admin/integrations/slack";
-	}
-	if (kind === "OUTLINE") {
-		return "/w/$workspaceSlug/admin/integrations/outline";
-	}
-	return "/w/$workspaceSlug/admin/integrations/scm";
 }
 
 export function ProviderResourceCleanups({
@@ -139,6 +132,9 @@ export function ProviderResourceCleanups({
 						)}
 						{cleanups.map((cleanup) => {
 							const words = wordsOf(cleanup);
+							const detail = isKnownValue(DETAIL_ROUTE, cleanup.kind)
+								? DETAIL_ROUTE[cleanup.kind]
+								: undefined;
 							const unavailable = definitionFor(
 								RELEASE_UNAVAILABLE_COPY,
 								cleanup.release,
@@ -149,6 +145,7 @@ export function ProviderResourceCleanups({
 									<ShieldAlertIcon />
 									<AlertTitle>{words.label}</AlertTitle>
 									<AlertDescription className="space-y-2">
+										<SourceLabel source={setupSource(cleanup.kind)} />
 										<p>{words.state}</p>
 										{cleanup.replacementInUse && (
 											<p>
@@ -166,17 +163,29 @@ export function ProviderResourceCleanups({
 												can affect that bot’s memberships.
 											</p>
 										)}
-										{cleanup.owners.map((owner) => (
-											<Link
-												key={`${owner.workspaceSlug}/${owner.connectionId}`}
-												to={owningPage(cleanup.kind)}
-												params={{ workspaceSlug: owner.workspaceSlug }}
-												search={{ cleanupConnection: owner.connectionId }}
-												className="block underline"
-											>
-												Open connection administration
-											</Link>
-										))}
+										{cleanup.owners.map((owner) =>
+											detail === undefined ? (
+												<p key={`${owner.workspaceSlug}/${owner.connectionId}`}>
+													Workspace {owner.workspaceSlug}, connection {owner.connectionId}
+												</p>
+											) : (
+												<Link
+													key={`${owner.workspaceSlug}/${owner.connectionId}`}
+													to={detail}
+													params={{ workspaceSlug: owner.workspaceSlug }}
+													search={{
+														connectionId: owner.connectionId,
+														cleanupConnection: owner.connectionId,
+													}}
+													className="block underline"
+												>
+													Open connection administration{" "}
+													<span className={cleanup.owners.length === 1 ? "sr-only" : undefined}>
+														for {owner.workspaceSlug}, connection {owner.connectionId}
+													</span>
+												</Link>
+											),
+										)}
 										{cleanup.release === "AVAILABLE" ? (
 											<Button variant="outline" size="sm" onClick={() => setSelectedId(cleanup.id)}>
 												Confirm removal
@@ -269,6 +278,7 @@ function ReleaseConfirmation({
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-4">
+					<SourceLabel source={setupSource(cleanup.kind)} />
 					<p className="font-mono text-xs break-all">
 						{[cleanup.origin, cleanup.parentId, cleanup.resourceId].filter(Boolean).join(" · ")}
 					</p>

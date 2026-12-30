@@ -1,6 +1,7 @@
 import type { MyProductFeedback } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { InlineLink } from "@/components/ui/inline-link";
+import { GitHubReference } from "@/integrations/github/components/Reference";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { hasText } from "@/lib/text";
 
 import { closedAs } from "./sharing-copy";
@@ -19,29 +20,29 @@ export interface ReportStatusLineProps {
  */
 export function ReportStatusLine({ report }: ReportStatusLineProps) {
 	const filed = report.state === "FILED";
+	const visibility = report.route === "PUBLIC" ? "public" : "private";
+	const issue =
+		report.issueNumber === undefined ? (
+			`a ${visibility} issue`
+		) : (
+			<>
+				{visibility} issue{" "}
+				<GitHubReference
+					place={{ kind: "number", number: report.issueNumber }}
+					register="compact"
+				/>
+			</>
+		);
 	return (
 		<p className="text-sm text-muted-foreground">
 			Sent <RelativeTime value={report.createdAt} />
 			{filed && (
 				<>
 					{" · Filed as "}
-					{hasText(report.issueUrl) ? (
-						<InlineLink href={report.issueUrl} external tone="prose">
-							{issueName(report)}
-						</InlineLink>
-					) : (
-						issueName(report)
-					)}
+					<ProviderLink href={report.issueUrl}>{issue}</ProviderLink>
 				</>
 			)}
 			{filed && hasText(report.issueClosedAs) && ` · Closed as ${closedAs(report.issueClosedAs)}`}
 		</p>
 	);
-}
-
-function issueName(report: ReportStatusLineProps["report"]): string {
-	const visibility = report.route === "PUBLIC" ? "public" : "private";
-	return report.issueNumber === undefined
-		? `a ${visibility} issue`
-		: `${visibility} issue #${report.issueNumber}`;
 }

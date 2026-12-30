@@ -66,9 +66,19 @@ import type {
 	DismissRestoreNoticeResponse,
 	EditMyProductFeedbackDraftResponse,
 	EditPracticeCaseNoteResponse,
+	EvidenceComment,
+	EvidenceDiff,
+	EvidenceHeader,
+	EvidenceMessage,
+	EvidencePassage,
+	EvidenceQuote,
+	EvidenceSection,
+	EvidenceThread,
+	EvidenceUnavailable,
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
+	GetActivityBySourceResponse,
 	GetActivityPeopleResponse,
 	GetActivityPersonResponse,
 	GetActivityPersonWorkListResponse,
@@ -76,6 +86,7 @@ import type {
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetAllTeamsResponse,
+	GetBoardEvidenceResponse,
 	GetConnectionSyncStatusResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
@@ -94,10 +105,12 @@ import type {
 	GetMyReviewResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
+	GetOwnActivityBySourceResponse,
 	GetOwnActivityResponse,
 	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
+	GetOwnEvidenceResponse,
 	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
@@ -132,6 +145,9 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetSourceActivityResponse,
+	GetSourceActivitySummaryResponse,
+	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
@@ -189,6 +205,7 @@ import type {
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
+	ListWorkItemsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
@@ -1437,12 +1454,64 @@ export const getWorkspaceResponseTransformer = async (data: any): Promise<GetWor
 	return data;
 };
 
+const activityActionBucketSchemaResponseTransformer = (data: any) => {
+	data.start = new Date(data.start);
+	return data;
+};
+
+const activityActionSeriesSchemaResponseTransformer = (data: any) => {
+	data.days = data.days.map((item: any) => activityActionBucketSchemaResponseTransformer(item));
+	data.weeks = data.weeks.map((item: any) => activityActionBucketSchemaResponseTransformer(item));
+	return data;
+};
+
+const activityLastWorkSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const activityPersonSchemaResponseTransformer = (data: any) => {
+	if (data.firstContributionAt) {
+		data.firstContributionAt = new Date(data.firstContributionAt);
+	}
+	if (data.lastWork) {
+		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
+	}
+	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
+	return data;
+};
+
+const activityPeopleSchemaResponseTransformer = (data: any) => {
+	data.actionSeries = activityActionSeriesSchemaResponseTransformer(data.actionSeries);
+	data.automation = data.automation.map((item: any) =>
+		activityPersonSchemaResponseTransformer(item),
+	);
+	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
+	data.from = new Date(data.from);
+	data.people = data.people.map((item: any) => activityPersonSchemaResponseTransformer(item));
+	data.to = new Date(data.to);
+	return data;
+};
+
+const activitySourcePeopleSchemaResponseTransformer = (data: any) => {
+	data.people = activityPeopleSchemaResponseTransformer(data.people);
+	return data;
+};
+
+export const getActivityBySourceResponseTransformer = async (
+	data: any,
+): Promise<GetActivityBySourceResponse> => {
+	data = data.map((item: any) => activitySourcePeopleSchemaResponseTransformer(item));
+	return data;
+};
+
 const activityWeekSchemaResponseTransformer = (data: any) => {
 	data.start = new Date(data.start);
 	return data;
 };
 
 const activityPersonDetailSchemaResponseTransformer = (data: any) => {
+	data.actionSeries = activityActionSeriesSchemaResponseTransformer(data.actionSeries);
 	if (data.firstContributionAt) {
 		data.firstContributionAt = new Date(data.firstContributionAt);
 	}
@@ -1499,13 +1568,45 @@ const openWorkSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const ownActivitySourceSchemaResponseTransformer = (data: any) => {
+	data.current = activityPersonDetailSchemaResponseTransformer(data.current);
+	data.openWork = openWorkSchemaResponseTransformer(data.openWork);
+	if (data.previous) {
+		data.previous = activityPersonDetailSchemaResponseTransformer(data.previous);
+	}
+	return data;
+};
+
+export const getOwnActivityBySourceResponseTransformer = async (
+	data: any,
+): Promise<GetOwnActivityBySourceResponse> => {
+	data = data.map((item: any) => ownActivitySourceSchemaResponseTransformer(item));
+	return data;
+};
+
 export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpenWorkResponse> => {
 	data = openWorkSchemaResponseTransformer(data);
 	return data;
 };
 
+const activityOccurrenceSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const activityOutcomeSchemaResponseTransformer = (data: any) => {
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
 const activityWorkSchemaResponseTransformer = (data: any) => {
 	data.lastOccurredAt = new Date(data.lastOccurredAt);
+	data.occurrences = data.occurrences.map((item: any) =>
+		activityOccurrenceSchemaResponseTransformer(item),
+	);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
 	if (data.work) {
 		data.work = workItemSchemaResponseTransformer(data.work);
 	}
@@ -1536,33 +1637,6 @@ export const getOwnActivityWorkListResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnActivityWorkListResponse> => {
 	data = activityWorkListSchemaResponseTransformer(data);
-	return data;
-};
-
-const activityLastWorkSchemaResponseTransformer = (data: any) => {
-	data.occurredAt = new Date(data.occurredAt);
-	return data;
-};
-
-const activityPersonSchemaResponseTransformer = (data: any) => {
-	if (data.firstContributionAt) {
-		data.firstContributionAt = new Date(data.firstContributionAt);
-	}
-	if (data.lastWork) {
-		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
-	}
-	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
-	return data;
-};
-
-const activityPeopleSchemaResponseTransformer = (data: any) => {
-	data.automation = data.automation.map((item: any) =>
-		activityPersonSchemaResponseTransformer(item),
-	);
-	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
-	data.from = new Date(data.from);
-	data.people = data.people.map((item: any) => activityPersonSchemaResponseTransformer(item));
-	data.to = new Date(data.to);
 	return data;
 };
 
@@ -2174,6 +2248,950 @@ export const getHostBoardReviewResponseTransformer = async (
 	data: any,
 ): Promise<GetHostBoardReviewResponse> => {
 	data = hostBoardReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const evidencePieceSchemaResponseTransformer = (data: any) => {
+	data = ((
+		value:
+			| ({
+					kind: "UNAVAILABLE";
+			  } & EvidenceUnavailable)
+			| ({
+					kind: "QUOTE";
+			  } & EvidenceQuote)
+			| ({
+					kind: "DIFF";
+			  } & EvidenceDiff)
+			| ({
+					kind: "MESSAGE";
+			  } & EvidenceMessage)
+			| ({
+					kind: "THREAD";
+			  } & EvidenceThread)
+			| ({
+					kind: "PASSAGE";
+			  } & EvidencePassage)
+			| ({
+					kind: "SECTION";
+			  } & EvidenceSection)
+			| ({
+					kind: "HEADER";
+			  } & EvidenceHeader)
+			| ({
+					kind: "COMMENT";
+			  } & EvidenceComment),
+	) => {
+		if (value.kind === "DIFF") {
+			if (value) {
+				if (value.comment) {
+					if (value.comment.author) {
+						if ("place" in value.comment.author) {
+							if (value.comment.author) {
+								if (value.comment.author.place) {
+									if ("state" in value.comment.author.place) {
+										if (value.comment.author.place) {
+											if (value.comment.author.place.state) {
+												if (value.comment.author.place.state.observedAt) {
+													value.comment.author.place.state.observedAt = new Date(
+														value.comment.author.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.author) {
+						if ("state" in value.comment.author) {
+							if (value.comment.author) {
+								if (value.comment.author.state) {
+									if (value.comment.author.state.observedAt) {
+										value.comment.author.state.observedAt = new Date(
+											value.comment.author.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.message) {
+						if ("place" in value.comment.message) {
+							if (value.comment.message) {
+								if (value.comment.message.place) {
+									if ("state" in value.comment.message.place) {
+										if (value.comment.message.place) {
+											if (value.comment.message.place.state) {
+												if (value.comment.message.place.state.observedAt) {
+													value.comment.message.place.state.observedAt = new Date(
+														value.comment.message.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.message) {
+						if ("state" in value.comment.message) {
+							if (value.comment.message) {
+								if (value.comment.message.state) {
+									if (value.comment.message.state.observedAt) {
+										value.comment.message.state.observedAt = new Date(
+											value.comment.message.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.sentAt) {
+						value.comment.sentAt = new Date(value.comment.sentAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.observedAt) {
+						value.thread.observedAt = new Date(value.thread.observedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.source) {
+						if ("place" in value.thread.source) {
+							if (value.thread.source) {
+								if (value.thread.source.place) {
+									if ("state" in value.thread.source.place) {
+										if (value.thread.source.place) {
+											if (value.thread.source.place.state) {
+												if (value.thread.source.place.state.observedAt) {
+													value.thread.source.place.state.observedAt = new Date(
+														value.thread.source.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.source) {
+						if ("state" in value.thread.source) {
+							if (value.thread.source) {
+								if (value.thread.source.state) {
+									if (value.thread.source.state.observedAt) {
+										value.thread.source.state.observedAt = new Date(
+											value.thread.source.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.author) {
+									if ("place" in entry2.author) {
+										if (entry2.author) {
+											if (entry2.author.place) {
+												if ("state" in entry2.author.place) {
+													if (entry2.author.place) {
+														if (entry2.author.place.state) {
+															if (entry2.author.place.state.observedAt) {
+																entry2.author.place.state.observedAt = new Date(
+																	entry2.author.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.author) {
+									if ("state" in entry2.author) {
+										if (entry2.author) {
+											if (entry2.author.state) {
+												if (entry2.author.state.observedAt) {
+													entry2.author.state.observedAt = new Date(entry2.author.state.observedAt);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.message) {
+									if ("place" in entry2.message) {
+										if (entry2.message) {
+											if (entry2.message.place) {
+												if ("state" in entry2.message.place) {
+													if (entry2.message.place) {
+														if (entry2.message.place.state) {
+															if (entry2.message.place.state.observedAt) {
+																entry2.message.place.state.observedAt = new Date(
+																	entry2.message.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.message) {
+									if ("state" in entry2.message) {
+										if (entry2.message) {
+											if (entry2.message.state) {
+												if (entry2.message.state.observedAt) {
+													entry2.message.state.observedAt = new Date(
+														entry2.message.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.sentAt) {
+									entry2.sentAt = new Date(entry2.sentAt);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "MESSAGE") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if ("place" in entry1.author) {
+									if (entry1.author) {
+										if (entry1.author.place) {
+											if ("state" in entry1.author.place) {
+												if (entry1.author.place) {
+													if (entry1.author.place.state) {
+														if (entry1.author.place.state.observedAt) {
+															entry1.author.place.state.observedAt = new Date(
+																entry1.author.place.state.observedAt,
+															);
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if ("state" in entry1.author) {
+									if (entry1.author) {
+										if (entry1.author.state) {
+											if (entry1.author.state.observedAt) {
+												entry1.author.state.observedAt = new Date(entry1.author.state.observedAt);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if ("place" in entry1.message) {
+									if (entry1.message) {
+										if (entry1.message.place) {
+											if ("state" in entry1.message.place) {
+												if (entry1.message.place) {
+													if (entry1.message.place.state) {
+														if (entry1.message.place.state.observedAt) {
+															entry1.message.place.state.observedAt = new Date(
+																entry1.message.place.state.observedAt,
+															);
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if ("state" in entry1.message) {
+									if (entry1.message) {
+										if (entry1.message.state) {
+											if (entry1.message.state.observedAt) {
+												entry1.message.state.observedAt = new Date(entry1.message.state.observedAt);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.sentAt) {
+								entry1.sentAt = new Date(entry1.sentAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "THREAD") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if ("place" in entry1.author) {
+									if (entry1.author) {
+										if (entry1.author.place) {
+											if ("state" in entry1.author.place) {
+												if (entry1.author.place) {
+													if (entry1.author.place.state) {
+														if (entry1.author.place.state.observedAt) {
+															entry1.author.place.state.observedAt = new Date(
+																entry1.author.place.state.observedAt,
+															);
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.author) {
+								if ("state" in entry1.author) {
+									if (entry1.author) {
+										if (entry1.author.state) {
+											if (entry1.author.state.observedAt) {
+												entry1.author.state.observedAt = new Date(entry1.author.state.observedAt);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if ("place" in entry1.message) {
+									if (entry1.message) {
+										if (entry1.message.place) {
+											if ("state" in entry1.message.place) {
+												if (entry1.message.place) {
+													if (entry1.message.place.state) {
+														if (entry1.message.place.state.observedAt) {
+															entry1.message.place.state.observedAt = new Date(
+																entry1.message.place.state.observedAt,
+															);
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.message) {
+								if ("state" in entry1.message) {
+									if (entry1.message) {
+										if (entry1.message.state) {
+											if (entry1.message.state.observedAt) {
+												entry1.message.state.observedAt = new Date(entry1.message.state.observedAt);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.turns) {
+					for (const entry1 of value.turns) {
+						if (entry1) {
+							if (entry1.sentAt) {
+								entry1.sentAt = new Date(entry1.sentAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "PASSAGE") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "SECTION") {
+			if (value) {
+				if (value.nodes) {
+					for (const entry1 of value.nodes) {
+						if (entry1) {
+							if (entry1.element) {
+								if ("place" in entry1.element) {
+									if (entry1.element) {
+										if (entry1.element.place) {
+											if ("state" in entry1.element.place) {
+												if (entry1.element.place) {
+													if (entry1.element.place.state) {
+														if (entry1.element.place.state.observedAt) {
+															entry1.element.place.state.observedAt = new Date(
+																entry1.element.place.state.observedAt,
+															);
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.nodes) {
+					for (const entry1 of value.nodes) {
+						if (entry1) {
+							if (entry1.element) {
+								if ("state" in entry1.element) {
+									if (entry1.element) {
+										if (entry1.element.state) {
+											if (entry1.element.state.observedAt) {
+												entry1.element.state.observedAt = new Date(entry1.element.state.observedAt);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "HEADER") {
+			if (value) {
+				if (value.base) {
+					if ("place" in value.base) {
+						if (value.base) {
+							if (value.base.place) {
+								if ("state" in value.base.place) {
+									if (value.base.place) {
+										if (value.base.place.state) {
+											if (value.base.place.state.observedAt) {
+												value.base.place.state.observedAt = new Date(
+													value.base.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.base) {
+					if ("state" in value.base) {
+						if (value.base) {
+							if (value.base.state) {
+								if (value.base.state.observedAt) {
+									value.base.state.observedAt = new Date(value.base.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.checks) {
+					for (const entry1 of value.checks) {
+						if (entry1) {
+							if ("place" in entry1) {
+								if (entry1) {
+									if (entry1.place) {
+										if ("state" in entry1.place) {
+											if (entry1.place) {
+												if (entry1.place.state) {
+													if (entry1.place.state.observedAt) {
+														entry1.place.state.observedAt = new Date(entry1.place.state.observedAt);
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.checks) {
+					for (const entry1 of value.checks) {
+						if (entry1) {
+							if ("state" in entry1) {
+								if (entry1) {
+									if (entry1.state) {
+										if (entry1.state.observedAt) {
+											entry1.state.observedAt = new Date(entry1.state.observedAt);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.head) {
+					if ("place" in value.head) {
+						if (value.head) {
+							if (value.head.place) {
+								if ("state" in value.head.place) {
+									if (value.head.place) {
+										if (value.head.place.state) {
+											if (value.head.place.state.observedAt) {
+												value.head.place.state.observedAt = new Date(
+													value.head.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.head) {
+					if ("state" in value.head) {
+						if (value.head) {
+							if (value.head.state) {
+								if (value.head.state.observedAt) {
+									value.head.state.observedAt = new Date(value.head.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.kind === "COMMENT") {
+			if (value) {
+				if (value.observedAt) {
+					value.observedAt = new Date(value.observedAt);
+				}
+			}
+			if (value) {
+				if (value.sentAt) {
+					value.sentAt = new Date(value.sentAt);
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("place" in value.source) {
+						if (value.source) {
+							if (value.source.place) {
+								if ("state" in value.source.place) {
+									if (value.source.place) {
+										if (value.source.place.state) {
+											if (value.source.place.state.observedAt) {
+												value.source.place.state.observedAt = new Date(
+													value.source.place.state.observedAt,
+												);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.source) {
+					if ("state" in value.source) {
+						if (value.source) {
+							if (value.source.state) {
+								if (value.source.state.observedAt) {
+									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return value;
+	})(data);
+	return data;
+};
+
+export const getBoardEvidenceResponseTransformer = async (
+	data: any,
+): Promise<GetBoardEvidenceResponse> => {
+	data = evidencePieceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2946,6 +3964,58 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 					for (const entry1 of value.cleanWork) {
 						if (entry1) {
 							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("place" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.place) {
+												if ("state" in entry1.item.reference.place) {
+													if (entry1.item.reference.place) {
+														if (entry1.item.reference.place.state) {
+															if (entry1.item.reference.place.state.observedAt) {
+																entry1.item.reference.place.state.observedAt = new Date(
+																	entry1.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("state" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.state) {
+												if (entry1.item.reference.state.observedAt) {
+													entry1.item.reference.state.observedAt = new Date(
+														entry1.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
 								if (entry1.item.removedAt) {
 									entry1.item.removedAt = new Date(entry1.item.removedAt);
 								}
@@ -2972,8 +4042,64 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.copy) {
-					if (value.copy.deadline) {
-						value.copy.deadline = new Date(value.copy.deadline);
+					if ("deadline" in value.copy) {
+						if (value.copy) {
+							if (value.copy.deadline) {
+								value.copy.deadline = new Date(value.copy.deadline);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("place" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.place) {
+												if ("state" in entry1.item.reference.place) {
+													if (entry1.item.reference.place) {
+														if (entry1.item.reference.place.state) {
+															if (entry1.item.reference.place.state.observedAt) {
+																entry1.item.reference.place.state.observedAt = new Date(
+																	entry1.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("state" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.state) {
+												if (entry1.item.reference.state.observedAt) {
+													entry1.item.reference.state.observedAt = new Date(
+														entry1.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -3013,8 +4139,12 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.response) {
-					if (value.response.createdAt) {
-						value.response.createdAt = new Date(value.response.createdAt);
+					if ("createdAt" in value.response) {
+						if (value.response) {
+							if (value.response.createdAt) {
+								value.response.createdAt = new Date(value.response.createdAt);
+							}
+						}
 					}
 				}
 			}
@@ -3025,6 +4155,58 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 					for (const entry1 of value.cleanWork) {
 						if (entry1) {
 							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("place" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.place) {
+												if ("state" in entry1.item.reference.place) {
+													if (entry1.item.reference.place) {
+														if (entry1.item.reference.place.state) {
+															if (entry1.item.reference.place.state.observedAt) {
+																entry1.item.reference.place.state.observedAt = new Date(
+																	entry1.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("state" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.state) {
+												if (entry1.item.reference.state.observedAt) {
+													entry1.item.reference.state.observedAt = new Date(
+														entry1.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
 								if (entry1.item.removedAt) {
 									entry1.item.removedAt = new Date(entry1.item.removedAt);
 								}
@@ -3051,8 +4233,64 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.copy) {
-					if (value.copy.deadline) {
-						value.copy.deadline = new Date(value.copy.deadline);
+					if ("deadline" in value.copy) {
+						if (value.copy) {
+							if (value.copy.deadline) {
+								value.copy.deadline = new Date(value.copy.deadline);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("place" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.place) {
+												if ("state" in entry1.item.reference.place) {
+													if (entry1.item.reference.place) {
+														if (entry1.item.reference.place.state) {
+															if (entry1.item.reference.place.state.observedAt) {
+																entry1.item.reference.place.state.observedAt = new Date(
+																	entry1.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.reference) {
+									if ("state" in entry1.item.reference) {
+										if (entry1.item.reference) {
+											if (entry1.item.reference.state) {
+												if (entry1.item.reference.state.observedAt) {
+													entry1.item.reference.state.observedAt = new Date(
+														entry1.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -3092,8 +4330,12 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.response) {
-					if (value.response.createdAt) {
-						value.response.createdAt = new Date(value.response.createdAt);
+					if ("createdAt" in value.response) {
+						if (value.response) {
+							if (value.response.createdAt) {
+								value.response.createdAt = new Date(value.response.createdAt);
+							}
+						}
 					}
 				}
 			}
@@ -3103,6 +4345,46 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				if (value.copy) {
 					if (value.copy.deadline) {
 						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -3165,6 +4447,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "NONE") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3179,6 +4501,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3186,6 +4548,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "POSTING") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3200,6 +4602,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "READBACK_FAILED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3227,6 +4669,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3239,6 +4721,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "WITHDRAWN") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3255,6 +4777,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "DEADLINE_PASSED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3262,6 +4824,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "WITHHELD") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3273,6 +4875,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "UPDATED_LATER") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3282,6 +4924,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 		if (value.copyState === "REMOVAL_ASKED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -3289,6 +4971,46 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "REMOVED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -3418,6 +5140,47 @@ export const listOwnResultsResponseTransformer = async (
 	return data;
 };
 
+const evidenceCitationSchemaResponseTransformer = (data: any) => {
+	if (data.piece) {
+		data.piece = evidencePieceSchemaResponseTransformer(data.piece);
+	}
+	return data;
+};
+
+const openQuestionSchemaResponseTransformer = (data: any) => {
+	if (data.citation) {
+		data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
+	}
+	return data;
+};
+
+const resultEvidenceSchemaResponseTransformer = (data: any) => {
+	data.citations = data.citations.map((item: any) =>
+		evidenceCitationSchemaResponseTransformer(item),
+	);
+	data.openQuestions = data.openQuestions.map((item: any) =>
+		openQuestionSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const resultExampleSchemaResponseTransformer = (data: any) => {
+	data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
+	return data;
+};
+
+const resultFollowUpSchemaResponseTransformer = (data: any) => {
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const problemSchemaResponseTransformer = (data: any) => {
+	data.citations = data.citations.map((item: any) =>
+		evidenceCitationSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
 const resultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.acceptedAt) {
 		data.acceptedAt = new Date(data.acceptedAt);
@@ -3428,17 +5191,32 @@ const resultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
+	if (data.evidence) {
+		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
+	}
+	if (data.example) {
+		data.example = resultExampleSchemaResponseTransformer(data.example);
+	}
 	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
+	data.followUps = data.followUps.map((item: any) => resultFollowUpSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
 	return data;
 };
 
 export const getOwnResultResponseTransformer = async (data: any): Promise<GetOwnResultResponse> => {
 	data = resultDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getOwnEvidenceResponseTransformer = async (
+	data: any,
+): Promise<GetOwnEvidenceResponse> => {
+	data = evidencePieceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3781,6 +5559,7 @@ const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	data.problem = problemSchemaResponseTransformer(data.problem);
 	data.recordedAt = new Date(data.recordedAt);
 	data.result = reviewBoundResultSchemaResponseTransformer(data.result);
 	return data;
@@ -3861,6 +5640,12 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
+	if (data.evidence) {
+		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
+	}
+	if (data.example) {
+		data.example = resultExampleSchemaResponseTransformer(data.example);
+	}
 	data.feedback = data.feedback.map((item: any) =>
 		reviewBoundFeedbackSchemaResponseTransformer(item),
 	);
@@ -3869,6 +5654,7 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
 	data.marks = data.marks.map((item: any) => resultMarkSchemaResponseTransformer(item));
+	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
 	return data;
 };
@@ -4029,6 +5815,46 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "JUDGED") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -4043,6 +5869,46 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "WITHHELD") {
 			if (value) {
 				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
 					if (value.item.removedAt) {
 						value.item.removedAt = new Date(value.item.removedAt);
 					}
@@ -4052,50 +5918,44 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 		if (value.status === "LISTED") {
 			if (value) {
 				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.acceptedAt) {
-						value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.capturedAt) {
-						value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.item) {
-						if (value.lastResult.item.removedAt) {
-							value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
 						}
 					}
 				}
 			}
 			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.markedIncorrectAt) {
-						value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
 					}
 				}
 			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.recordedAt) {
-						value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
-					}
-				}
-			}
-		}
-		if (value.status === "NOT_REVIEWED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -4105,38 +5965,268 @@ const scanReportItemSchemaResponseTransformer = (data: any) => {
 			}
 			if (value) {
 				if (value.lastResult) {
-					if (value.lastResult.acceptedAt) {
-						value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.capturedAt) {
-						value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if (value.lastResult.item) {
-						if (value.lastResult.item.removedAt) {
-							value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
+					if ("acceptedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.acceptedAt) {
+								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
+							}
 						}
 					}
 				}
 			}
 			if (value) {
 				if (value.lastResult) {
-					if (value.lastResult.markedIncorrectAt) {
-						value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
+					if ("capturedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.capturedAt) {
+								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
+							}
+						}
 					}
 				}
 			}
 			if (value) {
 				if (value.lastResult) {
-					if (value.lastResult.recordedAt) {
-						value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.reference) {
+									if ("place" in value.lastResult.item.reference) {
+										if (value.lastResult.item.reference) {
+											if (value.lastResult.item.reference.place) {
+												if ("state" in value.lastResult.item.reference.place) {
+													if (value.lastResult.item.reference.place) {
+														if (value.lastResult.item.reference.place.state) {
+															if (value.lastResult.item.reference.place.state.observedAt) {
+																value.lastResult.item.reference.place.state.observedAt = new Date(
+																	value.lastResult.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.reference) {
+									if ("state" in value.lastResult.item.reference) {
+										if (value.lastResult.item.reference) {
+											if (value.lastResult.item.reference.state) {
+												if (value.lastResult.item.reference.state.observedAt) {
+													value.lastResult.item.reference.state.observedAt = new Date(
+														value.lastResult.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.removedAt) {
+									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("markedIncorrectAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.markedIncorrectAt) {
+								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("recordedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.recordedAt) {
+								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.status === "NOT_REVIEWED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("place" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.place) {
+									if ("state" in value.item.reference.place) {
+										if (value.item.reference.place) {
+											if (value.item.reference.place.state) {
+												if (value.item.reference.place.state.observedAt) {
+													value.item.reference.place.state.observedAt = new Date(
+														value.item.reference.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.reference) {
+						if ("state" in value.item.reference) {
+							if (value.item.reference) {
+								if (value.item.reference.state) {
+									if (value.item.reference.state.observedAt) {
+										value.item.reference.state.observedAt = new Date(
+											value.item.reference.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("acceptedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.acceptedAt) {
+								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("capturedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.capturedAt) {
+								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.reference) {
+									if ("place" in value.lastResult.item.reference) {
+										if (value.lastResult.item.reference) {
+											if (value.lastResult.item.reference.place) {
+												if ("state" in value.lastResult.item.reference.place) {
+													if (value.lastResult.item.reference.place) {
+														if (value.lastResult.item.reference.place.state) {
+															if (value.lastResult.item.reference.place.state.observedAt) {
+																value.lastResult.item.reference.place.state.observedAt = new Date(
+																	value.lastResult.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.reference) {
+									if ("state" in value.lastResult.item.reference) {
+										if (value.lastResult.item.reference) {
+											if (value.lastResult.item.reference.state) {
+												if (value.lastResult.item.reference.state.observedAt) {
+													value.lastResult.item.reference.state.observedAt = new Date(
+														value.lastResult.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("item" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.item) {
+								if (value.lastResult.item.removedAt) {
+									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("markedIncorrectAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.markedIncorrectAt) {
+								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.lastResult) {
+					if ("recordedAt" in value.lastResult) {
+						if (value.lastResult) {
+							if (value.lastResult.recordedAt) {
+								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
+							}
+						}
 					}
 				}
 			}
@@ -4160,6 +6250,7 @@ export const listReviewReportItemsResponseTransformer = async (
 
 const scanReportProblemSchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.problem = problemSchemaResponseTransformer(data.problem);
 	return data;
 };
 
@@ -4489,5 +6580,245 @@ export const addLabelToTeamResponseTransformer = async (
 	data: any,
 ): Promise<AddLabelToTeamResponse> => {
 	data = teamInfoSchemaResponseTransformer(data);
+	return data;
+};
+
+const providerStateSchemaResponseTransformer = (data: any) => {
+	if (data.observedAt) {
+		data.observedAt = new Date(data.observedAt);
+	}
+	return data;
+};
+
+const visibleReferenceSchemaResponseTransformer = (data: any) => {
+	if (data.state) {
+		data.state = providerStateSchemaResponseTransformer(data.state);
+	}
+	return data;
+};
+
+const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
+	if (data.actor) {
+		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
+	}
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const sourceActivitySchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	if (data.labels) {
+		data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	}
+	if (data.lastEditor) {
+		data.lastEditor = visibleReferenceSchemaResponseTransformer(data.lastEditor);
+	}
+	data.occurrences = data.occurrences.map((item: any) =>
+		sourceOccurrenceSchemaResponseTransformer(item),
+	);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	if (data.participants) {
+		data.participants = data.participants.map((item: any) =>
+			visibleReferenceSchemaResponseTransformer(item),
+		);
+	}
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	if (data.scm) {
+		data.scm = activityWorkSchemaResponseTransformer(data.scm);
+	}
+	return data;
+};
+
+const cursorPageDtoSourceActivitySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => sourceActivitySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getSourceActivityResponseTransformer = async (
+	data: any,
+): Promise<GetSourceActivityResponse> => {
+	data = cursorPageDtoSourceActivitySchemaResponseTransformer(data);
+	return data;
+};
+
+const sourceActivityCountSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const sourceActivityPeriodSchemaResponseTransformer = (data: any) => {
+	data.counts = data.counts.map((item: any) => sourceActivityCountSchemaResponseTransformer(item));
+	data.from = new Date(data.from);
+	data.to = new Date(data.to);
+	return data;
+};
+
+const sourceActivitySummarySchemaResponseTransformer = (data: any) => {
+	data.current = sourceActivityPeriodSchemaResponseTransformer(data.current);
+	if (data.previous) {
+		data.previous = sourceActivityPeriodSchemaResponseTransformer(data.previous);
+	}
+	return data;
+};
+
+export const getSourceActivitySummaryResponseTransformer = async (
+	data: any,
+): Promise<GetSourceActivitySummaryResponse> => {
+	data = sourceActivitySummarySchemaResponseTransformer(data);
+	return data;
+};
+
+const admittedWorkItemSchemaResponseTransformer = (data: any) => {
+	if (data.lastActivityAt) {
+		data.lastActivityAt = new Date(data.lastActivityAt);
+	}
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	return data;
+};
+
+const cursorPageDtoAdmittedWorkItemSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => admittedWorkItemSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listWorkItemsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkItemsResponse> => {
+	data = cursorPageDtoAdmittedWorkItemSchemaResponseTransformer(data);
+	return data;
+};
+
+const workMessageDetailsSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	return data;
+};
+
+const workMessageSchemaResponseTransformer = (data: any) => {
+	if (data.details) {
+		data.details = workMessageDetailsSchemaResponseTransformer(data.details);
+	}
+	data.sentAt = new Date(data.sentAt);
+	return data;
+};
+
+const workDiscussionSchemaResponseTransformer = (data: any) => {
+	data.messages = data.messages.map((item: any) => workMessageSchemaResponseTransformer(item));
+	return data;
+};
+
+const figJamDetailSchemaResponseTransformer = (data: any) => {
+	if (data.submittedAt) {
+		data.submittedAt = new Date(data.submittedAt);
+	}
+	if (data.submittedBy) {
+		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
+	}
+	return data;
+};
+
+const workCheckRunSchemaResponseTransformer = (data: any) => {
+	if (data.finishedAt) {
+		data.finishedAt = new Date(data.finishedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const workCheckRunsSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	data.runs = data.runs.map((item: any) => workCheckRunSchemaResponseTransformer(item));
+	return data;
+};
+
+const gitHubDetailSchemaResponseTransformer = (data: any) => {
+	if (data.checkRuns) {
+		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
+	}
+	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const gitLabDetailSchemaResponseTransformer = (data: any) => {
+	if (data.checkRuns) {
+		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
+	}
+	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const outlineCommentSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	if (data.resolvedAt) {
+		data.resolvedAt = new Date(data.resolvedAt);
+	}
+	if (data.resolver) {
+		data.resolver = visibleReferenceSchemaResponseTransformer(data.resolver);
+	}
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+const outlineRevisionSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const outlineDetailSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	data.comments = data.comments.map((item: any) => outlineCommentSchemaResponseTransformer(item));
+	if (data.publishedAt) {
+		data.publishedAt = new Date(data.publishedAt);
+	}
+	data.revisions = data.revisions.map((item: any) =>
+		outlineRevisionSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const workRelationSchemaResponseTransformer = (data: any) => {
+	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
+	return data;
+};
+
+const admittedWorkDetailSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	if (data.discussion) {
+		data.discussion = workDiscussionSchemaResponseTransformer(data.discussion);
+	}
+	if (data.figma) {
+		data.figma = figJamDetailSchemaResponseTransformer(data.figma);
+	}
+	if (data.github) {
+		data.github = gitHubDetailSchemaResponseTransformer(data.github);
+	}
+	if (data.gitlab) {
+		data.gitlab = gitLabDetailSchemaResponseTransformer(data.gitlab);
+	}
+	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
+	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	if (data.outline) {
+		data.outline = outlineDetailSchemaResponseTransformer(data.outline);
+	}
+	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getWorkItemResponseTransformer = async (data: any): Promise<GetWorkItemResponse> => {
+	data = admittedWorkDetailSchemaResponseTransformer(data);
 	return data;
 };

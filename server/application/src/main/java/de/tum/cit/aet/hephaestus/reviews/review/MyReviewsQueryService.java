@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -42,19 +43,16 @@ public class MyReviewsQueryService {
                 before == null ? new UUID(-1, -1) : before.id(),
                 size + 1);
         var page = rows.stream().limit(size).toList();
-        var labels = references.modelItems(
+        var labels = references.items(
                 workspaceId,
                 page.stream().map(ReviewItemRepository.OwnItem::getItemId).toList());
         var content = page.stream()
                 .map(row -> {
                     var item = labels.get(row.getItemId());
-                    String label = item == null ? "Unavailable work" : item.label();
                     return new MyReviewDTO(
                             row.getReviewId(),
                             Long.toString(row.getItemId()),
-                            item != null && item.container() != null
-                                    ? item.container() + " " + label
-                                    : label + " · " + row.getItemId(),
+                            item == null ? ProviderReference.UNAVAILABLE : item.reference(),
                             ReviewStatus.valueOf(row.getStatus()),
                             row.getCreatedAt());
                 })

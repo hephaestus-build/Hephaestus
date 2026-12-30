@@ -11,47 +11,38 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
+  extensions:
+    - ".c"
+    - ".cc"
+    - ".cjs"
+    - ".cpp"
+    - ".cs"
+    - ".cts"
+    - ".cxx"
+    - ".go"
+    - ".h"
+    - ".hpp"
+    - ".java"
+    - ".js"
+    - ".jsx"
+    - ".kt"
+    - ".kts"
+    - ".m"
+    - ".mjs"
+    - ".mm"
+    - ".mts"
+    - ".php"
+    - ".py"
+    - ".rb"
+    - ".rs"
+    - ".swift"
+    - ".ts"
+    - ".tsx"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-    - "**/*.kt"
-    - "**/*.kts"
-    - "**/*.java"
-    - "**/*.ts"
-    - "**/*.tsx"
-    - "**/*.mts"
-    - "**/*.cts"
-    - "**/*.js"
-    - "**/*.jsx"
-    - "**/*.mjs"
-    - "**/*.cjs"
-    - "**/*.cs"
-    - "**/*.go"
-    - "**/*.rs"
-    - "**/*.py"
-    - "**/*.rb"
-    - "**/*.php"
-    - "**/*.m"
-    - "**/*.mm"
-    - "**/*.c"
-    - "**/*.h"
-    - "**/*.cc"
-    - "**/*.cpp"
-    - "**/*.cxx"
-    - "**/*.hpp"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -62,13 +53,7 @@ guidance:
   goingWell: Failures surface or recover, never get swallowed
   visualAlt: When a call fails and an empty catch ignores the error, nobody learns of it. When the code throws SaveError(e), the caller shows the error.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -84,13 +69,10 @@ Expected cancellation is not a failure: work the program itself cancels, because
 A failure is swallowed when its meaningful failure information is discarded and neither surfaced, recorded nor safely absorbed. Examples are an empty catch, unused error, ignored failure result, dropped rejection or bare return leaving required work unfinished. An empty-value check does not swallow a failure already recorded by its handler. A valid fixed URL adds no runtime-dependent parse failure. A runtime parse or network request may fail, but how that failure is handled is a separate judgment. Judge the selected code's handling as a craft practice, not a syntax sweep.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the added or modified code contains an error, rejection, invalid-input or required-result path, as the standard defines it. Record DOES_NOT_APPLY, name the fact, and stop when the added or modified code contains no such path. Optional syntax, a defensive branch or an ordinary no-selection result alone does not establish one. A change that only deletes code adds no failure path. Record COULD_NOT_DETERMINE only as the Judge section says: an actual failure path whose handling the captured source does not show. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every applicable failure path in this file. Establish whether each operation can fail and whether its failure stays visible. A file with no applicable failure path does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when the added or modified code contains an error, rejection, invalid-input or required-result path, as the standard defines it. Record DOES_NOT_APPLY, name the fact, and stop when the added or modified code contains no such path. Optional syntax, a defensive branch or an ordinary no-selection result alone does not establish one. A change that only deletes code adds no failure path. Record COULD_NOT_DETERMINE only as the Judge section says: an actual failure path whose handling the captured source does not show.
 
 ## Sources
-1. The annotated diff: the added and modified lines with their new line numbers and the visible in-diff context. It establishes every failure path the change adds — the ITEM change boundary from the added lines — and where each error goes. It never establishes that the handling is CORRECT, that the recovery works, or that paths outside the diff behave.
+1. The annotated diff: the added and modified lines with their new line numbers and the visible in-diff context. It establishes every failure path the change adds and where each error goes. It never establishes that the handling is CORRECT, that the recovery works, or that paths outside the diff behave.
 2. The checkout: pinned source around a hunk. Read it when where a caught error goes, or what downstream does with the missing value, sits just outside the hunk. It never establishes that anything was run, compiled or tested.
 Per-commit patches are not in your context; reason from what the diff shows. If the change adds a failure path but the relevant diff is truncated or unavailable, report a collection gap and record no result: unread required evidence establishes neither absence nor uncertainty in the work.
 

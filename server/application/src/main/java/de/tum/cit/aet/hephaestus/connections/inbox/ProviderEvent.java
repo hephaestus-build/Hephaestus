@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -38,40 +35,13 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
         }
     }
 
-    /**
-     * The provider and event of a subject, for logs: {@code github.acme.private-repo.push} becomes {@code github.push}.
-     * The middle tokens name an owner, repository, team or channel, so they stay out of collected logs.
-     */
-    static String routeLabel(@Nullable String fullSubject) {
-        String kind = toolOf(fullSubject).map(IntegrationKind::path).orElse("unknown");
-        String event = fullSubject == null ? "" : fullSubject.substring(fullSubject.lastIndexOf('.') + 1);
-        return event.matches("[A-Za-z0-9_~-]{1,64}") ? kind + "." + event : kind;
-    }
-
-    /**
-     * The {@link IntegrationKind} that the first token names, ignoring case. Returns {@link Optional#empty()} for null,
-     * blank, dot-less, or unknown prefixes.
-     */
-    public static Optional<IntegrationKind> toolOf(@Nullable String fullSubject) {
-        if (fullSubject == null || fullSubject.isBlank()) {
-            return Optional.empty();
-        }
-        int firstDot = fullSubject.indexOf('.');
-        if (firstDot <= 0) {
-            return Optional.empty();
-        }
-        String prefix = fullSubject.substring(0, firstDot);
-        return Arrays.stream(IntegrationKind.values())
-                .filter(kind -> kind.name().equalsIgnoreCase(prefix))
-                .findFirst();
-    }
-
     /** The source server stays on the event after the connection is gone. Older deliveries can lack it. */
     public record Details(
             @Nullable String sourceServerUrl,
             @Nullable Sender sender,
             List<String> about,
-            Map<String, String> traceContext) {
+            Map<String, String> traceContext,
+            @Nullable Long connectionId) {
         public Details {
             about = List.copyOf(about);
             traceContext = Map.copyOf(traceContext);

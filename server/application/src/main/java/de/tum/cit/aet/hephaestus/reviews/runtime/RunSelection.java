@@ -41,7 +41,7 @@ class RunSelection {
         long ws = event.workspaceId();
         var id = event.reviewId();
         var review = reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow();
-        if (!review.getKind().checksOneItem() || review.getStatus().isTerminal()) return;
+        if (review.getStatus().isTerminal()) return;
         // A converted case without its exact manifest must not fall through to a live capture.
         if (review.isSavedTrial() && (review.getSavedCaseId() == null || review.getRuntimePin() == null)) {
             closure.finish(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());

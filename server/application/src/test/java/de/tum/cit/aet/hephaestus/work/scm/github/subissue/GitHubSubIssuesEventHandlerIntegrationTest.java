@@ -124,10 +124,10 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
     }
 
     private Issue createTestIssue(Long issueId, int number, String title) {
@@ -289,7 +289,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, testRepository.getNameWithOwner(), testRepository.getNativeId());
+                workspace, connection.getId(), testRepository.getNameWithOwner(), testRepository.getNativeId());
         monitors.saveAndFlush(monitor);
         return workspace;
     }

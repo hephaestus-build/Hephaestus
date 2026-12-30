@@ -1,0 +1,87 @@
+/* UI3 panel measured from Figma’s design walkthrough at three pixels per CSS pixel. */
+.panel {
+	width: var(--ui-panel);
+	background: var(--paper);
+	border-radius: var(--radius-m);
+	padding: var(--gap) var(--gap) var(--gap-l) var(--gap-l);
+	box-shadow: var(--lift);
+	container-type: inline-size;
+	font-size: var(--caption);
+}
+.heading {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	margin-block-end: var(--gap-m);
+}
+.heading strong {
+	margin-inline-end: auto;
+}
+.heading span {
+	display: grid;
+	place-items: center;
+	color: var(--blue);
+	background: var(--selection);
+	border-radius: var(--radius);
+	width: var(--control);
+	height: var(--control);
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr)) var(--control);
+	gap: var(--gap);
+}
+.grid > span:nth-child(3) {
+	grid-area: 2/1;
+}
+.grid > span:nth-child(4) {
+	grid-area: 2/2/4;
+}
+.grid > span:nth-child(5) {
+	grid-area: 3/1;
+}
+.grid > span:nth-child(6) {
+	grid-area: 4/1;
+}
+.grid > span:nth-child(7) {
+	grid-area: 4/2;
+}
+.align,
+.corners {
+	display: grid;
+	place-items: center;
+}
+.align {
+	grid-area: 2/3;
+}
+.corners {
+	grid-area: 4/3;
+}
+.clip {
+	grid-area: 5/1/6/3;
+	border: var(--hairline) solid var(--line);
+	border-radius: var(--radius);
+	display: flex;
+	align-items: center;
+	gap: var(--gap-s);
+	padding-inline: var(--gap-s);
+	min-height: var(--control);
+}
+@container (width < 12.5rem) {
+	.grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.align,
+	.corners {
+		display: none;
+	}
+}
+@container (width < 10.75rem) {
+	.grid {
+		display: flex;
+		flex-direction: column;
+	}
+	.grid > span {
+		min-width: 0;
+	}
+}

@@ -169,6 +169,7 @@ export const Empty = meta.story({
 	args: { installations: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No GitHub App installations yet")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /adopt|decline/iu })).toBeNull();
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
 });

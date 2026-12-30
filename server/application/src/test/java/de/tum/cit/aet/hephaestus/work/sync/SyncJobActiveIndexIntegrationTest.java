@@ -118,7 +118,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SyncJobService.Started claim(SyncJob job) {
         return Objects.requireNonNull(
-                transactions.execute(status -> Objects.requireNonNull(syncJobService.claim(job.getId()))));
+                transactions.execute(status -> Objects.requireNonNull(syncJobService.claim(job.getId(), 1L))));
     }
 
     private SyncJobStatus status(SyncJob started) {
@@ -243,7 +243,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepTheSameRequestWhileAMigrationBlocksItsClaim() throws Exception {
         var reserved = request(reconciliation());
         try (var _ = RunningMigration.start(dataSource)) {
-            var blocked = transactions.execute(status -> syncJobService.claim(reserved.getId()));
+            var blocked = transactions.execute(status -> syncJobService.claim(reserved.getId(), 1L));
             assertThat(blocked).isNull();
             assertThat(status(reserved)).isEqualTo(SyncJobStatus.PENDING);
             assertThatThrownBy(() -> request(reconciliation())).isInstanceOf(MaintenanceInProgressException.class);

@@ -13,6 +13,7 @@ import {
 	submitHostCapture,
 } from "./api/sdk.gen.ts";
 import type {
+	HostBoardCitation,
 	HostBoardReview,
 	HostBoardReviewRequest,
 	HostBoardReviewStarted,
@@ -22,6 +23,7 @@ import type {
 	HostPracticeChoice,
 	HostSessionRefresh,
 	HostWorkspace,
+	ProviderReference,
 } from "./api/types.gen.ts";
 import {
 	createCodePair,
@@ -143,9 +145,55 @@ const isCaptured = (value: unknown): value is HostCapturedVersion =>
 const isStarted = (value: unknown): value is HostBoardReviewStarted =>
 	isRecord(value) && isText(value.reviewId);
 
+function isFact(value: unknown): value is Record<string, unknown> {
+	return isRecord(value) && isText(value.code) && isText(value.name);
+}
+
+function hasReferenceDetails(value: Record<string, unknown>) {
+	return (
+		isText(value.id) &&
+		isText(value.kind) &&
+		isRecord(value.origin) &&
+		isText(value.origin.sourceKey) &&
+		isText(value.origin.provider) &&
+		isText(value.origin.name) &&
+		isOptionalText(value.origin.host) &&
+		isRecord(value.noun) &&
+		isText(value.noun.one) &&
+		isText(value.noun.many) &&
+		isOptionalText(value.nativeLabel) &&
+		isOptionalText(value.title) &&
+		isOptionalText(value.path) &&
+		isOptionalText(value.url) &&
+		isOptionalText(value.avatarUrl)
+	);
+}
+
+function isReference(value: unknown, place = false): value is ProviderReference {
+	if (!isRecord(value)) {
+		return false;
+	}
+	if (value.availability === "UNAVAILABLE") {
+		return Object.keys(value).length === 1;
+	}
+	return (
+		(value.availability === "AVAILABLE" ||
+			(value.availability === "REMOVED" &&
+				value.url === undefined &&
+				value.avatarUrl === undefined)) &&
+		hasReferenceDetails(value) &&
+		(value.state === undefined ||
+			(isFact(value.state) &&
+				(value.state.observedAt === undefined || isTime(value.state.observedAt)))) &&
+		(value.traits === undefined || isListOf(isFact)(value.traits)) &&
+		(value.place === undefined || (!place && isReference(value.place, true)))
+	);
+}
+
 const isSummary = (value: unknown): value is HostBoardReviewSummary =>
 	isRecord(value) &&
 	isText(value.reviewId) &&
+	isReference(value.reference) &&
 	isTime(value.createdAt) &&
 	typeof value.statusText === "string" &&
 	typeof value.closed === "boolean" &&
@@ -163,7 +211,7 @@ function isProblem(value: unknown): value is Record<string, unknown> {
 	);
 }
 
-function isCitation(value: unknown): value is Record<string, unknown> {
+function isCitation(value: unknown): value is HostBoardCitation {
 	return isRecord(value) && isText(value.elementId) && isOptionalText(value.label);
 }
 

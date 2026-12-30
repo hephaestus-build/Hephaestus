@@ -120,9 +120,11 @@ public final class WebhookRegistrarFixture {
         connect();
         register();
         lenient()
-                .when(accounts.providerAccount(ref.workspaceId()))
+                .when(accounts.providerAccount(ref.workspaceId(), ref.connectionId()))
                 .thenAnswer(call -> Optional.ofNullable(accountLogin).map(ProviderAccount::new));
-        lenient().when(repositories.followedIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
+        lenient()
+                .when(repositories.followedIds(ref.workspaceId(), ref.connectionId()))
+                .thenAnswer(call -> Set.copyOf(monitored));
         lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
         lenient().doAnswer(call -> wait = call.getArgument(1)).when(webhooks).storeWait(any(), any());
@@ -135,30 +137,32 @@ public final class WebhookRegistrarFixture {
 
     /** The check at the start of a connection and every 5 minutes. */
     public Outcome check(WebhookSetup setup) {
-        return registrar().check(ref.workspaceId(), setup, false, Duration.ZERO);
+        return registrar().check(ref.workspaceId(), ref.connectionId(), setup, false, Duration.ZERO);
     }
 
     public Outcome checkAfterNewCredential(WebhookSetup setup) {
-        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, false);
+        return registrar()
+                .checkAfterNewCredential(ref.workspaceId(), ref.connectionId(), setup, false, Duration.ZERO, false);
     }
 
     /** The check after a new credential, before the sync that this credential starts. */
     public Outcome checkBeforeASync(WebhookSetup setup) {
-        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, true);
+        return registrar()
+                .checkAfterNewCredential(ref.workspaceId(), ref.connectionId(), setup, false, Duration.ZERO, true);
     }
 
     /** The check every 6 hours. */
     public Outcome readBack(WebhookSetup setup) {
-        return registrar().check(ref.workspaceId(), setup, true, Duration.ZERO);
+        return registrar().check(ref.workspaceId(), ref.connectionId(), setup, true, Duration.ZERO);
     }
 
     public boolean isDue(WebhookSetup setup) {
-        return registrar().isDue(ref.workspaceId(), setup);
+        return registrar().isDue(ref.workspaceId(), ref.connectionId(), setup);
     }
 
     /** After a new credential. */
     public boolean isDueAgain(WebhookSetup setup) {
-        return registrar().isDueAgain(ref.workspaceId(), setup);
+        return registrar().isDueAgain(ref.workspaceId(), ref.connectionId(), setup);
     }
 
     public void pass(Duration duration) {
@@ -201,7 +205,7 @@ public final class WebhookRegistrarFixture {
                         false,
                         workspaceActive ? WorkspaceFacts.State.ACTIVE : WorkspaceFacts.State.SUSPENDED)));
         lenient()
-                .when(connections.findActive(ref.workspaceId(), ref.kind()))
+                .when(connections.findInWorkspace(ref.workspaceId(), ref.connectionId()))
                 .thenAnswer(call -> Optional.ofNullable(config).map(this::connection));
         lenient()
                 .when(named.hookResource(eq(ref.kind()), any(), any(), any()))
@@ -214,6 +218,8 @@ public final class WebhookRegistrarFixture {
         Set<ConnectionProblemType> reported = Set.copyOf(problems);
         Set<Long> projects = reported.contains(ConnectionProblemType.WEBHOOK_UNAVAILABLE) ? withoutWebhook : Set.of();
         ConnectionFencingToken token = token();
+        lenient().when(row.getKind()).thenReturn(ref.kind());
+        lenient().when(row.getState()).thenReturn(ConnectionState.ACTIVE);
         lenient().when(row.getId()).thenReturn(ref.connectionId());
         lenient().when(row.toRef()).thenReturn(ref);
         lenient().when(row.fencingToken()).thenReturn(token);

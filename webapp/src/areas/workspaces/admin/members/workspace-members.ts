@@ -1,12 +1,12 @@
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { accountName } from "@/lib/account-name";
-import { hasText } from "@/lib/text";
+import type { ProviderReference } from "@/lib/item-reference";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
 export interface WorkspaceMemberRow {
 	membership: WorkspaceMembership;
 	name: string;
-	logins: string[];
+	identities: ProviderReference[];
 }
 
 export function workspaceMemberRows(
@@ -15,7 +15,7 @@ export function workspaceMemberRows(
 	return memberships.map((membership) => ({
 		membership,
 		name: accountName(membership.account),
-		logins: membership.account.identities.map((identity) => identity.login).filter(hasText),
+		identities: membership.account.identities.map(({ reference }) => reference),
 	}));
 }
 

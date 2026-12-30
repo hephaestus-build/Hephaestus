@@ -148,16 +148,17 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
         workspaceId = workspace.getId();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 
@@ -335,7 +336,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         var event = objectMapper.treeToValue(edited, GitHubPullRequestEventDTO.class);
         pullRequests.process(
                 required(event.pullRequest()),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
 
         assertThat(storedPullRequest().getTitle()).isEqualTo("Greet the reader");
@@ -527,7 +528,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         comments.processWithParentCreation(
                 event.comment(),
                 event.issue(),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
     }
@@ -549,7 +550,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
         pullRequests.process(
                 required(event.pullRequest()),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null), event)
+                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
     }
 

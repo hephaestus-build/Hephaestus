@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersion;
@@ -29,8 +30,10 @@ class GitLabDiffVersionSource implements ScmDiffVersionSource {
     private static final int MAX_PAGES = 50;
     private static final String VERSIONS = "/projects/{project}/merge_requests/{iid}/versions";
     private final GitLabCalls gitlab;
+    private final ActiveConnections sources;
 
-    GitLabDiffVersionSource(GitLabCalls gitlab) {
+    GitLabDiffVersionSource(GitLabCalls gitlab, ActiveConnections sources) {
+        this.sources = sources;
         this.gitlab = gitlab;
     }
 
@@ -40,16 +43,20 @@ class GitLabDiffVersionSource implements ScmDiffVersionSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Entry(
+    record Entry(
             long id,
             @JsonProperty("base_commit_sha") @Nullable String base,
             @JsonProperty("start_commit_sha") @Nullable String start,
             @JsonProperty("head_commit_sha") @Nullable String head) {}
 
     @Override
-    public ScmDiffVersion capture(long workspaceId, String projectPath, int number, String base, String head) {
+    public ScmDiffVersion capture(
+            long workspaceId, long connectionId, String projectPath, int number, String base, String head) {
         try {
-            var access = gitlab.ofWorkspace(workspaceId);
+            var source = sources.findForRequests(workspaceId, connectionId)
+                    .filter(active -> kind().equals(active.kind()))
+                    .orElseThrow();
+            var access = gitlab.ofWorkspace(workspaceId, source.fencingToken());
             for (int page = 1; page <= MAX_PAGES; page++) {
                 var versions = access.<List<@Nullable Entry>>read(
                                 Duration.ofSeconds(15),

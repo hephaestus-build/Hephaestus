@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Quer
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -75,7 +76,7 @@ public class GitHubIssueCommentSyncService {
         return moved;
     }
 
-    public SyncResult syncRemainingComments(Long scopeId, PullRequest pull, String startCursor) {
+    public SyncResult syncRemainingComments(Long scopeId, PullRequest pull, @Nullable String startCursor) {
         return comments(scopeId, pull, startCursor, null);
     }
 
@@ -85,7 +86,7 @@ public class GitHubIssueCommentSyncService {
     }
 
     /** Fetch outside a transaction, then store the pages received before a stop in one fenced write. */
-    private SyncResult comments(long scopeId, Issue issue, String startCursor, @Nullable Grant issueGrant) {
+    private SyncResult comments(long scopeId, Issue issue, @Nullable String startCursor, @Nullable Grant issueGrant) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
                     "Skipped remaining comment sync: reason=issueOrRepositoryNull, issueId={}",
@@ -111,10 +112,10 @@ public class GitHubIssueCommentSyncService {
         var grant = issueGrant == null ? reads.begin(scopeId) : issueGrant;
         String document = issueGrant == null ? PULL_REQUEST_QUERY_DOCUMENT : QUERY_DOCUMENT;
         String parent = issueGrant == null ? PULL_REQUEST_PARENT_PATH : ISSUE_PARENT_PATH;
-        var args = new Arguments(
-                Map.of("owner", ownerAndName.owner(), "name", ownerAndName.name(), "after", startCursor),
-                Map.of("number", issue.getNumber()),
-                new Page(DEFAULT_PAGE_SIZE, true));
+        var text = new HashMap<>(Map.of("owner", ownerAndName.owner(), "name", ownerAndName.name()));
+        if (startCursor != null) text.put("after", startCursor);
+        var args =
+                new Arguments(Map.copyOf(text), Map.of("number", issue.getNumber()), new Page(DEFAULT_PAGE_SIZE, true));
         var result = reads.collect(
                 grant,
                 new Query<>(document, Waiter.SYNC, parent + ".comments", GHIssueComment.class),
@@ -122,7 +123,10 @@ public class GitHubIssueCommentSyncService {
                 Coverage.KEEP_PARTIAL,
                 null,
                 (node, head) -> new FetchedComment(
-                        node, issueGrant == null ? new CommentRead(head, true) : CommentRead.UNCONFIRMED));
+                        node,
+                        issueGrant == null
+                                ? new CommentRead(head, true, grant.connection().connectionId())
+                                : CommentRead.UNCONFIRMED));
         int totalSynced = result.nodes().isEmpty()
                 ? 0
                 : sourceWrites.write(

@@ -1,0 +1,25 @@
+.collection {
+	display: grid;
+	container-type: inline-size;
+	gap: var(--gap);
+	width: 100%;
+}
+.row {
+	display: grid;
+	align-items: center;
+	gap: var(--gap);
+	padding-block: var(--gap);
+	border-block-start: var(--hairline) solid var(--line);
+	grid-template-columns: minmax(0, 1fr);
+}
+.row > span {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	flex-wrap: wrap;
+}
+@container (width >= 29rem) {
+	.row {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}

@@ -29,10 +29,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackEventsApiSignatureVerifier;
@@ -55,6 +58,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
@@ -163,8 +169,35 @@ class RuntimeRoleContextIntegrationTest {
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true",
                         RuntimeRole.SERVER_PROPERTY + "=true");
+        var key = IntegrationKind.fromName("QUILLROOM");
+        var document = "quillroom.document";
+        runner.withUserConfiguration(QuillroomConnection.class, QuillroomWork.class)
+                .run(application -> {
+                    assertThat(application).hasNotFailed();
+                    assertThat(application
+                                    .getBean(ConnectionStrategies.class)
+                                    .require(key)
+                                    .kind())
+                            .isEqualTo(QuillroomWork.KIND)
+                            .isNotSameAs(QuillroomWork.KIND);
+                    var manifest = application
+                            .getBean(IntegrationManifestRegistry.class)
+                            .manifestFor(key)
+                            .orElseThrow();
+                    assertThat(manifest.reviewContribution().observes()).containsExactly(DocumentEvents.DOCUMENT);
+                    assertThat(application
+                                    .getBean(ProviderEventHandlerResolver.class)
+                                    .dispatch(document))
+                            .isPresent();
+                });
         runner.run(application -> {
             assertThat(application).hasNotFailed();
+            assertThat(application.getBean(ConnectionStrategies.class).find(key))
+                    .isEmpty();
+            assertThat(application.getBean(IntegrationManifestRegistry.class).manifestFor(key))
+                    .isEmpty();
+            assertThat(application.getBean(ProviderEventHandlerResolver.class).dispatch(document))
+                    .isEmpty();
             assertThat(application).doesNotHaveBean("sandboxKubernetesClient");
             assertThat(application).doesNotHaveBean("sandboxDispatcher");
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
@@ -411,9 +444,9 @@ class RuntimeRoleContextIntegrationTest {
         linkSlackMember(application, workspace, team, otherMember);
 
         var consents = application.getBean(SlackParticipantConsentRepository.class);
-        var actorKey = new SlackParticipantConsent.Id(workspace.getId(), actor);
-        var otherKey = new SlackParticipantConsent.Id(workspace.getId(), otherMember);
-        var siblingKey = new SlackParticipantConsent.Id(sibling.getId(), actor);
+        var actorKey = new SlackParticipantConsent.Id(workspace.getId(), team, actor);
+        var otherKey = new SlackParticipantConsent.Id(workspace.getId(), team, otherMember);
+        var siblingKey = new SlackParticipantConsent.Id(sibling.getId(), team, actor);
         assertThat(consents.findById(actorKey)).isEmpty();
         assertThat(consents.findById(otherKey)).isEmpty();
         assertThat(consents.findById(siblingKey)).isEmpty();

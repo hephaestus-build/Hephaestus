@@ -30,10 +30,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * The consent lifecycle state of one allow-listed channel, if the row exists. Read by the ingest
      * gate: a message is only persisted when this is {@link ConsentState#ACTIVE}.
      */
-    @Query("SELECT c.consentState FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
+    @Query("SELECT c.consentState FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND"
+            + " c.connectionId=:connectionId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<ConsentState> findConsentState(
             @Param("workspaceId") Long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("teamId") String teamId,
             @Param("slackChannelId") String slackChannelId);
 
@@ -42,9 +43,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * (null before the first {@code PENDING → ACTIVE} transition stamps it). A channel without it holds no message.
      */
     @Query("SELECT c.consentAnnouncedAt FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<Instant> findConsentAnnouncedAt(
-            @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackChannelId") String slackChannelId);
 
     /** All allow-listed channels for a workspace, newest-first — the admin activation control-plane listing. */
     List<SlackMonitoredChannel> findByWorkspaceIdOrderByCreatedAtDesc(Long workspaceId);
@@ -67,18 +70,24 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     Instant databaseNow();
 
     /** Allow-listed channels for a workspace in one consent state, stalest history sync first (nulls first). */
-    @Query(
-            "SELECT c FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.consentState = :consentState "
-                    + "ORDER BY c.historySyncedAt ASC NULLS FIRST, c.id ASC")
+    @Query("SELECT c FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.consentState ="
+            + " :consentState ORDER BY c.historySyncedAt ASC NULLS FIRST, c.id ASC")
     List<SlackMonitoredChannel> findForHistorySync(
             @Param("workspaceId") Long workspaceId, @Param("consentState") ConsentState consentState);
 
     /** Every allow-listed channel for a workspace that is not terminally revoked — the metadata-refresh set. */
     List<SlackMonitoredChannel> findByWorkspaceIdAndConsentStateNot(Long workspaceId, ConsentState consentState);
 
+    /** Advance before clearing message details. An earlier history page cannot restore them. */
+    @Modifying
+    @Query("UPDATE SlackMonitoredChannel c SET c.detailsGeneration=c.detailsGeneration+1 WHERE"
+            + " c.workspaceId=:workspaceId AND c.slackTeamId=:teamId AND (:channel IS NULL OR"
+            + " c.slackChannelId=:channel)")
+    int invalidateDetails(long workspaceId, String teamId, @Nullable String channel);
+
     /** The start of the current monitoring period, independent of completed history windows. */
-    @Query(
-            "SELECT c.ingestAfter FROM SlackMonitoredChannel c WHERE c.workspaceId=:workspaceId AND c.slackChannelId=:channelId AND c.consentAnnouncedAt IS NOT NULL")
+    @Query("SELECT c.ingestAfter FROM SlackMonitoredChannel c WHERE c.workspaceId=:workspaceId AND"
+            + " c.slackChannelId=:channelId AND c.consentAnnouncedAt IS NOT NULL")
     Optional<Instant> readIngestAfter(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
     /**
@@ -88,11 +97,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      */
     @Modifying
     @Transactional
-    @Query(
-            "UPDATE SlackMonitoredChannel c SET c.lastHistorySyncedTs = :lastTs, c.historySyncedAt = :syncedAt, c.lastSyncError = null "
-                    + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId AND c.consentState = "
-                    + "de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE "
-                    + "AND (c.lastHistorySyncedTs IS NULL OR c.lastHistorySyncedTs <= :lastTs)")
+    @Query("UPDATE SlackMonitoredChannel c SET c.lastHistorySyncedTs = :lastTs, c.historySyncedAt = :syncedAt,"
+            + " c.lastSyncError = null WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId"
+            + " AND c.consentState ="
+            + " de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE AND"
+            + " (c.lastHistorySyncedTs IS NULL OR c.lastHistorySyncedTs <= :lastTs)")
     int advanceHistoryWatermark(
             @Param("workspaceId") Long workspaceId,
             @Param("slackChannelId") String slackChannelId,
@@ -188,24 +197,34 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("slackChannelId") String slackChannelId,
             @Param("channelName") String channelName);
 
-    String ACTIVE_TEAM = " FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId "
-            + "AND c.consentState = ACTIVE AND c.consentAnnouncedAt IS NOT NULL AND c.ingestAfter IS NOT NULL ";
+    String ACTIVE_TEAM =
+            " FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId AND c.slackTeamId = :teamId "
+                    + "AND c.consentState = ACTIVE AND c.consentAnnouncedAt IS NOT NULL AND c.ingestAfter IS NOT NULL ";
     String UNREAD = "c.historySyncedAt IS NULL AND c.lastSyncError IS NULL";
 
     @Query("SELECT count(c) > 0" + ACTIVE_TEAM + "AND " + UNREAD)
-    boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
+    boolean existsWaiting(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId);
 
     @Query("SELECT c" + ACTIVE_TEAM + "AND ((" + UNREAD + ") OR c.historySyncedAt >= :startedAt) ORDER BY c.id")
     List<SlackMonitoredChannel> findWaiting(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("teamId") String teamId,
             @Param("startedAt") @Nullable Instant startedAt);
 
     /** A pause followed by a resume starts a different monitoring period, even on the same row. */
     @Query("SELECT count(c) > 0 FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.id = :id "
+            + "AND c.connectionId = :connectionId AND c.slackTeamId = :teamId "
             + "AND c.consentState = ACTIVE AND c.ingestAfter = :ingestAfter")
     boolean existsActivePeriod(
-            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("ingestAfter") Instant ingestAfter);
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId,
+            @Param("ingestAfter") Instant ingestAfter);
 
     /**
      * Shares one allow-list row, so a change of its consent and each erasure of the channel wait for a write under it. Empty
@@ -225,6 +244,17 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
             nativeQuery = true)
     List<Long> lockByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    /** The caller holds the channel lock. No team can inherit rows of a previous setup. */
+    @Modifying
+    @Query(value = """
+        DELETE FROM slack_monitored_channel
+        WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId AND slack_team_id=:teamId
+          AND connection_id IS NULL AND consent_state='REVOKED'
+          AND NOT EXISTS (SELECT 1 FROM slack_message WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+          AND NOT EXISTS (SELECT 1 FROM slack_thread WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+        """, nativeQuery = true)
+    int discardUnbound(long workspaceId, String channelId, String teamId);
 
     /** Workspace purge: delete every allow-list row for one workspace. */
     long deleteByWorkspaceId(Long workspaceId);

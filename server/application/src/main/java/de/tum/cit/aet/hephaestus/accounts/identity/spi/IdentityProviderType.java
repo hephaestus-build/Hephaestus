@@ -13,23 +13,28 @@ import java.util.Optional;
  * document authorship attribution) — neither has an SCM sync surface. {@link #OIDC} is an OpenID Connect
  * sign-in issuer: it is no integration, so it has no connection, sync or activity.
  */
-public enum IdentityProviderType {
-    GITHUB(ProviderTeamId.NONE) {
+public enum IdentityProviderType implements ProviderReference.Tool {
+    GITHUB("GitHub", ProviderTeamId.NONE) {
+        @Override
+        public Optional<String> installationOrigin() {
+            return Optional.of("https://github.com");
+        }
+
         @Override
         public boolean keepsSecretTeamsFromMembers() {
             return true;
         }
     },
-    GITLAB(ProviderTeamId.NONE) {
+    GITLAB("GitLab", ProviderTeamId.NONE) {
         @Override
         public Optional<String> sourceOrigin(String serverUrl) {
             return ScmOrigin.serverUrl(serverUrl);
         }
     },
-    SLACK(ProviderTeamId.REQUIRED),
-    OUTLINE(ProviderTeamId.OPTIONAL),
-    FIGMA(ProviderTeamId.NONE),
-    OIDC(ProviderTeamId.NONE);
+    SLACK("Slack", ProviderTeamId.REQUIRED),
+    OUTLINE("Outline", ProviderTeamId.OPTIONAL),
+    FIGMA("Figma", ProviderTeamId.NONE),
+    OIDC("Single sign-on", ProviderTeamId.NONE);
 
     /** An optional team key narrows an instance-wide subject to one verified workspace. */
     public enum ProviderTeamId {
@@ -40,8 +45,21 @@ public enum IdentityProviderType {
 
     private final ProviderTeamId providerTeamId;
 
-    IdentityProviderType(ProviderTeamId providerTeamId) {
+    private final String displayName;
+
+    @Override
+    public String displayName() {
+        return displayName;
+    }
+
+    IdentityProviderType(String displayName, ProviderTeamId providerTeamId) {
+        this.displayName = displayName;
         this.providerTeamId = providerTeamId;
+    }
+
+    /** The fixed origin of an app installation, when the provider offers this connection flow. */
+    public Optional<String> installationOrigin() {
+        return Optional.empty();
     }
 
     /** False where a secret team is only a private group, which the members of the workspace may see. */

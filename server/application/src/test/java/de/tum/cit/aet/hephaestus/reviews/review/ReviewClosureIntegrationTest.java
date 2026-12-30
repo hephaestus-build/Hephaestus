@@ -351,7 +351,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 List.of(),
                 new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));
         doReturn(pinned).when(productItems).pin(ref, version);
-        doReturn(true).when(budget).canRequest(workspace, ReviewKind.ITEM, null);
+        doReturn(true).when(budget).canRequest(workspace);
         doReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)))
                 .when(models)
                 .models(workspace, List.of());

@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitHubInstallation } from "@/api/types.gen";
-import { GitHubIcon } from "@/components/icons/brand";
+import { setupSource } from "@/areas/connections/lib/settings";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useWorkGlyph } from "@/integrations/registry";
 import { asDate, formatDate } from "@/lib/dates";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -27,6 +29,8 @@ export interface AdminGitHubInstallationsTableProps {
 	onAdopt: (installation: GitHubInstallation) => void;
 	onDecline: (installation: GitHubInstallation) => void;
 }
+
+const GitHubIcon = setupSource("GITHUB").mark;
 
 type InstallationStatus = GitHubInstallation["status"];
 
@@ -57,6 +61,16 @@ const ACCOUNT_TYPE_LABELS: Record<GitHubInstallation["accountType"], string> = {
 	USER: "Personal account",
 	ORGANIZATION: "Organization",
 };
+
+function AccountType({ type }: { type: GitHubInstallation["accountType"] }) {
+	const Icon = useWorkGlyph(type === "ORGANIZATION" ? "scm.organization" : "scm.account", "GITHUB");
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<Icon aria-hidden className="size-4 shrink-0" />
+			{ACCOUNT_TYPE_LABELS[type]}
+		</span>
+	);
+}
 
 /**
  * A personal account's login is removed when its adopted workspace is deleted or the person is erased. The record
@@ -181,7 +195,10 @@ export function AdminGitHubInstallationsTable({
 		return (
 			<>
 				{refreshAlert}
-				<EmptyState icon={<GitHubIcon aria-hidden />} title="No GitHub App installations yet" />
+				<EmptyState
+					icon={GitHubIcon && <GitHubIcon aria-hidden />}
+					title="No GitHub App installations yet"
+				/>
 			</>
 		);
 	}
@@ -198,7 +215,15 @@ export function AdminGitHubInstallationsTable({
 							aria-busy={deciding.has(installation.installationId) || undefined}
 						>
 							<TableHead scope="row" variant="body" className="min-w-36 align-middle wrap-anywhere">
-								{accountOf(installation)}
+								{installation.accountLogin === undefined ? (
+									accountOf(installation)
+								) : (
+									<AccountRef
+										provider="GITHUB"
+										kind={installation.accountType === "ORGANIZATION" ? "organization" : "person"}
+										name={installation.accountLogin}
+									/>
+								)}
 								{installation.joinsWorkspace && (
 									<p className="text-sm font-normal text-muted-foreground">
 										Already has a workspace
@@ -206,7 +231,7 @@ export function AdminGitHubInstallationsTable({
 								)}
 							</TableHead>
 							<TableCell className="text-muted-foreground">
-								{ACCOUNT_TYPE_LABELS[installation.accountType]}
+								<AccountType type={installation.accountType} />
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>

@@ -82,7 +82,9 @@ class GitLabFeedbackCopyReaderTest {
                                 () -> connection.recorded(
                                         WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest())))))));
 
-        assertThat(reader.read(target(false), List.of(request(COPY, 1, CITED))))
+        var original = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/repo!3", HEAD);
+        assertThat(reader.read(original, List.of(request(COPY, 1, CITED))))
                 .singleElement()
                 .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
         assertThat(connection.requests()).isEmpty();
@@ -278,7 +280,7 @@ class GitLabFeedbackCopyReaderTest {
         nodes.addObject().put("id", "gid://gitlab/Note/1");
         var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
         var target = ScmFeedbackFixtures.target(
-                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 1L), "group/repo!3", HEAD);
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 5L), "group/repo!3", HEAD);
         var command = new CommentTarget(target.item(), target.integration(), target.version(), 87L, target.place());
         var reader = reader(data(note), request -> Mono.just(answer(rest())));
         assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
@@ -402,7 +404,7 @@ class GitLabFeedbackCopyReaderTest {
 
     private static CommentTarget target(boolean issue) {
         return ScmFeedbackFixtures.target(
-                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 5L),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
     }

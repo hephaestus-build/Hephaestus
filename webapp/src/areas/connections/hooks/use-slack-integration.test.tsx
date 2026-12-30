@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
@@ -14,6 +15,8 @@ const missing = () => HttpResponse.json({}, { status: 404 });
 
 const activeSlack = {
 	kind: "SLACK",
+	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
+	scope: { one: "channel", many: "channels" },
 	displayName: "Slack",
 	nextAction: "SYNC",
 	managedAtProvider: false,
@@ -22,9 +25,9 @@ const activeSlack = {
 	connectionState: "ACTIVE",
 } satisfies IntegrationCatalogEntry;
 
-function mountSlack() {
+function mountSlack(connectionId?: number) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useSlackIntegration("acme"), {
+	const { result, unmount } = renderHook(() => useSlackIntegration("acme", { connectionId }), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),
@@ -182,4 +185,34 @@ describe("after the server refuses a disconnect of a changed connection", () => 
 			description: "The connection changed.",
 		});
 	});
+});
+
+it("keeps a removed Slack workspace separate from its replacement", async () => {
+	const ended = {
+		...activeSlack,
+		connectionId: 9,
+		connectionState: "DISCONNECTED",
+		connectionEtag: '"2"',
+		credentialsStored: false,
+		nextAction: "CONNECT",
+		eraseAfter: "2027-01-02T00:00:00Z",
+		reference: exampleReference({
+			provider: "SLACK",
+			kind: "tool",
+			id: "9",
+			title: "Old Slack workspace",
+		}),
+	};
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () =>
+			HttpResponse.json([activeSlack, ended]),
+		),
+	);
+	const { result } = mountSlack(9);
+	await waitFor(() => expect(result.current.cleanupConnectionId).toBe(9));
+	expect(result.current.hasConnection).toBe(false);
+	const settings = result.current.connectionSettingsProps;
+	assert(settings.state === "disconnected");
+	expect(settings.erasure?.target?.connectionId).toBe(9);
+	expect(result.current.channelsSettingsProps.channels).toStrictEqual([]);
 });

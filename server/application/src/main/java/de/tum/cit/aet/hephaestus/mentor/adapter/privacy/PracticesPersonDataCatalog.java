@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -263,7 +262,6 @@ public class PracticesPersonDataCatalog
     private final PersonFeedbackAnswerRedaction answers;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final ScanReferenceErasure reports;
     private final FeedbackResultErasure lateFeedback;
     private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
@@ -501,8 +499,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item_copied_identity",
                                 "review_id,practice_id,item_id,made_change"),
-                        new ScanReportReferencePersonDataStore(
-                                reports,
+                        new ReviewItemPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,

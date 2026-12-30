@@ -46,6 +46,7 @@ class ErasedNamespaces {
     private final NamespaceErasureConnectionRepository pending;
     private final WorkspaceNamespaceErasure workspaces;
     private final ConnectionRepository connections;
+    private final IntegrationCatalog tools;
     private final List<GroupConnections> groups;
     private final WorkspaceSlugService slugs;
     private final AuditLog audit;
@@ -97,7 +98,7 @@ class ErasedNamespaces {
         var locked = workspaces.lock(workspaceId);
         if (locked.isEmpty() || locked.get().erased() || !locked.get().personal()) return;
         if (pending.findConnectionIds(workspaceId).isEmpty()) return;
-        List<Long> named = connections.findIdsByWorkspaceIdAndKindIn(workspaceId, SourceConnectionReader.SOURCE_KINDS);
+        List<Long> named = connections.findIdsByWorkspaceIdAndKindIn(workspaceId, tools.sourceKinds());
         eraseWorkspace(locked.get(), named);
         eraseConnections(workspaceId, named);
     }
@@ -123,7 +124,7 @@ class ErasedNamespaces {
         }
         if (!areSourceConnections(workspaceId, confirmed))
             throw refused("Every connection must be a "
-                    + SourceConnectionReader.SOURCE_KINDS.stream()
+                    + tools.sourceKinds().stream()
                             .map(IntegrationKind::displayName)
                             .collect(Collectors.joining(" or "))
                     + " connection of this workspace.");
@@ -138,8 +139,7 @@ class ErasedNamespaces {
     }
 
     private boolean areSourceConnections(long workspaceId, List<Long> connectionIds) {
-        return connections.countByWorkspaceIdAndIdInAndKindIn(
-                        workspaceId, connectionIds, SourceConnectionReader.SOURCE_KINDS)
+        return connections.countByWorkspaceIdAndIdInAndKindIn(workspaceId, connectionIds, tools.sourceKinds())
                 == connectionIds.size();
     }
 

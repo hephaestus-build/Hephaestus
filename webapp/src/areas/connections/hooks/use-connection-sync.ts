@@ -22,7 +22,9 @@ import {
 import type { WorkspaceSyncJobsTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncJobsTable";
 import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import type { WorkspaceSyncStatusHeaderProps } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { syncStatusOf, type SyncConnection } from "@/areas/connections/lib/live-connection";
+import { connectionScope } from "@/areas/connections/lib/settings";
+import { problemDetailOf, problemIsRetryable } from "@/lib/problem-detail";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useConnectionSyncStatus } from "./use-connection-sync-status";
@@ -31,8 +33,9 @@ const JOBS_PAGE_SIZE = 10;
 
 export interface ConnectionSyncOptions extends Pick<
 	WorkspaceSyncResourcesTableProps,
-	"resourceNoun" | "resourceNounPlural" | "expectedClassKeys"
+	"expectedClassKeys"
 > {
+	entry: SyncConnection | undefined;
 	workspaceSlug: string;
 	/** Undefined while the provider's lookup has found no connection; every sync query waits on it. */
 	connectionId: number | undefined;
@@ -60,13 +63,13 @@ export function useConnectionSync({
 	isConnectionActive,
 	nextAction,
 	connectionReads,
-	resourceNoun,
-	resourceNounPlural,
+	entry,
 	expectedClassKeys,
-	cancelsAfter = resourceNoun,
+	cancelsAfter: cancelUnit,
 	onJobReceived,
 	invalidateAlso,
 }: ConnectionSyncOptions) {
+	const cancelsAfter = cancelUnit ?? connectionScope(entry).one;
 	const queryClient = useQueryClient();
 	const [pagination, setPagination] = useState({ connectionId, page: 0 });
 	const jobsPage = pagination.connectionId === connectionId ? pagination.page : 0;
@@ -76,7 +79,8 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const { statusQuery, status } = useConnectionSyncStatus(workspaceSlug, connectionId);
+	const { statusQuery, status: reading } = useConnectionSyncStatus(workspaceSlug, connectionId);
+	const status = syncStatusOf(entry, reading);
 	const hasActiveJob = status?.activeJob != null;
 
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
@@ -169,15 +173,19 @@ export function useConnectionSync({
 
 	// `onBackfill` is always offered; the header shows it only where the server reports
 	// `backfillSupported`, which is the one home for which providers can backfill.
-	const headerRetry = combineReadFailures([
-		...connectionReads,
-		hasConnection ? statusQuery : undefined,
-	]);
+	const headerRetry = combineReadFailures(
+		[...connectionReads, hasConnection ? statusQuery : undefined],
+		(problem) => !problemIsRetryable(problem),
+	);
 	let headerState: WorkspaceSyncStatusHeaderProps["state"] = { status: "ready" };
 	if (headerRetry) {
 		headerState = {
 			...headerRetry,
-			failedQuery: connectionReads.some((read) => read?.isError === true) ? "connection" : "status",
+			failedQuery: connectionReads.some(
+				(read) => read?.isError === true && read.error === headerRetry.error,
+			)
+				? "connection"
+				: "status",
 		};
 	} else if (
 		connectionReads.some((read) => read?.isPending === true) ||
@@ -187,6 +195,7 @@ export function useConnectionSync({
 	}
 	const syncStatusHeaderProps: Omit<WorkspaceSyncStatusHeaderProps, "label" | "actions"> = {
 		status,
+		entry,
 		state: headerState,
 		isConnectionActive,
 		nextAction,
@@ -215,15 +224,14 @@ export function useConnectionSync({
 			void invalidateSyncActivity();
 		},
 		syncStatusHeaderProps,
-		headerRetry,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
 			state: resources.state,
-			resourceNoun,
-			resourceNounPlural,
+			entry,
 			expectedClassKeys,
 		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {
+			entry,
 			jobs: jobs.data?.content ?? [],
 			state: jobs.state,
 			page: jobsPage,

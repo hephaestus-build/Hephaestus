@@ -367,7 +367,7 @@ If Hephaestus cannot be sure that a removal finished, it blocks the old resource
 Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.
 
 A workspace removal sends these removals before it erases the credentials, for up to 30 seconds. A removal in progress then finishes.
-A GitHub uninstall only closes the workspace that uses the installation. It removes no Slack or Outline resource.
+A GitHub uninstall closes a workspace only when it ends the last active GitHub or GitLab connection. It removes no Slack or Outline resource.
 A removal that is not complete keeps its block. Its credential is gone, so its removal waits for authorization.
 
 While [changes at the providers are stopped](#public-address), no removal is sent.

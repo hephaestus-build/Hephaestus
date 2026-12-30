@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -17,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +42,27 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
     private WorkspaceScopeFilter scopeFilter;
 
     @Test
+    void shouldLinkOnlyTheInstallationThatReportedTheOrganization() {
+        ActiveConnections sources = mock();
+        WorkspaceRoots roots = mock();
+        OrganizationService organizations = mock();
+        var organization = new Organization();
+        organization.setId(7L);
+        when(organizations.upsertIdentity(99L, "acme", 3L)).thenReturn(organization);
+        when(sources.activeSources(42L))
+                .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1)))
+                .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1), gitHubApp(12L, INSTALLATION)));
+        var installed = new GitHubInstalledRepositories(
+                sources, roots, mock(), organizations, mock(), mock(), monitors, scopeFilter);
+        var account = new InstalledAccount(3L, 99L, "acme", InstalledAccount.Type.ORGANIZATION, null, null);
+
+        installed.follow(INSTALLATION, account, 42L, false, List.of());
+        verify(roots, never()).linkOrganization(anyLong(), anyLong(), anyLong());
+        installed.follow(INSTALLATION, account, 42L, false, List.of());
+        verify(roots).linkOrganization(42L, 12L, 7L);
+    }
+
+    @Test
     void shouldAddNoRepositoryThatTheScopeRefusesByItsId() {
         var refused = new FirstRepository(8L, "acme/renamed", "renamed", true, Instant.EPOCH);
         var added = new FirstRepository(9L, "acme/course", "course", true, Instant.EPOCH);
@@ -51,7 +77,7 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
                 .when(monitors)
                 .ensureRepositoryAndMonitorFromSnapshot(anyLong(), any(), any());
 
-        new GitHubInstalledRepositories(mock(), mock(), mock(), mock(), mock(), monitors, scopeFilter)
+        new GitHubInstalledRepositories(mock(), mock(), mock(), mock(), mock(), mock(), monitors, scopeFilter)
                 .add(INSTALLATION, List.of(refused, added));
 
         assertThat(monitored).containsExactly(new InstallationRepository(9L, "acme/course", "course", true));
@@ -78,8 +104,8 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
             return organizationRow;
         });
 
-        new GitHubInstalledRepositories(mock(), mock(), organizations, users, mock(), monitors, scopeFilter)
-                .follow(INSTALLATION, new InstalledAccount(3L, 99L, "acme", type, null), null, true, List.of());
+        new GitHubInstalledRepositories(mock(), mock(), mock(), organizations, users, mock(), monitors, scopeFilter)
+                .follow(INSTALLATION, new InstalledAccount(3L, 99L, "acme", type, null, null), null, true, List.of());
 
         assertThat(profileTypes).containsExactly(type.name());
         assertThat(stored).isEqualTo(organization == null ? List.of() : List.of(organization));

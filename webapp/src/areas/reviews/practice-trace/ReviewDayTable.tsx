@@ -7,14 +7,13 @@ import {
 	type RecordTableColumn,
 	RecordTableSkeleton,
 } from "@/areas/reviews/practice-trace/RecordTable";
-import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { InlineLink } from "@/components/ui/inline-link";
+import { ItemReference } from "@/integrations/items/ItemReference";
+
 import { TableCell } from "@/components/ui/table";
-import { itemKindLabel, itemName } from "@/lib/item-kinds";
+
 import { rendersContent } from "@/lib/react-node";
-import { hasText } from "@/lib/text";
 
 import { outcomeCounts, practicesLabel, type ReviewSaw } from "./review-saw";
 import { ReviewOrdinalTag } from "./review-tags";
@@ -87,28 +86,6 @@ export interface ReviewItemCellProps {
 	 * ("Review 2"), so the two read together.
 	 */
 	tags?: ReactNode;
-	/**
-	 * Names the work as GitHub lists a pull request: its title, then the provider's number in the
-	 * muted ink as the link ("Add dark mode toggle to settings #19", "!19" for a GitLab merge
-	 * request). Work without such a number keeps the kind line. Used by the developer's own list of
-	 * reviews.
-	 */
-	titleFirst?: boolean;
-}
-
-/** The provider's own number, as it writes it ("#19", "!19"); a kind without one has none. */
-function providerNumber(item: ItemRef): string | undefined {
-	const label = item.label.trim();
-	return /^[#!]\d+$/u.test(label) ? label : undefined;
-}
-
-/** The title without the number a provider title often ends in; untitled work by its kind. */
-function titleBeforeNumber(item: ItemRef, number: string): string {
-	let title = item.title?.trim() ?? "";
-	if (title.endsWith(` ${number}`)) {
-		title = title.slice(0, -number.length).trim();
-	}
-	return title === "" ? itemKindLabel(item.kind, 1, item.provider) : title;
 }
 
 export function ReviewItemCell({
@@ -118,60 +95,12 @@ export function ReviewItemCell({
 	linked = true,
 	children,
 	tags,
-	titleFirst = false,
 }: ReviewItemCellProps) {
-	const ItemIcon = reviewedWorkIcon(item.kind, item.provider ?? undefined);
-	const number = titleFirst ? providerNumber(item) : undefined;
-	if (number !== undefined) {
-		return (
-			<TableCell className="align-top whitespace-normal">
-				<span className="flex min-w-0 flex-col items-start gap-1">
-					<span className="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-						<span className="flex max-w-full min-w-0 items-baseline gap-x-1.5">
-							<ItemIcon className="size-3.5 shrink-0 self-center text-muted-foreground" />
-							<span className="max-w-md font-medium">
-								{titleBeforeNumber(item, number)}{" "}
-								{linked && hasText(item.url) ? (
-									<InlineLink href={item.url} external tone="muted">
-										{number}
-									</InlineLink>
-								) : (
-									<span className="font-normal text-muted-foreground">{number}</span>
-								)}
-							</span>
-						</span>
-						{children}
-					</span>
-					<ReviewTags position={position} total={total} tags={tags} />
-				</span>
-			</TableCell>
-		);
-	}
-	const name = itemName(item);
-	const title = titleBeside(item, name);
 	return (
 		<TableCell className="align-top whitespace-normal">
 			<span className="flex min-w-0 flex-col items-start gap-1">
-				{/* `max-w-full`: in an `items-start` column the row is not stretched, and its fit-content
-				    width counts the label whole, so `truncate` would never take effect. */}
-				<span className="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-					{/* The icon and the label on one line that never wraps, so the label truncates beside
-					    its icon; the chips wrap on their own. */}
-					<span className="flex max-w-full min-w-0 items-center gap-x-1.5">
-						<ItemIcon className="size-3.5 shrink-0 text-muted-foreground" />
-						{linked ? (
-							<InlineLink href={item.url ?? undefined} external lines={1}>
-								{name}
-							</InlineLink>
-						) : (
-							<span className="truncate font-medium">{name}</span>
-						)}
-					</span>
-					{children}
-				</span>
-				{title !== undefined && (
-					<span className="max-w-xs text-xs text-muted-foreground">{title}</span>
-				)}
+				<ItemReference to={item.reference} level="placed" interactive={linked} />
+				{children}
 				<ReviewTags position={position} total={total} tags={tags} />
 			</span>
 		</TableCell>
@@ -196,24 +125,6 @@ function ReviewTags({
 			{tags}
 		</span>
 	);
-}
-
-/**
- * What names the item under its kind, without repeating the line above. A provider title often ends
- * in the number the kind line carries ("Make checkout retries safe #25"). A document or thread is
- * named by its kind alone, so its label or title goes here.
- */
-function titleBeside(item: ItemRef, name: string): string | undefined {
-	const label = item.label.trim();
-	const named = label !== "" && name.endsWith(label);
-	let title = item.title?.trim() ?? "";
-	if (named && title.endsWith(` ${label}`)) {
-		title = title.slice(0, -label.length).trim();
-	}
-	if (title === "") {
-		title = named ? "" : label;
-	}
-	return title === "" || title === name || (named && title === label) ? undefined : title;
 }
 
 export interface ReviewSawCellProps {

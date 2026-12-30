@@ -4,15 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -40,16 +41,16 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
-        var query = new ConnectionQuery(rows);
-        var row = new StoredConnection(WORKSPACE, activeConnection(11L).fencingToken(), true, config(), true, null);
-        when(rows.findStored(WORKSPACE, kind, ConnectionState.ACTIVE)).thenReturn(List.of(row));
+        var settings = mock(ConnectionSettingsType.class);
+        when(settings.kind()).thenReturn(kind);
+        var query = new ConnectionQuery(rows, new IntegrationCatalog(List.of(), List.of(settings)));
+        var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, null, config());
+        when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE), Set.of(kind))).thenReturn(List.of(row));
 
-        // The two enums name each integration alike.
-        var type = IdentityProviderType.valueOf(kind.name());
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, origin())).isTrue();
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, "https://other.example"))
-                .isFalse();
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, IdentityProviderType.OIDC, origin()))
-                .isFalse();
+        assertThat(query.activeSources(WORKSPACE)).singleElement().satisfies(source -> {
+            assertThat(source.connectionId()).isEqualTo(11L);
+            assertThat(source.origin()).isEqualTo(origin());
+            assertThat(source.type()).isEqualTo(kind.providerType());
+        });
     }
 }

@@ -136,7 +136,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void finalize_happyPath_returnsCompletedWithTeamConfigAndBearerToken() {
         when(oauthClient.botIdentity(eq("xoxb-abc")))
-                .thenReturn(new SlackOAuthClient.BotIdentity(true, "T9", "U123", null));
+                .thenReturn(new SlackOAuthClient.BotIdentity(true, "T9", "U123", null, "https://sample.slack.com/"));
         when(oauthClient.exchangeCode(eq("c"), eq("https://app.test/api/oauth/callback/slack")))
                 .thenReturn(new OAuthV2Access(
                         true, null, "xoxb-abc", new OAuthV2Access.Team("T9", "Hephaestus Test"), null, null));
@@ -152,6 +152,9 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(c.config()).isInstanceOf(SlackConfig.class);
         SlackConfig cfg = (SlackConfig) c.config();
         assertThat(cfg.teamId()).isEqualTo("T9");
+        assertThat(cfg.teamUrl()).isEqualTo("https://sample.slack.com/");
+        assertThat(new SlackConfig("T9", null, null, null, null, "https://sample.slack.com.example.org/").teamUrl())
+                .isNull();
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         assertThat(cfg.botUserId()).isEqualTo("U123");
     }

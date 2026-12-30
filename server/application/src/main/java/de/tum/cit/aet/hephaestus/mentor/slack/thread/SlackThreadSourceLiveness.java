@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadSourceLiveness;
 import java.util.Collection;
@@ -12,7 +13,10 @@ public class SlackThreadSourceLiveness implements ThreadSourceLiveness {
 
     private final SlackThreadRepository threadRepository;
 
-    public SlackThreadSourceLiveness(SlackThreadRepository threadRepository) {
+    private final MessageTeams teams;
+
+    public SlackThreadSourceLiveness(SlackThreadRepository threadRepository, MessageTeams teams) {
+        this.teams = teams;
         this.threadRepository = threadRepository;
     }
 
@@ -21,6 +25,9 @@ public class SlackThreadSourceLiveness implements ThreadSourceLiveness {
         if (threadIds.isEmpty()) {
             return Set.of();
         }
-        return new HashSet<>(threadRepository.findActiveThreadIds(workspaceId, threadIds));
+        var team = teams.findUse(workspaceId).allowed().orElse(null);
+        if (team == null || team.teamId().isBlank()) return Set.of();
+        return new HashSet<>(threadRepository.findActiveThreadIds(
+                workspaceId, team.connection().connectionId(), team.teamId(), threadIds));
     }
 }

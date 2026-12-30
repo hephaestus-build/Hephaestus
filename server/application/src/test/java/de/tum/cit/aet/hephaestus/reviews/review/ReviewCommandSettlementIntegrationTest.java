@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -54,7 +55,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -81,6 +82,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -168,9 +170,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldReplyAndCompleteThePublicationWhenTheRequestIsInvalid(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
@@ -183,27 +183,26 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldReplyAndCompleteThePublicationWhenTheModelIsUnavailable(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.providerId(), Long.toString(event.authorNativeId()), null);
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
-                .integration(new WorkspaceConnectionRef(kind, event.workspaceId(), null, 1L))
+                .integration(new WorkspaceConnectionRef(
+                        kind, event.workspaceId(), null, Objects.requireNonNull(item.connectionId())))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
-        when(budget.canRequest(event.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(event.workspaceId())).thenReturn(true);
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
 
         assertRefused(
                 target,
                 "an AI review is not available for this "
-                        + (kind == IntegrationKind.GITHUB ? "pull request" : "merge request")
+                        + (IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request")
                         + " now.");
     }
 
@@ -229,9 +228,17 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", workspace))
                         .isOne();
             case CONNECTION_REPLACED -> {
-                // A workspace has one token connection to GitHub, so the earlier one is erased first.
-                connections.deleteAll(connections.findByWorkspaceId(workspace));
-                connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
+                var previous = connections
+                        .findActive(workspace, IntegrationKind.GITHUB)
+                        .orElseThrow();
+                ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
+                connections.saveAndFlush(previous);
+                var replacement = new Connection(
+                        workspace,
+                        IntegrationKind.GITHUB,
+                        new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
+                ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
+                connections.saveAndFlush(replacement);
             }
         }
         ActionTestSupport.drain(executor, jdbc);
@@ -248,11 +255,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .containsEntry("started", false);
     }
 
-    private void connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
+    private long connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
         var connection = new Connection(workspace, kind, config);
         connection.setCredentials(new BearerToken("test-review-command-" + workspace, null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        return connections.saveAndFlush(connection).getId();
     }
 
     /**
@@ -260,9 +267,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
      * which nobody else may learn.
      */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerOnceWhenTheFeedbackIsWithheldAfterTheReviewEnded(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -296,9 +301,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     /** A decision on the work does not depend on the personal record. */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -333,9 +336,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenAReviewFoundNothingToSay(IntegrationKind kind) {
         var target = command(kind);
 
@@ -346,9 +347,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenWorkCopiesAreOffAndTheWriterDidNotConfirmAnOutcome(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -369,9 +368,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenTheReviewWasCancelled(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
@@ -382,9 +379,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerAnotherMembersCommandAfterTheAuthorLeaves(IntegrationKind kind) {
         checkCommandAfterDeparture(kind, false);
     }
@@ -548,7 +543,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private static String work(ReplyTarget target) {
-        return target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        return IntegrationKind.GITHUB.equals(target.event().kind()) ? "pull request" : "merge request";
     }
 
     private void assertNothingToPost(ReplyTarget target) {
@@ -638,7 +633,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private ReplyTarget command(IntegrationKind kind) {
         var seed = data.scenario();
         var workspace = seed.workspace();
-        boolean isGitHub = kind == IntegrationKind.GITHUB;
+        boolean isGitHub = IntegrationKind.GITHUB.equals(kind);
         var providerType = isGitHub ? IdentityProviderType.GITHUB : IdentityProviderType.GITLAB;
         String origin = isGitHub ? "https://github.com" : ScriptedGitLabNotes.SERVER;
         var provider = providers
@@ -648,9 +643,14 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         long author = linkIdentity(seed.account(), providerId);
 
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
-        connect(workspace.getId(), kind, config);
+        long connectionId = connect(workspace.getId(), kind, config);
 
-        var scenario = work.pullRequest(seed, provider, null);
+        var scenario = work.pullRequest(seed, provider, null, connectionId);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                workspace.getId(),
+                connectionId);
         long item = scenario.item().getId();
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);

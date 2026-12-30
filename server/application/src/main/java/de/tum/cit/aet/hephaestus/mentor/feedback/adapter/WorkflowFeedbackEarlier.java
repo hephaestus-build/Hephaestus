@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.Comparator;
@@ -79,17 +78,17 @@ class WorkflowFeedbackEarlier {
     private List<AfterReview.EarlierResult> words(
             long workspace, List<Result> shown, Function<Result, String> practice) {
         if (shown.isEmpty()) return List.of();
-        var names = references.modelItems(
+        var names = references.modelLabels(
                 workspace, shown.stream().map(Result::getItemId).toList());
         var proofs = proof.snapshots(workspace, shown);
         return shown.stream()
                 .map(row -> {
                     var stored = Objects.requireNonNull(proofs.get(row.getId()));
-                    ItemRefDTO named = names.get(row.getItemId());
+
                     return new AfterReview.EarlierResult(
                             row.getId(),
                             practice.apply(row),
-                            named == null || named.provider() == null ? null : named.label(),
+                            names.get(row.getItemId()),
                             row.getRecordedAt(),
                             stored.candidate().explanation(),
                             stored.problems().stream()

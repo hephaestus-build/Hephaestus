@@ -1,21 +1,23 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.LinkableConnection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 
 class WorkspaceOnboardingLinksTest extends BaseUnitTest {
@@ -29,7 +31,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     private AccountIdentityQuery identities;
 
     @Mock
-    private GitProviderRegistry registry;
+    private IdentityProviderLookup registry;
 
     private WorkspaceOnboardingLinks links;
 
@@ -46,8 +48,9 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     private void identity(String type, String server, String team) {
         when(identities.activeLinksForAccount(10L))
                 .thenReturn(List.of(new AccountIdentityQuery.IdentityView(1L, 2L, "U123", team == null ? "" : team)));
-        when(registry.providerTypeName(2L)).thenReturn(type);
-        lenient().when(registry.providerServerUrl(2L)).thenReturn(server);
+        when(registry.requireByIds(Set.of(2L)))
+                .thenReturn(Map.of(
+                        2L, new IdentityProviderLookup.Provider(2L, IdentityProviderType.valueOf(type), server)));
     }
 
     @Test
@@ -90,7 +93,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldNameALinkWithoutANameAfterItsTool(IntegrationKind kind) {
         when(connected.findLinkable(1L))
                 .thenReturn(List.of(new LinkableConnection(9L, kind, true, "https://example.org", "team", null, " ")));

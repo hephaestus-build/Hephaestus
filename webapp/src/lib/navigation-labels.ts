@@ -1,3 +1,5 @@
+import { installations, teamSetupLabel } from "@/runtime/tool-navigation";
+
 const work = "Work";
 const practices = "Practices";
 const goals = "Goal and plans";
@@ -27,8 +29,10 @@ export const PAGE_LABELS = {
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,
-	"team-setup": `${people}: Team setup`,
+	"team-setup": `${people}: ${teamSetupLabel}`,
 	"practice-reviews": reviews,
+	runs: "Runs",
+	workflows: "Workflows",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-observations": `${reviews}: Observations`,
 	"review-problems": `${reviews}: Problems`,
@@ -45,7 +49,7 @@ export const PAGE_LABELS = {
 	"instance-administration": "Instance administration",
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,
-	"github-installations": `${workspaces}: GitHub installations`,
+	[installations.id]: `${workspaces}: ${installations.tab}`,
 	"instance-failed-events": `${workspaces}: Failed events`,
 	users: people,
 	"person-data": `${people}: Data requests`,

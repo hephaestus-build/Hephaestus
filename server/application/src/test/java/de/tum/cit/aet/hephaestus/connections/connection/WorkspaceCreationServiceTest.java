@@ -171,6 +171,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldConfirmTheSourceFirstAndThenCreateAndAttachInOneTransaction() {
+        when(CONNECTION.attach(11L)).thenReturn(31L);
         when(source.confirm(new WorkspaceTokens.Request(
                         IntegrationKind.GITLAB, "my-group", null, GITLAB, TOKEN, Set.of(5L, 6L))))
                 .thenReturn(CONFIRMED);
@@ -191,8 +192,8 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         order.verify(copies).holdForCapture();
         order.verify(removals).holdForAccount(3L, Removals.AccountWrite.CONTENT);
         order.verify(workspaces).createForAccount("first-source", "First source", "my-group", AccountType.ORG, 3L);
-        order.verify(followed).followFirst(11L, RepositorySelection.SELECTED, PROJECTS);
         order.verify(CONNECTION).attach(11L);
+        order.verify(followed).followFirst(11L, 31L, RepositorySelection.SELECTED, PROJECTS);
         order.verify(transactionManager).commit(any());
     }
 

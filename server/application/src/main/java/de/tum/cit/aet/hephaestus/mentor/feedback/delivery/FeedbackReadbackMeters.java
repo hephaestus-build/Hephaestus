@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,16 +27,16 @@ public class FeedbackReadbackMeters {
      * Registers every provider and outcome at zero. A counter that first appears at 1 has no earlier sample, so
      * {@code increase()} would miss the first readback of each outcome after each start.
      */
-    public FeedbackReadbackMeters(MeterRegistry registry) {
+    public FeedbackReadbackMeters(MeterRegistry registry, Connections tools) {
         this.registry = registry;
-        for (IntegrationKind provider : IntegrationKind.values()) {
-            if (provider.family() != IntegrationFamily.SCM) continue;
-            for (LookupPresence outcome : LookupPresence.values()) counter(provider, outcome);
+        for (var tool : tools.tools().entrySet()) {
+            if (!IntegrationFamily.SCM.name().equals(tool.getValue().family())) continue;
+            for (LookupPresence outcome : LookupPresence.values()) counter(tool.getKey(), outcome);
         }
     }
 
     void record(IntegrationKind provider, LookupPresence outcome) {
-        counter(provider, outcome).increment();
+        counter(provider.path(), outcome).increment();
     }
 
     /**
@@ -51,11 +52,11 @@ public class FeedbackReadbackMeters {
         return receipt.acknowledged() ? LookupPresence.FOUND : LookupPresence.UNKNOWN;
     }
 
-    private Counter counter(IntegrationKind provider, LookupPresence outcome) {
+    private Counter counter(String provider, LookupPresence outcome) {
         return registry.counter(
                 FeedbackMetrics.FEEDBACK_READBACK,
                 "provider",
-                provider.name().toLowerCase(Locale.ROOT),
+                provider,
                 "outcome",
                 outcome.name().toLowerCase(Locale.ROOT));
     }

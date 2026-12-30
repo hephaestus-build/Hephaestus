@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
-import { withProvider, withStandardPage } from "@/stories/decorators";
+import { withStandardPage } from "@/stories/decorators";
 
 import { ActivityTiles } from "./ActivityTiles";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -22,7 +22,7 @@ const meta = preview.meta({
 	args: {
 		level: 2,
 		period: { kind: "preset", preset: "90d" },
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITHUB" />,
+		summary: <ActivityTiles state={readyOverview(OVERVIEW)} />,
 		repositories: memberRepositoryState(readyOverview(OVERVIEW)),
 		workLog: {
 			status: "ready",
@@ -33,8 +33,7 @@ const meta = preview.meta({
 			onLoadMore: fn(),
 			copy,
 		},
-		providerType: "GITHUB",
-		subject: { people: "one", login: ada.login },
+		subject: { people: "one", userId: ada.id },
 	},
 });
 
@@ -50,7 +49,7 @@ export const Default = meta.story({
 /** The repositories wait for the counts; the period's title and the timeline do not. */
 export const Loading = meta.story({
 	args: {
-		summary: <ActivityTiles state={{ status: "loading" }} providerType="GITHUB" />,
+		summary: <ActivityTiles state={{ status: "loading" }} />,
 		repositories: undefined,
 		workLog: { status: "loading" },
 	},
@@ -67,7 +66,6 @@ export const Failed = meta.story({
 		summary: (
 			<ActivityTiles
 				state={{ status: "error", pending: false, error: new Error("Network down"), onRetry }}
-				providerType="GITHUB"
 			/>
 		),
 		repositories: undefined,
@@ -76,23 +74,6 @@ export const Failed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("alert")).toHaveLength(2);
 	},
-});
-
-export const GitLab = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: {
-		providerType: "GITLAB",
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
-	},
-});
-
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: {
-		providerType: "GITLAB",
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} providerType="GITLAB" />,
-	},
-	globals: { theme: "dark" },
 });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
@@ -106,7 +87,7 @@ export const PublicReads = meta.story({
 			stale: false,
 			rows: OVERVIEW.repositories.slice(0, 1).map(({ repository, counts }) => ({
 				rowKey: String(repository.id),
-				repository: { key: repository.key, name: repository.name },
+				repository,
 				counts,
 			})),
 		},
@@ -117,15 +98,7 @@ export const PublicReads = meta.story({
 				id,
 				actions,
 				lastOccurredAt,
-				work: work && {
-					type: work.type,
-					number: work.number,
-					title: work.title,
-					state: work.state,
-					isDraft: work.isDraft,
-					htmlUrl: work.htmlUrl,
-					repository: work.repository && { name: work.repository.name },
-				},
+				work: work && { reference: work.reference },
 			})),
 			hasMore: false,
 			isLoadingMore: false,
@@ -164,5 +137,27 @@ export const RepositoriesFailed = meta.story({
 			"We could not load repository counts",
 		);
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
+	},
+});
+
+/** The other sources have no items in the range. The export still covers code alone. */
+export const NoOtherItems = meta.story({
+	args: {
+		workLog: {
+			status: "ready",
+			stale: false,
+			period: { kind: "preset", preset: "90d" },
+			workspaceSlug: "acme",
+			items: WORK_LOG,
+			sourceItems: [],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });

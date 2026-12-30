@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
@@ -44,7 +43,6 @@ import tools.jackson.databind.ObjectMapper;
 public class ProductItemQuery {
     private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 
-    // Repository/file current sources can fetch Git and do not describe the frozen scan context.
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
     private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
     private final WorkItems rows;
@@ -55,7 +53,6 @@ public class ProductItemQuery {
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
-    private final ScanScopes scanScopes;
     private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
@@ -81,16 +78,19 @@ public class ProductItemQuery {
     }
 
     static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
+        return new ItemRef(
+                workspaceId,
+                row.id(),
+                new ItemKind(row.kind()),
+                row.sourceId(),
+                row.parentId(),
+                row.path(),
+                row.connectionId(),
+                row.sourceTool());
     }
 
     public ItemRef require(long workspaceId, long itemId) {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
-    }
-
-    /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
-    public boolean isScanScope(ItemKind kind) {
-        return scanScopes.contains(kind);
     }
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
@@ -159,8 +159,17 @@ public class ProductItemQuery {
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> atUrl(long workspaceId, String url) {
+        return resolveUrl(workspaceId, url, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ItemRef> atUrl(long workspaceId, String url, @Nullable String sourceKey) {
+        return resolveUrl(workspaceId, url, sourceKey);
+    }
+
+    private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
         var matched = urlResolvers.stream()
-                .flatMap(resolver -> resolver.resolve(workspaceId, url).stream())
+                .flatMap(resolver -> resolver.resolve(workspaceId, url, sourceKey).stream())
                 .limit(2)
                 .toList();
         if (matched.size() != 1) return Optional.empty();

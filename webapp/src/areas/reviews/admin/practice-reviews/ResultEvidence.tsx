@@ -1,6 +1,8 @@
-import { ShieldAlertIcon } from "lucide-react";
-
+import { use, type ReactNode } from "react";
 import type { EvidenceCitation } from "@/api/types.gen";
+import { EvidenceOrigin, useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
+
 import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	codeCitationLocator,
@@ -9,19 +11,10 @@ import {
 	type EvidenceSourceGroup,
 	groupCitationsBySource,
 } from "@/components/practice-vocabulary/evidence-source-defs";
-import { Badge } from "@/components/ui/badge";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockFooter,
-	CodeBlockHeader,
-} from "@/components/ui/code-block";
-import { CopyButton } from "@/components/ui/copy-button";
-import { hasText } from "@/lib/text";
 
 export interface ResultEvidenceProps {
 	citations: EvidenceCitation[];
+	children?: ReactNode;
 	hidden?: boolean;
 	/** One step below the heading the evidence stands under: `h4` under a section, `h5` under a subsection. */
 	headingLevel?: 4 | 5;
@@ -29,6 +22,7 @@ export interface ResultEvidenceProps {
 
 export function ResultEvidence({
 	citations,
+	children,
 	hidden = false,
 	headingLevel = 4,
 }: ResultEvidenceProps) {
@@ -41,42 +35,43 @@ export function ResultEvidence({
 	}
 	if (citations.length === 0) {
 		return (
-			<p className="text-sm text-muted-foreground">
-				Nothing was quoted, so there is no passage to check this against.
-			</p>
+			<>
+				<p className="text-sm text-muted-foreground">
+					Nothing was quoted, so there is no passage to check this against.
+				</p>
+				{children}
+			</>
 		);
 	}
 	const groups = groupCitationsBySource(citations);
 
 	return (
-		<div className="space-y-6">
-			<p className="text-sm text-muted-foreground">
-				{summaryLine(citations.length, groups.length)}
-			</p>
-			{groups.map((group) => (
-				<EvidenceSourceSection key={group.sourceKind} group={group} headingLevel={headingLevel} />
+		<div className="space-y-4">
+			{groups.length > 1 && (
+				<p className="text-sm text-muted-foreground">
+					{citations.length} passages from {groups.length} sources.
+				</p>
+			)}
+			{groups.map((group, index) => (
+				<EvidenceSourceSection key={group.sourceKind} group={group} headingLevel={headingLevel}>
+					{index === groups.length - 1 ? children : undefined}
+				</EvidenceSourceSection>
 			))}
 		</div>
 	);
 }
 
-function summaryLine(citations: number, sources: number): string {
-	const passages = citations === 1 ? "One passage" : `${citations} passages`;
-	if (sources === 1) {
-		return `${passages} from one source.`;
-	}
-	return `${passages} from ${sources} sources.`;
-}
-
 function EvidenceSourceSection({
 	group,
+	children,
 	headingLevel,
 }: {
 	group: EvidenceSourceGroup;
+	children?: ReactNode;
 	headingLevel: 4 | 5;
 }) {
 	const { def, citations } = group;
-	const Icon = def.icon;
+	const Icon = useEvidenceGlyph(def);
 	const Heading = headingLevel === 4 ? "h4" : "h5";
 	return (
 		<section className="space-y-3">
@@ -92,13 +87,9 @@ function EvidenceSourceSection({
 					{citations.length === 1 ? "1 passage" : `${citations.length} passages`}
 				</span>
 			</div>
-			<ul className="space-y-3 sm:pl-11">
-				{citations.map((citation, index) => (
-					<li key={`${citationKey(citation)}:${index}`}>
-						<CitationQuote citation={citation} locator={def.locator} />
-					</li>
-				))}
-			</ul>
+			<CitationEvidence citations={citations} reference={use(EvidenceOrigin)}>
+				{children}
+			</CitationEvidence>
 		</section>
 	);
 }
@@ -126,80 +117,4 @@ export function citationSide(citation: CitationPlace): string | undefined {
 	return evidenceSourceDef(citation.sourceKind).locator === "code" && citation.side !== null
 		? definitionFor(DIFF_SIDE_LABELS, citation.side, undefined)
 		: undefined;
-}
-
-/** One passage: where it sits, when that is a place in the work, then its words or why they are missing. */
-function CitationQuote({
-	citation,
-	locator,
-}: {
-	citation: EvidenceCitation;
-	locator: EvidenceSourceGroup["def"]["locator"];
-}) {
-	const side = citationSide(citation);
-	const location = citationLocation(citation);
-	const { quote, path } = citation;
-	const fileName =
-		location === undefined || path === null ? undefined : path.slice(path.lastIndexOf("/") + 1);
-	const copy = quote !== null && (
-		<CodeBlockActions>
-			<CopyButton
-				value={quote}
-				aria-label={fileName === undefined ? "Copy passage" : `Copy passage from ${fileName}`}
-			/>
-		</CodeBlockActions>
-	);
-	return (
-		<CodeBlock size="sm">
-			{/* The source's heading already names an object source; it has no place of its own to show. */}
-			{locator === "code" ? (
-				<CodeBlockHeader>
-					{location === undefined ? (
-						<p className="min-w-0 break-words">Location not recorded</p>
-					) : (
-						<code className="min-w-0 break-all text-foreground">{location}</code>
-					)}
-					{side !== undefined && (
-						<Badge variant="outline" className="shrink-0">
-							{side}
-						</Badge>
-					)}
-					{copy}
-				</CodeBlockHeader>
-			) : (
-				copy
-			)}
-			{quote === null ? (
-				<CodeBlockFooter>
-					<p className="flex items-start gap-2">
-						<ShieldAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-						{location === undefined
-							? "Not quoted. The passage was withheld."
-							: "Not quoted. The passage was withheld, so only its location was kept."}
-					</p>
-				</CodeBlockFooter>
-			) : (
-				<CodeBlockContent wrap>{quote}</CodeBlockContent>
-			)}
-			{hasText(citation.commit) && (
-				<CodeBlockFooter>
-					<p className="min-w-0 break-all">
-						Commit <code>{citation.commit}</code>
-					</p>
-				</CodeBlockFooter>
-			)}
-		</CodeBlock>
-	);
-}
-
-function citationKey(citation: EvidenceCitation): string {
-	return [
-		citation.sourceKind,
-		citation.sourcePath,
-		citation.path,
-		citation.commit,
-		citation.side,
-		citation.startLine,
-		citation.endLine,
-	].join(":");
 }

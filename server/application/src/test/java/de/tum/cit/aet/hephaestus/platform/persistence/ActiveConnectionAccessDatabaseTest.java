@@ -1,28 +1,19 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
-import static de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx.running;
-import static de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx.stopping;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Supplier;
-import javax.sql.DataSource;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -87,87 +78,6 @@ class ActiveConnectionAccessDatabaseTest {
 
         String run(JdbcTemplate jdbc, String url, long access) {
             return Objects.requireNonNull(jdbc.queryForObject(sql + PROVIDER, String.class, access, url));
-        }
-    }
-
-    private static final MeetingTransactions MEETING = new MeetingTransactions();
-    private static JdbcTemplate app;
-    private static TransactionTemplate transaction;
-
-    @BeforeAll
-    static void prepare() {
-        var db = PostgreSQLTestContainer.createApplicationDatabase("active_access_locks");
-        var source = new DriverManagerDataSource(db.jdbcUrl(), db.username(), db.password());
-        var watched = (DataSource) MEETING.postProcessAfterInitialization(source, "dataSource");
-        app = new JdbcTemplate(watched);
-        transaction = new TransactionTemplate(new JdbcTransactionManager(watched));
-        app.execute(FIXTURE);
-    }
-
-    @BeforeEach
-    void reset() {
-        app.execute("""
-            DELETE FROM repository_to_monitor WHERE id BETWEEN 981101 AND 981103;
-            UPDATE connection SET state = 'ACTIVE', problems = '{}', credentials_generation = 0, lifecycle_generation = 0,
-                server_url = 'https://github.com', origin = 'https://github.com' WHERE id = 981101;
-            UPDATE connection SET repository_access_generation = 1 WHERE id = 981101;
-            """ + MONITORS);
-    }
-
-    private static <T> T inTransaction(Supplier<T> operation) {
-        return Objects.requireNonNull(transaction.execute(status -> operation.get()));
-    }
-
-    @ParameterizedTest
-    @EnumSource(Store.class)
-    void onlyTheMatchingConnectionWaitsForTheStore(Store store) {
-        var result = MEETING.meet(
-                stopping(() -> inTransaction(() -> store.run(app, URL)), store.sql.strip()),
-                running(() -> inTransaction(() -> {
-                    assertThat(app.queryForList("SELECT id FROM connection FOR UPDATE SKIP LOCKED", Long.class))
-                            .containsExactly(981102L);
-                    // A reader's foreign key can hold KEY SHARE on the provider. SHARE or stronger would block this.
-                    assertThat(app.queryForList("SELECT id" + PROVIDER + " FOR NO KEY UPDATE NOWAIT", Long.class, URL))
-                            .hasSize(1);
-                    return app.update(DISCONNECT);
-                })));
-        assertThat(result.first()).isEqualTo(store.accepted);
-        assertThat(result.second()).isOne();
-        assertThat(result.secondWaited()).isTrue();
-    }
-
-    @ParameterizedTest
-    @EnumSource(Store.class)
-    void anotherProviderDoesNotLockTheConnection(Store store) {
-        var result = MEETING.meet(
-                stopping(() -> inTransaction(() -> store.run(app, "https://other.example.org")), store.sql.strip()),
-                running(() -> app.update(DISCONNECT)));
-        assertThat(result.first()).isEqualTo(store.rejected);
-        assertThat(result.secondWaited()).isFalse();
-    }
-
-    @ParameterizedTest
-    @EnumSource(Store.class)
-    void storeChecksTheLockedVersionAfterWaiting(Store store) {
-        for (String change : List.of(
-                DISCONNECT,
-                REFUSED,
-                SUSPENDED,
-                "UPDATE connection SET credentials_generation = 1 WHERE id = 981101",
-                "UPDATE connection SET lifecycle_generation = 1 WHERE id = 981101",
-                "UPDATE connection SET server_url = 'https://other.example.org', origin = 'https://other.example.org' WHERE id = 981101",
-                "UPDATE connection SET repository_access_generation = 2 WHERE id = 981101")) {
-            reset();
-            var result = MEETING.meet(
-                    stopping(() -> inTransaction(() -> app.update(change)), change),
-                    running(() -> store.run(app, URL)));
-            assertThat(result.first()).isOne();
-            assertThat(result.secondWaited()).as(change).isTrue();
-            assertThat(result.second()).as(change).isEqualTo(store.rejected);
-            assertThat(app.queryForObject(
-                            "SELECT proof_generation FROM repository_to_monitor WHERE id = 981101", Long.class))
-                    .as(change)
-                    .isEqualTo(4L);
         }
     }
 

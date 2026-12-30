@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -19,7 +20,12 @@ const meta = preview.meta({
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	args: {
 		kind: "review",
-		name: { status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" },
+		name: {
+			status: "ready",
+			name: "Review of Hephaestus#1423 · 5 October, 2:02 pm",
+			reference: reviewItem.reference,
+			time: "5 October, 2:02 pm",
+		},
 		trace: { kind: "review", id: REVIEW_ID },
 		onClear: fn(),
 	},
@@ -27,13 +33,13 @@ const meta = preview.meta({
 
 export const Review = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByText("Review of #1423 · 5 October, 2:02 pm");
+		canvas.getByText("Hephaestus#1423");
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
 			`trace:review:${REVIEW_ID}`,
 		]);
 		await userEvent.click(
 			canvas.getByRole("button", {
-				name: "Stop tracking (Review of #1423 · 5 October, 2:02 pm)",
+				name: "Stop tracking (Review of Hephaestus#1423 · 5 October, 2:02 pm)",
 			}),
 		);
 		await expect(args.onClear).toHaveBeenCalledOnce();
@@ -42,18 +48,20 @@ export const Review = meta.story({
 
 /** A piece of work is named the way its provider writes it, with its title. No review read it yet. */
 export const Item = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		kind: "item",
 		name: {
 			status: "ready",
-			name: "Pull request #1423 · Member-facing review activity: say why a practice stayed quiet",
+			name: "Cache the workspace member lookup on the review path #1423 · ls1intum/Hephaestus · GitHub",
+			reference: reviewItem.reference,
 		},
 		trace: { kind: "item", id: "42" },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(
-			"Pull request #1423 · Member-facing review activity: say why a practice stayed quiet",
-		);
+		const title = canvas.getByText("Cache the workspace member lookup on the review path");
+		await expect(title.closest("a")).toHaveAttribute("href", reviewItem.reference.url);
+		await expectNoPageOverflow();
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
 			"trace:item:42",
 		]);

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import java.sql.SQLTransientConnectionException;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
@@ -121,15 +122,19 @@ public interface InlineFeedbackContract {
         var item = scenario.target().item();
         long workspace = item.workspaceId();
         var place = scenario.target().reachable();
+        long connection = scenario.target().integration().connectionId();
         var target = new CommentTarget(
                 item,
-                new WorkspaceConnectionRef(kind(), workspace, "T1", 11L),
+                new WorkspaceConnectionRef(kind(), workspace, "T1", connection),
                 scenario.target().version(),
                 null,
                 new CommentTarget.Place(
                         scenario.origin(), place.subject(), place.nativeId(), place.base(), place.head()));
-        when(connections.findActive(workspace))
-                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 11L, scenario.origin()), "T1")));
+        var original = withProviderAccountId(token(kind(), connection, scenario.origin()), "T1");
+        var peer = withProviderAccountId(token(kind(), 12L, scenario.origin()), "T2");
+        when(connections.activeSources(workspace)).thenReturn(List.of(peer, original));
+        when(connections.findActive(workspace, connection)).thenReturn(Optional.of(original));
+        when(connections.findActive(workspace, 12L)).thenReturn(Optional.of(peer));
 
         var publication = scenario.publication();
         assertThat(publication.notes()).anyMatch(note -> note.anchor().endLine() != null);
@@ -141,8 +146,8 @@ public interface InlineFeedbackContract {
         int published = scenario.publishedNotes().getAsInt();
         assertThat(published).isPositive();
 
-        when(connections.findActive(workspace))
-                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 12L, scenario.origin()), "T1")));
+        when(connections.findActive(workspace, connection)).thenReturn(Optional.empty());
+        when(connections.activeSources(workspace)).thenReturn(List.of(peer));
         var refused = scenario.writer().postPackage(target, publication, (ids, done) -> {
             throw new AssertionError("A replacement connection reached the write fence");
         });

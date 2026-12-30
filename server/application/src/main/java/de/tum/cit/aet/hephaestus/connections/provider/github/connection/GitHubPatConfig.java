@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +24,13 @@ public record GitHubPatConfig(
 
     public GitHubPatConfig(@Nullable String serverUrl) {
         this(serverUrl, null);
+    }
+
+    @Override
+    public ProviderReference.Place rootPlace(
+            ProviderReference.Origin origin, long nativeId, AccountType type, String path) {
+        if (accountId == null || accountId != nativeId) return ProviderReference.UNAVAILABLE;
+        return GitHubAppConfig.accountPlace(origin, nativeId, type, path);
     }
 
     @Override

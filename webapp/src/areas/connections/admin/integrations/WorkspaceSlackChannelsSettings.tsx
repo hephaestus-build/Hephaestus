@@ -1,8 +1,10 @@
-import { PlusIcon, RadioIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { setupSource, slackRegistrationName } from "@/areas/connections/lib/settings";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { useScopeGlyph } from "@/integrations/registry";
 
 import type { SlackChannelCandidate, SlackMonitoredChannel } from "@/api/types.gen";
-import { ConnectionIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -185,47 +187,49 @@ export function WorkspaceSlackChannelsSettings({
 						hasChannels={channels.length > 0}
 						onAddChannel={() => setAddOpen(true)}
 					>
-						<Table aria-label="Slack channels">
-							<ChannelsTableHeader />
-							<TableBody>
-								{channels.map((channel) => (
-									<SlackChannelRow
-										key={channel.slackChannelId}
-										channel={channel}
-										onActivate={activate.open}
-										onPause={(c) =>
-											swallow(
-												onUpdateConsent({
-													slackChannelId: c.slackChannelId,
-													consentState: "PAUSED",
-												}),
-											)
-										}
-										onResume={(c) =>
-											swallow(
-												onUpdateConsent({
-													slackChannelId: c.slackChannelId,
-													consentState: "ACTIVE",
-												}),
-											)
-										}
-										onRemove={remove.open}
-										onSetUpAgain={(c) =>
-											swallow(
-												onRegisterChannel({
-													slackChannelId: c.slackChannelId,
-													channelName: c.channelName ?? undefined,
-												}),
-											)
-										}
-										onViewHistory={(viewed) => {
-											history.open(viewed);
-											onHistoryOpenChange(viewed.slackChannelId, true);
-										}}
-									/>
-								))}
-							</TableBody>
-						</Table>
+						<ItemScope items={channels.map((channel) => channel.reference)}>
+							<Table aria-label="Slack channels">
+								<ChannelsTableHeader />
+								<TableBody>
+									{channels.map((channel) => (
+										<SlackChannelRow
+											key={channel.slackChannelId}
+											channel={channel}
+											onActivate={activate.open}
+											onPause={(c) =>
+												swallow(
+													onUpdateConsent({
+														slackChannelId: c.slackChannelId,
+														consentState: "PAUSED",
+													}),
+												)
+											}
+											onResume={(c) =>
+												swallow(
+													onUpdateConsent({
+														slackChannelId: c.slackChannelId,
+														consentState: "ACTIVE",
+													}),
+												)
+											}
+											onRemove={remove.open}
+											onSetUpAgain={(c) =>
+												swallow(
+													onRegisterChannel({
+														slackChannelId: c.slackChannelId,
+														channelName: slackRegistrationName(c),
+													}),
+												)
+											}
+											onViewHistory={(viewed) => {
+												history.open(viewed);
+												onHistoryOpenChange(viewed.slackChannelId, true);
+											}}
+										/>
+									))}
+								</TableBody>
+							</Table>
+						</ItemScope>
 					</ChannelsContent>
 				</CardContent>
 			</Card>
@@ -286,11 +290,13 @@ function ChannelsContent({
 	onAddChannel: () => void;
 	children: ReactNode;
 }): ReactNode {
+	const ChannelIcon = useScopeGlyph("SLACK");
 	if (!hasSlackConnection) {
+		const SlackMark = setupSource("SLACK").mark;
 		return (
 			<EmptyState
 				variant="plain"
-				icon={<ConnectionIcon />}
+				icon={SlackMark && <SlackMark aria-hidden />}
 				title="Connect Slack to monitor channels"
 				description="Channel monitoring needs an installed Slack app. Connect a Slack workspace in the Slack integration card above, then add the channels that Hephaestus should read."
 			/>
@@ -324,7 +330,7 @@ function ChannelsContent({
 				{refreshAlert}
 				<EmptyState
 					variant="plain"
-					icon={<RadioIcon />}
+					icon={<ChannelIcon aria-hidden />}
 					title="No channels monitored yet"
 					description="Add a Slack channel so that Hephaestus reviews its conversations. Their authors see the observations on their Practices page, not in the channel. Monitoring begins only when you activate the channel."
 					action={

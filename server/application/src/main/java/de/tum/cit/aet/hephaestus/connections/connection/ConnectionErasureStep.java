@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -45,8 +46,8 @@ class ConnectionErasureStep {
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         if (ended.getLifecycleGeneration() != generation
                 || !ConnectionLife.isDue(ended.getEraseAfter(), clock.instant())) return Outcome.SKIPPED;
-        requireNoLiveConnection(ended, workspaceId);
         var ref = ended.toRef();
+        requireNoSharedData(ref);
         owner.hold(ref);
         context.exclude(List.of(workspaceId));
         if (owner.erase(ref) == ErasureProgress.MORE) return Outcome.MORE;
@@ -56,7 +57,7 @@ class ConnectionErasureStep {
 
     void recordErasure(WorkspaceConnectionRef ref) {
         // An owner can already have deleted the events of its tool in this transaction.
-        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
+        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path(), ref.connectionId());
         long connectionId = ref.connectionId();
         journal.record(
                 PrivacyJournalKind.CONNECTION_ERASED, ConnectionErasures.target(ref.workspaceId(), connectionId));
@@ -84,15 +85,13 @@ class ConnectionErasureStep {
         events.publishEvent(new ConnectionLifecycleEvent.DataErased(ref.connectionId(), ref.workspaceId()));
     }
 
-    /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */
-    private void requireNoLiveConnection(Connection ended, long workspaceId) {
-        var active = connections.findViewsByWorkspaceId(workspaceId).stream()
-                .filter(other -> other.state() == ConnectionState.ACTIVE)
-                .map(other -> ConnectionLifecycle.tool(other.kind()))
-                .toList();
-        if (ConnectionLife.takesDataOfActive(ConnectionLifecycle.tool(ended.getKind()), active))
-            throw new IllegalStateException(
-                    "The erasure would also take the data of the live connection. Disconnect it: "
-                            + "this erases the data of both");
+    /** SCM imports carry a connection ID. A singleton tool can still own rows keyed only by workspace. */
+    void requireNoSharedData(WorkspaceConnectionRef ref) {
+        if (ref.kind().family() == IntegrationFamily.SCM) return;
+        if (connections.findViewsByWorkspaceId(ref.workspaceId()).stream()
+                .anyMatch(other -> other.active()
+                        && other.id() != ref.connectionId()
+                        && other.kind().equals(ref.kind())))
+            throw new IllegalStateException("A live connection still uses the data of this tool");
     }
 }

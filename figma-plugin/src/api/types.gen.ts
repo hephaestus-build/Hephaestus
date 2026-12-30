@@ -19,6 +19,11 @@ export type AccountStatus = string;
 
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type CitationSide = string;
+
 export type ClientRefreshRequest = {
 	refreshToken: string;
 };
@@ -43,6 +48,155 @@ export type CreateHostPairingRequest = {
 	 * What the member calls this install, such as the editor and the device. The Settings list of sessions shows it. Letters, digits, spaces and . _ ( ) ' , - only; at most 64. Not only spaces.
 	 */
 	deviceLabel: string;
+};
+
+export type EvidenceComment = {
+	kind: "COMMENT";
+	observedAt?: string;
+	omissions: Array<string>;
+	sentAt?: string;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
+export type EvidenceDiff = {
+	comment?: EvidenceTurn;
+	endLine: number;
+	hunk: string;
+	kind: "DIFF";
+	lines: Array<EvidenceLine>;
+	observedAt?: string;
+	omissions: Array<string>;
+	path: string;
+	side: CitationSide;
+	source: ProviderReference;
+	startLine: number;
+	suggestion?: string;
+	thread?: EvidenceThread;
+	url?: string;
+	version?: string;
+};
+
+export type EvidenceHeader = {
+	base?: ProviderReference;
+	checks: Array<ProviderReference>;
+	head?: ProviderReference;
+	kind: "HEADER";
+	observedAt?: string;
+	omissions: Array<string>;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceLine = {
+	newLine?: number;
+	oldLine?: number;
+	text: string;
+	url?: string;
+};
+
+export type EvidenceMessage = {
+	kind: "MESSAGE";
+	observedAt?: string;
+	omissions: Array<string>;
+	selected: number;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceNode = {
+	element: ProviderReference;
+	fromId?: string;
+	parentId?: string;
+	text?: string;
+	toId?: string;
+};
+
+export type EvidencePassage = {
+	headings: Array<string>;
+	kind: "PASSAGE";
+	observedAt?: string;
+	omissions: Array<string>;
+	quote: string;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
+/**
+ * One opened occurrence. The renderer treats every string as text.
+ */
+export type EvidencePiece =
+	| ({
+			kind: "UNAVAILABLE";
+	  } & EvidenceUnavailable)
+	| ({
+			kind: "QUOTE";
+	  } & EvidenceQuote)
+	| ({
+			kind: "DIFF";
+	  } & EvidenceDiff)
+	| ({
+			kind: "MESSAGE";
+	  } & EvidenceMessage)
+	| ({
+			kind: "THREAD";
+	  } & EvidenceThread)
+	| ({
+			kind: "PASSAGE";
+	  } & EvidencePassage)
+	| ({
+			kind: "SECTION";
+	  } & EvidenceSection)
+	| ({
+			kind: "HEADER";
+	  } & EvidenceHeader)
+	| ({
+			kind: "COMMENT";
+	  } & EvidenceComment);
+
+export type EvidenceQuote = {
+	kind: "QUOTE";
+	omissions: Array<string>;
+	quote: string;
+};
+
+export type EvidenceSection = {
+	kind: "SECTION";
+	nodes: Array<EvidenceNode>;
+	observedAt?: string;
+	omissions: Array<string>;
+	selectedId: string;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceThread = {
+	kind: "THREAD";
+	line?: number;
+	observedAt?: string;
+	omissions: Array<string>;
+	path?: string;
+	resolved?: boolean;
+	selected: number;
+	side?: CitationSide;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceTurn = {
+	author: ProviderReference;
+	edited?: boolean;
+	message: ProviderReference;
+	sentAt?: string;
+	text: string;
+};
+
+export type EvidenceUnavailable = {
+	kind: "UNAVAILABLE";
 };
 
 /**
@@ -137,6 +291,7 @@ export type HostBoardReviewSummary = {
 	 * Absent while there is none. A closed review without it has only its observations.
 	 */
 	feedback?: HostBoardFeedback;
+	reference: ProviderReference;
 	reviewId: string;
 	statusText: string;
 };
@@ -470,14 +625,42 @@ export type ProblemDetail = {
  */
 export type ProblemType = string;
 
+export type ProviderFact = {
+	code: string;
+	name: string;
+};
+
 export type ProviderIdentityRef = {
-	avatarUrl?: string;
-	displayName?: string;
-	login?: string;
+	reference: ProviderReference;
+};
+
+export type ProviderNoun = {
+	many: string;
+	one: string;
+};
+
+export type ProviderOrigin = {
+	host?: string;
+	name: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name.
 	 */
 	provider: string;
+	sourceKey: string;
+};
+
+export type ProviderPlace = (VisibleProviderPlace | UnavailableReference) & {
+	availability: string;
+};
+
+export type ProviderReference = (VisibleReference | UnavailableReference) & {
+	availability: string;
+};
+
+export type ProviderState = {
+	code: string;
+	name: string;
+	observedAt?: string;
 };
 
 /**
@@ -488,6 +671,54 @@ export type RedeemHostPairingRequest = {
 	 * The code verifier that the host used for the S256 challenge (RFC 7636)
 	 */
 	codeVerifier: string;
+};
+
+export type UnavailableReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+};
+
+/**
+ * A place cannot have a place of its own.
+ */
+export type VisibleProviderPlace = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
+};
+
+export type VisibleReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	itemId?: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	place?: ProviderPlace;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
 };
 
 export type DeleteHostCaptureData = {
@@ -828,6 +1059,44 @@ export type GetHostBoardReviewResponses = {
 
 export type GetHostBoardReviewResponse =
 	GetHostBoardReviewResponses[keyof GetHostBoardReviewResponses];
+
+export type GetBoardEvidenceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		boardKey: string;
+		reviewId: string;
+		resultId: string;
+		index: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+};
+
+export type GetBoardEvidenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetBoardEvidenceError = GetBoardEvidenceErrors[keyof GetBoardEvidenceErrors];
+
+export type GetBoardEvidenceResponses = {
+	/**
+	 * OK
+	 */
+	200: EvidencePiece;
+};
+
+export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
 
 export type ListHostPracticesData = {
 	body?: never;

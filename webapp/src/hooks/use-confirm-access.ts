@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { signInChoice } from "@/integrations/login";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { hasText } from "@/lib/text";
@@ -31,7 +32,10 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 			),
 	);
 	return {
-		state: load.status === "ready" ? { status: "ready" as const, providers } : load,
+		state:
+			load.status === "ready"
+				? { status: "ready" as const, providers: providers.map(signInChoice) }
+				: load,
 		onSignIn: (registrationId: string) => {
 			authClient.login(
 				registrationId,

@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus;
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
+import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Contact;
@@ -19,6 +22,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.servers.Server;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.Paths;
@@ -59,6 +63,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -175,6 +180,30 @@ public class OpenAPIConfiguration {
     private static final String NUMBER_TYPE = "number";
 
     @Bean
+    ModelConverter integrationKindSchema(List<IntegrationManifest> manifests) {
+        return (type, context, chain) -> {
+            if (type.getType() != IntegrationKind.class
+                    && !(type.getType() instanceof JavaType javaType
+                            && javaType.getRawClass() == IntegrationKind.class)) {
+                return chain.hasNext() ? chain.next().resolve(type, context, chain) : null;
+            }
+            String name = IntegrationKind.class.getSimpleName();
+            if (!context.getDefinedModels().containsKey(name)) {
+                var schema = new StringSchema();
+                NamedEnumModelConverter.openWireSchema(
+                        schema,
+                        manifests.stream()
+                                .map(IntegrationManifest::kind)
+                                .sorted()
+                                .map(IntegrationKind::name)
+                                .toList());
+                context.defineModel(name, schema);
+            }
+            return new Schema<>().$ref(Components.COMPONENTS_SCHEMAS_REF + name);
+        };
+    }
+
+    @Bean
     NamedEnumModelConverter namedEnumModelConverter(JsonMapper mapper) {
         return new NamedEnumModelConverter(mapper, type -> type.isAnnotationPresent(OpenWireCode.class));
     }
@@ -190,7 +219,7 @@ public class OpenAPIConfiguration {
             normalizeTags(openApi);
             normalizeDiscriminatedUnions(openApi);
             declareExactDecimals(openApi);
-            declareProviderIdentityKinds(openApi);
+            declareProviderKinds(openApi);
             declareProblemShape(openApi);
             openPublicResponseEnums(openApi, readPublicOperations());
         };
@@ -771,14 +800,16 @@ public class OpenAPIConfiguration {
         return prefix + schemaNames.getOrDefault(original, original);
     }
 
-    private static void declareProviderIdentityKinds(OpenAPI openApi) {
+    private static void declareProviderKinds(OpenAPI openApi) {
         if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
-        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderIdentityRef");
+        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderOrigin");
         if (identity == null || identity.getProperties() == null) return;
         Schema<String> provider = new StringSchema();
         NamedEnumModelConverter.openWireSchema(
                 provider,
-                Stream.of(IntegrationKind.values()).map(IntegrationKind::name).toList());
+                Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
+                        .toList());
         identity.addProperty("provider", provider);
     }
 

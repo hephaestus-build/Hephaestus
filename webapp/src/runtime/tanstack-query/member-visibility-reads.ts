@@ -9,6 +9,10 @@ export const MEMBER_VISIBILITY_READS: ReadonlySet<string> = new Set([
 	"getActivityPersonWork",
 	"getActivityPersonWorkList",
 	"getActivityWork",
+	"getSourceActivity",
+	"getSourceActivitySummary",
+	"getOwnActivityBySource",
+	"getActivityBySource",
 	"getActivityWorkList",
 	"getPublicActivity",
 ]);

@@ -1,11 +1,14 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Fragment, useState } from "react";
 import { z } from "zod";
+import { capitalise } from "@/lib/text";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
-import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import {
+	MissingConnection,
+	WorkspaceProviderResourceCleanups,
+} from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
@@ -24,20 +27,19 @@ import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integr
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useScmIntegration } from "@/areas/connections/hooks/use-scm-integration";
-import { scmProviderOf } from "@/areas/connections/lib/scm-provider";
 import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OutboundMark } from "@/components/ui/inline-link";
-import { useRetryView } from "@/hooks/use-retry-view";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
 import { useConnectResult } from "./-connect-result";
-import { connectResultSearch } from "./-connect-result-search";
+import { connectionSearch, connectResultSearch } from "./-connect-result-search";
+import { ScmConnectPage } from "./-ScmConnectPage";
 
 const SYNC_HISTORY_ID = "scm-sync-history";
 
@@ -88,37 +90,46 @@ function followSyncJob(
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
-		cleanupConnection: z.number().int().positive().optional().catch(undefined),
+		...connectionSearch,
+		connect: z.enum(["GITHUB", "GITLAB"]).optional(),
 		repository: z.string().min(1).optional().catch(undefined),
 		...connectResultSearch,
 	}),
-	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
-	// knows it; when its list read failed, the scoped details the page reads anyway supply it.
-	loader: async ({ context, params }) => {
-		const known = context.workspace?.providerType ?? context.administrationWorkspace?.kind;
-		if (known !== undefined) {
-			return { workspaceKind: known };
+	head: workspaceAdminHead("Source control"),
+	loaderDeps: ({ search }) => ({ gitLab: search.connect === "GITLAB" }),
+	loader: async (options) => {
+		if (!options.deps.gitLab) {
+			return null;
 		}
-		const details = await context.queryClient
-			.query({ ...getWorkspaceOptions({ path: params }), staleTime: "static", retry: false })
-			.catch(() => undefined);
-		if (details !== undefined && details.accountLogin === undefined) {
-			throw redirect({ to: "/w/$workspaceSlug/admin/integrations", params });
-		}
-		return { workspaceKind: details?.kind };
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
 	},
-	head: ({ loaderData }) => workspaceAdminHead(scmProviderOf(loaderData?.workspaceKind).label)(),
-	remountDeps: ({ params }) => params.workspaceSlug,
+	remountDeps: ({ params, search }) => [params.workspaceSlug, search.connectionId, search.connect],
+	gcTime: 0,
 	component: ScmIntegrationPage,
 });
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const search = Route.useSearch();
+	const draft = Route.useLoaderData();
+	if (search.connect !== undefined) {
+		if (search.connectionId !== undefined || search.cleanupConnection !== undefined) {
+			return <MissingConnection workspaceSlug={slug} />;
+		}
+		return <ScmConnectPage workspaceSlug={slug} kind={search.connect} draft={draft} />;
+	}
+	return <ScmConnectionPage />;
+}
+
+function ScmConnectionPage() {
+	const { workspaceSlug: slug } = Route.useParams();
+	const search = Route.useSearch();
 	const { repository, cleanupConnection } = search;
 	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, {
+		connectionId: search.connectionId,
 		confirmsConnect: search.status === "success",
 		onJobReceived: (job, path) => {
 			setReceipt((current) =>
@@ -157,39 +168,28 @@ function ScmIntegrationPage() {
 	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
 
-	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
-	const { pendingCommand, onSync, onBackfill, onCancel, ...headerReads } = header;
-	const { view: shownHeader, failure: headerRetry } = useRetryView(
-		slug,
-		{
-			connectionId,
-			label,
-			header: headerReads,
-			managesInstallation: scm.managesInstallation,
-			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
-		},
-		scm.syncHeaderRetry,
-	);
+	if (scm.selectionMissing) {
+		return <MissingConnection workspaceSlug={slug} cleanupConnection={search.cleanupConnection} />;
+	}
 
 	return (
 		<PageLayout>
 			<PageHeader
 				back={<PageBack parent={workspaceIntegrationsBackParent(slug)} />}
 				title={label}
-				description={`Connection health, repositories and sync activity for this workspace’s ${label} connection.`}
+				description={`Connection health, ${scm.scope.many} and sync activity for this workspace’s ${label} connection.`}
 			/>
 
-			{hasConnection && kind && (
-				<WorkspaceConnectionStateNotice problem={scm.problem} kind={kind} displayName={label} />
+			{hasConnection && scm.entry && (
+				<WorkspaceConnectionStateNotice problem={scm.problem} entry={scm.entry} />
 			)}
 
 			<WorkspaceSyncStatusHeader
-				key={shownHeader.connectionId}
-				label={shownHeader.label}
+				label={label}
 				actions={
-					shownHeader.managesInstallation ? (
+					scm.installationUrl === undefined ? undefined : (
 						<a
-							href="https://github.com/settings/installations"
+							href={scm.installationUrl}
 							target="_blank"
 							rel="noreferrer"
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -197,23 +197,10 @@ function ScmIntegrationPage() {
 							Manage installation on GitHub
 							<OutboundMark />
 						</a>
-					) : undefined
+					)
 				}
-				{...shownHeader.header}
-				pendingCommand={pendingCommand}
-				onSync={onSync}
-				onBackfill={onBackfill}
-				onCancel={onCancel}
-				state={
-					shownHeader.header.state.status === "error" && headerRetry
-						? {
-								...shownHeader.header.state,
-								pending: headerRetry.pending,
-								onRetry: headerRetry.onRetry,
-							}
-						: shownHeader.header.state
-				}
-				syncRun={shownHeader.syncRun}
+				{...header}
+				syncRun={{ job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` }}
 			/>
 
 			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
@@ -234,7 +221,7 @@ function ScmIntegrationPage() {
 			{hasConnection && (
 				<Card>
 					<CardHeader>
-						<CardTitle render={<h2>Repository sync state</h2>} />
+						<CardTitle render={<h2>{capitalise(scm.scope.one)} sync state</h2>} />
 					</CardHeader>
 					<CardContent>
 						<WorkspaceSyncResourcesTable
@@ -252,13 +239,17 @@ function ScmIntegrationPage() {
 				</Card>
 			)}
 
-			{scm.followsGitLabGroup && <WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />}
+			<Fragment key={connectionId}>
+				{scm.followsGitLabGroup && (
+					<WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />
+				)}
 
-			{isConnectionActive && !isManagedAtProvider && (
-				<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
-			)}
+				{isConnectionActive && !isManagedAtProvider && (
+					<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
+				)}
 
-			{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
+				{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
+			</Fragment>
 
 			{hasConnection && (
 				<section id={SYNC_HISTORY_ID} aria-label="Sync history">

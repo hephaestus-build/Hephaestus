@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
@@ -313,6 +315,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_002),
                 900_002);
         for (var actor : List.of(alpha, beta)) {
+            var account = accounts.findById(accountId(actor)).orElseThrow();
+            if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+            accounts.saveAndFlush(account);
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
         }
@@ -358,6 +363,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(0);
+
+        connectActivitySource(workspace, ensureGitLabProvider());
+        assertThat(workspaceMembershipService
+                        .listMembers(workspace.getId(), "SEARCHABLE", team.getId(), true, PageRequest.of(0, 5))
+                        .getContent())
+                .extracting(Membership::getAccountId)
+                .containsExactlyInAnyOrder(accountId(alpha), accountId(beta));
     }
 
     @Test
@@ -381,8 +393,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
         var organization =
                 organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_003);
-        workspace.setOrganizationId(organization.getId());
         workspaceRepository.saveAndFlush(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         var team = memberTeam("display-order", organization, 900_003);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
@@ -403,7 +415,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(Long.toString(accountId(fallback)))
                 .jsonPath("$.content[0].account.status")
                 .isEqualTo("UNCLAIMED")
-                .jsonPath("$.content[0].account.identities[0].login")
+                .jsonPath("$.content[0].account.identities[0].reference.nativeLabel")
                 .isEqualTo("alpha-fallback");
     }
 
@@ -528,9 +540,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                     assertThat(account.displayName()).isEqualTo("Active member");
                     assertThat(account.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     assertThat(account.identities()).singleElement().satisfies(identity -> {
-                        assertThat(identity.login()).isEqualTo("member-erasure-active");
-                        assertThat(identity.displayName()).isEqualTo(active.getName());
-                        assertThat(identity.avatarUrl()).isEqualTo(active.getAvatarUrl());
+                        var person = (ProviderReference.Visible) identity.reference();
+                        assertThat(person.nativeLabel()).isEqualTo("member-erasure-active");
+                        assertThat(person.title()).isEqualTo(active.getName());
+                        assertThat(person.avatarUrl()).isEqualTo(active.getAvatarUrl());
                     });
                 });
         assertThat(page.content())
@@ -566,8 +579,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Organization linkOrganization(Workspace workspace, User owner, String login) {
         var organization = organization(login, Objects.requireNonNull(owner.getProviderId()), 910_001);
-        workspace.setOrganizationId(organization.getId());
         workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         return organization;
     }
 

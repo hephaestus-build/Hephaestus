@@ -29,6 +29,15 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     }
 
     public static <T> void handleIn(@Nullable Long workspaceId, EventHandler handler, T payload, EventSteps steps) {
+        handleIn(workspaceId, null, handler, payload, steps);
+    }
+
+    public static <T> void handleIn(
+            @Nullable Long workspaceId,
+            @Nullable Long connectionId,
+            EventHandler handler,
+            T payload,
+            EventSteps steps) {
         var transaction =
                 steps instanceof TestEventAttempt test ? test.transactions() : new PassThroughTransactionTemplate();
         configure(handler, transaction);
@@ -41,7 +50,8 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
                         workspaceId,
                         Objects.requireNonNullElseGet(steps.eventReceipt(), Instant::now),
                         "",
-                        null),
+                        null,
+                        connectionId),
                 payload,
                 steps);
     }

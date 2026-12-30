@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
-import { withPageBehind, withProvider } from "@/stories/decorators";
+import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
@@ -16,7 +16,7 @@ import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 const meta = preview.meta({
 	component: AllPracticeGroupsLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind, withProvider("GITHUB")],
+	decorators: [withPageBehind],
 	tags: ["drawer-level"],
 	args: {
 		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },

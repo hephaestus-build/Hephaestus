@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderText;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.data.domain.Page;
@@ -40,7 +43,7 @@ class ListRepositoriesTool implements McpTool {
                "repositories": {"type": "array", "items": {"type": "object", "required": ["repositoryItemId", "provider", "name", "removedAt"],
                  "additionalProperties": false,
                  "properties": {"repositoryItemId": {"type": "string"}, "provider": {"type": ["string", "null"]},
-                                "name": {"type": "string", "description": "owner/name"}, "removedAt": {"type": ["string", "null"]}}}}}}
+                                "name": {"type": "string", "description": "Repository path, with the tool and host when needed. Unavailable work if the path is withheld."}, "removedAt": {"type": ["string", "null"]}}}}}}
             """;
 
     private final ProductItemDirectoryQuery directory;
@@ -68,12 +71,19 @@ class ListRepositoriesTool implements McpTool {
         int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
         Page<ItemRefDTO> items = directory.list(
                 WorkspaceContextHolder.getContext().id(), "scm.repository", PageRequest.of(page, PAGE_SIZE));
-        List<Repository> rows = items.getContent().stream()
-                .map(item -> new Repository(
-                        item.id(),
-                        item.provider() == null ? null : item.provider().name(),
-                        item.label(),
-                        McpTool.time(item.removedAt())))
+        var names = ProviderText.list(
+                items.getContent().stream().map(ItemRefDTO::reference).toList(), ProviderText.Detail.SHORT);
+        List<Repository> rows = IntStream.range(0, names.size())
+                .mapToObj(index -> {
+                    var item = items.getContent().get(index);
+                    return new Repository(
+                            item.id(),
+                            item.reference() instanceof ProviderReference.Visible visible
+                                    ? visible.origin().provider()
+                                    : null,
+                            names.get(index),
+                            McpTool.time(item.removedAt()));
+                })
                 .toList();
         return McpTools.result(new Result(rows, page, items.hasNext()));
     }

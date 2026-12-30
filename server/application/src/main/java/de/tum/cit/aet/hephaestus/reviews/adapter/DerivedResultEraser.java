@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.Lock
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -42,7 +41,6 @@ class DerivedResultEraser {
     private final ReviewTermination termination;
     private final ReviewCopies copies;
     private final FeedbackErasure erasure;
-    private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
@@ -87,7 +85,7 @@ class DerivedResultEraser {
         calibration.ifPresent(c -> c.workspace(ws, false));
         rows.eraseCases(
                 ws,
-                kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,
+                kinds.equals("%") ? null : kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,
                 work.everySource() ? null : ids);
     }
 
@@ -121,13 +119,19 @@ class DerivedResultEraser {
 
     private Long[] itemIds(long ws, ErasedWork work) {
         var sources = work.sources();
+        var origin = work.origin();
+        if (origin != null) {
+            if (ws != origin.workspaceId()) throw new IllegalArgumentException("Source belongs to another workspace");
+            return (sources == null ? items.imports(origin) : items.documentImports(origin, sources))
+                    .toArray(Long[]::new);
+        }
         if (sources == null || sources.isEmpty()) return new Long[0];
         return items.idsOfSources(
                         ws,
                         sources.stream()
                                 .map(id -> new ItemIndexService.Source(work.kinds(), id))
                                 .toList())
-                .values()
+                .keySet()
                 .toArray(Long[]::new);
     }
 
@@ -145,7 +149,6 @@ class DerivedResultEraser {
         if (cause != ResultErasureCause.RETENTION) context.requireExcluded(ws);
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
-        reports.eraseResultReferences(ws, ids);
         results.lockInIdOrder(ws, selected);
         privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);

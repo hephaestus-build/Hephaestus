@@ -329,7 +329,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(discussion("a1", general), discussion("a2", diff)), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
-        var unknown = new CommentRead("b".repeat(40), false);
+        var unknown = new CommentRead("b".repeat(40), false, 1L);
         verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any(), eq(unknown));
         verify(reviewCommentProcessor).findOrCreateComment(any(), any(), eq(unknown));
     }
@@ -646,6 +646,9 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     /** The service with the real response handling, reading the pages this test scripts. */
     private GitLabDiscussionSyncService pageDrivenService() {
         lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
+        lenient()
+                .when(graphQlClientProvider.forConnection(eq(SCOPE_ID), any(), any()))
+                .thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);

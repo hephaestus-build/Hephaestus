@@ -1,42 +1,37 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Matches the source of a roster to the provider and group that a workspace reads now. */
+/** A path can be reused after a rename. A stored link or a verified native root must identify the organization. */
 @Component
 @RequiredArgsConstructor
 class OrganizationConnections {
-    private final WorkspaceActorSelector actorSelector;
     private final ActiveConnections sources;
     private final GitProviderRegistry providers;
 
-    IdentityProviderType providerType(long providerId) {
-        return IdentityProviderType.valueOf(providers.providerTypeName(providerId));
-    }
-
-    boolean matchesProvider(long workspaceId, long providerId) {
-        return actorSelector
-                .connectedProviderId(workspaceId)
-                .filter(connected -> connected == providerId)
-                .isPresent();
-    }
-
-    boolean matchesGroup(long workspaceId, long providerId, @Nullable Long groupId, @Nullable Long linkedGroupId) {
-        // The caller writes the grants of the group it names, not of the group the workspace is linked to now: a link
-        // that changed while this waited must agree with a named source, never stand in for it.
-        boolean sameSource = groupId == null || linkedGroupId == null || groupId.equals(linkedGroupId);
-        Long knownGroupId = groupId != null ? groupId : linkedGroupId;
-        Long connectedGroupId =
-                sources.findActive(workspaceId).flatMap(GroupFacts::groupOf).orElse(null);
-        boolean sameGroup = sameSource
-                && (connectedGroupId == null || knownGroupId == null || connectedGroupId.equals(knownGroupId));
-        return sameGroup && matchesProvider(workspaceId, providerId);
+    boolean matches(ProviderSync sync, ConnectionFencingToken grant, Organization organization) {
+        var source = sources.findActive(sync.workspaceId(), grant.connectionId())
+                .filter(active -> active.fencingToken().equals(grant))
+                .orElse(null);
+        if (source == null
+                || providers
+                        .findProviderId(source.kind().name(), source.serverUrl())
+                        .filter(organization.getProviderId()::equals)
+                        .isEmpty()) return false;
+        Long linked = sync.organizationId();
+        if (linked != null && !linked.equals(organization.getId())) return false;
+        Long root = source.accountId();
+        Long group = GroupFacts.groupOf(source).orElse(null);
+        if (root != null && !Objects.equals(root, organization.getNativeId())) return false;
+        if (group != null && !Objects.equals(group, organization.getNativeId())) return false;
+        return linked != null || root != null || group != null;
     }
 }

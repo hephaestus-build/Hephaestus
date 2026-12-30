@@ -85,7 +85,10 @@ class RunOutcomes {
                         RuntimeProtocol.gap(
                                 text(body, "state"), body.path("reason").asString("")));
                 seal(locked.review());
-            } else run.record(position, false, clock.instant());
+            } else {
+                run.record(position, false, clock.instant());
+                events.publishEvent(new RunUpdates.Change(ws, run.getRunId()));
+            }
         }
         return object().put("position", position);
     }
@@ -109,6 +112,7 @@ class RunOutcomes {
                 }
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
             target.close(hash, stored, result, reason, clock.instant());
+            events.publishEvent(new RunUpdates.Change(review.getWorkspaceId(), target.getRunId()));
         }
         if (review.getKind() == ReviewKind.TRIAL) {
             var response = object().put("kind", "trial");
@@ -167,7 +171,6 @@ class RunOutcomes {
     public void canceled(ReviewCancellationRequested event) {
         var review = reviews.lockByIdAndWorkspaceId(event.reviewId(), event.workspaceId())
                 .orElseThrow();
-        if (!review.getKind().checksOneItem()) return;
         stop(review, event.reason());
     }
 
@@ -221,6 +224,7 @@ class RunOutcomes {
 
     private void end(ReviewRun run, long position) {
         run.record(position, true, clock.instant());
+        events.publishEvent(new RunUpdates.Change(run.getWorkspaceId(), run.getRunId()));
         payments.stopWaiting(run.getWorkspaceId(), run.getRunId());
     }
 

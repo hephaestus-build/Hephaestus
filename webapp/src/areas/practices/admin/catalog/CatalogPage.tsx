@@ -1,8 +1,13 @@
 import { Plus, RotateCcw, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 
 import { cn } from "cn";
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import {
+	type CatalogWorkType,
+	practiceKindFilters,
+} from "@/areas/practices/admin/practice-editor/constants";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ConfirmDialogContent, ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -17,13 +22,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import {
-	isKnownItemKind,
-	ITEM_KIND_VALUES,
-	itemKindLabel,
-	type KnownItemKind,
-} from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
+import { useWorkOptions } from "@/lib/work-options";
 
 import { catalogChangeCounts, needsReview } from "./catalog-entry-state";
 import { type CatalogSearch, catalogPracticeLevel } from "./catalog-search";
@@ -31,6 +31,7 @@ import { CatalogSummary } from "./CatalogSummary";
 import { CatalogTree } from "./CatalogTree";
 
 export interface CatalogPageProps {
+	itemTypes?: readonly CatalogWorkType[];
 	groups: readonly CatalogGroup[];
 	practices: readonly CatalogPractice[];
 	search: CatalogSearch;
@@ -46,20 +47,6 @@ export interface CatalogPageProps {
 }
 
 type StatusFilter = "OFFERED" | "NOT_OFFERED" | "ALL";
-type KindFilter = KnownItemKind | "ALL";
-
-function kindFilters(
-	practices: readonly CatalogPractice[],
-	selected: KindFilter,
-): { value: KindFilter; label: string }[] {
-	const kinds = ITEM_KIND_VALUES.filter(
-		(kind) => kind === selected || practices.some((practice) => practice.kind === kind),
-	);
-	return [
-		{ value: "ALL", label: "All work" },
-		...kinds.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2) })),
-	];
-}
 
 const STATUS_FILTERS = [
 	{ value: "ALL", label: "All" },
@@ -75,6 +62,7 @@ const NO_SLUGS: ReadonlySet<string> = new Set();
 
 export function CatalogPage({
 	groups,
+	itemTypes,
 	practices,
 	search,
 	writePending = false,
@@ -87,11 +75,12 @@ export function CatalogPage({
 	onPlacePractice,
 	onResetOrder,
 }: CatalogPageProps) {
+	const options = useWorkOptions();
 	const [excludingGroup, setExcludingGroup] = useState<CatalogGroup | null>(null);
 	const [resettingOrder, setResettingOrder] = useState(false);
 	const query = search.q ?? "";
 	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
+	const kind = search.kind ?? "ALL";
 	const reviewOnly = search.review === true;
 	const needle = query.trim().toLowerCase();
 	const groupBySlug = new Map(groups.map((group) => [group.slug, group]));
@@ -173,6 +162,7 @@ export function CatalogPage({
 	} else {
 		catalog = (
 			<CatalogTree
+				itemTypes={itemTypes}
 				groups={groups}
 				practices={practices}
 				visibleGroupSlugs={visibleGroupSlugs}
@@ -201,7 +191,7 @@ export function CatalogPage({
 				/>
 				<CatalogFilters
 					search={search}
-					kinds={kindFilters(practices, kind)}
+					kinds={practiceKindFilters(practices, kind, options, itemTypes)}
 					onSearchChange={onSearchChange}
 				/>
 				{!catalogIsEmpty && (
@@ -273,11 +263,11 @@ function CatalogFilters({
 	onSearchChange,
 }: {
 	search: CatalogSearch;
-	kinds: { value: KindFilter; label: string }[];
+	kinds: { value: string; label: string }[];
 	onSearchChange: (search: CatalogSearch) => void;
 }) {
 	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
+	const kind = search.kind ?? "ALL";
 	return (
 		<div className="grid gap-2 sm:grid-cols-2 lg:flex lg:items-center">
 			{search.review && (
@@ -324,21 +314,15 @@ function CatalogFilters({
 					</SegmentedControlItem>
 				))}
 			</SegmentedControl>
-			<Select
+			<WorkTypeSelect
 				items={kinds}
 				value={kind}
-				onValueChange={requireSelection((value) =>
-					onSearchChange({
-						...search,
-						kind: isKnownItemKind(value) ? value : undefined,
-					}),
-				)}
-			>
-				<SelectTrigger className="w-full lg:w-52" aria-label="Filter by kind of work">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Filter by kind of work" />
-			</Select>
+				aria-label="Filter by kind of work"
+				className="w-full lg:w-52"
+				onChange={(value) =>
+					onSearchChange({ ...search, kind: value === "ALL" ? undefined : value })
+				}
+			/>
 		</div>
 	);
 }

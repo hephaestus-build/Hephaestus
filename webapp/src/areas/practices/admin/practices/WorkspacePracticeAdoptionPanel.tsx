@@ -11,7 +11,6 @@ import {
 	CATALOG_AVAILABILITY_DEFS,
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -39,6 +38,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 import {
 	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
@@ -98,7 +98,12 @@ export function WorkspacePracticeAdoptionPanel({
 				}
 				title={preview.definition.name}
 				chips={availability.badged && <StatusBadge def={availability} />}
-				description={<WorkTypeLabel itemKind={preview.kind} />}
+				description={
+					<WorkTypeLabel
+						itemKind={preview.kind}
+						events={definitionOptions.itemTypes.find((type) => type.kind === preview.kind)?.events}
+					/>
+				}
 			/>
 
 			<DrawerBody className="space-y-6">

@@ -74,7 +74,6 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 new ReviewedBy(d.reviewedBy().by(), d.reviewedBy().humanReason(), List.of(limit)),
                 d.criteria(),
                 d.script(),
-                d.scan(),
                 d.lineNotes(),
                 d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
@@ -122,7 +121,6 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
-                scan,
                 d.lineNotes(),
                 d.guidance());
         return new ReviewAssignmentSnapshot(

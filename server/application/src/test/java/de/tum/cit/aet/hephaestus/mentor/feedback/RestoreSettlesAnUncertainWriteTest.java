@@ -52,7 +52,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -199,18 +198,19 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
 
     @ParameterizedTest
     @WithAdminUser
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "GITHUB"})
+    @ValueSource(strings = {"GITLAB", "GITHUB"})
     void shouldShowAFileNoteWhenRestoreFindsTheStartedLineMarkerOnTheOverview(IntegrationKind kind) {
         int number = ThreadLocalRandom.current().nextInt(1_000_000, Integer.MAX_VALUE);
-        String project = monitorRestoreProject(kind, number);
-        String providerTarget =
-                kind == IntegrationKind.GITLAB ? "gitlab:" + number + "!" + number : "github:" + number + "#" + number;
+        var monitored = monitorRestoreProject(kind, number);
+        String project = monitored.path();
+        String providerTarget = IntegrationKind.GITLAB.equals(kind)
+                ? "gitlab:" + number + "!" + number
+                : "github:" + number + "#" + number;
         workIs(
                 itemId,
+                monitored.connectionId(),
                 providerTarget,
-                kind == IntegrationKind.GITLAB ? ScriptedGitLabNotes.SERVER : "https://github.com",
+                IntegrationKind.GITLAB.equals(kind) ? ScriptedGitLabNotes.SERVER : "https://github.com",
                 project);
         prepare(true);
         var uncertain = leaveBothCopiesUncertain();
@@ -268,8 +268,10 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                 .isEqualTo("FILE_NOTE");
     }
 
-    private String monitorRestoreProject(IntegrationKind kind, int number) {
-        boolean isGitLab = kind == IntegrationKind.GITLAB;
+    private record Project(String path, long connectionId) {}
+
+    private Project monitorRestoreProject(IntegrationKind kind, int number) {
+        boolean isGitLab = IntegrationKind.GITLAB.equals(kind);
         String origin = isGitLab ? ScriptedGitLabNotes.SERVER : "https://github.com";
         var provider = isGitLab
                 ? gitProviderRepository
@@ -298,13 +300,13 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         repository.setPushedAt(AT);
         repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, project, number));
-        return project;
+        return new Project(project, connection.getId());
     }
 
     private String postOverview(
             IntegrationKind kind, String project, int number, String summaryMarker, String noteMarker) {
         String summary = "Review summary\n\n" + summaryMarker;
-        if (kind == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(kind)) {
             gitlab.restoreProject(project, number, number);
             String thread = ScriptedGitLabNotes.mergeRequest(number);
             gitlab.threads().append(thread, "gid://gitlab/Note/", summary);

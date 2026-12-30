@@ -19,6 +19,7 @@ export function entry(
 	seq += 1;
 	return {
 		conversationId: CONVERSATION_ID,
+		position: seq,
 		seq,
 		surface: "APP",
 		createdAt: minutesBefore(30),
@@ -62,6 +63,7 @@ export const SLACK_QUESTION = entry({
 		replyCount: 3,
 		// An age whose phrase, "about 1 hour ago", holds while a story run lasts.
 		lastReplyAt: minutesBefore(50),
+		position: 1,
 		latestSeq: 3,
 	},
 });
@@ -99,6 +101,8 @@ export const FOLLOW_UP = entry({
 	createdAt: earlierToday(5),
 });
 
+export const EARLIER_RESULT_ID = "5d7f9b1c-3e5a-4c7e-8f1b-2d4f6a8c0e3b";
+
 export const ANSWER_WITH_FEEDBACK = entry({
 	id: "e1000000-0000-4000-8000-000000000006",
 	kind: "ANSWER",
@@ -124,7 +128,7 @@ export const ANSWER_WITH_FEEDBACK = entry({
 			itemId: 433,
 		},
 		{
-			id: "5d7f9b1c-3e5a-4c7e-8f1b-2d4f6a8c0e3b",
+			id: EARLIER_RESULT_ID,
 			kind: "RESULT",
 			available: true,
 			text: "Your earlier pull request explained its decision well.",
@@ -162,6 +166,7 @@ export function turn(
 		createdAt: minutesBefore(1),
 		attempt: overrides.status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		position: 1,
 		scopeEpoch: 0,
 		...overrides,
 	};

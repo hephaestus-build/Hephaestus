@@ -220,7 +220,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         practices.saveAndFlush(second);
         jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
         var graph = publish(workspace, author);
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",

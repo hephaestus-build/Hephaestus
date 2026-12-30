@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO.PublicActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
@@ -16,10 +17,35 @@ public record PublicActivityWorkDTO(
 
     public record PublicActivityWorkSummaryDTO(
             @NonNull WorkItemType type,
-            @NonNull Integer number,
-            @NonNull String title,
+            @NonNull ProviderReference reference,
             @NonNull State state,
             @NonNull Boolean isDraft,
-            @NonNull String htmlUrl,
-            @NonNull PublicActivityRepositoryDTO repository) {}
+
+            @NonNull PublicActivityRepositoryDTO repository) {
+        public PublicActivityWorkSummaryDTO {
+            if (reference instanceof ProviderReference.Visible work
+                    && "AVAILABLE".equals(work.availability())
+                    && work.nativeLabel() != null
+                    && repository.reference() instanceof ProviderReference.Visible place
+                    && work.place() instanceof ProviderReference.VisiblePlace parent
+                    && parent.origin().equals(work.origin())
+                    && repository.key().equals(parent.path())
+                    && place.origin().equals(work.origin())) {
+                reference = new ProviderReference.Visible(
+                        "AVAILABLE",
+                        repository.key() + work.nativeLabel(),
+                        work.kind(),
+                        place.origin(),
+                        work.noun(),
+                        work.nativeLabel(),
+                        work.title(),
+                        null,
+                        work.url(),
+                        null,
+                        null,
+                        work.traits(),
+                        place.asPlace());
+            } else reference = ProviderReference.UNAVAILABLE;
+        }
+    }
 }

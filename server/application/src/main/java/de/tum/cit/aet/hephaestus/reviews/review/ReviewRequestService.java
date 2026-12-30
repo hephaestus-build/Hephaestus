@@ -64,7 +64,7 @@ public class ReviewRequestService {
 
     /** Runs with no transaction: the pins and source reads fetch from the provider. */
     public ReviewRequestOutcomeDTO request(long workspaceId, long itemId, long accountId) {
-        return request(workspaceId, itemId, accountId, this::assuredAdmin, null, null);
+        return request(workspaceId, itemId, accountId, this::assuredAdmin, null, null, List.of());
     }
 
     // A browser request for another person's work uses admin authority, so it needs the admin passkey proof.
@@ -97,7 +97,12 @@ public class ReviewRequestService {
                 accountId,
                 () -> role.isAtLeast(Membership.WorkspaceRole.ADMIN),
                 requestKey,
-                answer);
+                answer,
+                List.of());
+    }
+
+    public ReviewRequestOutcomeDTO again(long workspaceId, long itemId, long accountId, long practiceId, UUID target) {
+        return request(workspaceId, itemId, accountId, () -> false, target, null, List.of(practiceId));
     }
 
     private ReviewRequestOutcomeDTO request(
@@ -106,7 +111,8 @@ public class ReviewRequestService {
             long accountId,
             BooleanSupplier admin,
             @Nullable UUID requestKey,
-            ReviewRequest.@Nullable CommentAnswer answer) {
+            ReviewRequest.@Nullable CommentAnswer answer,
+            List<Long> practices) {
         var item = items.require(workspaceId, itemId);
         // An item review is about a role holder. A kind without roles, such as a repository, has nobody to review, and
         // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
@@ -130,8 +136,12 @@ public class ReviewRequestService {
                     .origin(ReviewOrigin.REQUEST)
                     .requestedById(accountId)
                     .requestKey(requestKey)
-                    .requestDigest(requestKey == null ? null : CanonicalDigest.sha256Hex(itemId + ":" + accountId))
-                    .practiceIds(List.of())
+                    .requestDigest(
+                            requestKey == null
+                                    ? null
+                                    : CanonicalDigest.sha256Hex(itemId + ":" + accountId
+                                            + (practices.isEmpty() ? "" : ":" + practices.getFirst())))
+                    .practiceIds(practices)
                     .commentAnswer(answer)
                     .build());
             return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);

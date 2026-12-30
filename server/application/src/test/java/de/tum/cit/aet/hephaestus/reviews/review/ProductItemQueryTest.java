@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -49,7 +48,6 @@ class ProductItemQueryTest extends BaseUnitTest {
             List.of(),
             new JsonMapper(),
             List.of(),
-            ScanScopesFixtures.repositories(),
             mock(ReviewWriters.class));
 
     @ParameterizedTest

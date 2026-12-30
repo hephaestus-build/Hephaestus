@@ -1,5 +1,6 @@
 import { ScanSearchIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { ItemScope } from "@/integrations/items/ItemReference";
 
 import type { ReviewResult } from "@/api/types.gen";
 import {
@@ -69,37 +70,39 @@ const RESULT_WORDS: RecordResultsWords = {
 export function ResultRows({ state, byDay = true, loadingMore }: ResultRowsProps) {
 	const rows = state.status === "ready" ? state.results : [];
 	return (
-		<RecordResults
-			state={state}
-			aria-label={LIST_LABEL}
-			columns={RESULT_COLUMNS}
-			words={RESULT_WORDS}
-		>
-			{(empty) =>
-				byDay ? (
-					<RecordDayTable
-						aria-label={LIST_LABEL}
-						columns={RESULT_COLUMNS}
-						rows={rows}
-						dateOf={(result) => result.recordedAt}
-						rowKey={(result) => result.id}
-						renderRow={(result) => <ResultRow result={result} />}
-						empty={empty}
-						loadingMore={loadingMore}
-					/>
-				) : (
-					<RecordGroupedTable
-						aria-label={LIST_LABEL}
-						columns={RESULT_COLUMNS}
-						groups={byActionability(rows)}
-						rowKey={(result) => result.id}
-						renderRow={(result) => <ResultRow result={result} withDay />}
-						empty={empty}
-						loadingMore={loadingMore}
-					/>
-				)
-			}
-		</RecordResults>
+		<ItemScope items={rows.map(({ item }) => item.reference)}>
+			<RecordResults
+				state={state}
+				aria-label={LIST_LABEL}
+				columns={RESULT_COLUMNS}
+				words={RESULT_WORDS}
+			>
+				{(empty) =>
+					byDay ? (
+						<RecordDayTable
+							aria-label={LIST_LABEL}
+							columns={RESULT_COLUMNS}
+							rows={rows}
+							dateOf={(result) => result.recordedAt}
+							rowKey={(result) => result.id}
+							renderRow={(result) => <ResultRow result={result} />}
+							empty={empty}
+							loadingMore={loadingMore}
+						/>
+					) : (
+						<RecordGroupedTable
+							aria-label={LIST_LABEL}
+							columns={RESULT_COLUMNS}
+							groups={byActionability(rows)}
+							rowKey={(result) => result.id}
+							renderRow={(result) => <ResultRow result={result} withDay />}
+							empty={empty}
+							loadingMore={loadingMore}
+						/>
+					)
+				}
+			</RecordResults>
+		</ItemScope>
 	);
 }
 

@@ -34,7 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,11 +86,9 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
     private RepositoryToMonitorRepository monitors;
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldDisconnectBetweenTwoWritesOfARunningSyncAndEraseWhatTheFirstOneStored(IntegrationKind kind) {
-        String server = kind == IntegrationKind.GITHUB ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
+        String server = IntegrationKind.GITHUB.equals(kind) ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
         Workspace workspace = connectedWorkspace(kind, server);
         long workspaceId = Objects.requireNonNull(workspace.getId());
         Repository repository = repository(kind, server);
@@ -99,7 +97,8 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         var sync = requests.request(request(workspaceId, kind), null).orElseThrow();
         var bodyFinished = new AtomicBoolean();
 
-        var claimed = Objects.requireNonNull(transactions.execute(status -> jobs.claim(sync.getId())));
+        var claimed = Objects.requireNonNull(transactions.execute(
+                status -> jobs.claim(sync.getId(), connection(workspaceId).getLifecycleGeneration())));
         jobs.runClaimed(claimed, handle -> {
             var grant = sourceWrites.begin(workspaceId, kind);
             sourceWrites.write(grant, () -> repositories.save(repository));
@@ -125,11 +124,9 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
 
     /** The job of the ended connection must not hold the one active job of the new one. */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldStartANewSyncAtOnceAfterAReconnect(IntegrationKind kind) {
-        String server = kind == IntegrationKind.GITHUB ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
+        String server = IntegrationKind.GITHUB.equals(kind) ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
         long workspaceId =
                 Objects.requireNonNull(connectedWorkspace(kind, server).getId());
         var before = requests.request(request(workspaceId, kind), null).orElseThrow();
@@ -156,7 +153,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
 
     private Workspace connectedWorkspace(IntegrationKind kind, String server) {
         String slug = "sync-end-" + UUID.randomUUID();
-        if (kind == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(kind)) {
             Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
             WorkspaceTestFixtures.connectGitLab(connections, workspace, server);
             return workspace;
@@ -191,7 +188,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
                 connection(workspaceId),
                 Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
                 strategies.stream()
-                        .filter(strategy -> strategy.kind() == kind)
+                        .filter(strategy -> strategy.kind().equals(kind))
                         .findFirst()
                         .orElseThrow());
     }

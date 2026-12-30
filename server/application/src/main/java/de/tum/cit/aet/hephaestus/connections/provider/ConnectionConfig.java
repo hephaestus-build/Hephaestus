@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,6 +26,17 @@ import org.jspecify.annotations.Nullable;
 public interface ConnectionConfig {
     /** The one kind of connection that can store these settings. */
     IntegrationKind kind();
+
+    /** Project only a root that the caller has independently authorized for this connection. */
+    default ProviderReference.Place rootPlace(
+            ProviderReference.Origin origin, long nativeId, AccountType type, String path) {
+        return ProviderReference.UNAVAILABLE;
+    }
+
+    /** Return the provider's reported address only if it identifies this installation on this instance. */
+    default @Nullable String managementUrl(AccountType type, String path, @Nullable String reported) {
+        return null;
+    }
 
     /** The address of the server that this connection uses, or null when the tool has only one. */
     default @Nullable String configuredUrl() {
@@ -139,12 +152,20 @@ public interface ConnectionConfig {
 
     /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+        if (kind.providerType() == null) return Optional.empty();
         return Optional.ofNullable(configuredUrl()).map(url -> new PersonSourceNamespace(kind.name(), url));
+    }
+
+    /** A tool can have a server without issuing identities for people. */
+    default Optional<String> sourceServer(IntegrationKind kind) {
+        return kind.providerType() == null
+                ? Optional.ofNullable(configuredUrl())
+                : sourceNamespace(kind).map(PersonSourceNamespace::serverUrl);
     }
 
     /** The canonical origin of the provider namespace recorded for this connection. */
     default Optional<String> sourceOrigin(IntegrationKind kind) {
-        return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
+        return sourceServer(kind).flatMap(ScmOrigin::of);
     }
 
     /**

@@ -24,8 +24,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -93,19 +95,12 @@ public class AccountService implements AccountDeletion {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "The account was not found.");
     }
 
-    /**
-     * The name of an OIDC identity: its login provider's display name. No provider mirror names it, and its subject is
-     * an opaque key that never names a person. Null for another type, or when the provider was removed.
-     */
+    /** A sign-in issuer names a provider. The opaque subject cannot name a person. */
     @Transactional(readOnly = true)
-    public @Nullable String oidcProviderName(Identity identity) {
-        if (!"OIDC".equals(providers.providerTypeName(identity.getProviderId()))) return null;
-        String issuer = providers.providerServerUrl(identity.getProviderId());
-        if (issuer == null) return null;
-        return loginProviders
-                .findByTypeAndBaseUrl(LoginProvider.ProviderType.OIDC, issuer)
-                .map(LoginProvider::getDisplayName)
-                .orElse(null);
+    public Map<String, String> oidcProviderNames(List<String> issuers) {
+        if (issuers.isEmpty()) return Map.of();
+        return loginProviders.findByTypeAndBaseUrlIn(LoginProvider.ProviderType.OIDC, issuers).stream()
+                .collect(Collectors.toMap(LoginProvider::getBaseUrl, LoginProvider::getDisplayName));
     }
 
     public List<Identity> activeIdentities(Long accountId) {
@@ -380,5 +375,21 @@ public class AccountService implements AccountDeletion {
                 .details("{\"reason\":\"ADMIN_REVOKE\",\"count\":" + revoked + "}")
                 .record();
         return revoked;
+    }
+
+    public Map<Identity, GitProviderRegistry.IdentityProfile> identityProfiles(List<Identity> identities) {
+        var profiles =
+                providers.profiles(identities.stream().map(AccountService::key).toList());
+        var result = new HashMap<Identity, GitProviderRegistry.IdentityProfile>();
+        for (var identity : identities) {
+            var profile = profiles.get(key(identity));
+            if (profile != null) result.put(identity, profile);
+        }
+        return result;
+    }
+
+    private static GitProviderRegistry.IdentityKey key(Identity identity) {
+        return new GitProviderRegistry.IdentityKey(
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 }

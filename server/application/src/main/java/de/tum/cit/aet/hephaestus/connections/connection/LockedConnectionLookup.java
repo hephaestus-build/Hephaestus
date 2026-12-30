@@ -58,7 +58,8 @@ class LockedConnectionLookup implements ConnectionLookup {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Recipients recipients(IntegrationKind kind, VerifiedEvent event) {
-        if (tools.stream().noneMatch(tool -> tool.kind() == kind && tool.turnedOn())) return refused("no-subscription");
+        if (tools.stream().noneMatch(tool -> tool.kind().equals(kind) && tool.turnedOn()))
+            return refused("no-subscription");
         return switch (event.sender()) {
             case null -> refused("work-event-without-source");
             case Installation installation
@@ -132,7 +133,7 @@ class LockedConnectionLookup implements ConnectionLookup {
         return named.stream()
                 .distinct()
                 .flatMap(workspaceId -> connections.findViewsByWorkspaceId(workspaceId).stream()
-                        .filter(connection -> connection.kind() == kind)
+                        .filter(connection -> connection.kind().equals(kind))
                         .map(connection -> new Candidate(workspaceId, connection.id())))
                 .toList();
     }
@@ -198,7 +199,7 @@ class LockedConnectionLookup implements ConnectionLookup {
     }
 
     private static boolean active(Connection connection, IntegrationKind kind) {
-        return connection.getKind() == kind && connection.getState() == ConnectionState.ACTIVE;
+        return connection.getKind().equals(kind) && connection.getState() == ConnectionState.ACTIVE;
     }
 
     /** Whether the locked connection is the one that the sender names, and still holds the webhook that sent the event. */
@@ -255,8 +256,7 @@ class LockedConnectionLookup implements ConnectionLookup {
     private static String serverUrl(Connection connection) {
         return connection
                 .getConfig()
-                .sourceNamespace(connection.getKind())
-                .orElseThrow(() -> new IllegalStateException("An active connection requires its source namespace"))
-                .serverUrl();
+                .sourceServer(connection.getKind())
+                .orElseThrow(() -> new IllegalStateException("An active connection requires its server"));
     }
 }

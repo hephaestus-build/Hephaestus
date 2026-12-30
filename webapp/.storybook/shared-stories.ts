@@ -15,6 +15,27 @@ const checks = [
 	"overlay-reflow",
 ];
 
+const providerNames = new Map([
+	["github", "GitHub"],
+	["gitlab", "GitLab"],
+	["slack", "Slack"],
+	["outline", "Outline"],
+	["figma", "Figma"],
+]);
+
+function integrationGroup(relative: string) {
+	const parts = relative.split("/").slice(0, -1);
+	const labels = new Map([
+		...providerNames,
+		["pull-request", parts[0] === "gitlab" ? "Merge request" : "Pull request"],
+		["pull-request-review", "Pull request review"],
+	]);
+	return [
+		"integrations",
+		...parts.map((part) => labels.get(part) ?? part.charAt(0).toUpperCase() + part.slice(1)),
+	].join("/");
+}
+
 /** Flatten subfolders inside a task so each pattern has one predictable sidebar name. */
 export function sharedStories() {
 	const titles = new Map<string, string>();
@@ -27,7 +48,7 @@ export function sharedStories() {
 	}
 	assigned.set("FeatureFlagDevTools", "design-system/Tools");
 	assigned.set("RouteError", patternGroup("status"));
-	for (const root of ["components", "runtime"]) {
+	for (const root of ["components", "runtime", "integrations"]) {
 		const paths = readdirSync(path.resolve(import.meta.dirname, "../src", root), {
 			recursive: true,
 			encoding: "utf8",
@@ -36,7 +57,7 @@ export function sharedStories() {
 			const relative = file.replaceAll("\\", "/");
 			if (
 				!/\.stories\.tsx?$/u.test(relative) ||
-				/^(?:design-system|brand|icons|figma)\//u.test(relative)
+				(root === "components" && /^(?:design-system|brand|icons|figma)\//u.test(relative))
 			) {
 				continue;
 			}
@@ -46,6 +67,8 @@ export function sharedStories() {
 			let prefix = assigned.get(stem);
 			if (tree === "patterns") {
 				prefix = patternGroup(task ?? "");
+			} else if (root === "integrations") {
+				prefix = integrationGroup(relative);
 			} else if (tree === "practice-vocabulary") {
 				prefix = patternGroup(tree);
 			} else {
@@ -75,11 +98,19 @@ export function sharedStories() {
 		[...folders].map(([folder, stems]) => ({
 			directory: `../src/${folder}`,
 			titlePrefix,
-			files: titlePrefix.startsWith("patterns/")
-				? "*.stories.@(ts|tsx)"
-				: `@(${stems.join("|")}).stories.@(ts|tsx)`,
+			files:
+				titlePrefix.startsWith("patterns/") || titlePrefix.startsWith("integrations/")
+					? "*.stories.@(ts|tsx)"
+					: `@(${stems.join("|")}).stories.@(ts|tsx)`,
 		})),
 	);
+	for (const [folder, tool] of providerNames) {
+		entries.push({
+			directory: `../src/integrations/${folder}`,
+			titlePrefix: `integrations/${tool}`,
+			files: "*.mdx",
+		});
+	}
 	return { entries, titles };
 }
 

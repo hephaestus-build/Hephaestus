@@ -1,0 +1,20 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { entryLabel } from "@/lib/navigation-labels";
+import { pageHead } from "@/lib/page-title";
+import { WorkItem } from "./-WorkItem";
+
+export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work_/items/$itemId")({
+	remountDeps: ({ params }) => params,
+	loader: ({ params }) => {
+		if (!WORK_ITEM_ID.test(params.itemId)) {
+			throw notFound();
+		}
+	},
+	head: pageHead(entryLabel("activity")),
+	component: WorkItemRoute,
+});
+
+function WorkItemRoute() {
+	return <WorkItem {...Route.useParams()} />;
+}

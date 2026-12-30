@@ -1,16 +1,18 @@
 import type { ReactElement, ReactNode } from "react";
+import { useActivityGrammar } from "./activity-grammar";
 
+import type { UserInfo } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { categoryChartStateOf } from "./activity-category-chart";
-import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
-import { activityPersonName, type ActivityPersonIdentity } from "./activity-people-rows";
-import { type ActivityPeriod, periodLabel } from "./activity-period";
+import { activityCategory } from "./activity-kind-defs";
+import { activityPersonName } from "./activity-people-rows";
+import type { ActivityPeriod } from "./activity-period";
 import type { ActivityStackEntry } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
+import type { ActivityAbsence } from "./ActivityEmpty";
 import { ActivityTiles } from "./ActivityTiles";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { PersonActivityLevel } from "./PersonActivityLevel";
@@ -30,17 +32,15 @@ export interface ActivityDetailDrawerProps {
 	removedFocusId?: string;
 	/** The page under the stack, as the first crumb: "Activity" or "Workspace activity". */
 	pageLabel: string;
-	providerType: ProviderType;
 	period: ActivityPeriod;
 	/**
 	 * Whose activity the levels show: the reader's own on Your Activity, or the person opened on
 	 * Workspace activity, with an admin's automation action where it applies.
 	 */
 	owner: ActivityLevelReads & {
-		login: string | undefined;
-		user?: ActivityPersonIdentity;
-		/** The people are in, and the person the URL opens is not among them. */
-		absent?: boolean;
+		user?: UserInfo;
+		/** The period has no matching person, or the route cannot identify them. */
+		absent?: ActivityAbsence;
 		automationAction?: ReactElement;
 		hideAction?: ReactElement;
 	};
@@ -52,16 +52,16 @@ export function ActivityDetailDrawer({
 	onClose,
 	removedFocusId,
 	pageLabel,
-	providerType,
 	period,
 	owner,
 }: ActivityDetailDrawerProps) {
+	const grammar = useActivityGrammar();
 	const nameOf = (login: string): string =>
-		activityPersonName(owner.user?.login === login ? owner.user : undefined, login);
+		activityPersonName(owner.user?.login === login ? owner.user : undefined);
 	const labelOf = ({ target }: ActivityStackEntry): string =>
 		target.kind === "person"
 			? nameOf(target.login)
-			: ACTIVITY_CATEGORY_DEFS[target.category].label(providerType);
+			: activityCategory(target.category, grammar).label;
 	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 
 	return (
@@ -76,15 +76,18 @@ export function ActivityDetailDrawer({
 								nested={level.nested}
 								path={pathAt(level)}
 								category={target.category}
-								description={
-									person === undefined
-										? periodLabel(period)
-										: `${periodLabel(period)} · ${nameOf(person)}`
-								}
-								providerType={providerType}
+								period={period}
+								person={owner.user?.login === person ? owner.user : undefined}
 								chart={categoryChartStateOf(owner.overview, target.category)}
 								workLog={owner.categoryWorkLog}
-								subject={{ people: "one", login: person ?? owner.login }}
+								subject={{
+									people: "one",
+									userId:
+										owner.user?.id ??
+										(owner.overview.status === "ready"
+											? owner.overview.overview.userId
+											: undefined),
+								}}
 								absent={owner.absent}
 							/>
 						);
@@ -94,12 +97,16 @@ export function ActivityDetailDrawer({
 							<PersonActivityLevel
 								nested={level.nested}
 								path={pathAt(level)}
-								login={target.login}
+								identityLoading={
+									owner.user === undefined &&
+									(owner.absent === undefined || owner.absent === false) &&
+									owner.overview.status === "loading"
+								}
+								userId={owner.user?.id}
 								user={owner.user}
 								absent={owner.absent}
-								providerType={providerType}
 								period={period}
-								summary={<ActivityTiles state={owner.overview} providerType={providerType} />}
+								summary={<ActivityTiles state={owner.overview} />}
 								repositories={memberRepositoryState(owner.overview)}
 								workLog={owner.workLog}
 								automationAction={owner.automationAction}

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { WorkspaceListItem } from "@/api/types.gen";
 
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
@@ -24,13 +25,15 @@ const workspace = {
 	accountLogin: "acme",
 	displayName: "Acme",
 	createdAt: new Date("2026-01-01T00:00:00Z"),
-	providerType: "GITHUB",
+	sites: [],
+	workSources: [],
+	activitySources: [],
 	status: "ACTIVE",
 	practicesEnabled: false,
 	publishesPublicActivity: false,
 	onlyOwner: false,
 	linkHosts: [] as string[],
-} as const;
+} satisfies WorkspaceListItem;
 
 function renderMobileSidebar(onOpenSearch = vi.fn()) {
 	const rootRoute = createRootRoute({

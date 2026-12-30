@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
@@ -74,7 +75,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             history);
 
     @Test
-    void shouldShowProgressWithoutReadingAnswersOfAnOpenReview() {
+    void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {
         var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER, ITEM)));
         when(reviews.ownRef(any(Review.class))).thenReturn(ref);
         when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
@@ -83,12 +84,17 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
         when(history.ownSummary(any(), anyLong(), any(), any()))
                 .thenReturn(new RunHistory.Summary(List.of(), List.of()));
+        var found = result(DEVELOPER, ITEM);
+        when(results.ownItemAnswers(WORKSPACE, reviewId, ITEM, DEVELOPER, new Long[] {1L}))
+                .thenReturn(List.of(found));
+        when(authorization.permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Set.of());
         var trace = service.followed(WORKSPACE, reviewId);
 
         assertThat(trace.results()).isEmpty();
         assertThat(trace.events()).isEmpty();
-        verifyNoInteractions(results);
-        verifyNoInteractions(views, presentation, authorization);
+        verify(authorization).permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        verify(query, never()).events(anyLong(), anyLong(), any());
     }
 
     @ParameterizedTest
@@ -190,7 +196,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<Result> rows) {
-        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, "Test work", null, null, null, null, null);
+        var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, ProviderReference.UNAVAILABLE);
         var review = Review.builder()
                 .id(reviewId)
                 .workspaceId(WORKSPACE)

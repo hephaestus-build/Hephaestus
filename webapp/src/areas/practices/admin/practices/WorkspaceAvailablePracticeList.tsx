@@ -6,7 +6,6 @@ import {
 	UNKNOWN_CATALOG_AVAILABILITY_DEF,
 	CATALOG_AVAILABILITY_DEFS,
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -22,6 +21,7 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { hasText } from "@/lib/text";
 
 export interface WorkspaceAvailablePracticeListProps {

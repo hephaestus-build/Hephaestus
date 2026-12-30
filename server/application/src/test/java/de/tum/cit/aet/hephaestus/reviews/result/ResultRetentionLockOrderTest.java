@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -42,7 +40,6 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
         UUID review = UUID.randomUUID();
         var result = mock(Result.class);
         when(result.getReviewId()).thenReturn(review);
-        when(reviews.expiredScanIds(eq(WORKSPACE), any())).thenReturn(List.of());
         when(results.expiredUnreferencedIds(eq(WORKSPACE), any(), anyInt())).thenReturn(List.of(candidate));
         when(results.findByWorkspaceIdAndIdIn(WORKSPACE, List.of(candidate))).thenReturn(List.of(result));
         when(reviews.lockByIdAndWorkspaceId(review, WORKSPACE)).thenReturn(Optional.of(mock(Review.class)));
@@ -53,8 +50,6 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
                 results,
                 mock(FeedbackErasure.class),
                 privateCalls,
-                mock(ScanReportService.class),
-                mock(ScanReportRepository.class),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
                 new PracticeTrialProperties(Duration.ofDays(30), 1),
                 mock(PlatformTransactionManager.class),

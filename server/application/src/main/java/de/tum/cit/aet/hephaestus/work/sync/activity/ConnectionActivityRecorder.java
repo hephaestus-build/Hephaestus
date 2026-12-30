@@ -2,40 +2,23 @@ package de.tum.cit.aet.hephaestus.work.sync.activity;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Records the last event that the inbox completed for a workspace connection.
  *
- * <p>Two in-memory caches keep the hot path cheap:
- * <ul>
- *   <li>{@code (workspaceId, kind) -> connectionId} — resolved once via {@link ActiveConnections#findActiveId},
- *       re-resolved only after {@link #invalidate(long, IntegrationKind)} is called (e.g. on
- *       reconnect) or on first use.</li>
- *   <li>{@code connectionId -> lastWriteAt} — throttles the DB write itself to at most once per
- *       {@link #WRITE_THROTTLE} per connection, independent of message volume.</li>
- * </ul>
+ * <p>The delivery names its connection. A later connection of the same kind cannot inherit this event.
  *
  * <p><b>Must never throw into the caller</b> — this runs after the consumer already ACKed the
  * message; any failure here is swallowed and logged, never allowed to affect ACK/NAK semantics.
@@ -48,38 +31,31 @@ public class ConnectionActivityRecorder {
     /** At most one DB write per connection per this window, regardless of message volume. */
     static final Duration WRITE_THROTTLE = Duration.ofSeconds(15);
 
-    private final ActiveConnections connections;
     private final ConnectionLocks locks;
     private final ConnectionActivityRepository activityRepository;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
-    private final ConcurrentHashMap<ScopeKindKey, Long> connectionIdCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, Instant> lastWriteAtByConnection = new ConcurrentHashMap<>();
 
     public ConnectionActivityRecorder(
-            ActiveConnections connections,
             ConnectionLocks locks,
             ConnectionActivityRepository activityRepository,
             Clock clock,
             TransactionTemplate transactionTemplate) {
-        this.connections = connections;
         this.locks = locks;
         this.activityRepository = activityRepository;
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
     }
 
-    /**
-     * Record that an event was processed for {@code (workspaceId, kind)}. No-ops if there is no
-     * ACTIVE connection for that pair, or if the last write for the resolved connection is still
-     * within {@link #WRITE_THROTTLE}. Never throws.
-     */
     @EventListener
     public void recordEventProcessed(Event.Processed event) {
+        Long connectionId = event.connectionId();
+        if (connectionId == null) return;
         try {
-            var kind = IntegrationKind.valueOf(event.tool().toUpperCase(Locale.ROOT));
-            transactionTemplate.executeWithoutResult(status -> doRecord(event.workspaceId(), kind, event.name()));
+            transactionTemplate.executeWithoutResult(
+                    status -> doRecord(event.workspaceId(), connectionId, event.name()));
         } catch (Exception e) {
             log.warn(
                     "Failed to record connection activity: workspaceId={}, kind={}, eventType={}, error.type={}",
@@ -90,40 +66,14 @@ public class ConnectionActivityRecorder {
         }
     }
 
-    /**
-     * Evicts the {@code (workspaceId, kind) -> connectionId} cache entry, forcing the next {@link
-     * #recordEventProcessed} call to re-resolve via {@link ActiveConnections#findActiveId}. Callers should
-     * invoke this whenever a workspace's connection of this kind changes (reconnect, deactivation).
-     */
-    public void invalidate(long workspaceId, IntegrationKind kind) {
-        connectionIdCache.remove(new ScopeKindKey(workspaceId, kind));
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onActivated(ConnectionAccessRestoredEvent event) {
-        invalidate(event.workspaceId(), event.kind());
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        invalidate(event.workspaceId(), event.kind());
-    }
-
-    private void doRecord(long workspaceId, IntegrationKind kind, String eventType) {
-        Long connectionId = resolveConnectionId(workspaceId, kind);
-        if (connectionId == null) {
-            return;
-        }
+    private void doRecord(long workspaceId, long connectionId, String eventType) {
         Instant now = clock.instant();
         if (!claimWriteSlot(connectionId, now)) {
             return;
         }
         try {
-            // The cache can outlive a disconnect. A purge waits for this write or prevents it.
+            // A purge waits for this write or prevents it.
             if (!locks.shareActive(workspaceId, connectionId)) {
-                connectionIdCache.remove(new ScopeKindKey(workspaceId, kind), connectionId);
                 releaseWriteSlot(connectionId, now);
                 return;
             }
@@ -134,21 +84,6 @@ public class ConnectionActivityRecorder {
             releaseWriteSlot(connectionId, now);
             throw e;
         }
-    }
-
-    private @Nullable Long resolveConnectionId(long workspaceId, IntegrationKind kind) {
-        ScopeKindKey key = new ScopeKindKey(workspaceId, kind);
-        Long cached = connectionIdCache.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        return connections
-                .findActiveId(workspaceId, kind)
-                .map(id -> {
-                    connectionIdCache.put(key, id);
-                    return id;
-                })
-                .orElse(null);
     }
 
     /**
@@ -173,6 +108,4 @@ public class ConnectionActivityRecorder {
     private void releaseWriteSlot(Long connectionId, Instant claimedAt) {
         lastWriteAtByConnection.compute(connectionId, (id, current) -> claimedAt.equals(current) ? null : current);
     }
-
-    private record ScopeKindKey(long workspaceId, IntegrationKind kind) {}
 }

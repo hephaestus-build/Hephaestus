@@ -67,7 +67,7 @@ import java.util.function.Supplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -131,9 +131,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private MeterRegistry meters;
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldReplayMilestonesWhenHooksArriveLateOrGoMissing(IntegrationKind provider) throws Exception {
         new Scenario(provider).run();
     }
@@ -158,7 +156,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             kind = providerKind;
             replay = new AdapterReplay(kind, "milestones");
             databaseTestUtils.cleanDatabase();
-            boolean github = kind == IntegrationKind.GITHUB;
+            boolean github = IntegrationKind.GITHUB.equals(kind);
             IdentityProvider provider = github
                     ? IdentityProviderFixtures.gitHub(providers)
                     : providers.saveAndFlush(
@@ -196,7 +194,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             assertThat(unhandled()).isEqualTo(before + 1);
             assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
 
-            boolean github = kind == IntegrationKind.GITHUB;
+            boolean github = IntegrationKind.GITHUB.equals(kind);
             var pages = github
                     ? new GraphQlReplay(replay, Vendor.GITHUB, "GetRepositoryMilestones", "repository")
                     : new GraphQlReplay(replay, Vendor.GITLAB, "GetProjectMilestones", "project");
@@ -257,7 +255,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             byte[] body = request.body().toString().getBytes(StandardCharsets.UTF_8);
             var post = http.post();
             WebTestClient.RequestBodySpec signed;
-            if (kind == IntegrationKind.GITHUB) {
+            if (IntegrationKind.GITHUB.equals(kind)) {
                 var mac = Mac.getInstance("HmacSHA256");
                 var secret = Objects.requireNonNull(
                         context.getBean(GitHubWebhookProperties.class).webhookSecret());

@@ -18,7 +18,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class IssueItemDescriptor implements ItemDescriptor {
+public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+    @Override
+    public List<ItemKind> ancestors() {
+        return List.of(ScmItemEvents.REPOSITORY);
+    }
+
     @Override
     public ItemKind kind() {
         return ScmItemEvents.ISSUE;

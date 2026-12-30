@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -122,6 +123,8 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private ConnectionRepository connections;
 
+    private long connectionId;
+
     @Autowired
     private IdentityProviderRepository identityProviders;
 
@@ -149,7 +152,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     private void connect(String teamId) {
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        connectionId = connections.saveAndFlush(connection).getId();
     }
 
     @Test
@@ -206,7 +209,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         new SlackOptOutDTO("U-UNLINKED", null, OPTED_OUT.plusSeconds(1)));
     }
 
-    /** A choice names no team, and in another team the same Slack user ID can be another person. */
+    /** In another team the same Slack user ID can be another person. */
     @Test
     @WithAdminUser
     void shouldNameNobodyFromAnotherTeamAfterAReconnect() {
@@ -225,10 +228,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         connections.saveAndFlush(first);
         connect("T2");
 
-        assertThat(readOptOuts())
-                .containsExactlyInAnyOrder(
-                        new SlackOptOutDTO("U-FIRST", null, OPTED_OUT),
-                        new SlackOptOutDTO("U-SECOND", null, OPTED_OUT));
+        assertThat(readOptOuts()).isEmpty();
     }
 
     /** Slack can use one channel ID in two teams, so the count needs the workspace and the team. */
@@ -261,8 +261,8 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void optOut(Workspace chosenIn, String slackUserId, boolean optedOut, long later) {
         jdbc.update(
-                "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
-                        + " VALUES (?,?,?,?)",
+                "INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id,"
+                        + " ingestion_opted_out, decided_at) VALUES (?,'T1',?,?,?)",
                 chosenIn.getId(),
                 slackUserId,
                 optedOut,
@@ -355,10 +355,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         Long.toString(stored.getId()),
                         "T1",
                         "C1",
-                        "team-one",
                         ConsentState.ACTIVE,
                         announced,
-                        stored.getCreatedAt()));
+                        stored.getCreatedAt(),
+                        ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
+                                .channel("C1", "team-one")));
     }
 
     @Test
@@ -392,6 +393,65 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
+    void shouldStartFreshOnlyAfterAnAdminErasesAnUnboundChannelWithMessagesFromTwoTeams() {
+        ensureAdminMembership(workspace);
+        long ws = workspace.getId();
+        String id = "C0123456789";
+        var legacy = new SlackThreadTestSupport(jdbc);
+        legacy.seedChannel(ws, "T1", id, "ACTIVE");
+        legacy.seedMessage(ws, "T1", id, "1700000000.000001", null, "Old root");
+        legacy.seedMessage(ws, "T2", id, "1700000001.000001", null, "Unrelated message");
+        legacy.seedThread(ws, id, "1700000000.000001", "1700000000.000001", 1, "{}");
+        var old = channel(id);
+        assertThat(old.getConnectionId()).isNull();
+        postRegistration(id).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVE);
+
+        patchConsent(id, ConsentState.REVOKED, null).expectStatus().isOk().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.REVOKED);
+        assertThat(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(ws, id))
+                .isEmpty();
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000000.000001"))
+                .isFalse();
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000001.000001"))
+                .isFalse();
+
+        var added = register(id, HttpStatus.OK);
+        var fresh = channel(id);
+        assertThat(fresh.getId()).isNotEqualTo(old.getId());
+        assertThat(fresh.getSlackTeamId()).isEqualTo("T1");
+        assertThat(fresh.getConnectionId()).isEqualTo(connectionId);
+        assertThat(fresh.getConsentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(fresh.getConsentAnnouncementId()).isNull();
+        assertThat(fresh.getIngestAfter()).isNull();
+        assertThat(fresh.getChannelName()).isNull();
+        assertThat(register(id, HttpStatus.OK)).isEqualTo(added);
+        assertThat(consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(ws, id))
+                .extracting(event -> event.getToState())
+                .containsExactly(ConsentState.REVOKED, ConsentState.PENDING);
+        patchConsent(id, ConsentState.ACTIVE, null).expectStatus().isOk().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVATING);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseToReplaceAnUnboundMonitorWithResidualDataOrAnotherTeam() {
+        ensureAdminMembership(workspace);
+        long ws = workspace.getId();
+        var legacy = new SlackThreadTestSupport(jdbc);
+        legacy.seedChannel(ws, "T2", "C00000001", "REVOKED");
+        legacy.seedChannel(ws, "T1", "C00000002", "REVOKED");
+        legacy.seedMessage(ws, "T2", "C00000002", "1700000000.000001", null, "Old message");
+        legacy.seedChannel(ws, "T1", "C00000003", "REVOKED");
+        legacy.seedThread(ws, "C00000003", "1700000000.000001", "1700000000.000001", 1, "{}");
+        for (String id : List.of("C00000001", "C00000002", "C00000003")) {
+            postRegistration(id).expectStatus().isNotFound().expectBody(Void.class);
+            assertThat(channel(id).getConnectionId()).isNull();
+        }
+    }
+
+    @Test
+    @WithAdminUser
     void shouldPutAChannelOnTheListOnceUnderItsNameInSlack() {
         ensureAdminMembership(workspace);
         String channelId = "C0123456789";
@@ -408,10 +468,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         Long.toString(stored.getId()),
                         "T1",
                         channelId,
-                        "team-one",
                         ConsentState.PENDING,
                         null,
-                        stored.getCreatedAt()));
+                        stored.getCreatedAt(),
+                        ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
+                                .channel(channelId, "team-one")));
         assertThat(register(channelId, HttpStatus.OK)).isEqualTo(created);
         assertThat(consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(
                         workspace.getId(), channelId))
@@ -593,14 +654,18 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .exchange();
     }
 
-    private @Nullable SlackMonitoredChannelDTO register(String channelId, HttpStatus expected) {
+    private WebTestClient.ResponseSpec postRegistration(String channelId) {
         return webTestClient
                 .post()
                 .uri("/workspaces/{slug}/slack/channels", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("slackChannelId", channelId))
-                .exchange()
+                .exchange();
+    }
+
+    private @Nullable SlackMonitoredChannelDTO register(String channelId, HttpStatus expected) {
+        return postRegistration(channelId)
                 .expectStatus()
                 .isEqualTo(expected)
                 .expectBody(SlackMonitoredChannelDTO.class)
@@ -627,6 +692,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId("T1");
+        if (workspaceId == workspace.getId()) channel.setConnectionId(connectionId);
         channel.setSlackChannelId(channelId);
         channel.setConsentState(state);
         channel.setConsentAnnouncedAt(announcedAt);
@@ -636,6 +702,8 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private long seedThread(long workspaceId, String channelId, String threadTs) {
         SlackThread thread = new SlackThread();
+        thread.setSlackTeamId("T1");
+        if (workspaceId == workspace.getId()) thread.setConnectionId(connectionId);
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);

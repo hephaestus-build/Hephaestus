@@ -1,11 +1,49 @@
 import type {
 	AccountRef,
+	ItemRef,
 	FeedbackSettings,
 	ReviewSettings,
 	PracticeSettings,
 	ReviewBatch,
 	ReviewSchedule,
+	WorkOption,
 } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { exampleReference } from "@/stories/integrations/test-data";
+
+export const documentOption = {
+	provider: "OUTLINE",
+	kind: ITEM_KIND.document,
+	group: "Documents",
+	name: { one: "document", many: "documents" },
+	part: { one: "section", many: "sections" },
+	roles: ["AUTHOR"],
+	events: [{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" }],
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
+export const boardOption = {
+	provider: "FIGMA",
+	kind: ITEM_KIND.board,
+	group: "Boards",
+	name: { one: "board", many: "boards" },
+	part: { one: "section", many: "sections" },
+	roles: [],
+	events: [],
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
+export function repository(id: string, path: string, provider: string, host?: string) {
+	return {
+		id,
+		kind: ITEM_KIND.repository,
+		reference: exampleReference({ id, path, provider, host, kind: ITEM_KIND.repository }),
+	} satisfies ItemRef;
+}
 
 export function reviewSettings(overrides: Partial<ReviewSettings> = {}): ReviewSettings {
 	return {
@@ -47,7 +85,17 @@ export const adaAccount: AccountRef = {
 	id: "7",
 	status: "ACTIVE",
 	displayName: "Ada Lovelace",
-	identities: [{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" }],
+	identities: [
+		{
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "7",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+	],
 };
 
 // Prop fixtures bypass response transformation and therefore supply Dates directly.

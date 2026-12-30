@@ -1,5 +1,8 @@
-import { ChevronsUpDownIcon, LockIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { channelState } from "@/integrations/slack/components/states";
+import { channelInfo, SlackChannel } from "@/integrations/slack/items/thread/Channel";
+import { ChannelName } from "@/integrations/slack/items/thread/ChannelName";
 
 import { cn } from "cn";
 import type { SlackChannelCandidate } from "@/api/types.gen";
@@ -39,10 +42,14 @@ export function SlackChannelSelect({
 }: SlackChannelSelectProps) {
 	const selected = candidates.find((candidate) => candidate.slackChannelId === selectedChannelId);
 	const selectedLabel = selected?.channelName ?? selectedChannelName;
-
 	let triggerLabel: ReactNode;
 	if (hasText(selectedLabel)) {
-		triggerLabel = <span className="truncate">#{selectedLabel}</span>;
+		triggerLabel = (
+			<ChannelName
+				channel={selected ? channelInfo(selected) : { name: selectedLabel }}
+				register="compact"
+			/>
+		);
 	} else if (hasText(selectedChannelId)) {
 		triggerLabel = (
 			<span className="truncate text-muted-foreground">
@@ -104,12 +111,13 @@ export function SlackChannelSelect({
 							>
 								<div className="min-w-0 flex-1">
 									<div className="flex flex-wrap items-center gap-2">
-										<span className="truncate font-medium">#{candidate.channelName}</span>
-										{candidate.privateChannel === true && (
-											<LockIcon className="size-3.5" role="img" aria-label="Private" />
-										)}
+										<SlackChannel channel={channelInfo(candidate)} register="compact" />
 										{renderBadges?.(candidate)}
-										{hasText(disabledReason) && <Badge variant="outline">{disabledReason}</Badge>}
+										{hasText(disabledReason) &&
+											!(
+												candidate.archived === true &&
+												disabledReason === channelState.archived.label
+											) && <Badge variant="outline">{disabledReason}</Badge>}
 									</div>
 									<div className="font-mono text-xs text-muted-foreground">
 										{candidate.slackChannelId}

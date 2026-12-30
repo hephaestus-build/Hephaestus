@@ -1,6 +1,16 @@
-import type { WorkSource, ConnectionSyncStatus, FeedbackModeRollup } from "@/api/types.gen";
+import type {
+	WorkSource,
+	IntegrationCatalogEntry,
+	ScopeWords,
+	ConnectionSyncStatus,
+	FeedbackModeRollup,
+} from "@/api/types.gen";
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
+import { refKey } from "@/integrations/items/ladder";
+import { count } from "@/integrations/items/sentence";
+import { workSourceSettings } from "@/integrations/setup";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
@@ -13,26 +23,26 @@ interface Unknown {
 	status: "unknown";
 }
 
-export type RepositoriesFact =
+export type SyncFact =
 	| Unknown
 	| { status: "empty" }
 	| { status: "syncing"; percent?: number }
 	/** Connected and never synced, with no sync running now. */
 	| { status: "waiting" }
-	| { status: "synced"; repositories: number };
+	| { status: "synced"; total: number };
 
 /**
- * The repositories fact, claimed only as far as the server's sync status proves it. "Synced" needs
- * every repository synced and none failing; a successful job alone does not prove it, since it can
- * finish with warnings or predate a repository added later.
+ * The progress of a connection, claimed only as far as the server's sync status proves it. "Synced" needs
+ * every resource synced and none failing; a successful job alone does not prove it, since it can
+ * finish with warnings or predate a resource added later.
  */
-export function repositoriesFact(status: ConnectionSyncStatus | undefined): RepositoriesFact {
+export function syncFact(status: ConnectionSyncStatus | undefined): SyncFact {
 	if (status === undefined) {
 		return { status: "unknown" };
 	}
 	const { total, pending, errored } = status.resourceCounts;
 	if (total > 0 && pending === 0 && errored === 0) {
-		return { status: "synced", repositories: total };
+		return { status: "synced", total };
 	}
 	if (status.activeJob?.status === "RUNNING") {
 		return { status: "syncing", percent: status.backfill?.percent };
@@ -40,7 +50,7 @@ export function repositoriesFact(status: ConnectionSyncStatus | undefined): Repo
 	if (status.activeJob?.status === "PENDING" || status.lastSuccessfulSyncAt === undefined) {
 		return { status: "waiting" };
 	}
-	// A sync finished and found nothing to sync. Pending or failing repositories after an earlier
+	// A sync finished and found nothing to sync. Pending or failing resources after an earlier
 	// sync cannot be judged from the counts alone.
 	return total === 0 ? { status: "empty" } : { status: "unknown" };
 }
@@ -61,8 +71,7 @@ export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
-	sources?: WorkSource[];
-	repositories: RepositoriesFact;
+	sources?: SetupSource[];
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
 	reviewModel: ReviewModelFact;
@@ -70,10 +79,11 @@ export interface WorkspaceSetupFacts {
 	firstReview: FirstReviewFact;
 }
 
-export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts | "channels" | "collections" | "boards";
+export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts;
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;
+	reference?: WorkSource["reference"];
 	title: string;
 	status: WorkspaceSetupStatus;
 	/** The fact in a sentence or two, such as "Syncing · 40%. Work appears after the first sync." */
@@ -91,45 +101,49 @@ function row(
 	return { id, title, status, summary };
 }
 
-function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
-	const title = "Repositories";
-	switch (fact.status) {
-		case "unknown": {
-			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
+interface SetupSource extends WorkSource {
+	scope?: ScopeWords;
+	progress?: SyncFact;
+}
+
+function sourceKey({ reference }: Pick<WorkSource, "reference">) {
+	return isAvailableReference(reference) ? refKey(reference) : undefined;
+}
+
+/** The summary has one progress read. Never choose between multiple eligible connections. */
+export function progressConnection(sources?: WorkSource[], catalog?: IntegrationCatalogEntry[]) {
+	const keys = new Set(sources?.filter((source) => source.active).map(sourceKey));
+	const matches = catalog?.filter(
+		(entry) =>
+			entry.connectionState === "ACTIVE" &&
+			isAvailableReference(entry.reference) &&
+			workSourceSettings(entry.reference.origin.provider).syncProgress === true &&
+			keys.has(refKey(entry.reference)),
+	);
+	return matches?.length === 1 ? matches[0]?.connectionId : undefined;
+}
+
+export function setupSources(
+	sources?: WorkSource[],
+	catalog?: IntegrationCatalogEntry[],
+	status?: ConnectionSyncStatus,
+): SetupSource[] | undefined {
+	const entries = new Map(catalog?.map((entry) => [sourceKey(entry), entry]));
+	return sources?.map((source) => {
+		const key = sourceKey(source);
+		if (key === undefined) {
+			return source;
 		}
-		case "empty": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				"Connected. Add a repository to start syncing work.",
-			);
-		}
-		case "waiting": {
-			return row(
-				"repositories",
-				title,
-				"in-progress",
-				"Waiting for the first sync. Work appears when it finishes.",
-			);
-		}
-		case "syncing": {
-			return row(
-				"repositories",
-				title,
-				"in-progress",
-				`${fact.percent === undefined ? "Syncing" : `Syncing · ${fact.percent}%`}. Work appears after the first sync.`,
-			);
-		}
-		case "synced": {
-			return row(
-				"repositories",
-				title,
-				"done",
-				`${fact.repositories} ${fact.repositories === 1 ? "repository" : "repositories"} synced.`,
-			);
-		}
-	}
+		const entry = entries.get(key);
+		const matches =
+			status !== undefined &&
+			entry !== undefined &&
+			entry.connectionId === status.connectionId &&
+			entry.connectionState === "ACTIVE" &&
+			status.connectionState === "ACTIVE" &&
+			sourceKey(status) === key;
+		return { ...source, scope: entry?.scope, progress: matches ? syncFact(status) : undefined };
+	});
 }
 
 function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
@@ -214,7 +228,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],
 	];
-	const used = counts.filter(([, count]) => count > 0);
+	const used = counts.filter(([, total]) => total > 0);
 	let summary: string;
 	if (used.length <= 1) {
 		// With no practice yet, the workspace default is what the first practices get.
@@ -226,8 +240,8 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 		}
 	} else {
 		const parts = used.map(
-			([mode, count]) =>
-				`${FEEDBACK_MODE_LABELS[mode].toLowerCase()} for ${count} ${count === 1 ? "practice" : "practices"}`,
+			([mode, total]) =>
+				`${FEEDBACK_MODE_LABELS[mode].toLowerCase()} for ${total} ${total === 1 ? "practice" : "practices"}`,
 		);
 		const list = andList.format(parts);
 		summary = `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
@@ -280,39 +294,42 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 	}
 }
 
-function sourceRows({ sources, repositories }: WorkspaceSetupFacts): WorkspaceSetupRow[] {
+function sourceRows({ sources }: WorkspaceSetupFacts): WorkspaceSetupRow[] {
 	if (sources === undefined) {
-		return [repositoriesRow(repositories)];
+		return [row("sources", "Work sources", "unknown", UNKNOWN_SUMMARY)];
 	}
 	if (sources.length === 0) {
 		return [{ id: "sources", title: "Work sources", ...workSourceSetup() }];
 	}
+	const peers = sources.map(({ reference }) => reference);
 	return sources.map((source): WorkspaceSetupRow => {
-		const state = workSourceSetup(source);
-		switch (source.provider) {
-			case "SLACK": {
-				return { id: "channels", title: "Slack channels", ...state };
-			}
-			case "OUTLINE": {
-				return { id: "collections", title: "Outline collections", ...state };
-			}
-			case "FIGMA": {
-				return { id: "boards", title: "FigJam boards", ...state };
-			}
-			case "GITHUB":
-			case "GITLAB": {
-				if (source.ready && !source.failed && repositories.status === "synced") {
-					return repositoriesRow(repositories);
-				}
-				if (state.status === "in-progress" && repositories.status === "syncing") {
-					return repositoriesRow(repositories);
-				}
-				return { id: "repositories", title: "Repositories", ...state };
-			}
-			default: {
-				return { id: "sources", title: "Work sources", ...state };
-			}
+		const { reference, progress } = source;
+		if (!isVisibleReference(reference)) {
+			return { id: "sources", title: "Unavailable connection", ...workSourceSetup(source) };
 		}
+		const { scope } = workSourceSettings(reference.origin.provider, source.scope);
+		const { status, summary } = workSourceSetup(source, peers, scope);
+		const result = {
+			id: "sources",
+			reference,
+			title: scope?.many ?? "",
+			status,
+			summary,
+		} satisfies WorkspaceSetupRow;
+		if (status === "done" && progress?.status === "synced" && scope) {
+			result.summary = `${count(progress.total, scope)} synced.`;
+		}
+		if (status === "in-progress" && progress?.status === "waiting") {
+			result.summary = "Waiting for the first sync. Work appears when it finishes.";
+		}
+		if (
+			status === "in-progress" &&
+			progress?.status === "syncing" &&
+			progress.percent !== undefined
+		) {
+			result.summary = `Syncing · ${progress.percent}%. Work appears after the first sync.`;
+		}
+		return result;
 	});
 }
 

@@ -4,6 +4,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
+import { connectedWork, guidanceFor } from "@/integrations/guidance";
 
 const faqItems = [
 	{
@@ -29,7 +30,7 @@ const faqItems = [
 	{
 		key: "feedback-location",
 		q: "Where does feedback appear?",
-		a: "It can appear on the work itself, on your Practices page, or in a conversation with Hephaestus. A copy on the work appears only while a workspace admin keeps Post on the work on. Admins choose which repositories are connected. Ask about your own work in the app. In Slack, you can ask about your team’s practices.",
+		a: `It can appear on the work itself, on your Practices page, or in a conversation with Hephaestus. A copy on the work appears only while a workspace admin keeps Post on the work on. Workspace admins choose which ${connectedWork} to connect. Ask about your own work in the app. ${guidanceFor("teamQuestions")}`,
 	},
 	{
 		key: "who-sees-feedback",
@@ -39,12 +40,12 @@ const faqItems = [
 	{
 		key: "conversation",
 		q: "What can I ask Hephaestus?",
-		a: "Try “What could go wrong if we release today?” or “Play a customer in a hurry so I can practice explaining the delay.” You can also ask why a suggestion matters or add context Hephaestus missed. Hephaestus draws on your recent project activity, the feedback you have received, and selected Outline documents. Hephaestus can use new messages in monitored Slack channels, and you can turn off use of your channel messages. Hephaestus answers when your workspace has a model that fits your AI choice.",
+		a: `Try “What could go wrong if we release today?” or “Play a customer in a hurry so I can practice explaining the delay.” You can also ask why a suggestion matters or add context Hephaestus missed. Hephaestus draws on your recent project activity and feedback. ${guidanceFor("answerContext")} ${guidanceFor("privacy")} Hephaestus answers when your workspace has a model that fits your AI choice.`,
 	},
 	{
 		key: "project-data",
 		q: "What project data can Hephaestus use?",
-		a: "Workspace admins choose which repositories, Slack channels, and Outline collections to connect. Each member chooses which AI may answer their questions to Hephaestus: In-house, Cloud or No AI. The choice applies in every workspace. Hephaestus does not review the work of a member who chose No AI. You can turn off use of your Slack channel messages. Check the privacy information published by your instance operator for provider terms.",
+		a: `Workspace admins choose which ${connectedWork} to connect. Each member chooses which AI may answer their questions to Hephaestus: In-house, Cloud or No AI. The choice applies in every workspace. Hephaestus does not review the work of a member who chose No AI. ${guidanceFor("privacy")} ${guidanceFor("submittedWork")} Check the privacy information published by your instance operator for provider terms.`,
 	},
 	{
 		key: "ai-limitations",

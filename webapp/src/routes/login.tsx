@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { loginProvider } from "@/integrations/login";
 
 import { LoginPage } from "@/areas/accounts/auth/LoginPage";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -52,7 +53,9 @@ function LoginRoute() {
 			? {
 					...providers,
 					providers: [...providers.providers].sort(
-						(a, b) => Number(b.providerType === "FIGMA") - Number(a.providerType === "FIGMA"),
+						(a, b) =>
+							loginProvider(b.providerType).pairingPriority -
+							loginProvider(a.providerType).pairingPriority,
 					),
 				}
 			: providers;

@@ -157,7 +157,9 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
         service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
-        lenient().when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
+        lenient()
+                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
                 .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
@@ -1149,7 +1151,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldSweepNothingWithoutAnActiveConnection() {
-            when(repositorySources.providerId(SCOPE_ID)).thenReturn(Optional.empty());
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                    .thenReturn(Optional.empty());
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
 

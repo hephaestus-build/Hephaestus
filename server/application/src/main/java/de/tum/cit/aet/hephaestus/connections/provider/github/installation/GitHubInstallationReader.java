@@ -36,9 +36,10 @@ public class GitHubInstallationReader {
             long accountId,
             String login,
             GitHubAccountType kind,
-            @Nullable String avatarUrl) {
+            @Nullable String avatarUrl,
+            @Nullable String managementUrl) {
         public InstallationData data() {
-            return new InstallationData(id, accountId, login, kind, avatarUrl, List.of());
+            return new InstallationData(id, accountId, login, kind, avatarUrl, List.of(), managementUrl);
         }
     }
 
@@ -74,7 +75,7 @@ public class GitHubInstallationReader {
                     HttpStatus.CONFLICT,
                     "Hephaestus supports installations on a GitHub user or organization account only.");
         }
-        return new Installation(installationId, account.id(), login, kind, account.avatarUrl());
+        return new Installation(installationId, account.id(), login, kind, account.avatarUrl(), installation.htmlUrl());
     }
 
     /** GitHub's {@code target_type}: {@code User} or {@code Organization}. An enterprise installation has neither. */

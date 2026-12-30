@@ -286,12 +286,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.repository' AND source_id = ?",
                 holder.getId(),
                 repository);
-        long item = number(
-                "INSERT INTO item(workspace_id, kind, parent_id, source_id, created_at) VALUES (?, 'scm.issue', ?, ?, now())"
-                        + " RETURNING id",
-                holder.getId(),
-                parent,
-                issueId);
+        long item = number("""
+                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, connection_id, source_tool, 'scm.issue', id, ?, now()
+                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
+                """, issueId, holder.getId(), parent);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
                         + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
@@ -300,12 +299,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 holder.getId(),
                 item);
         jdbc.update(
-                "INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, repository_id, ingested_at)"
-                        + " VALUES (?, ?, 'ISSUE_CREATED', now(), ?, ?, now())",
-                UUID.randomUUID(),
-                "issue:" + issueId + ":" + holder.getId(),
-                holder.getId(),
-                repository);
+                """
+                INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, connection_id, repository_id, ingested_at)
+                SELECT ?, ?, 'ISSUE_CREATED', now(), workspace_id, connection_id, ?, now()
+                FROM item WHERE workspace_id = ? AND id = ?
+                """, UUID.randomUUID(), "issue:" + issueId + ":" + holder.getId(), repository, holder.getId(), item);
         return item;
     }
 
@@ -348,9 +346,20 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldFindEveryWorkspaceThatMonitorsARepositoryInOneRead() {
         Workspace elsewhere = workspaces.save(WorkspaceTestFixtures.activeWorkspace("monitors-another-repository"));
+        WorkspaceTestFixtures.connectGitHubApp(connections, elsewhere, 7716L);
         monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(elsewhere, PUBLIC, PUBLIC_ID));
 
-        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(PRIVATE_ID));
+        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("other-server"),
+                "https://gitlab.example.org");
+        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
+        long providerId = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .map(IdentityProvider::getId)
+                .orElseThrow();
+        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(providerId, PRIVATE_ID));
 
         assertThat(found.value())
                 .isEqualTo(Stream.of(workspace.getId(), otherWorkspace.getId())
@@ -573,7 +582,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         PRIVATE_ID,
                         PRIVATE))
                 .isOne();
-        var synced = syncTargets.getSyncTargetsForScope(workspace.getId()).stream()
+        var synced = syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB).stream()
                 .map(target -> target.nativeId())
                 .toList();
         assertThat(synced).contains(PUBLIC_ID).doesNotContain(PRIVATE_ID);
@@ -639,11 +648,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        long below = number(
-                "INSERT INTO item(workspace_id, kind, parent_id, path, created_at) VALUES (?, 'scm.file', ?,"
-                        + " 'README.md', now()) RETURNING id",
-                workspace.getId(),
-                item);
+        long below = number("""
+                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, path, created_at)
+                SELECT workspace_id, connection_id, source_tool, 'scm.file', id, 'README.md', now()
+                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
+                """, workspace.getId(), item);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
                         + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK',"
@@ -812,8 +821,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
 
         long providerId = Objects.requireNonNull(provider.getId());
-        var read =
-                syncTargets.beginRepositoryReads(workspace.getId(), providerId).forRepository(PRIVATE_ID);
+        var read = syncTargets
+                .beginRepositoryReads(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
+                .forRepository(PRIVATE_ID);
         assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
                 .isEmpty();
         assertThat(number(
@@ -849,7 +859,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var team = syncedWorkspaces
                 .findTeam(Objects.requireNonNull(workspace.getId()))
                 .orElseThrow();
-        assertThatThrownBy(() -> manualMonitors.add(team, PRIVATE))
+        assertThatThrownBy(() -> manualMonitors.add(team, WorkspaceTestFixtures.sourceId(team.id()), PRIVATE))
                 .isInstanceOfSatisfying(RepositoryExcludedFromWorkspacesException.class, refused -> {
                     assertThat(refused.getBody().getDetail()).contains("out of workspaces");
                     assertThat(refused.getBody().getDetail()).doesNotContainIgnoringCase("feedback");
@@ -863,9 +873,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var manual = manualWorkspace();
         doReturn(Optional.of(new RepositoryIdentity(PRIVATE_ID, "acme/renamed")))
                 .when(githubIdentities)
-                .resolve(manual.id(), "acme/renamed");
+                .resolve(eq(manual.id()), any(), eq("acme/renamed"));
 
-        assertThatThrownBy(() -> manualMonitors.add(manual, "acme/renamed"))
+        assertThatThrownBy(
+                        () -> manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), "acme/renamed"))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
@@ -887,9 +898,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                     return Optional.of(new RepositoryIdentity(PRIVATE_ID, PRIVATE));
                 })
                 .when(githubIdentities)
-                .resolve(manual.id(), PRIVATE);
+                .resolve(eq(manual.id()), any(), eq(PRIVATE));
 
-        assertThatThrownBy(() -> manualMonitors.add(manual, PRIVATE))
+        assertThatThrownBy(() -> manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), PRIVATE))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
@@ -989,7 +1000,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         save(PRIVATE);
 
-        assertThat(syncTargets.getSyncTargetsForScope(gitLab.getId())).isNotEmpty();
+        assertThat(syncTargets.getSyncTargetsForScope(gitLab.getId(), IntegrationKind.GITLAB))
+                .isNotEmpty();
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
                 .isEqualTo(1);
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);

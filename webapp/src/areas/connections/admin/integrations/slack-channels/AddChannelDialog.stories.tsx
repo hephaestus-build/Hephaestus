@@ -63,16 +63,16 @@ export const WithCandidates = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("combobox", { name: /^channel$/iu }));
 
-		await expect(await screen.findByRole("option", { name: /#team-archive/iu })).toHaveAttribute(
+		await expect(await screen.findByRole("option", { name: /team-archive/iu })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
-		await expect(await screen.findByRole("option", { name: /#team-listed/iu })).toHaveAttribute(
+		await expect(await screen.findByRole("option", { name: /team-listed/iu })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
 
-		await userEvent.click(screen.getByRole("option", { name: /#general/iu }));
+		await userEvent.click(screen.getByRole("option", { name: /general/iu }));
 		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
 
 		await expect(args.onSubmit).toHaveBeenCalledWith({

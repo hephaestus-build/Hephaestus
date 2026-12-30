@@ -22,7 +22,14 @@ class SlackSyncWrites {
 
     boolean stillActive(SlackMonitoredChannel channel) {
         Instant since = channel.getIngestAfter();
-        return since != null && repository.existsActivePeriod(channel.getWorkspaceId(), channel.getId(), since);
+        return since != null
+                && channel.getConnectionId() != null
+                && repository.existsActivePeriod(
+                        channel.getWorkspaceId(),
+                        channel.getId(),
+                        channel.getConnectionId(),
+                        channel.getSlackTeamId(),
+                        since);
     }
 
     /** A reply for a different channel or monitoring period no longer applies. */
@@ -43,6 +50,8 @@ class SlackSyncWrites {
         writeCheck.checkWithConnection();
         var current = channels.hold(workspaceId, channel.getSlackChannelId()).orElseThrow(Changed::new);
         if (!current.getId().equals(channel.getId())
+                || !Objects.equals(current.getConnectionId(), channel.getConnectionId())
+                || !current.getSlackTeamId().equals(channel.getSlackTeamId())
                 || current.getConsentState() != channel.getConsentState()
                 || !Objects.equals(current.getIngestAfter(), channel.getIngestAfter())) throw new Changed();
     }

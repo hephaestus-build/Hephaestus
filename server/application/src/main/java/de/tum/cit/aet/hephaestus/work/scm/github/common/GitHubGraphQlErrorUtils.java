@@ -32,6 +32,16 @@ public final class GitHubGraphQlErrorUtils {
      */
     public static final String ERROR_TYPE_NOT_FOUND = "NOT_FOUND";
 
+    /** A refusal of this pull request, distinct from a throttle or loss of repository access. */
+    public static boolean isPullRequestRefused(@Nullable ClientGraphQlResponse response) {
+        if (response == null || detectTransientError(response) != null) return false;
+        var errors = response.getErrors();
+        if (errors.size() != 1 || !errors.getFirst().getParsedPath().equals(List.of("repository", "pullRequest")))
+            return false;
+        String type = errorType(response, 0);
+        return "NOT_FOUND".equals(type) || "FORBIDDEN".equals(type);
+    }
+
     /** Whether a single-repository query refused access to the repository itself. */
     public static boolean isRepositoryAccessRefusal(ClientGraphQlResponse response) {
         if (detectTransientError(response) != null) return false;

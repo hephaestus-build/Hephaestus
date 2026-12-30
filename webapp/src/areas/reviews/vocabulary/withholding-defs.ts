@@ -31,7 +31,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		label: "The work moved on",
 		icon: ArchiveIcon,
 		badgeVariant: "outline",
-		description: "The pull request, issue or document had moved past the point of being told.",
+		description: "The feedback came too late to act on this work.",
 	},
 	RESULT_OUTDATED: {
 		label: "Result out of date",

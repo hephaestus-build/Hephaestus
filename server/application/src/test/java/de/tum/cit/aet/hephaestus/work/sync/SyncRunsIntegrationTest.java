@@ -374,7 +374,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         next.runs.tick();
         assertThat(next.reads).containsExactly(FULL);
-        assertThatThrownBy(() -> SyncRunFence.run(original, hold, this::storePage))
+        assertThatThrownBy(() -> SyncRunFence.run(original, connection.getLifecycleGeneration(), hold, this::storePage))
                 .isInstanceOf(SyncRunLostException.class);
     }
 

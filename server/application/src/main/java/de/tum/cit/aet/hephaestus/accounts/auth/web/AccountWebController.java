@@ -12,8 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyAssurancePolicy;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,9 +26,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
@@ -51,19 +58,19 @@ public class AccountWebController {
     private final AccountService accountService;
     private final ConsentService consentService;
     private final PasskeyAssurancePolicy passkeys;
-    private final GitProviderRegistry gitProviderRegistry;
     private final AccountDeletionAdmission erasure;
+    private final IdentityProviderLookup providers;
 
     public AccountWebController(
             AccountService accountService,
             ConsentService consentService,
-            GitProviderRegistry gitProviderRegistry,
             PasskeyAssurancePolicy passkeys,
-            AccountDeletionAdmission erasure) {
+            AccountDeletionAdmission erasure,
+            IdentityProviderLookup providers) {
+        this.providers = providers;
         this.accountService = accountService;
         this.consentService = consentService;
         this.passkeys = passkeys;
-        this.gitProviderRegistry = gitProviderRegistry;
         this.erasure = erasure;
     }
 
@@ -110,7 +117,8 @@ public class AccountWebController {
             @Nullable String avatarUrl,
             @Nullable Instant lastLoginAt,
             @Nullable Instant linkedAt,
-            @Nullable String linkConfirmation) {}
+            @Nullable String linkConfirmation,
+            @NonNull ProviderReference reference) {}
 
     @GetMapping
     @Operation(summary = "Get the current user", operationId = "getCurrentUser")
@@ -121,11 +129,12 @@ public class AccountWebController {
         Identity primary = identities.stream().findFirst().orElse(null);
         var profile = primary == null
                 ? null
-                : gitProviderRegistry.profiles(List.of(key(primary))).get(key(primary));
+                : accountService.identityProfiles(List.of(primary)).get(primary);
+        var instances = instances(identities);
         List<LinkedProviderDTO> linkedProviders = identities.stream()
-                .map(il -> new LinkedProviderDTO(
-                        gitProviderRegistry.providerTypeName(il.getProviderId()),
-                        gitProviderRegistry.providerServerUrl(il.getProviderId())))
+                .map(identity -> Objects.requireNonNull(instances.get(identity.getProviderId())))
+                .map(provider -> new LinkedProviderDTO(
+                        provider.type().name(), provider.address().orElse(null)))
                 .distinct()
                 .toList();
         return ResponseEntity.ok(new CurrentUserViewDTO(
@@ -137,7 +146,11 @@ public class AccountWebController {
                 profile != null ? profile.login() : null,
                 profile != null ? profile.avatarUrl() : null,
                 profile != null ? profile.profileUrl() : null,
-                primary != null ? gitProviderRegistry.providerTypeName(primary.getProviderId()) : null,
+                primary != null
+                        ? Objects.requireNonNull(instances.get(primary.getProviderId()))
+                                .type()
+                                .name()
+                        : null,
                 primary != null ? primary.getProviderUserKey() : null,
                 linkedProviders,
                 CurrentAccount.roles(),
@@ -150,11 +163,20 @@ public class AccountWebController {
     public ResponseEntity<List<IdentityViewDTO>> identities(HttpServletRequest request, HttpServletResponse response) {
         long accountId = CurrentAccount.requireId();
         var identities = accountService.activeIdentities(accountId);
-        var profiles = gitProviderRegistry.profiles(
-                identities.stream().map(AccountWebController::key).toList());
+        var profiles = accountService.identityProfiles(identities);
         var confirmation = accountService.takeLinkConfirmation(request, response, accountId);
+        var instances = instances(identities);
+        var names = accountService.oidcProviderNames(instances.values().stream()
+                .filter(provider -> provider.type() == IdentityProviderType.OIDC)
+                .flatMap(provider -> provider.address().stream())
+                .toList());
         List<IdentityViewDTO> views = identities.stream()
-                .map(identity -> toView(identity, profiles.get(key(identity)), confirmation))
+                .map(identity -> toView(
+                        identity,
+                        profiles.get(identity),
+                        confirmation,
+                        Objects.requireNonNull(instances.get(identity.getProviderId())),
+                        names))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(views);
     }
@@ -214,17 +236,23 @@ public class AccountWebController {
         };
     }
 
-    private static GitProviderRegistry.IdentityKey key(Identity identity) {
-        return new GitProviderRegistry.IdentityKey(
-                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
+    private Map<Long, IdentityProviderLookup.Provider> instances(List<Identity> identities) {
+        return providers.requireByIds(
+                identities.stream().map(Identity::getProviderId).collect(Collectors.toSet()));
     }
 
-    private IdentityViewDTO toView(
+    private static IdentityViewDTO toView(
             Identity il,
             GitProviderRegistry.@Nullable IdentityProfile profile,
-            AuthIntentCookie.@Nullable Confirmation confirmation) {
-        String providerType = gitProviderRegistry.providerTypeName(il.getProviderId());
-        String displayName = profile != null ? profile.displayName() : accountService.oidcProviderName(il);
+            AuthIntentCookie.@Nullable Confirmation confirmation,
+            IdentityProviderLookup.Provider provider,
+            Map<String, String> issuerNames) {
+        String providerType = provider.type().name();
+        String displayName = profile != null
+                ? profile.displayName()
+                : provider.type() == IdentityProviderType.OIDC
+                        ? provider.address().map(issuerNames::get).orElse(null)
+                        : null;
         return new IdentityViewDTO(
                 il.getId(),
                 providerType,
@@ -235,6 +263,32 @@ public class AccountWebController {
                 profile == null ? null : profile.avatarUrl(),
                 il.getLastLoginAt(),
                 il.getLinkedAt(),
-                confirmation == null ? null : confirmation.forIdentity(il.getId()));
+                confirmation == null ? null : confirmation.forIdentity(il.getId()),
+                identityReference(il, provider, profile, displayName));
+    }
+
+    private static ProviderReference identityReference(
+            Identity identity,
+            IdentityProviderLookup.Provider provider,
+            GitProviderRegistry.@Nullable IdentityProfile profile,
+            @Nullable String displayName) {
+        var type = provider.type();
+        var address = provider.address().orElse(null);
+        if (address == null) return ProviderReference.UNAVAILABLE;
+        var key = "identity:" + provider.id();
+        var id = Long.toString(identity.getId());
+        if (provider.type() == IdentityProviderType.OIDC) {
+            var name = Objects.requireNonNullElse(displayName, type.displayName());
+            var host = ScmOrigin.of(address)
+                    .map(url -> URI.create(url).getRawAuthority())
+                    .orElse(null);
+            return new ProviderReference.Origin(key, provider.type().name(), name, host).person(id, null, name, null);
+        }
+        var origin = ProviderReference.Origin.of(key, type, address);
+        return origin.person(
+                id,
+                profile == null ? null : profile.login(),
+                profile == null ? type.displayName() : profile.displayName(),
+                profile == null ? null : profile.avatarUrl());
     }
 }

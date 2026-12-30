@@ -11,7 +11,6 @@ import { workLogMarkdown } from "./work-log-markdown";
 const copyOf = (completeRepositories: number) =>
 	workLogMarkdown(WORK_LOG, {
 		title: "Activity, 26 September – 24 December 2026",
-		provider: "GITHUB",
 		people: false,
 		timeZone: "Europe/Berlin",
 		coverage: { since: daysBefore(400), completeRepositories, totalRepositories: 4 },
@@ -109,5 +108,15 @@ export const Reflow = meta.story({
 	play: async () => {
 		const panel = await dialog();
 		await expect(panel.getByRole("button", { name: /^Copy/u })).toBeVisible();
+	},
+});
+
+export const CodeOnly = meta.story({
+	args: { codeOnly: true },
+	play: async ({ args, userEvent }) => {
+		const panel = await screen.findByRole("dialog", { name: "Copy as text" });
+		await expect(panel).toHaveAccessibleDescription(/only activity from source control/u);
+		await userEvent.click(within(panel).getByRole("button", { name: /^Copy \d+ items/u }));
+		await expect(args.onCopy).toHaveBeenCalledWith(complete);
 	},
 });

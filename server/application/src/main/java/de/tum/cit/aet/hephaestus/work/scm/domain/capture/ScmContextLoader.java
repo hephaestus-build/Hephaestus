@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
@@ -22,13 +23,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -57,15 +57,14 @@ public class ScmContextLoader implements ContextLoader {
     static final String NONE_CONFIRMED = "No repository can be loaded now: access to this workspace's repositories is"
             + " not confirmed for this developer. The workspace does have repositories.";
 
-    private static final Pattern REVIEW_REF = Pattern.compile("(pull|merge-request)/[1-9][0-9]{0,8}");
-
-    private final RepositoryCheckouts checkouts;
+    private final ScmRepositoryCheckouts checkouts;
     private final ReviewRepositoryPreparer preparer;
     private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
     private final PullRequestRepository pullRequests;
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository authoredWork;
     private final RepositoryReadAccess access;
+    private final IntegrationManifestRegistry manifests;
 
     /** Repositories the situation names, and authored pull requests it looks at to rank them. */
     static final int SITUATION_REPOSITORIES = 5;
@@ -80,15 +79,15 @@ public class ScmContextLoader implements ContextLoader {
      * the changed files against the merge base, at most 40 of them.
      */
     static final String REVIEW_SUMMARY = """
-            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
-            b=$(git merge-base HEAD "refs/heads/$1" 2>/dev/null) || exit 0
-            echo "Merge base with $1: $(git rev-parse --short=12 "$b")"
-            echo "Last commits of the head:"
-            git log -5 --format='%h %s' HEAD
-            echo "Changed files against the merge base (git diff --stat $(git rev-parse --short=12 "$b") HEAD):"
-            git diff --stat=120 "$b" HEAD | awk '{ if (NR > 1 && NR - 1 <= 40) print prev; prev = $0 }
-              END { if (NR - 1 > 40) print "… " NR - 1 - 40 " more files"; if (NR > 0) print prev }'
-            """;
+        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
+        b=$(git merge-base HEAD "refs/heads/$1" 2>/dev/null) || exit 0
+        echo "Merge base with $1: $(git rev-parse --short=12 "$b")"
+        echo "Last commits of the head:"
+        git log -5 --format='%h %s' HEAD
+        echo "Changed files against the merge base (git diff --stat $(git rev-parse --short=12 "$b") HEAD):"
+        git diff --stat=120 "$b" HEAD | awk '{ if (NR > 1 && NR - 1 <= 40) print prev; prev = $0 }
+          END { if (NR - 1 > 40) print "… " NR - 1 - 40 " more files"; if (NR > 0) print prev }'
+        """;
 
     @Override
     public String prefix() {
@@ -97,38 +96,32 @@ public class ScmContextLoader implements ContextLoader {
 
     @Override
     public String index(long workspaceId, long accountId) {
-        var projects = preparer.permittedRepositories(workspaceId).orElse(null);
-        if (projects == null) return "";
-        var host = hostOf(projects.serverUrl());
-        var permitted = permitted(workspaceId, projects);
-        if (host.isEmpty() || permitted.isEmpty() || !checkouts.enabled()) {
-            return "";
-        }
-        List<CheckoutRepository> visible = readable(workspaceId, accountId, permitted);
+        var permitted = permitted(workspaceId);
+        if (permitted.isEmpty() || !checkouts.enabled()) return "";
+        var visible = readable(workspaceId, accountId, permitted);
         if (visible.isEmpty()) {
             return "## repos/\n\n" + NONE_CONFIRMED + "\n";
         }
-        String review = review(projects.kind());
         StringBuilder section = new StringBuilder("## repos/\n\n")
                 .append("Repositories that `load_context` loads here, with their Git history. ")
                 .append(CONFIRMED_ONLY)
                 .append(" A load without a ref")
                 .append(" takes the default branch. Add `@<branch>`, `@<commit sha>`");
-        if (review != null) {
-            section.append(" or `@").append(review).append("/<number>`");
-        }
+        visible.stream()
+                .map(CheckoutRepository::kind)
+                .distinct()
+                .flatMap(kind -> ScmManifest.find(manifests, kind).stream())
+                .forEach(manifest ->
+                        section.append(" or `@").append(manifest.reviewPrefix()).append("/<number>`"));
         section.append(" for another version. Then read and search the files, and use `git log`, `git show`,")
                 .append(" `git diff` and `git blame` in the repository's directory.\n\n");
         visible.stream()
                 .sorted(Comparator.comparing(CheckoutRepository::path))
                 .limit(LISTED_REPOSITORIES)
                 .forEach(repository -> {
-                    section.append("- `")
-                            .append(RepositoryLoadPath.PREFIX)
-                            .append(host.get())
-                            .append('/')
-                            .append(repository.path())
-                            .append('`');
+                    var manifest =
+                            ScmManifest.find(manifests, repository.kind()).orElse(null);
+                    section.append("- `").append(folder(repository)).append('`');
                     String defaultBranch = repository.defaultBranch();
                     if (defaultBranch != null) {
                         section.append(", default branch `")
@@ -137,11 +130,10 @@ public class ScmContextLoader implements ContextLoader {
                     }
                     List<Integer> open = pullRequests.findNumbersByRepositoryIdAndState(
                             repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
-                    if (!open.isEmpty() && review != null) {
+                    if (!open.isEmpty() && manifest != null) {
                         section.append(", open: ")
                                 .append(open.stream()
-                                        .map(number ->
-                                                ScmItemAccess.nativeNumber(projects.kind(), "pull request", number))
+                                        .map(number -> manifest.nativeNumber(ScmItemEvents.PULL_REQUEST, number))
                                         .collect(Collectors.joining(", ")));
                     }
                     section.append('\n');
@@ -162,51 +154,45 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     @Transactional(readOnly = true)
     public String situation(long workspaceId, long accountId) {
-        var projects = preparer.permittedRepositories(workspaceId).orElse(null);
-        if (projects == null) return "";
-        var host = hostOf(projects.serverUrl());
-        var visible = readable(workspaceId, accountId, permitted(workspaceId, projects));
-        if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
-            return "";
-        }
-        String review = review(projects.kind());
-        Map<String, CheckoutRepository> byName = new LinkedHashMap<>();
+        var visible = readable(workspaceId, accountId, permitted(workspaceId));
+        if (visible.isEmpty() || !checkouts.enabled()) return "";
+        Map<Long, CheckoutRepository> byId = new LinkedHashMap<>();
         visible.stream()
-                .sorted(Comparator.comparing(CheckoutRepository::path))
-                .forEach(repository -> byName.put(repository.path(), repository));
-        Map<String, List<Integer>> open = new LinkedHashMap<>();
-        work.actors(workspaceId, accountId)
-                .filter(actors -> !actors.userIds().isEmpty())
-                .map(actors -> authoredWork.findRecentAuthoredPullRequests(
-                        workspaceId, actors.providerId(), actors.userIds(), PageRequest.of(0, SITUATION_AUTHORED)))
-                .orElse(List.of())
+                .sorted(Comparator.comparing(ScmContextLoader::folder))
+                .forEach(repository -> byId.put(repository.id(), repository));
+        Map<Long, List<Integer>> open = new LinkedHashMap<>();
+        ScmConversationWorkQuery.recent(
+                        work.actors(workspaceId, accountId),
+                        SITUATION_AUTHORED,
+                        actors -> authoredWork.findRecentAuthoredPullRequests(
+                                workspaceId,
+                                actors.providerId(),
+                                actors.userIds(),
+                                PageRequest.of(0, SITUATION_AUTHORED)),
+                        ScmConversationWorkQuery::lastUpdated)
                 .forEach(pullRequest -> {
                     var repository = pullRequest.getRepository();
-                    if (repository == null || !byName.containsKey(repository.getNameWithOwner())) return;
-                    List<Integer> numbers =
-                            open.computeIfAbsent(repository.getNameWithOwner(), ignored -> new ArrayList<>());
+                    if (repository == null || !byId.containsKey(repository.getId())) return;
+                    List<Integer> numbers = open.computeIfAbsent(repository.getId(), ignored -> new ArrayList<>());
                     if (pullRequest.getState() == Issue.State.OPEN) numbers.add(pullRequest.getNumber());
                 });
-        byName.keySet().forEach(name -> open.putIfAbsent(name, List.of()));
+        byId.keySet().forEach(id -> open.putIfAbsent(id, List.of()));
         StringBuilder line =
                 new StringBuilder("Repositories you can load now, their recent work first (INDEX.md lists all):");
         int listed = 0;
         for (var entry : open.entrySet()) {
             if (listed == SITUATION_REPOSITORIES) break;
-            var repository = byName.get(entry.getKey());
-            StringBuilder item = new StringBuilder(" ")
-                    .append(RepositoryLoadPath.PREFIX)
-                    .append(host.get())
-                    .append('/')
-                    .append(entry.getKey());
-            String defaultBranch = repository == null ? null : repository.defaultBranch();
+            var repository = Objects.requireNonNull(byId.get(entry.getKey()));
+            var manifest = ScmManifest.find(manifests, repository.kind()).orElse(null);
+            StringBuilder item = new StringBuilder(" ").append(folder(repository));
+            String defaultBranch = repository.defaultBranch();
             List<String> details = new ArrayList<>();
             if (defaultBranch != null) details.add("default " + defaultBranch);
-            if (review != null && !entry.getValue().isEmpty()) {
+            if (manifest != null && !entry.getValue().isEmpty()) {
                 details.add("your open "
                         + entry.getValue().stream()
                                 .limit(SITUATION_REVIEWS)
-                                .map(number -> "@" + review + "/" + number)
+                                .map(number -> "@" + manifest.reviewPrefix() + "/" + number)
                                 .collect(Collectors.joining(" "))
                         + (entry.getValue().size() > SITUATION_REVIEWS
                                 ? " and " + (entry.getValue().size() - SITUATION_REVIEWS) + " more"
@@ -225,14 +211,11 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     public Loaded load(long workspaceId, long accountId, String path, BooleanSupplier abandoned) {
         RepositoryLoadPath parsed = RepositoryLoadPath.parse(path).orElseThrow(() -> notVisible(path));
-        var projects = preparer.permittedRepositories(workspaceId).orElseThrow(() -> notVisible(path));
-        if (!hostOf(projects.serverUrl()).map(parsed.host()::equals).orElse(false)) {
-            throw notVisible(path);
-        }
-        var repository = readable(workspaceId, accountId, permitted(workspaceId, projects)).stream()
-                .filter(candidate -> candidate.path().equals(parsed.repository()))
-                .findFirst()
-                .orElseThrow(() -> notVisible(path));
+        var matches = readable(workspaceId, accountId, permitted(workspaceId)).stream()
+                .filter(candidate -> folder(candidate).equals(parsed.folderPath()))
+                .toList();
+        if (matches.size() != 1) throw notVisible(path);
+        var repository = matches.getFirst();
         String asked = parsed.ref();
         String defaultBranch = repository.defaultBranch();
         String ref;
@@ -250,7 +233,7 @@ public class ScmContextLoader implements ContextLoader {
             // The default branch comes along as a local branch, so that `git diff <default>...HEAD` works as in a
             // clone. No other branch, tag or review ref does.
             String base = defaultBranch == null || defaultBranch.equals(ref) ? null : defaultBranch;
-            checkout = checkouts.checkout(workspaceId, parsed.repository(), ref, base, abandoned);
+            checkout = checkouts.checkoutProject(workspaceId, repository, ref, base, abandoned);
         } catch (RepositoryCheckoutException refused) {
             ContextLoadException.Code code = switch (refused.code()) {
                 case REPOSITORY_NOT_VISIBLE -> ContextLoadException.Code.NOT_VISIBLE;
@@ -304,7 +287,9 @@ public class ScmContextLoader implements ContextLoader {
 
             @Override
             public List<String> summary() {
-                boolean review = REVIEW_REF.matcher(ref).matches();
+                boolean review = ScmManifest.find(manifests, repository.kind())
+                        .flatMap(adapter -> adapter.reviewNumber(ref))
+                        .isPresent();
                 return review && defaultBranch != null && checkout.base() != null
                         ? List.of("sh", "-c", REVIEW_SUMMARY, "summary", defaultBranch)
                         : List.of();
@@ -317,21 +302,28 @@ public class ScmContextLoader implements ContextLoader {
         };
     }
 
-    /** The repositories the workspace may read: monitored on an active connection, and hidden by no team. */
-    private List<CheckoutRepository> permitted(
-            long workspaceId, ReviewRepositoryPreparer.PermittedRepositories projects) {
+    private static String folder(CheckoutRepository repository) {
+        return RepositoryLoadPath.PREFIX + hostOf(repository.serverUrl()).orElseThrow() + "/" + repository.path();
+    }
+
+    private List<CheckoutRepository> permitted(long workspaceId) {
         Set<Long> hidden = Set.copyOf(teamRepositorySettings.findHiddenRepositoryIdsByWorkspace(workspaceId));
-        return projects.repositories().stream()
-                .filter(repository -> !hidden.contains(repository.id()))
+        return preparer.permittedRepositories(workspaceId).stream()
+                .filter(repository -> !hidden.contains(repository.id())
+                        && hostOf(repository.serverUrl()).isPresent())
                 .toList();
     }
 
-    /** Those of {@code permitted} that the developer is confirmed to read: a load brings everyone's work with it. */
+    /** The load path has no account segment. Refuse collisions even if only one import is readable. */
     private List<CheckoutRepository> readable(long workspaceId, long accountId, List<CheckoutRepository> permitted) {
-        Set<Long> confirmed = access.confirmedForAll(
-                workspaceId, permitted.stream().map(CheckoutRepository::id).toList(), () -> List.of(accountId));
-        return permitted.stream()
-                .filter(repository -> confirmed.contains(repository.id()))
+        var confirmed = access.confirmedByConnection(workspaceId, accountId);
+        var byFolder = permitted.stream().collect(Collectors.groupingBy(ScmContextLoader::folder));
+        return byFolder.values().stream()
+                .filter(matches -> matches.size() == 1)
+                .map(List::getFirst)
+                .filter(repository -> confirmed
+                        .getOrDefault(repository.connectionId(), Set.of())
+                        .contains(repository.id()))
                 .toList();
     }
 
@@ -342,14 +334,6 @@ public class ScmContextLoader implements ContextLoader {
         } catch (IllegalArgumentException malformed) {
             return Optional.empty();
         }
-    }
-
-    private static @Nullable String review(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "pull";
-            case GITLAB -> "merge-request";
-            default -> null;
-        };
     }
 
     private static ContextLoadException notVisible(String path) {

@@ -1,13 +1,12 @@
 import { format, subDays } from "date-fns";
 import { AlertCircle, History } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { LoadState } from "@/lib/panel-state";
-
-import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
+import type { CreateReviewBatchRequest, ReviewBatch, WorkOption } from "@/api/types.gen";
 import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -30,10 +29,15 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
-import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
+import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCostUsd } from "@/lib/money";
+import { formatNumber } from "@/lib/numbers";
+import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { useWorkOptions } from "@/lib/work-options";
+import { reviewTargets } from "./review/review-targets";
 
 export type ReviewBatchStatusChange = "RUNNING" | "PAUSED" | "CANCELLED";
 
@@ -46,17 +50,6 @@ export interface WorkspacePracticeReviewBatchProps {
 	onEstimate: (request: CreateReviewBatchRequest) => void;
 	onChangeStatus: (batch: ReviewBatch, status: ReviewBatchStatusChange) => void;
 }
-
-/**
- * A subset of {@link ITEM_KIND}: a review of past work reads the work as it stands today, which only
- * makes sense where the work is still there to be read.
- */
-const ITEM_KINDS = [ITEM_KIND.pullRequest, ITEM_KIND.issue] as const;
-
-const ITEM_KIND_ITEMS = ITEM_KINDS.map((kind) => ({
-	value: kind as string,
-	label: itemKindLabel(kind, 2),
-}));
 
 const WINDOWS = [
 	{ value: "7", label: "The last 7 days" },
@@ -76,7 +69,8 @@ const PAUSE_EXPLANATIONS: Record<NonNullable<ReviewBatch["pauseReason"]>, string
 		"Practice reviews are off for this workspace, or the workspace is not active. Nothing has been skipped. The review continues once they are back on.",
 };
 
-const countOf = (count: number, itemKind: string) => `${count} ${itemKindNoun(itemKind, count)}`;
+const countOf = (count: number, itemKind: string, options: readonly WorkOption[]) =>
+	`${formatNumber(count)} ${itemKindNoun(itemKind, count, options)}`;
 
 const formatWindow = (batch: ReviewBatch) => {
 	const from = asDate(batch.from);
@@ -167,8 +161,22 @@ function EstimateSection({
 	pending: boolean;
 	onEstimate: (request: CreateReviewBatchRequest) => void;
 }) {
-	const [itemKind, setItemKind] = useState<string>(ITEM_KIND.pullRequest);
+	const options = useWorkOptions();
+	const kinds = reviewTargets(options, "past");
+	const [selected, setSelected] = useState<string>();
+	const itemKind = kinds.find((kind) => kind.value === selected)?.value ?? kinds[0]?.value;
 	const [days, setDays] = useState("30");
+
+	if (itemKind === undefined) {
+		return (
+			<EmptyState
+				variant="plain"
+				icon={<History />}
+				title="Reviews of past work are unavailable"
+				description="You can review past work only for kinds of work with recorded events."
+			/>
+		);
+	}
 
 	const estimate = () => {
 		const to = new Date();
@@ -194,16 +202,14 @@ function EstimateSection({
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
 					</FieldContent>
-					<Select
-						items={ITEM_KIND_ITEMS}
+					<WorkTypeSelect
+						items={kinds}
 						value={itemKind}
-						onValueChange={requireSelection(setItemKind)}
-					>
-						<SelectTrigger id="batch-kind" className="w-full @md/field-group:w-56">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent aria-labelledby="batch-kind-label" />
-					</Select>
+						onChange={setSelected}
+						id="batch-kind"
+						className="w-full @md/field-group:w-56"
+						aria-labelledby="batch-kind-label"
+					/>
 				</Field>
 			</FieldGroup>
 
@@ -211,7 +217,7 @@ function EstimateSection({
 				<Field orientation="responsive">
 					<FieldContent>
 						<FieldLabel id="batch-window-label">How far back</FieldLabel>
-						<FieldDescription>Counted from when the work was opened.</FieldDescription>
+						<FieldDescription>Includes work with activity in this period.</FieldDescription>
 					</FieldContent>
 					<Select items={WINDOWS} value={days} onValueChange={requireSelection(setDays)}>
 						<SelectTrigger id="batch-window" className="w-full @md/field-group:w-56">
@@ -237,8 +243,9 @@ type BatchSectionProps = Pick<WorkspacePracticeReviewBatchProps, "pending" | "on
 };
 
 function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionProps) {
-	const noun = itemKindNoun(batch.itemKind, 1);
-	const plural = itemKindNoun(batch.itemKind, 2);
+	const options = useWorkOptions();
+	const noun = itemKindNoun(batch.itemKind, 1, options);
+	const plural = itemKindNoun(batch.itemKind, 2, options);
 	const cost = formatEstimate(batch.estimatedCostUsd);
 	const nothingToDo = batch.estimatedItems === 0;
 
@@ -253,7 +260,12 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div>
 					<p className="text-sm text-muted-foreground">Work to review</p>
-					<p className="text-2xl type-display">{countOf(batch.estimatedItems, batch.itemKind)}</p>
+					<p className="text-2xl type-display">
+						<WorkTypeLabel
+							itemKind={batch.itemKind}
+							label={countOf(batch.estimatedItems, batch.itemKind, options)}
+						/>
+					</p>
 				</div>
 				<div>
 					<p className="text-sm text-muted-foreground">Estimated AI spend</p>
@@ -287,7 +299,7 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 				>
 					{nothingToDo
 						? "Nothing to review"
-						: `Review ${countOf(batch.estimatedItems, batch.itemKind)}`}
+						: `Review ${countOf(batch.estimatedItems, batch.itemKind, options)}`}
 				</Button>
 				<Button
 					variant="outline"
@@ -299,7 +311,7 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 				</Button>
 				{nothingToDo ? (
 					<p className="text-sm text-muted-foreground">
-						Nothing was opened in that stretch. Discard this estimate and try a longer one.
+						No work matched that period. Discard this estimate and try a longer one.
 					</p>
 				) : null}
 			</div>
@@ -308,6 +320,7 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 }
 
 function ActiveBatchSection({ batch, pending, onChangeStatus }: BatchSectionProps) {
+	const options = useWorkOptions();
 	const paused = batch.status === "PAUSED";
 	const nextStatus = paused ? "RUNNING" : "PAUSED";
 	const walked = batch.submittedCount + batch.skippedCount + batch.failedCount;
@@ -328,8 +341,12 @@ function ActiveBatchSection({ batch, pending, onChangeStatus }: BatchSectionProp
 			<div className="space-y-2">
 				<Progress value={percent} aria-label="Progress of the review of past work" />
 				<p className="text-sm text-muted-foreground">
-					{walked} of {countOf(total, batch.itemKind)} looked at. {batch.submittedCount} sent for
-					review.
+					{formatNumber(walked)} of{" "}
+					<WorkTypeLabel
+						itemKind={batch.itemKind}
+						label={countOf(total, batch.itemKind, options)}
+					/>{" "}
+					looked at. {formatNumber(batch.submittedCount)} sent for review.
 					{batch.failedCount > 0
 						? ` ${batch.failedCount} could not be read, so were not reviewed.`
 						: ""}
@@ -380,6 +397,7 @@ function HistorySection({
 	loading: boolean;
 	olderOnes: number;
 }) {
+	const options = useWorkOptions();
 	let history: ReactNode;
 	if (loading) {
 		history = (
@@ -404,14 +422,17 @@ function HistorySection({
 					<Item key={batch.id} variant="outline">
 						<ItemContent>
 							<ItemTitle>
-								{itemKindLabel(batch.itemKind, 2)}
+								<WorkTypeLabel
+									itemKind={batch.itemKind}
+									label={itemKindLabel(batch.itemKind, 2, options)}
+								/>
 								{": "}
 								{formatWindow(batch)}
 							</ItemTitle>
 							<ItemDescription>
 								{batch.status === "CANCELLED"
-									? `Stopped after reviewing ${countOf(batch.submittedCount, batch.itemKind)}.`
-									: `Reviewed ${countOf(batch.submittedCount, batch.itemKind)}.`}
+									? `Stopped after reviewing ${countOf(batch.submittedCount, batch.itemKind, options)}.`
+									: `Reviewed ${countOf(batch.submittedCount, batch.itemKind, options)}.`}
 								{batch.failedCount > 0
 									? ` ${batch.failedCount} could not be read, so were not reviewed.`
 									: ""}

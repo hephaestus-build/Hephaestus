@@ -86,7 +86,7 @@ public class OwnItemTraceQueryService {
         var state = liveReviews.requireOwn(ws, itemId, reviewId, account);
         var live = state.live();
         var review = reviewQuery.require(ws, reviewId);
-        var trace = !live.status().isTerminal() || state.practices().isEmpty()
+        var trace = state.practices().isEmpty()
                 ? new OwnItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of())
                 : trace(
                         ws,

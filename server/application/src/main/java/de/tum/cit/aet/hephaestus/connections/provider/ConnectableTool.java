@@ -20,16 +20,22 @@ public record ConnectableTool(
         IntegrationKind kind,
         boolean turnedOn,
         Set<String> webhookPaths,
-        @Nullable ScopeWordsDTO scope) {
+        @Nullable ScopeWordsDTO scope,
+        boolean publicRepositoryProvesAccess) {
     public record ScopeWordsDTO(
             @NonNull String one, @NonNull String many) {}
 
     public ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths) {
-        this(kind, turnedOn, webhookPaths, null);
+        this(kind, turnedOn, webhookPaths, null, false);
+    }
+
+    public ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths, ScopeWordsDTO scope) {
+        this(kind, turnedOn, webhookPaths, scope, false);
     }
 
     /** No declaration can open the address of another tool or a route outside {@code /webhooks/}. */
     public ConnectableTool {
+        kind.requireDeclared();
         String own = "/webhooks/" + kind.path();
         for (String path : webhookPaths) {
             if (!path.equals(own) && !path.startsWith(own + "/")) {

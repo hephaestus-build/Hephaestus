@@ -400,7 +400,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,
-                IntegrationKind.valueOf(provider.toUpperCase(Locale.ROOT)),
+                IntegrationKind.fromName(provider.toUpperCase(Locale.ROOT)),
                 workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",
                 delivery,
                 false,

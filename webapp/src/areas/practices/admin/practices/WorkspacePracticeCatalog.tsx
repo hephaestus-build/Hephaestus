@@ -2,10 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { useWorkOptions } from "@/lib/work-options";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
-import { ITEM_KIND_TOGGLE_OPTIONS } from "@/areas/practices/admin/practice-editor/constants";
+import {
+	type CatalogWorkType,
+	practiceKindFilters,
+} from "@/areas/practices/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/areas/practices/admin/practice-editor/GroupVisualPicker";
 import {
 	type CatalogEntryMoveActions,
@@ -23,7 +27,6 @@ import {
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/practices/vocabulary/profile-visibility-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
@@ -49,7 +52,8 @@ import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
+import { itemKindNoun } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 import { currentDefinition } from "@/lib/practice-definition";
 import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/lib/practice-feedback-mode";
@@ -57,7 +61,7 @@ import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
 
-export type FocusFilter = "ALL" | KnownItemKind;
+export type FocusFilter = string;
 
 interface PracticeRow {
 	slug: string;
@@ -85,6 +89,7 @@ export interface PracticeLibrary {
 }
 
 export interface WorkspacePracticeCatalogProps {
+	itemTypes?: readonly CatalogWorkType[];
 	waiting?: ReadonlySet<string>;
 	workspaceSlug: string;
 	groups: PracticeGroup[];
@@ -120,6 +125,7 @@ export function WorkspacePracticeCatalog({
 	waiting,
 	workspaceSlug,
 	groups,
+	itemTypes,
 	practices,
 	pending,
 	focusFilter,
@@ -140,6 +146,13 @@ export function WorkspacePracticeCatalog({
 	onMovePractice,
 	library,
 }: WorkspacePracticeCatalogProps) {
+	const options = useWorkOptions();
+	const filters = practiceKindFilters(
+		library?.state.status === "ready" ? [...practices, ...library.state.practices] : practices,
+		focusFilter,
+		options,
+		itemTypes,
+	);
 	const [namingGroup, setNamingGroup] = useState<PracticeGroup | null | undefined>(undefined);
 	const rows: PracticeRow[] = practices.map((practice) => ({
 		slug: practice.slug,
@@ -196,6 +209,7 @@ export function WorkspacePracticeCatalog({
 	return (
 		<div className="space-y-4">
 			<CatalogToolbar
+				filters={filters}
 				focusFilter={focusFilter}
 				onFocusFilterChange={onFocusFilterChange}
 				onCreateGroup={() => setNamingGroup(null)}
@@ -265,6 +279,7 @@ export function WorkspacePracticeCatalog({
 				)}
 				renderEntryContent={(row) => (
 					<PracticeRowDetails
+						itemType={itemTypes?.find((type) => type.kind === row.practice.kind)}
 						waiting={waiting?.has(row.slug)}
 						practice={row.practice}
 						inheritedFrom={inheritedFromFor(row.practice)}
@@ -323,7 +338,7 @@ export function WorkspacePracticeCatalog({
 						className="min-h-56"
 						icon={<ListChecks aria-hidden />}
 						title="No practices match this filter"
-						description={`Nothing in this workspace reviews ${itemKindNoun(focusFilter, 2)}.`}
+						description={`Nothing in this workspace reviews ${itemKindNoun(focusFilter, 2, options)}.`}
 						action={
 							<Button variant="outline" onClick={() => onFocusFilterChange("ALL")}>
 								Clear the filter
@@ -351,6 +366,7 @@ export function WorkspacePracticeCatalog({
 }
 
 function CatalogToolbar({
+	filters,
 	focusFilter,
 	onFocusFilterChange,
 	onCreateGroup,
@@ -358,6 +374,7 @@ function CatalogToolbar({
 	groupStructurePending,
 	library,
 }: {
+	filters: ReturnType<typeof practiceKindFilters>;
 	focusFilter: FocusFilter;
 	onFocusFilterChange: (filter: FocusFilter) => void;
 	onCreateGroup: () => void;
@@ -370,7 +387,13 @@ function CatalogToolbar({
 			<FilterToggle
 				className="sm:shrink-0"
 				label="Filter by kind of work"
-				options={ITEM_KIND_TOGGLE_OPTIONS}
+				options={filters.map((option) => ({
+					...option,
+					content:
+						"events" in option ? (
+							<WorkTypeLabel itemKind={option.value} label={option.label} events={option.events} />
+						) : undefined,
+				}))}
 				value={focusFilter}
 				onChange={(filter) => onFocusFilterChange(filter)}
 			/>
@@ -622,11 +645,13 @@ function PracticeActions({
 }
 
 function PracticeRowDetails({
+	itemType,
 	waiting,
 	practice,
 	title,
 	inheritedFrom,
 }: {
+	itemType?: CatalogWorkType;
 	practice: Practice;
 	title: ReactNode;
 	waiting?: boolean;
@@ -642,7 +667,7 @@ function PracticeRowDetails({
 			<ItemDescription>
 				<MetaRow
 					captions={[
-						<WorkTypeLabel key="work" itemKind={practice.kind} />,
+						<WorkTypeLabel key="work" itemKind={practice.kind} events={itemType?.events} />,
 						...(practice.state === "STOPPED" && script !== null
 							? [<span key="script">Its script needs to become a workflow</span>]
 							: []),

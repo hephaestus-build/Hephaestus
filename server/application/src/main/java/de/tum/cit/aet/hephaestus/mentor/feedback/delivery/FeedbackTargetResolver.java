@@ -42,8 +42,8 @@ public class FeedbackTargetResolver {
         var item = target.item();
         var version = target.version();
         return target.at(evidence.place(item.workspaceId(), item.itemId(), version.value(), version.baseVersion())
-                .filter(place ->
-                        place.provider().equals(target.integration().kind().name()))
+                .filter(place -> place.connectionId() == target.integration().connectionId()
+                        && place.provider().equals(target.integration().kind().name()))
                 .map(place -> new CommentTarget.Place(
                         place.serverUrl(), place.subject(), place.nativeId(), place.base(), place.head()))
                 .orElse(null));
@@ -61,7 +61,9 @@ public class FeedbackTargetResolver {
                 new ItemKind(row.kind()),
                 row.sourceId(),
                 row.parentId(),
-                row.path());
+                row.path(),
+                row.connectionId(),
+                row.sourceTool());
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());
@@ -74,7 +76,8 @@ public class FeedbackTargetResolver {
             if (integration == null)
                 throw new IllegalStateException("Work without a connection has no copy on the work");
             var command = review.command().orElse(null);
-            if (command != null && (review.itemId() != itemId || integration.kind() != command.kind()))
+            if (command != null
+                    && (review.itemId() != itemId || !integration.kind().equals(command.kind())))
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
             return current(new CommentTarget(
                     new CommentTarget.Item(

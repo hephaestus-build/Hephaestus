@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -115,7 +117,7 @@ class WorkspaceTokensTest extends BaseUnitTest {
                         "renamed-group",
                         AccountType.ORG,
                         new WorkspaceTokens.Choice(RepositorySelection.ALL, List.of()),
-                        id -> {}));
+                        id -> 1L));
     }
 
     @Test
@@ -139,6 +141,21 @@ class WorkspaceTokensTest extends BaseUnitTest {
         assertThat(confirmed(question(null, Set.of()), List.of(), request(null, null))
                         .selection())
                 .isNull();
+    }
+
+    @Test
+    void shouldAddTheConfirmedGroupWithoutStartingAnotherWorkspace() {
+        readsFrom(true);
+        when(check.check(question("42", Set.of()))).thenReturn(new Answer.Confirmed(GROUP, ACCOUNT, List.of()));
+        var confirmed = source.confirmAdditional(request(42L, null));
+        verify(rules).requireLinkedPerson(null);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            confirmed.attach(11L);
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        verify(connect).addSource(eq(11L), eq(GROUP), eq("renamed-group"), eq("glpat-test"), startsWith("add-source-"));
     }
 
     @Test

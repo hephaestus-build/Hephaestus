@@ -1,10 +1,9 @@
-import type { FilterOption } from "@/components/patterns/results/FilterToggle";
-import { ITEM_KIND, itemKindLabel, type KnownItemKind } from "@/lib/item-kinds";
+import type { ItemEventOption, WorkOption } from "@/api/types.gen";
+import { ITEM_KIND, workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
-	[ITEM_KIND.pullRequest]: "Reviews work submitted in a pull or merge request",
-	[ITEM_KIND.pullRequestReview]:
-		"Reviews one review a reviewer submitted on a pull or merge request",
+	[ITEM_KIND.pullRequest]: "Reviews a proposed code change",
+	[ITEM_KIND.pullRequestReview]: "Reviews one review that someone submitted on a code change",
 	[ITEM_KIND.issue]: "Reviews work described or discussed in an issue",
 	[ITEM_KIND.thread]: "Reviews messages in a conversation thread",
 	[ITEM_KIND.document]: "Reviews the writing in a published document",
@@ -15,27 +14,33 @@ export function itemKindHint(kind: string): string | undefined {
 	return ITEM_KIND_HINTS[kind];
 }
 
-const FILTERABLE_ITEM_KINDS = [
-	ITEM_KIND.pullRequest,
-	ITEM_KIND.pullRequestReview,
-	ITEM_KIND.issue,
-	ITEM_KIND.thread,
-	ITEM_KIND.document,
-] as const satisfies readonly KnownItemKind[];
+export interface CatalogWorkType {
+	kind: string;
+	events?: readonly ItemEventOption[];
+}
 
-export const ITEM_KIND_FILTER_OPTIONS = FILTERABLE_ITEM_KINDS.map((kind) => ({
-	value: kind,
-	label: itemKindLabel(kind, 2),
-}));
-
-/**
- * The same list for {@link FilterToggle}. "All" is shortened on screen to fit the row, so the full
- * name is restored for a screen reader (WCAG 2.2 SC 2.5.3).
- */
-export const ITEM_KIND_TOGGLE_OPTIONS: FilterOption<"ALL" | KnownItemKind>[] = [
-	{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
-	...ITEM_KIND_FILTER_OPTIONS,
-];
+/** Include a saved filter even when the last practice of that kind has gone. */
+export function practiceKindFilters(
+	practices: readonly { kind: string }[],
+	selected: string,
+	options: readonly WorkOption[],
+	itemTypes: readonly CatalogWorkType[] = [],
+) {
+	const kinds = new Set([...itemTypes, ...practices].map(({ kind }) => kind));
+	if (selected !== "ALL") {
+		kinds.add(selected);
+	}
+	return [
+		{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
+		...[...kinds]
+			.sort((a, b) => itemKindRank(a) - itemKindRank(b))
+			.map((kind) => ({
+				value: kind,
+				label: workKindFilterLabel(kind, options),
+				events: itemTypes.find((type) => type.kind === kind)?.events,
+			})),
+	];
+}
 
 export function generateSlug(name: string): string {
 	return name

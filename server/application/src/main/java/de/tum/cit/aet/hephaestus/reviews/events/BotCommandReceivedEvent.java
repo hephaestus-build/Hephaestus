@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  */
 @SourceControlContract
 public record BotCommandReceivedEvent(
-        IntegrationKind kind,
+        @ContentFree IntegrationKind kind,
         long workspaceId,
         long itemId,
         long providerId,

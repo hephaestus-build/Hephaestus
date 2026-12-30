@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.modulith.NamedInterface;
 public record SavedCaseDTO(
         @NonNull UUID caseRef,
         @NonNull String itemId,
+        @NonNull ProviderReference reference,
         @NonNull String itemVersion,
         @NonNull Instant capturedAt,
         @NonNull Instant expiresAt,

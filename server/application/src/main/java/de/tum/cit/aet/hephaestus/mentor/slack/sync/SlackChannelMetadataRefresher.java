@@ -72,7 +72,8 @@ public class SlackChannelMetadataRefresher {
                 monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(workspaceId, ConsentState.REVOKED);
         int checked = 0;
         for (SlackMonitoredChannel channel : channels) {
-            if (!channel.getSlackTeamId().equals(ref.providerAccountId())) continue;
+            if (!Long.valueOf(ref.connectionId()).equals(channel.getConnectionId())
+                    || !channel.getSlackTeamId().equals(ref.providerAccountId())) continue;
             Instant read = channel.getHistorySyncedAt();
             if (startedAt != null && read != null && !read.isBefore(startedAt)) continue;
             if (cancelled.getAsBoolean()) {

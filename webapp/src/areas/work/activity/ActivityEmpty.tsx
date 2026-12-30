@@ -1,28 +1,25 @@
-import { HistoryIcon, PeopleIcon } from "@primer/octicons-react";
-import { GitLabClockIcon, GitLabUsersIcon } from "@/components/icons/gitlab-icons";
+import { HistoryIcon, UsersIcon } from "lucide-react";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import type { ProviderType } from "@/lib/provider/provider-terms";
 
-import { providerIcon } from "./activity-tones";
-
-const activityIcon = providerIcon(HistoryIcon, GitLabClockIcon);
-const peopleIcon = providerIcon(PeopleIcon, GitLabUsersIcon);
+/** A missing match differs from a match whose identity the route cannot resolve. */
+export type ActivityAbsence = boolean | "unavailable";
 
 /** A history or people list may still receive work from the current sync. */
 export function ActivityEmpty({
-	providerType,
 	syncing = false,
 	peopleTitle,
+	absent,
 }: {
-	providerType: ProviderType;
 	syncing?: boolean;
 	peopleTitle?: string;
+	absent?: ActivityAbsence;
 }) {
-	const Icon = peopleTitle === undefined ? activityIcon(providerType) : peopleIcon(providerType);
+	const title = absent === "unavailable" ? "This person’s activity is unavailable" : peopleTitle;
+	const Icon = title === undefined ? HistoryIcon : UsersIcon;
 	return (
 		<EmptyState
 			icon={<Icon />}
-			title={peopleTitle ?? "No activity in this range"}
+			title={title ?? "No activity in this range"}
 			description={syncing && "A sync is still running, so more work may appear here."}
 		/>
 	);

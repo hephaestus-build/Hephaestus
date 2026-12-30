@@ -5,6 +5,8 @@ import org.jspecify.annotations.NonNull;
 
 @Schema(description = "What is open for one member right now")
 public record OpenWorkDTO(
+        @NonNull Long viewerId,
+
         @NonNull
         @Schema(
                 description =

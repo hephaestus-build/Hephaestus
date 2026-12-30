@@ -23,6 +23,8 @@ class RepositoryObservationStoreDatabaseTest {
         var db = PostgreSQLTestContainer.createApplicationDatabase("repository_observations");
         jdbc = new JdbcTemplate(new DriverManagerDataSource(db.jdbcUrl(), db.username(), db.password()));
         jdbc.execute("""
+                INSERT INTO identity_provider(type, server_url)
+                VALUES ('GITLAB','https://other.example.test') ON CONFLICT DO NOTHING;
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (979601, 'observation-a', 'Observation A', 'test', 'ORG', 'ACTIVE'),
                        (979602, 'observation-b', 'Observation B', 'test', 'ORG', 'ACTIVE'),
@@ -31,7 +33,9 @@ class RepositoryObservationStoreDatabaseTest {
                 VALUES (979601, 979601, 'GITLAB', '979601', 'ACTIVE',
                         'https://gitlab.com', 'https://gitlab.com', 979601, '{"mode":"GITLAB"}'),
                        (979602, 979602, 'GITLAB', '979602', 'ACTIVE',
-                        'https://gitlab.com', 'https://gitlab.com', 979602, '{"mode":"GITLAB"}');
+                        'https://gitlab.com', 'https://gitlab.com', 979602, '{"mode":"GITLAB"}'),
+                       (979603,979603,'GITLAB','979603','DISCONNECTED',
+                        'https://other.example.test','https://other.example.test',979603,'{"mode":"GITLAB"}');
                 """);
     }
 
@@ -77,10 +81,10 @@ class RepositoryObservationStoreDatabaseTest {
         jdbc.queryForObject(
                 """
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979619, 979621, ?, '2021-01-01'::timestamptz, ?, ?,
+                    979601, 979601, id, 979619, 979621, ?, '2021-01-01'::timestamptz, ?, ?,
                     '{"name_with_owner":"test/new","name":"new","html_url":"https://gitlab.com/test/new",
                       "default_branch":"release"}',
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """,
                 Long.class,
@@ -91,6 +95,11 @@ class RepositoryObservationStoreDatabaseTest {
                     default -> null;
                 });
 
+        if (observation.equals("PRIVATE")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT proof_generation FROM repository_to_monitor WHERE id = 979621", Long.class))
+                    .isEqualTo(5L);
+        }
         assertThat(accessState(979621)).isEqualTo(afterA);
         assertThat(accessState(979622)).isEqualTo(afterB);
         assertThat(jdbc.queryForObject("""
@@ -104,21 +113,39 @@ class RepositoryObservationStoreDatabaseTest {
     }
 
     @Test
+    void deletionEndsPublicAndRestrictedAccessOnce() {
+        resetState("PUBLIC");
+        jdbc.update("""
+            UPDATE repository_to_monitor SET visibility_class='RESTRICTED', proof_state='PROVEN',
+                proof_reason='READERS_LISTED', readers_synced_at=now(), proof_connection_id=979601,
+                proof_access_generation=(SELECT repository_access_generation FROM connection WHERE id=979601)
+            WHERE id=979621
+            """);
+        jdbc.update("DELETE FROM repository WHERE id=979611");
+
+        assertThat(jdbc.queryForList("""
+            SELECT proof_generation FROM repository_to_monitor WHERE id IN (979621,979622)
+                AND public_observation_at IS NULL AND visibility_class='UNPROVEN'
+                AND proof_state='PENDING' ORDER BY id
+            """, Long.class)).containsExactly(5L, 1L);
+    }
+
+    @Test
     void olderPrivateReadCannotRestoreMetadataWrittenByAnotherWorkspace() {
         resetState("PUBLIC");
         var rename = jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    979602, 979602, 0, 0, id, 979619, 979622, 0, '2022-01-01'::timestamptz, 'METADATA', NULL,
+                    979602, 979602, id, 979619, 979622, 0, '2022-01-01'::timestamptz, 'METADATA', NULL,
                     '{"name_with_owner":"test/renamed","name":"renamed","html_url":"https://gitlab.com/test/renamed"}',
-                    (SELECT repository_access_generation FROM connection WHERE id = 979602))
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979602), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class);
         assertThat(rename).isEqualTo(979611L);
         var old = jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
+                    979601, 979601, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}',
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class);
         assertThat(old).isEqualTo(-1L);
@@ -133,21 +160,26 @@ class RepositoryObservationStoreDatabaseTest {
     @CsvSource({"2021-01-01, 979620, test/old~979619", "2019-01-01, 979619, test/old"})
     void aRepositoryTakesThePathFromTheOlderCopyOfAnotherOne(String readAt, long holder, String oldPath) {
         resetState("UNMONITORED");
-        // This workspace has no connection, so nothing says which provider its monitor of the same ID read.
+        // The ended connection on another server has the same native ID.
         jdbc.execute("""
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
-                VALUES (979623, 979603, '[]', 'other/provider', 979619);
-                """);
-        // An admin of another workspace added the new repository, so its monitor is at the path before its first sync.
+            INSERT INTO repository_to_monitor(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
+            VALUES (979623,979603,979603,
+                    (SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://other.example.test'),
+                    '[]', 'other/provider', 979619);
+            """);
+        // An admin of another workspace added the new repository, so its monitor is at the path before
+        // its first sync.
         jdbc.execute("""
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
-                VALUES (979624, 979602, '[]', 'test/old', 979620);
-                """);
+            INSERT INTO repository_to_monitor(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
+            VALUES (979624,979602,979602,
+                    (SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'),
+                    '[]', 'test/old', 979620);
+            """);
         jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979620, NULL, -1, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
+                    979601, 979601, id, 979620, NULL, -1, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}',
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class, readAt);
 
@@ -168,9 +200,9 @@ class RepositoryObservationStoreDatabaseTest {
 
         var stored = jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    0, NULL, NULL, NULL, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'METADATA', NULL,
+                    0, NULL, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'METADATA', NULL,
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}',
-                    NULL)
+                    false, NULL, false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class);
 
@@ -182,26 +214,6 @@ class RepositoryObservationStoreDatabaseTest {
                 .isEqualTo("test/old");
     }
 
-    @Test
-    void rejectsTheReadOfAReplacedCredential() {
-        resetState("PUBLIC");
-        jdbc.update("UPDATE connection SET credentials_generation = 1 WHERE id = 979601");
-        try {
-            var old = jdbc.queryForObject("""
-                    SELECT public.store_repository_observation(
-                        979601, 979601, 0, 0, id, 979619, 979621, 5, '2021-01-01'::timestamptz, 'PUBLIC', 'PUBLIC',
-                        '{}'::jsonb,
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
-                    FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
-                    """, Long.class);
-            assertThat(old).isEqualTo(-1L);
-            assertThat(accessState(979621)).isEqualTo("CLOSED");
-            assertThat(accessState(979622)).isEqualTo("PUBLIC");
-        } finally {
-            jdbc.update("UPDATE connection SET credentials_generation = 0 WHERE id = 979601");
-        }
-    }
-
     @ParameterizedTest
     @CsvSource({"false, false", "false, true", "true, false"})
     void queuedPrivateSnapshotPreservesScopedLoss(boolean receivedAfterLoss, boolean recapturedGeneration) {
@@ -209,8 +221,8 @@ class RepositoryObservationStoreDatabaseTest {
         var beforeLoss = databaseTime();
         jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979619, 979621, 4, CAST(? AS timestamptz), 'NOT_FOUND', NULL, NULL,
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
+                    979601, 979601, id, 979619, 979621, 4, CAST(? AS timestamptz), 'NOT_FOUND', NULL, NULL,
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class, beforeLoss.toString());
         var loss = jdbc.queryForMap("""
@@ -221,9 +233,9 @@ class RepositoryObservationStoreDatabaseTest {
         var result = jdbc.queryForObject(
                 """
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979619, CAST(? AS bigint), ?, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
+                    979601, 979601, id, 979619, CAST(? AS bigint), ?, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/new","name":"new","html_url":"https://gitlab.com/test/new"}',
-                    (SELECT repository_access_generation FROM connection WHERE id = 979601))
+                    true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """,
                 Long.class,
@@ -253,8 +265,9 @@ class RepositoryObservationStoreDatabaseTest {
 
         jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
-                    979601, 979601, 0, 0, id, 979619, NULL, -1, CAST(? AS timestamptz), 'METADATA', NULL,
-                    '{"name_with_owner":"test/new","name":"new","html_url":"https://gitlab.com/test/new"}', NULL)
+                    979601, 979601, id, 979619, NULL, -1, CAST(? AS timestamptz), 'METADATA', NULL,
+                    '{"name_with_owner":"test/new","name":"new","html_url":"https://gitlab.com/test/new"}', false,
+                    (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
                 FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
                 """, Long.class, receivedAt.toString());
 
@@ -276,16 +289,20 @@ class RepositoryObservationStoreDatabaseTest {
                 SELECT 979611, id, 979619, 'old', 'test/old', 'https://gitlab.com/test/old',
                     false, false, false, 'PUBLIC', '2020-01-01', 'main' FROM identity_provider
                 WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com';
-                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner,
+                INSERT INTO repository_to_monitor(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner,
                     native_id, proof_generation, proof_generation_at)
-                VALUES (979621, 979601, '[]', 'test/old', 979619, 4, '2020-01-01');
+                VALUES (979621,979601,979601,
+                        (SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'),
+                        '[]', 'test/old', 979619, 4, '2020-01-01');
                 """);
         if (!beforeB.equals("UNMONITORED")) {
             jdbc.update("""
-                    INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner,
+                    INSERT INTO repository_to_monitor(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner,
                         native_id, repository_visibility_confirmed_at, public_observation_at, unavailable_since,
                         proof_generation_at, proof_connection_id, proof_access_generation)
-                    VALUES (979622, 979602, '[]', 'test/old', 979619,
+                    VALUES (979622,979602,979602,
+                        (SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'),
+                        '[]', 'test/old', 979619,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'UNAVAILABLE' THEN statement_timestamp() END, '2020-01-01', 979602,

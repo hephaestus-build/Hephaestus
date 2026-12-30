@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -136,10 +137,10 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
-        workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
     }
 
     @Test
@@ -164,12 +165,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordACommitStatusWithoutUndoingAFailedSuite() throws Exception {
+    void shouldKeepTheStatusPendingOrFailedWhenNoConnectionCanReadTheRollup() throws Exception {
         PullRequest pr = persistPullRequest(9, CHECKED_SHA);
 
         handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
-                .isEqualTo(CheckState.SUCCESS);
+                .isEqualTo(CheckState.PENDING);
 
         handleIn(workspaceId, checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
         handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
@@ -187,6 +188,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         var handler = new GitHubStatusEventHandler(
                 contextFactory,
                 headCheckProcessor,
+                mock(GitHubPullRequestSyncService.class),
                 pullRequestRepository,
                 checkRuns,
                 checkRunsRecorder,

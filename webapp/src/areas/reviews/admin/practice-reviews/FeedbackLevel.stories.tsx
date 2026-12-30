@@ -2,8 +2,8 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
-import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -179,7 +179,7 @@ export const Delivered = meta.story({
 		await expect(checks.getAllByRole("heading", { level: 4 }).length).toBeGreaterThan(0);
 		const events = history(panelElement);
 		events.getByText("Summary posted");
-		await expect(events.getByRole("link", { name: /Open the comment/u })).toHaveAttribute(
+		await expect(events.getByRole("link", { name: /^Comment/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("#issuecomment-"),
 		);
@@ -189,7 +189,7 @@ export const Delivered = meta.story({
 		await expect(events.queryByText("Addressed")).toBeNull();
 		await expect(events.queryByText("Helpful")).toBeNull();
 		// Where it went, by provider: once, among What it is.
-		panel.getByText(/^Comment on GitHub pull request/u);
+		await expect(panel.getByText(/^Comment on/u)).toHaveTextContent(/GitHub/u);
 		await expect(panel.queryByRole("button", { name: "Reject feedback" })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: /Withdraw/u })).toBeNull();
 	},
@@ -425,7 +425,7 @@ export const Withdrawn = meta.story({
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
-		events.getByText("by Grace Hopper");
+		await expect(events.getByText(/^by Grace Hopper/u)).toHaveTextContent(/Grace Hopper.*grace/u);
 		events.getByText(/Already covered elsewhere/u);
 	},
 });

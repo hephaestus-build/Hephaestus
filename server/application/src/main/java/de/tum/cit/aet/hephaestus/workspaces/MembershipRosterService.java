@@ -5,44 +5,23 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.time.Clock;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class MembershipRosterService implements MembershipRoster, MembershipPageQuery {
+public class MembershipRosterService implements MembershipRoster {
     private final WorkspaceRepository workspaces;
     private final MembershipRepository memberships;
     private final People accounts;
     private final PeopleRegistry people;
     private final Clock clock;
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Long> accountIdsToRedact(long workspaceId) {
-        return memberships.findAccountIdsToRedact(workspaceId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean isCurrentMember(long workspaceId, long accountId) {
-        return memberships.existsByWorkspace_IdAndId_AccountIdAndLeftAtIsNull(workspaceId, accountId);
-    }
-
-    @Override
-    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
-    public List<Long> accountIdsEverJoined(long workspaceId) {
-        return memberships.findAccountIdsEverJoined(workspaceId);
-    }
 
     @Override
     @Transactional

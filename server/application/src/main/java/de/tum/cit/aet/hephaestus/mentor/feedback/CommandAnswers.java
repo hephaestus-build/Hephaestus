@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -43,6 +44,7 @@ public class CommandAnswers {
     private final ReviewFeedbackRepository records;
     private final FeedbackRepository feedback;
     private final Messages messages;
+    private final Evidence evidence;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
 
@@ -102,7 +104,7 @@ public class CommandAnswers {
 
     private static String text(NotStarted reason, IntegrationKind kind) {
         String work = work(kind);
-        String provider = kind == IntegrationKind.GITHUB ? "GitHub" : "GitLab";
+        String provider = IntegrationKind.GITHUB.equals(kind) ? "GitHub" : "GitLab";
         return switch (reason) {
             case NOT_ALLOWED ->
                 "only the author or an assignee of this " + work
@@ -136,17 +138,19 @@ public class CommandAnswers {
     private void reply(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, String text) {
         String address = command.address();
         if (address == null) return;
+        var work = evidence.work(workspaceId, itemId).orElse(null);
+        if (work == null) return;
         String tool = command.kind().name();
         String comment = Long.toString(command.commentId());
         messages.want(new Message(
                 DeliveryKeys.reviewCommandKey(workspaceId, tool, comment),
                 workspaceId,
-                new Message.Place(tool, itemId, address, comment),
+                new Message.Place(tool, work.connectionId(), itemId, address, comment),
                 text));
     }
 
     /** The provider's own word for the work that a command comment is on. */
     private static String work(IntegrationKind kind) {
-        return kind == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        return IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request";
     }
 }

@@ -76,6 +76,16 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             "SELECT COUNT(p) > 0 FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL AND (p.discussionReadWhole = FALSE OR p.discussionReadWhole IS NULL)")
     boolean existsUnfinishedDiscussionRead(@Param("repositoryId") long repositoryId);
 
+    @WorkspaceAgnostic("GitHub backfill reads shared discussions of the monitored repository")
+    @Query("""
+            SELECT p FROM PullRequest p JOIN FETCH p.repository
+            WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+                AND p.discussionReadWhole = FALSE AND p.number <= :checkpoint
+            ORDER BY p.number DESC
+            """)
+    List<PullRequest> findPartialDiscussions(
+            @Param("repositoryId") long repositoryId, @Param("checkpoint") int checkpoint, Limit limit);
+
     /** The same, among work this workspace monitors that a sync wrote since {@code since}. */
     @Query("""
             SELECT COUNT(p) > 0 FROM PullRequest p
@@ -85,7 +95,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
                     WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspaceId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
+                        AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(
@@ -202,12 +212,29 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
-     * Live pull requests of a repository whose counts are unknown ({@link PullRequest#countsKnown}), chosen at random. A
-     * read that fails leaves no trace in the row, so in a fixed order the rows that always fail would hide the others.
+     * Choose live pull requests with unknown counts. For open or recently closed or merged work, also select
+     * missing checks, checks of another head and checks that are pending, failed or canceled.
+     * Random order keeps repeated failures from hiding other rows.
      */
-    @Query("SELECT p.number FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL"
-            + " AND p.readWholeAt IS NULL AND p.commits = 0 ORDER BY function('random')")
-    List<Integer> findNumbersWithUnknownCounts(@Param("repositoryId") long repositoryId, Limit limit);
+    @Query("""
+        SELECT p.number FROM PullRequest p
+        WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+          AND ((p.readWholeAt IS NULL AND p.commits = 0)
+            OR ((p.state = OPEN OR p.closedAt >= :since OR p.mergedAt >= :since)
+                AND (p.headCheckSha IS NULL OR p.headCheckSha IS DISTINCT FROM p.headRefOid
+                  OR p.headCheckState IS NULL OR p.headCheckState IN (PENDING, FAILURE, CANCELLED))))
+          AND EXISTS (
+              SELECT 1 FROM RepositoryToMonitor m
+              WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
+          )
+        ORDER BY function('random')
+        """)
+    List<Integer> findNumbersToReread(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("since") Instant since,
+            Limit limit);
 
     /**
      * SQL for the live pull requests of a repository whose commit list was not read for their present head and target.
@@ -281,7 +308,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(
             value = """
         INSERT INTO issue (
-            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
+            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked, native_state, native_state_observed_at,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id,
             merged_at, is_draft, is_merged, commits, additions, deletions, changed_files, read_whole_at,
@@ -292,7 +319,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         )
         VALUES (
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
-            COALESCE(:isLocked, false),
+            COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId,
             :mergedAt, :isDraft, :isMerged,
@@ -316,6 +343,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             title = EXCLUDED.title,
             body = EXCLUDED.body,
             state = EXCLUDED.state,
+            native_state = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state END,
+            native_state_observed_at = CASE WHEN issue.native_id=EXCLUDED.native_id THEN EXCLUDED.native_state_observed_at END,
             state_reason = EXCLUDED.state_reason,
             html_url = COALESCE(EXCLUDED.html_url, issue.html_url),
             is_locked = COALESCE(:isLocked, issue.is_locked),
@@ -376,7 +405,10 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             deleted_at = NULL
         WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
             -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
-            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
+            AND issue.provider_id = EXCLUDED.provider_id
+            AND (NOT CAST(:sameItemOnly AS boolean) OR issue.native_id = EXCLUDED.native_id)
+            AND (issue.updated_at IS DISTINCT FROM EXCLUDED.updated_at OR issue.native_state_observed_at IS NULL
+                OR EXCLUDED.last_sync_at >= issue.native_state_observed_at)
         """,
             nativeQuery = true)
     int upsertCore(
@@ -413,5 +445,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("baseRefOid") @Nullable String baseRefOid,
             @Param("mergedById") @Nullable Long mergedById,
             @Param("mergeCommitSha") @Nullable String mergeCommitSha,
-            @Param("sameItemOnly") boolean sameItemOnly);
+            @Param("sameItemOnly") boolean sameItemOnly,
+            @Param("nativeState") @Nullable String nativeState);
 }

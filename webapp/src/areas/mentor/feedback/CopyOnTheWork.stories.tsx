@@ -2,7 +2,8 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { CardProblem, ItemRef } from "@/api/types.gen";
-import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
@@ -14,11 +15,15 @@ import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 
 const ITEM: ItemRef = {
 	id: "pr-42",
-	kind: "PULL_REQUEST",
-	label: "#42",
-	title: "Split the payment service",
-	provider: "GITHUB",
-	url: "https://github.com/acme/shop/pull/42",
+	kind: "scm.pull_request",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		nativeLabel: "#42",
+		title: "Split the payment service",
+		url: "https://github.com/acme/shop/pull/42",
+	}),
 };
 
 const WORDS: CopyWords = {
@@ -108,6 +113,10 @@ export const Staged = meta.story({
 			canvas.getByText(/^If posting has not started by .+, the copy is not posted\.$/u),
 		).toBeVisible();
 		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Open in GitHub/u })).toHaveAttribute(
+			"href",
+			"https://github.com/acme/shop/pull/42",
+		);
 		await expect(canvas.getByText("src/refunds/RefundService.java, lines 40 to 48")).toBeVisible();
 		await expect(canvas.getByText("docs/refunds.md")).toBeVisible();
 		await expect(canvas.getByText("The refund reason is not documented")).toBeVisible();
@@ -242,6 +251,34 @@ export const Posted = meta.story({
 			"href",
 			"https://github.com/acme/shop/pull/42#pullrequestreview-1",
 		);
+	},
+});
+
+export const TwoReceipts = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				copies: [
+					{ ...postedCopy().copies[0], kindLabel: { code: "REVIEW", text: "Review" } },
+					{
+						id: "c-2",
+						postedAt: hoursBefore(2),
+						kind: "LINE_NOTE",
+						kindLabel: { code: "LINE_NOTE", text: "Line note" },
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: /Split the payment service.*#42/u }),
+		).toHaveAttribute("href", "https://github.com/acme/shop/pull/42");
+		await expect(canvas.getByRole("link", { name: /View copy 1 on the work/u })).toBeVisible();
+		await expect(canvas.getByText("Line note")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /View copy 2 on the work/u })).toBeNull();
 	},
 });
 
@@ -478,6 +515,7 @@ export const CopyOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /View it on the work/u })).toBeVisible();
 		await expect(canvas.queryByText("Problems in the copy")).toBeNull();
+		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

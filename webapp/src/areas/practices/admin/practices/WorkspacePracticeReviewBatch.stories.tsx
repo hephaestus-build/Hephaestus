@@ -1,11 +1,12 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkOptionsContext } from "@/lib/work-options";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectClosedSelectShows } from "@/test/controls";
 
-import { reviewBatch as batch } from "./review/fixtures";
+import { boardOption, documentOption, reviewBatch as batch } from "./review/fixtures";
 import { WorkspacePracticeReviewBatch } from "./WorkspacePracticeReviewBatch";
 
 const meta = preview.meta({
@@ -30,6 +31,37 @@ const meta = preview.meta({
 	],
 });
 
+export const Documents = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[documentOption, boardOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas, args, userEvent }) => {
+		await expectClosedSelectShows(canvas, /Kind of work/u, "Documents");
+		await userEvent.click(canvas.getByRole("button", { name: /^Estimate/u }));
+		await expect(args.onEstimate).toHaveBeenCalledWith(
+			expect.objectContaining({ itemKind: "docs.document" }),
+		);
+	},
+});
+
+export const SubmittedBoardsOnly = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[boardOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Reviews of past work are unavailable")).toBeVisible();
+		await expect(canvas.queryByRole("combobox", { name: /Kind of work/u })).toBeNull();
+	},
+});
+
 export const Empty = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
@@ -37,7 +69,7 @@ export const Empty = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/nothing is reviewed until you confirm/iu)).toBeVisible();
-		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
+		await expectClosedSelectShows(canvas, /Kind of work/u, "Code changes");
 		await expectClosedSelectShows(canvas, /How far back/u, "The last 30 days");
 		await expect(canvas.getByText("No past work reviewed yet")).toBeVisible();
 		await expectNoPageOverflow();
@@ -47,11 +79,9 @@ export const Empty = meta.story({
 export const AwaitingConfirmation = meta.story({
 	args: { batches: [batch()] },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("128 pull or merge requests")).toBeVisible();
+		await expect(canvas.getByText("128 code changes")).toBeVisible();
 		await expect(canvas.getByText("$15.36")).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: /review 128 pull or merge requests/iu }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: /review 128 code changes/iu }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
 	},
 });
@@ -63,7 +93,7 @@ export const DiscardingEstimate = meta.story({
 			"aria-busy",
 			"true",
 		);
-		const start = canvas.getByRole("button", { name: /review 128 pull or merge requests/iu });
+		const start = canvas.getByRole("button", { name: /review 128 code changes/iu });
 		await expect(start).toBeDisabled();
 		await expect(start).not.toHaveAttribute("aria-busy");
 	},

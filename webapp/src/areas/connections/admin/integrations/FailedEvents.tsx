@@ -2,7 +2,7 @@ import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "
 import { useId } from "react";
 
 import type { FailedEvent } from "@/api/types.gen";
-import { getProviderIcon } from "@/components/icons/integration-provider-icons";
+import { setupSource } from "@/areas/connections/lib/settings";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -21,8 +21,8 @@ import {
 } from "@/components/ui/table";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useNow } from "@/hooks/use-now";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 const STATUS_DEFS = {
@@ -156,8 +156,7 @@ function FailedEventRow({
 }) {
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
-	const ProviderIcon = getProviderIcon(event.provider);
-	const providerName = getProviderLabel(event.provider, "Another provider");
+	const source = setupSource(event.provider);
 	const status = statusOf(event);
 	const now = useNow();
 	const waitsForProvider =
@@ -168,11 +167,8 @@ function FailedEventRow({
 		<TableRow>
 			<TableCell>
 				<span className="flex items-center gap-2 whitespace-nowrap">
-					<ProviderIcon className="size-4 shrink-0" aria-hidden />
-					<span>
-						<span className="font-medium">{providerName}</span>{" "}
-						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
-					</span>
+					<SourceLabel source={source} />
+					<span className="text-muted-foreground tabular-nums">event {event.id}</span>
 				</span>
 			</TableCell>
 			<TableCell className="font-mono text-xs">{errorTypeOf(event.errorClass)}</TableCell>
@@ -193,7 +189,7 @@ function FailedEventRow({
 					)}
 					{waitsForProvider && (
 						<div className="mt-1 max-w-48 text-xs whitespace-normal text-muted-foreground">
-							{providerName} limits requests. Hephaestus tries again{" "}
+							{source.name} limits requests. Hephaestus tries again{" "}
 							<RelativeTime value={event.earliestRetryAt} upcoming />.
 						</div>
 					)}

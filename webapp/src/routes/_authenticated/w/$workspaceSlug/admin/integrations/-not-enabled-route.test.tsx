@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -25,6 +26,7 @@ function entry(
 ): IntegrationCatalogEntry {
 	return {
 		kind,
+		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
 		...(enabled
 			? { nextAction: "CONNECT" }
@@ -39,6 +41,9 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 	const listed = workspaceListItem(SLUG);
 	const workspace = {
 		...listed,
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -66,7 +71,7 @@ testReadRetry({
 	path: OVERVIEW_PAGE,
 	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
 	heading: "Integrations",
-	loaded: { role: "heading", name: "Outline" },
+	loaded: { role: "heading", name: /Outline/u },
 	refusalTitle: "You do not have access to the integration catalog",
 	prepare: () => {
 		serveWorkspace([]);
@@ -129,6 +134,12 @@ describe("an integration this instance has not enabled", () => {
 						{
 							id: 7,
 							kind,
+							reference: exampleReference({
+								provider: kind,
+								kind: "tool",
+								id: "7",
+								title: displayName,
+							}),
 							family,
 							state: "ACTIVE",
 							etag: '"4"',
@@ -143,6 +154,12 @@ describe("an integration this instance has not enabled", () => {
 						connectionId: 7,
 						connectionState: "ACTIVE",
 						kind,
+						reference: exampleReference({
+							provider: kind,
+							kind: "tool",
+							id: "7",
+							title: displayName,
+						}),
 						health: "DEGRADED",
 						resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 						backfillSupported: false,

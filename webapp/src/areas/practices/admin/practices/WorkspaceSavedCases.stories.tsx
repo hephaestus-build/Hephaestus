@@ -1,8 +1,10 @@
 import { expect, fn, screen, within, fireEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { board } from "@/stories/integrations/examples";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
-import { savedCase } from "./calibration-fixtures";
+import { restrictedCase, savedCase, savedMergeRequest } from "./calibration-fixtures";
 import { WorkspaceSavedCases } from "./WorkspaceSavedCases";
 
 const first = {
@@ -31,9 +33,34 @@ const meta = preview.meta({
 });
 export const Saved = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Choose work 52/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /Choose .*#52.*GitHub.*d543a2f/u }));
 		await userEvent.click(canvas.getByRole("button", { name: "Review plan" }));
 		await expect(args.onPlan).toHaveBeenCalledWith("case-1");
+	},
+});
+export const Mixed = meta.story({
+	args: { cases: [savedCase, savedMergeRequest] },
+	play: async ({ canvas }) => {
+		const heading = canvas.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u });
+		await expect(heading.querySelector("a, button")).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: /Restore the delivery address.*!14.*GitLab.*c805d13/u }),
+		).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const Restricted = meta.story({
+	parameters: { docs: isolatedDocs },
+	args: { cases: [restrictedCase] },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Work unavailable")).toBeVisible();
+		await expect(canvas.getByText("The test instructions should name a browser.")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /Delete saved work .*unavailable/u }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toHaveTextContent("Work unavailable");
+		await expect(dialog).not.toHaveTextContent(/d543a2f|#52|Keep the cart/u);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 	},
 });
 export const Empty = meta.story({
@@ -72,8 +99,16 @@ export const FilteredPage = meta.story({
 	},
 });
 export const SubmittedWork = meta.story({
-	args: { work: { itemId: "25", versionId: "submission-3", label: "Board · Submission 3" } },
+	args: {
+		work: {
+			itemId: "25",
+			versionId: "submission-3",
+			reference: board,
+			versionLabel: "Submission 3",
+		},
+	},
 	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText("Journey maps")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Save work" }));
 		await expect(args.onSave).toHaveBeenCalledWith(
 			{
@@ -106,7 +141,7 @@ export const EditNote = meta.story({
 		</Stateful>
 	),
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Choose work 52/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /Choose .*#52.*GitHub.*d543a2f/u }));
 		const field = canvas.getByDisplayValue("The test instructions should name a browser.");
 		await userEvent.clear(field);
 		await userEvent.type(field, "Name the browser and its version.");
@@ -132,8 +167,11 @@ export const InvalidNote = meta.story({
 export const Delete = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Delete saved work 52/u }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: /Delete saved work .*#52.*GitHub.*d543a2f/u }),
+		);
 		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toHaveTextContent(/Keep the cart.*#52.*GitHub.*d543a2f/u);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete saved work" }));
 		await expect(args.onDelete).toHaveBeenCalledWith(savedCase.caseRef);

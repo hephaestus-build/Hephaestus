@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
@@ -23,7 +22,7 @@ import org.springframework.http.ResponseEntity;
  * the job waits. Every other refusal ends it with a {@code WebClientResponseException}. A write ends in the same two
  * ways, but leaves at most once.
  */
-public interface GitLabCalls {
+public interface GitLabCalls extends RepositoryLimits {
 
     /** The numeric part of a GitLab global ID. */
     static long extractNumericId(String globalId) {
@@ -34,13 +33,22 @@ public interface GitLabCalls {
     String defaultServerUrl();
 
     /**
-     * The access of the workspace's active connection. A renewed token goes on with it. After a disconnect or a
-     * reconnect each call ends with {@link ConnectionEndedException} and sends nothing, so take it once for calls that
-     * belong together.
+     * The sole active connection of this tool. Reads follow a renewed token and stop after a disconnect or reconnect.
      *
-     * @throws IllegalStateException if the workspace has no active GitLab connection or no stored token
+     * @throws IllegalStateException if the workspace has no usable connection of this tool
      */
     Access ofWorkspace(long workspaceId);
+
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
+
+    /** Only this connection and credential may serve the request, including retries. */
+    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
 
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
@@ -53,12 +61,6 @@ public interface GitLabCalls {
 
     /** What the server at {@code serverUrl} shows to everyone. */
     Access withoutToken(String serverUrl);
-
-    /**
-     * What GitLab last said about the calls with the stored token of the workspace: the count that is left, and until when
-     * they must wait. Empty if GitLab said nothing since this server started, or if there is no usable connection.
-     */
-    Optional<RateLimitSnapshot> limitOf(long workspaceId);
 
     /** A server as calls and links address it: paths start with a slash, and a configured server can end with one. */
     static String serverUrlOf(String configured) {

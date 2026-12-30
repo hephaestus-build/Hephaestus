@@ -1,0 +1,21 @@
+.text {
+	color: light-dark(#1d1c1d, #d1d2d3);
+}
+.muted {
+	color: light-dark(#616061, #ababad);
+}
+.accent {
+	color: light-dark(#1264a3, #65c3ed);
+}
+.green {
+	color: light-dark(#007a5a, #5dd6a7);
+}
+:global(.light) :is(.text, .muted, .accent, .green) {
+	color-scheme: light;
+}
+:global(.dark) :is(.text, .muted, .accent, .green) {
+	color-scheme: dark;
+}
+:global(.dark .light) :is(.text, .muted, .accent, .green) {
+	color-scheme: light;
+}

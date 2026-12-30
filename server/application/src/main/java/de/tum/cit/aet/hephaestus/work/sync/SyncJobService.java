@@ -90,11 +90,11 @@ public class SyncJobService implements SmartLifecycle {
         this.clock = clock;
     }
 
-    record Started(SyncJob job, SyncJobHandle handle) {}
+    public record Started(SyncJob job, SyncJobHandle handle, long generation) {}
 
     /** The caller holds the active workspace and connection in the claim transaction. */
     @Nullable
-    Started claim(long jobId) {
+    Started claim(long jobId, long generation) {
         UUID hold = UUID.randomUUID();
         if (syncJobRepository.markRunning(jobId, hold) == 0) return null;
         SyncJob job = syncJobRepository.findById(jobId).orElseThrow();
@@ -102,7 +102,7 @@ public class SyncJobService implements SmartLifecycle {
         handle.claimed(hold, job.getStartedAt(), job.getType() == SyncJobType.INITIAL);
         // The previous release only marked a waiting job that an admin canceled.
         handle.refreshCancellation(job.isCancelRequested());
-        return new Started(job, handle);
+        return new Started(job, handle, generation);
     }
 
     /** Only the runner can say that a cancel stopped its work. A late request cannot undo a completed read. */
@@ -128,7 +128,11 @@ public class SyncJobService implements SmartLifecycle {
             @Nullable String summary = null;
             try {
                 if (running.get()) {
-                    SyncRunFence.run(started.job(), Objects.requireNonNull(handle.hold()), () -> body.accept(handle));
+                    SyncRunFence.run(
+                            started.job(),
+                            started.generation(),
+                            Objects.requireNonNull(handle.hold()),
+                            () -> body.accept(handle));
                 } else {
                     handle.refreshCancellation(true);
                     handle.reportCancelled();

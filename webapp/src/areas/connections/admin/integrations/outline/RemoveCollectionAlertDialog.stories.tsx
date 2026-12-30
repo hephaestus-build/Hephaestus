@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { renderDialog } from "@/stories/DialogExample";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -11,7 +12,12 @@ import { RemoveCollectionAlertDialog } from "./RemoveCollectionAlertDialog";
 const collection: OutlineCollection = {
 	id: "1",
 	collectionId: "3f9a2c10-8b4e-4d2a-9c1f-2b6d5e4a7c88",
-	name: "Engineering Handbook",
+	reference: exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.collection",
+		id: "3f9a2c10-8b4e-4d2a-9c1f-2b6d5e4a7c88",
+		title: "Engineering Handbook",
+	}),
 	urlId: null,
 	color: null,
 	icon: null,

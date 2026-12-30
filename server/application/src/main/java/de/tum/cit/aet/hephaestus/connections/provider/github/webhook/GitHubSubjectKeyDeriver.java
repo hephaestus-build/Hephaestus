@@ -81,7 +81,7 @@ public class GitHubSubjectKeyDeriver {
         String installation = positiveId(id) ? Long.toString(id.asLong()) : null;
 
         // The three events of an installation keep one order, also when the payload names its organization.
-        if (isInstallationControl(payload, eventSegment)) {
+        if (installationAction(payload, eventSegment) != null) {
             return new VerifiedEvent(
                     SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment,
                     new Installation(SERVER, Objects.requireNonNull(installation), null),
@@ -144,35 +144,36 @@ public class GitHubSubjectKeyDeriver {
      * GitHub signs the body, but not X-GitHub-Event. The system-scoped installation handlers must not
      * admit an ordinary work payload whose unsigned header was changed to a control event.
      */
-    private static boolean isInstallationControl(JsonNode payload, String event) {
+    static @Nullable GitHubInstallationAction installationAction(JsonNode payload, String event) {
         boolean installation = GitHubEventType.INSTALLATION.getValue().equals(event);
         boolean repositories =
                 GitHubEventType.INSTALLATION_REPOSITORIES.getValue().equals(event);
         boolean target = GitHubEventType.INSTALLATION_TARGET.getValue().equals(event);
-        if (!installation && !repositories && !target) return false;
+        if (!installation && !repositories && !target) return null;
         JsonNode detail = payload.path("installation");
         String action = payload.path("action").asString("");
         boolean valid = positiveId(detail.path("id"));
+        GitHubInstallationAction decoded;
         if (target) {
+            decoded = GitHubInstallationAction.InstallationTarget.fromString(action);
             String targetType = payload.path("target_type").asString("");
             valid &= account(payload.path("account"))
-                    && GitHubInstallationAction.InstallationTarget.fromString(action)
-                            != GitHubInstallationAction.InstallationTarget.UNKNOWN
+                    && decoded != GitHubInstallationAction.InstallationTarget.UNKNOWN
                     && ("User".equals(targetType) || "Organization".equals(targetType));
         } else {
             valid &= account(detail.path("account")) && positiveId(detail.path("app_id"));
             if (installation) {
-                valid &= GitHubInstallationAction.Installation.fromString(action)
-                        != GitHubInstallationAction.Installation.UNKNOWN;
+                decoded = GitHubInstallationAction.Installation.fromString(action);
+                valid &= decoded != GitHubInstallationAction.Installation.UNKNOWN;
             } else {
-                valid &= GitHubInstallationAction.InstallationRepositories.fromString(action)
-                                != GitHubInstallationAction.InstallationRepositories.UNKNOWN
+                decoded = GitHubInstallationAction.InstallationRepositories.fromString(action);
+                valid &= decoded != GitHubInstallationAction.InstallationRepositories.UNKNOWN
                         && payload.path("repositories_added").isArray()
                         && payload.path("repositories_removed").isArray();
             }
         }
         if (!valid) throw new IllegalArgumentException("Invalid GitHub installation control event");
-        return true;
+        return decoded;
     }
 
     private static boolean account(JsonNode account) {

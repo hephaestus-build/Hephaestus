@@ -17,8 +17,8 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     @Override
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds monitor identities; withdrawal locks and rechecks each workspace")
-    public List<Long> workspacesMonitoring(long nativeId) {
-        return monitors.findWorkspaceIdsByNativeId(nativeId);
+    public List<Long> workspacesMonitoring(long providerId, long nativeId) {
+        return monitors.findWorkspaceIdsByProviderIdAndNativeId(providerId, nativeId);
     }
 
     @Override
@@ -27,15 +27,15 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     }
 
     @Override
-    public List<String> monitoredPaths(long workspaceId) {
-        return monitors.findByWorkspaceId(workspaceId).stream()
+    public List<String> monitoredPaths(long workspaceId, long connectionId) {
+        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .map(monitor -> monitor.getNameWithOwner())
                 .toList();
     }
 
     @Override
-    public List<MonitoredRepository> available(long workspaceId) {
-        return monitors.findByWorkspaceId(workspaceId).stream()
+    public List<MonitoredRepository> available(long workspaceId, long connectionId) {
+        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .filter(monitor -> monitor.getUnavailableSince() == null)
                 .map(monitor -> new MonitoredRepository(monitor.getNameWithOwner(), monitor.getNativeId()))
                 .toList();

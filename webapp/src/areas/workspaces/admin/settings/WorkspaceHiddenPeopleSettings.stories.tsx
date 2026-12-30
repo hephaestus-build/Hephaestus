@@ -1,13 +1,32 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { WorkspaceHiddenPeopleSettings } from "./WorkspaceHiddenPeopleSettings";
 
-const ADA = { id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "" };
-const BOB = { id: 12, login: "bob", name: "Bob Brenner", avatarUrl: "" };
+const ADA = {
+	id: 11,
+	reference: exampleReference({
+		kind: "person",
+		provider: "GITHUB",
+		id: "11",
+		nativeLabel: "ada",
+		title: "Ada Lovelace",
+	}),
+};
+const BOB = {
+	id: 12,
+	reference: exampleReference({
+		kind: "person",
+		provider: "GITHUB",
+		id: "12",
+		nativeLabel: "bob",
+		title: "Bob Brenner",
+	}),
+};
 
 const meta = preview.meta({
 	component: WorkspaceHiddenPeopleSettings,
@@ -33,11 +52,11 @@ export const Default = meta.story({
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(section.getByRole("link", { name: "Team setup" })).toHaveAttribute(
+		await expect(section.getByRole("link", { name: "Team and group setup" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/teams",
 		);
-		const [ada] = section.getAllByRole("button", { name: "Show again" });
+		const [ada] = section.getAllByRole("button", { name: /^Show again/u });
 		await userEvent.click(ada ?? section.getByRole("list"));
 		await expect(args.onShowAgain).toHaveBeenCalledWith(11);
 	},
@@ -49,14 +68,14 @@ export const NobodyHidden = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
 		await expect(canvas.getByText("No hidden nonmembers.")).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Show again/u })).toBeNull();
 	},
 });
 
 export const ShowingAgain = meta.story({
 	args: { state: { status: "ready", people: [ADA] }, restoring: 11 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Show again" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: /^Show again/u })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -92,7 +111,7 @@ export const Refused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to hidden people")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Show again/u })).toBeNull();
 	},
 });
 
@@ -108,7 +127,7 @@ export const RefreshFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hidden people may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeEnabled();
-		await expect(canvas.getByRole("button", { name: "Show again" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: /^Show again/u })).toBeEnabled();
 	},
 });
 
@@ -135,4 +154,14 @@ export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const UnavailablePerson = meta.story({
+	args: {
+		state: { status: "ready", people: [{ id: 11, reference: { availability: "UNAVAILABLE" } }] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /^Show again/u })).toBeNull();
+		await expect(canvas.queryByText("Ada Lovelace")).toBeNull();
+	},
 });

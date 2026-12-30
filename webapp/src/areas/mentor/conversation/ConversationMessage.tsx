@@ -1,17 +1,23 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { use, useId, type ReactNode } from "react";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
-import { SlackIcon } from "@/components/icons/brand";
 import {
 	MessageAttribution,
 	MessageText,
 	messageLabel,
 	type Speaker,
 } from "@/components/patterns/conversation/MessageAttribution";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import { EvidenceReaderContext } from "@/integrations/citations/readers";
+import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
+import { conversationSource } from "@/integrations/items/conversation";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -29,19 +35,6 @@ type ShownMessage = Pick<
 	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links" | "turnId"
 > &
 	Partial<Pick<ConversationEntry, "used">>;
-
-/** Marks a message written in Slack, so the reader knows where the conversation happened. */
-function SurfaceMarker({ surface }: Pick<ConversationEntry, "surface">) {
-	if (surface !== "SLACK") {
-		return null;
-	}
-	return (
-		<span className="inline-flex items-center gap-1 font-normal">
-			<SlackIcon className="size-3" />
-			Slack
-		</span>
-	);
-}
 
 function speakerOf(kind: ShownMessage["kind"], developer: MessageAuthor, ai: boolean): Speaker {
 	switch (kind) {
@@ -65,34 +58,89 @@ export function messageSubject(
 	return messageLabel(speakerOf(message.kind, developer, false), message.createdAt);
 }
 
-/** A quoted source. Its link opens the reader's feedback on the work. */
-function LinkBody({
-	link,
-	text,
-	workspaceSlug,
-}: {
-	link: ConversationLink;
-	text: string;
-	workspaceSlug?: string;
-}) {
+export function visibleLinkText(link: ConversationLink) {
+	return link.available && hasText(link.text?.trim()) ? link.text : undefined;
+}
+
+const sourceLabels = new Map([
+	["RESULT", "Observation"],
+	["PROBLEM", "Problem"],
+	["FEEDBACK", "Feedback"],
+]);
+
+function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSlug?: string }) {
+	const labelId = useId();
+	const scope = use(EvidenceReaderContext);
+	if (!link.available) {
+		return <p className="text-sm text-muted-foreground">This source is no longer available.</p>;
+	}
+	const text = visibleLinkText(link);
+	if (text === undefined) {
+		return null;
+	}
+	const label = sourceLabels.get(link.kind);
+	const workspace =
+		label !== undefined &&
+		hasText(workspaceSlug?.trim()) &&
+		(!scope || scope.workspaceSlug === workspaceSlug)
+			? workspaceSlug
+			: undefined;
+	const itemId =
+		link.itemId !== undefined && Number.isSafeInteger(link.itemId) && link.itemId > 0
+			? String(link.itemId)
+			: undefined;
+	const practice = link.practiceSlug?.trim();
+	const observation = link.kind === "RESULT";
+	const problemOnWork = link.kind === "PROBLEM" && itemId !== undefined;
+	const showObservations = observation || problemOnWork;
+	const practiceLabel = problemOnWork ? "Observations on this work" : "Practice guide";
 	return (
-		<>
+		<div
+			role="group"
+			aria-labelledby={labelId}
+			className="my-1 grid min-w-0 grid-cols-1 gap-1.5 border-s-2 ps-3"
+		>
+			<span id={labelId} className="text-xs font-medium text-muted-foreground">
+				{label ?? "Source"}
+			</span>
 			<MessageText>{text}</MessageText>
-			{link.itemId !== undefined && workspaceSlug !== undefined && (
-				<p className="text-sm">
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/feedback/$itemId"
-								params={{ workspaceSlug, itemId: String(link.itemId) }}
-							/>
-						}
-					>
-						Your feedback on this work
-					</InlineLink>
-				</p>
+			{workspace !== undefined && observation && scope && (
+				<ResultExcerpt resultId={link.id} piece="HEADER" />
 			)}
-		</>
+			{workspace !== undefined && (hasText(itemId) || hasText(practice)) && (
+				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					{hasText(itemId) && (
+						<InlineLink
+							tone="prose"
+							render={<WorkLink workspaceSlug={workspace} itemId={itemId} hash="feedback" />}
+						>
+							Your feedback on this work
+						</InlineLink>
+					)}
+					{hasText(practice) && (
+						<InlineLink
+							tone="prose"
+							render={
+								<Link
+									to="/w/$workspaceSlug/practices"
+									params={{ workspaceSlug: workspace }}
+									preload={false}
+									search={{
+										view: "yours",
+										detail: [detailStackKey(practiceLevel(practice))],
+										practiceTab: showObservations ? "results" : "guide",
+										observation: observation ? link.id : undefined,
+										observationWork: showObservations ? itemId : undefined,
+									}}
+								/>
+							}
+						>
+							{observation ? "Open observation" : practiceLabel}
+						</InlineLink>
+					)}
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -127,13 +175,7 @@ export function ConversationMessage({
 	actions,
 	workspaceSlug,
 }: ConversationMessageProps) {
-	// A link that the reader can no longer read carries only its kind and id, so it shows one line that names none of it.
-	const links = message.links.flatMap((link): { link: ConversationLink; text?: string }[] => {
-		if (!link.available) {
-			return [{ link }];
-		}
-		return link.text !== undefined && hasText(link.text.trim()) ? [{ link, text: link.text }] : [];
-	});
+	const origin = conversationSource(message.surface);
 	return (
 		<Message>
 			<MessageAttribution
@@ -141,7 +183,7 @@ export function ConversationMessage({
 				speaker={speakerOf(message.kind, developer, isModelAnswer(message))}
 				grouped={grouped}
 			>
-				<SurfaceMarker surface={message.surface} />
+				{origin && <SourceLabel source={origin.source} />}
 				{message.editedAt && <span className="font-normal">(edited)</span>}
 			</MessageAttribution>
 			<MessageContent>
@@ -151,20 +193,9 @@ export function ConversationMessage({
 					<MessageText streaming={streaming}>{message.text}</MessageText>
 				)}
 				{!message.deleted &&
-					links.map(({ link, text }) =>
-						text === undefined ? (
-							<p key={`${link.kind}:${link.id}`} className="text-sm text-muted-foreground">
-								This source is no longer available.
-							</p>
-						) : (
-							<LinkBody
-								key={`${link.kind}:${link.id}`}
-								link={link}
-								text={text}
-								workspaceSlug={workspaceSlug}
-							/>
-						),
-					)}
+					message.links.map((link) => (
+						<LinkBody key={`${link.kind}:${link.id}`} link={link} workspaceSlug={workspaceSlug} />
+					))}
 				{!message.deleted && !streaming && message.used !== undefined && (
 					<AnswerUse used={message.used} subject={subject} />
 				)}

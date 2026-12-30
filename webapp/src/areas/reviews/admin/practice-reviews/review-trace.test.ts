@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewBoundFeedback } from "@/api/types.gen";
 
+import { exampleReference } from "@/stories/integrations/test-data";
 import { reviewDetailCompleted } from "./fixtures";
 import {
 	branchOutcome,
@@ -192,6 +193,16 @@ const piece = (overrides: Partial<ReviewBoundFeedback>): ReviewBoundFeedback => 
 });
 
 describe("what became of a piece of feedback", () => {
+	it.each([
+		["GITHUB", "On GitHub"],
+		["GITLAB", "On GitLab"],
+		["UNKNOWN", "On the work"],
+	])("names the delivery on %s from the work reference", (provider, label) => {
+		const item = { id: "42", kind: "scm.pull_request" };
+		const reference = exampleReference({ ...item, provider });
+		expect(feedbackLocationDef(piece({}), { ...item, reference }).label).toBe(label);
+	});
+
 	it("names an admin's withdrawal before the stored state", () => {
 		expect(branchOutcome(piece({ withdrawn: true }), undefined)).toMatchObject({
 			text: "Withdrawn by an admin",

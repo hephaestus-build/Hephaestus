@@ -40,7 +40,7 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
         GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
 
         assertThat(new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
                 .isEqualTo(new EventTypeKey(IntegrationKind.GITHUB, "repository.team"));
     }
 
@@ -52,7 +52,7 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
                         + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
                 GitHubTeamEventDTO.class);
 
-        var delivery = new Event(handler.tool(), handler.eventName(), 42L, Instant.EPOCH, "", null);
+        var delivery = new Event(handler.tool(), handler.eventName(), 42L, Instant.EPOCH, "", null, 5L);
         handler.handlePayload(delivery, event, EventSteps.untracked());
 
         verify(delegate).dispatchTeamEvent(same(delivery), eq(event), any());

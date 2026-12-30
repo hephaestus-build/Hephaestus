@@ -20,8 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Stops the open reviews of the work that a connection brought when its access ends, and erases the practice results
- * derived from that work, and their feedback, with its data (ADR 0024). The kind of the reviewed item names the family
- * of its provider, so the results go also when their mirrored source is already gone. The erasure needs the workspace's
+ * derived from that work, and their feedback, with its data (ADR 0024). The stored origin identifies the work even after the mirror is gone. The erasure needs the workspace's
  * context fence ({@link DerivedResultEraser}).
  */
 @Component
@@ -55,7 +54,7 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
-        eraser.erase(ref.workspaceId(), reviewedWork(ref.kind()));
+        eraser.erase(ref.workspaceId(), ErasedWork.imports(ref));
         return ErasureProgress.DONE;
     }
 
@@ -69,16 +68,9 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
     public void onAccessEnded(ConnectionLifecycleEvent.Deactivated event) {
         if (event.accessEnded()
                 && covers(event.kind())
-                && endedConnections.find(event).isPresent())
-            eraser.stop(event.workspaceId(), reviewedWork(event.kind()));
-    }
-
-    private static ErasedWork reviewedWork(IntegrationKind kind) {
-        return switch (kind.family()) {
-            case SCM -> ErasedWork.CODE;
-            case DOCUMENTATION -> ErasedWork.DOCUMENTS;
-            case MESSAGING -> ErasedWork.THREADS;
-            case SUBMISSION -> throw new IllegalArgumentException("No result derives from a " + kind + " connection");
-        };
+                && endedConnections.find(event).isPresent()) {
+            var ref = new WorkspaceConnectionRef(event.kind(), event.workspaceId(), null, event.connectionId());
+            eraser.stop(event.workspaceId(), ErasedWork.imports(ref));
+        }
     }
 }

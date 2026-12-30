@@ -8,10 +8,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.IdentityKey;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,13 +63,19 @@ class AccountProviderRegistryTest {
 
     @Test
     void shouldCheckTheActiveSourceInTheRequestedWorkspaceAtTheCanonicalOrigin() {
-        when(providers.findById(4L))
-                .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.Example.test:443/", 4L)));
-        when(connections.hasActiveSourceInstance(7L, IdentityProviderType.GITLAB, "https://gitlab.example.test"))
-                .thenReturn(true);
-
-        assertThat(resolver.visibleInWorkspace(4L, 7L)).isTrue();
-        assertThat(resolver.visibleInWorkspace(4L, 8L)).isFalse();
+        var key = new IdentityKey(4L, "42", "");
+        when(providers.requireByIds(Set.of(4L)))
+                .thenReturn(Map.of(4L, stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.Example.test:443/", 4L)));
+        var source = new IdentityProviderLookup.WorkspaceSources.Source(
+                3L, IdentityProviderType.GITLAB, "https://gitlab.example.test", "");
+        when(connections.activeSources(7L)).thenReturn(List.of(source));
+        assertThat(resolver.visibleOrigins(7L, List.of(key))).containsOnlyKeys(key);
+        assertThat(resolver.visibleOrigins(8L, List.of(key))).isEmpty();
+        when(connections.activeSources(7L))
+                .thenReturn(List.of(
+                        source,
+                        new IdentityProviderLookup.WorkspaceSources.Source(4L, source.type(), source.origin(), "")));
+        assertThat(resolver.visibleOrigins(7L, List.of(key))).isEmpty();
     }
 
     private void stubRegistration(IdentityProviderType type, String origin, long id) {

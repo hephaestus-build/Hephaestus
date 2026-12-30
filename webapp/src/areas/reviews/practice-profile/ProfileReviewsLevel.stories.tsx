@@ -1,15 +1,20 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { refText } from "@/integrations/items/sentence";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel, settledPopup } from "@/stories/overlay";
 import {
 	openProfileReview,
+	tracedMergeRequest,
 	reviewsLevel,
 	profileReviews,
 	runningProfileReview,
@@ -17,7 +22,6 @@ import {
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
-import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { ProfileReviewsLevel, type ProfileReviewsLevelProps } from "./ProfileReviewsLevel";
 
@@ -52,7 +56,7 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },
 		feed: feedOf(profileReviews),
-		onOpenReview: fn(),
+		workspaceSlug: "demo",
 		onKindChange: fn(),
 		onSinceChange: fn(),
 		onStatusChange: fn(),
@@ -144,8 +148,8 @@ export const Default = meta.story({
 		await userEvent.click(firstAsk);
 		await expect(args.onReviewNow).toHaveBeenCalledWith(openItem.id);
 
-		const [newest] = screen.getAllByRole("button", {
-			name: new RegExp(`^See the reviewed practices for ${openItem.label}, `, "u"),
+		const [newest] = screen.getAllByRole("link", {
+			name: new RegExp(`^See the reviewed practices for ${refText(openItem.reference)}, `, "u"),
 		});
 		if (!newest) {
 			throw new Error("Expected a row link per review.");
@@ -153,9 +157,27 @@ export const Default = meta.story({
 		// The row link stays on one line at 1280.
 		const lineHeight = Number.parseFloat(getComputedStyle(newest).lineHeight);
 		await expect(newest.getBoundingClientRect().height).toBeLessThan(lineHeight * 1.5);
-		await userEvent.click(newest);
-		await expect(args.onOpenReview).toHaveBeenCalledWith(openProfileReview.review.id);
+		await expect(newest).toHaveAttribute("href", `/w/demo/reviews/${openProfileReview.review.id}`);
 		await expectNoPanelOverflow(panel);
+	},
+});
+
+export const SharedWorkFilter = meta.story({
+	args: { kind: ["scm.pull_request"], feed: feedOf([]), total: 0 },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ args }) => {
+		const panel = await settledDrawerPanel();
+		const filters = within(screen.getByRole("group", { name: "Filters" }));
+		await expect(filters.getAllByText(/Pull requests and merge requests/u)[0]).toBeVisible();
+		await expectNoPanelOverflow(panel);
+		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
+		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
 	},
 });
 
@@ -227,7 +249,7 @@ export const TrackAWorksReviews = meta.story({
 			table.getBoundingClientRect().top,
 		);
 		const tracks = screen.getAllByRole("button", {
-			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
+			name: new RegExp(`^Track this work: ${refText(openItem.reference)}, `, "u"),
 		});
 		// Each run's Track has a name of its own: the review's time follows the work.
 		await expect(new Set(tracks.map((track) => track.getAttribute("aria-label"))).size).toBe(
@@ -244,7 +266,7 @@ export const TrackAWorksReviews = meta.story({
 		}
 		await expect(
 			screen.queryByRole("button", {
-				name: new RegExp(`^Track this work: ${onceReviewed.review.item.label}, `, "u"),
+				name: new RegExp(`^Track this work: ${refText(onceReviewed.review.item.reference)}, `, "u"),
 			}),
 		).toBeNull();
 		const [first] = tracks;
@@ -287,15 +309,22 @@ export const TrackingAWork = meta.story({
 		await settledDrawerPanel();
 		const bar = screen.getByRole("group", { name: "Selection" });
 		await expect(within(bar).getByText("Tracking:")).toBeVisible();
+		const number = within(bar).getByText("!1423");
+		await expect(number).toBeVisible();
+		const stop = within(bar).getByRole("button", { name: /^Stop tracking/u });
+		await expect(number.getBoundingClientRect().right).toBeLessThanOrEqual(
+			stop.getBoundingClientRect().left,
+		);
+		await expect(within(bar).getByText("GitLab")).toBeVisible();
 		await expect(screen.getByText("Review 2 of 2")).toBeVisible();
 		for (const toggle of screen.getAllByRole("button", {
-			name: new RegExp(`^Track this work: ${openItem.label}, `, "u"),
+			name: new RegExp(`^Track this work: ${refText(openItem.reference)}, `, "u"),
 		})) {
 			await expect(toggle).toHaveAttribute("aria-pressed", "true");
 			await expect(toggle).toHaveAttribute("data-pressed");
 			await expect(getComputedStyle(toggle).backgroundColor).toBe(themeColor(toggle, "primary"));
 		}
-		await userEvent.click(within(bar).getByRole("button", { name: /^Stop tracking/u }));
+		await userEvent.click(stop);
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
 });
@@ -390,18 +419,50 @@ export const ControlNamesStayUnique = meta.story({
 				review: {
 					...openProfileReview.review,
 					id: "00000000-0000-0000-0000-0000000003c2",
-					item: { ...openItem, id: "990001", container: "acme/other-service" },
+					item: {
+						...openItem,
+						id: "990001",
+						reference: {
+							...tracedMergeRequest.reference,
+							id: "990001",
+							place: exampleReference({
+								id: "service",
+								provider: "GITLAB",
+								kind: "scm.repository",
+								path: "acme/other-service",
+							}),
+							url: "https://gitlab.example.com/acme/other-service/-/merge_requests/1423",
+						},
+					},
 				},
 				positionOnWork: 1,
 				totalOnWork: 1,
 			},
-			// The same number in the same repository's name at another provider.
+			// The same number in the same repository's name on another host.
 			{
 				...openProfileReview,
 				review: {
 					...openProfileReview.review,
 					id: "00000000-0000-0000-0000-0000000003c3",
-					item: { ...openItem, id: "990002", provider: "GITHUB" },
+					item: {
+						...openItem,
+						id: "990002",
+						reference: exampleReference({
+							id: "1423",
+							kind: "scm.pull_request",
+							provider: "GITLAB",
+							host: "second.example.com",
+							nativeLabel: "!1423",
+							place: exampleReference({
+								id: "api",
+								provider: "GITLAB",
+								host: "second.example.com",
+								kind: "scm.repository",
+								path: "acme/api",
+							}),
+							url: "https://second.example.com/acme/api/-/merge_requests/1423",
+						}),
+					},
 				},
 				positionOnWork: 1,
 				totalOnWork: 1,
@@ -500,7 +561,7 @@ export const ManyReviews = meta.story({
 	},
 	play: async ({ args }) => {
 		await settledDrawerPanel();
-		const openers = screen.getAllByRole("button", { name: /^See the reviewed practices /u });
+		const openers = screen.getAllByRole("link", { name: /^See the reviewed practices /u });
 		await expect(openers).toHaveLength(16);
 		const frame = openers.at(-1)?.closest("[data-slot='table-container']")?.parentElement;
 		if (!frame) {
@@ -607,7 +668,7 @@ export const PartialReview = meta.story({
 			},
 		]),
 	},
-	play: async ({ args }) => {
+	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText(/^\d+ met$/u)).toBeVisible();
 		// The status is the label the workspace admin's list of reviews shows, with its sentence.
@@ -620,7 +681,7 @@ export const PartialReview = meta.story({
 		await expect(await settledPopup()).toHaveTextContent(
 			"The review’s observations cover only the work it reached.",
 		);
-		await expect(args.onOpenReview).not.toHaveBeenCalled();
+		await expect(badge.closest("a")).toBeNull();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();
 	},
 });
@@ -634,7 +695,7 @@ export const WithRequestedReview = meta.story({
 	args: {
 		requestOutcome: (
 			<ReviewRequestedNotice
-				review={<DetailStackLink entry={{ kind: "review", id: REQUESTED_REVIEW_ID }} />}
+				review={<ReviewLink workspaceSlug="demo" reviewId={REQUESTED_REVIEW_ID} />}
 			/>
 		),
 	},
@@ -643,11 +704,7 @@ export const WithRequestedReview = meta.story({
 		const link = within(screen.getByRole("note")).getByRole("link", {
 			name: "View requested review",
 		});
-		await expect(levelsOpenedBy(link)).toStrictEqual([
-			detailStackKey(reviewsLevel),
-			`review:${REQUESTED_REVIEW_ID}`,
-		]);
-		await expect(link.getAttribute("href")).not.toMatch(/admin/u);
+		await expect(link).toHaveAttribute("href", `/w/demo/reviews/${REQUESTED_REVIEW_ID}`);
 	},
 });
 

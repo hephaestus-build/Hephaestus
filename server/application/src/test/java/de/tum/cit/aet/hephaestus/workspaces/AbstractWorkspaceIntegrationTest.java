@@ -115,7 +115,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             String login,
             GitHubAccountType accountType,
             @Nullable String avatarUrl) {
-        var installation = new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of());
+        var installation =
+                new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of(), null);
         var reported = installations.report(installation);
         return installedWorkspaces
                 .findById(Objects.requireNonNull(reported.workspaceId()))
@@ -201,7 +202,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
      */
     protected Workspace createPatWorkspace(CreateWorkspaceRequestDTO request, User owner) {
         long account = accountId(owner);
-        IdentityProvider provider = request.kind() == IntegrationKind.GITLAB
+        IdentityProvider provider = IntegrationKind.GITLAB.equals(request.kind())
                 ? gitLabInstance(gitLabWorkspaces.require(request.serverUrl()))
                 : ensureGitHubProvider();
         boolean linked = fixtureIdentities.findActiveByAccountId(account).stream()

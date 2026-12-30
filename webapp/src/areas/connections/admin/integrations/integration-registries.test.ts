@@ -8,15 +8,10 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
+import { setupByProvider } from "@/integrations/setup";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
-import {
-	connectionProblemCopy,
-	PROBLEM_COPY,
-	REPAIR_COPY,
-	TOOL_WORDS,
-} from "./connection-problem-copy";
+import { connectionProblemCopy, PROBLEM_COPY, REPAIR_COPY } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
-import { KIND_ICON } from "./WorkspaceIntegrationOverviewCard";
 
 describe("integration registries", () => {
 	it("does not offer a settings page for submitted Figma work", () => {
@@ -30,8 +25,7 @@ describe("integration registries", () => {
 		["integration detail route", Object.keys(DETAIL_ROUTE), IntegrationKindSchema],
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
 		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
-		["integration words", Object.keys(TOOL_WORDS), IntegrationKindSchema],
-		["integration icon", Object.keys(KIND_ICON), IntegrationKindSchema],
+		["integration words", [...setupByProvider.keys()], IntegrationKindSchema],
 	] as const)("the %s registry covers the API examples", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});
@@ -65,7 +59,11 @@ describe("integration registries", () => {
 
 	it("tells an Outline admin nothing about the roles of GitLab", () => {
 		const copy = connectionProblemCopy(
-			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+			{
+				type: "WEBHOOK_UNAVAILABLE",
+				action: "GRANT_WEBHOOK_ACCESS",
+				projects: ["unrelated/project"],
+			},
 			"OUTLINE",
 			"Outline",
 		);

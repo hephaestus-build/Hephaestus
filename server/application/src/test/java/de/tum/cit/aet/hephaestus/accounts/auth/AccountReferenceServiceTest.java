@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -37,14 +39,20 @@ class AccountReferenceServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new AccountIdentityQuery.IdentityView(1L, 10L, "github-native-key", ""),
                         new AccountIdentityQuery.IdentityView(2L, 20L, "foreign-native-key", "foreign-team")));
-        when(providers.visibleInWorkspace(10L, 7L)).thenReturn(true);
-        when(providers.providerTypeName(10L)).thenReturn("GITHUB");
+        var origin = ProviderReference.Origin.connection(77L, IntegrationKind.GITHUB, null);
+        var current = new GitProviderRegistry.IdentityKey(10L, "github-native-key", "");
+        when(providers.visibleOrigins(
+                        7L,
+                        Set.of(
+                                current,
+                                new GitProviderRegistry.IdentityKey(20L, "foreign-native-key", "foreign-team"))))
+                .thenReturn(Map.of(current, origin));
         var key = new GitProviderRegistry.IdentityKey(10L, "github-native-key", "");
         when(providers.profiles(Set.of(key)))
                 .thenReturn(Map.of(
                         key,
                         new GitProviderRegistry.IdentityProfile(
-                                "developer", "Current mirror name", "avatar", "profile")));
+                                17L, "developer", "Current mirror name", "avatar", "profile")));
 
         var reference = references.reference(7L, 42L);
 
@@ -52,9 +60,11 @@ class AccountReferenceServiceTest extends BaseUnitTest {
         assertThat(reference.displayName()).isEqualTo("Developer");
         assertThat(reference.avatarUrl()).isEqualTo("avatar");
         assertThat(reference.identities()).singleElement().satisfies(identity -> {
-            assertThat(identity.provider()).isEqualTo("GITHUB");
-            assertThat(identity.login()).isEqualTo("developer");
-            assertThat(identity.displayName()).isEqualTo("Current mirror name");
+            var person = (ProviderReference.Visible) identity.reference();
+            assertThat(person.origin().provider()).isEqualTo("GITHUB");
+            assertThat(person.id()).isEqualTo("17");
+            assertThat(person.nativeLabel()).isEqualTo("developer");
+            assertThat(person.title()).isEqualTo("Current mirror name");
         });
     }
 
@@ -66,8 +76,9 @@ class AccountReferenceServiceTest extends BaseUnitTest {
                         accountId, Account.Status.UNCLAIMED, "Roster developer", null, null, true)));
         when(identities.activeLinksForAccount(accountId))
                 .thenReturn(List.of(new AccountIdentityQuery.IdentityView(1L, 10L, "unavailable-profile", "")));
-        when(providers.visibleInWorkspace(10L, 7L)).thenReturn(true);
-        when(providers.providerTypeName(10L)).thenReturn("GITLAB");
+        var origin = ProviderReference.Origin.connection(77L, IntegrationKind.GITLAB, null);
+        var current = new GitProviderRegistry.IdentityKey(10L, "unavailable-profile", "");
+        when(providers.visibleOrigins(7L, Set.of(current))).thenReturn(Map.of(current, origin));
 
         var reference = references.reference(7L, accountId);
 
@@ -75,10 +86,12 @@ class AccountReferenceServiceTest extends BaseUnitTest {
         assertThat(reference.status()).isEqualTo(Account.Status.UNCLAIMED);
         assertThat(reference.avatarUrl()).isNull();
         assertThat(reference.identities()).singleElement().satisfies(identity -> {
-            assertThat(identity.provider()).isEqualTo("GITLAB");
-            assertThat(identity.login()).isNull();
-            assertThat(identity.displayName()).isNull();
-            assertThat(identity.avatarUrl()).isNull();
+            var person = (ProviderReference.Visible) identity.reference();
+            assertThat(person.origin().provider()).isEqualTo("GITLAB");
+            assertThat(person.id()).isEqualTo("identity:1");
+            assertThat(person.nativeLabel()).isNull();
+            assertThat(person.title()).isNull();
+            assertThat(person.avatarUrl()).isNull();
         });
     }
 

@@ -20,6 +20,7 @@ import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-
 import { type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { Calibration } from "./-Calibration";
@@ -72,6 +73,7 @@ export function usePracticeWorkflow(
 	open?: (versions: WorkspaceSavedCasesProps["versions"]) => void,
 ): PanelState<WorkflowSetup> {
 	const path = { workspaceSlug, practiceSlug };
+
 	const [savedVersion, select] = useState<string>();
 	const versionId = initial ?? savedVersion;
 	const options = getPracticeWorkflowOptions({
@@ -192,7 +194,10 @@ export function usePracticeWorkflow(
 		status: "ready",
 		...setup,
 		calibration,
-		test: base && canTest ? { ...test, title: versionTitle(base) } : undefined,
+		test:
+			base && canTest
+				? { ...test, title: versionTitle(base), itemKind: status.workflow.itemKind }
+				: undefined,
 		pending: change.isPending || (query.isFetching && (change.isError || query.isError)),
 		refusal:
 			workflowRefusal(change.error, onRefresh) ??

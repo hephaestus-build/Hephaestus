@@ -123,7 +123,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
         assertThat(((GitLabConfig) connection.getConfig()).tokenMetadata())
                 .isEqualTo(new TokenMetadata(null, NOW, null));
-        verify(problems).observeCredential(IntegrationKind.GITLAB, WORKSPACE, TOKEN, false);
+        verify(problems).observeCredential(WORKSPACE, connection.fencingToken(), NOW, false);
         verify(problems).report(CONNECTION, WORKSPACE, ConnectionProblemType.CREDENTIAL_EXPIRING, true);
         verify(renewal, never()).renew(any(), any());
     }
@@ -155,7 +155,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
         renewer(7).check(WORKSPACE, renewal);
 
-        verify(problems).observeCredential(IntegrationKind.GITLAB, WORKSPACE, TOKEN, true);
+        verify(problems).observeCredential(WORKSPACE, connection.fencingToken(), NOW, true);
         verify(problems, never()).report(anyLong(), anyLong(), any(), anyBoolean());
     }
 
@@ -291,7 +291,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
         verify(renewal).look(any());
         assertThat(connection.getCredentialsRenewalSentAt()).isEqualTo(sentAt);
-        assertThat(renewer.isDue(WORKSPACE, renewal)).isTrue();
+        assertThat(renewer.isDue(WORKSPACE, CONNECTION, renewal)).isTrue();
         verify(changeLogWriter, never()).recordSystemEvent(anyLong(), anyLong(), any(), any());
     }
 
@@ -329,20 +329,20 @@ class TokenRenewerTest extends BaseUnitTest {
     void shouldWaitForTheCheckOfEveryTokenWhenATokenWasSeen() {
         connection = connection(new TokenMetadata(null, NOW, null));
 
-        assertThat(renewer(7).isDue(WORKSPACE, renewal)).isFalse();
+        assertThat(renewer(7).isDue(WORKSPACE, CONNECTION, renewal)).isFalse();
     }
 
     @Test
     void shouldLookAtANewTokenOnlyOnceWhenTheProviderDoesNotAnswer() {
         when(renewal.look(any())).thenReturn(new NoAnswer(false, 503));
         var renewer = renewer(7);
-        assertThat(renewer.isDue(WORKSPACE, renewal)).isTrue();
+        assertThat(renewer.isDue(WORKSPACE, CONNECTION, renewal)).isTrue();
 
         renewer.check(WORKSPACE, renewal);
 
-        assertThat(renewer.isDue(WORKSPACE, renewal)).isFalse();
+        assertThat(renewer.isDue(WORKSPACE, CONNECTION, renewal)).isFalse();
         connection.setCredentials(new BearerToken("glpat-new", null), mock(CredentialBundleConverter.class));
-        assertThat(renewer.isDue(WORKSPACE, renewal)).isTrue();
+        assertThat(renewer.isDue(WORKSPACE, CONNECTION, renewal)).isTrue();
     }
 
     @Test
@@ -353,10 +353,10 @@ class TokenRenewerTest extends BaseUnitTest {
         var renewer = renewer(7);
 
         renewer.check(WORKSPACE, renewal);
-        assertThat(renewer.isDue(WORKSPACE, renewal)).isTrue();
+        assertThat(renewer.isDue(WORKSPACE, CONNECTION, renewal)).isTrue();
         renewer.check(WORKSPACE, renewal);
 
-        verify(problems).observeCredential(IntegrationKind.GITLAB, WORKSPACE, TOKEN, false);
+        verify(problems).observeCredential(WORKSPACE, connection.fencingToken(), NOW, false);
     }
 
     private Connection connection(@Nullable TokenMetadata metadata) {

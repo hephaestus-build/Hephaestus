@@ -35,11 +35,16 @@ class SlackThreadsCaptureSourceTest extends BaseUnitTest {
     void contributesTheProjectedConversationsAndNamesEachStoredThread() throws Exception {
         SlackThreadsCaptureSource source = new SlackThreadsCaptureSource(projection, threads, objectMapper);
         var projected = objectMapper.createObjectNode().put("source", "slack");
-        projected.putArray("conversations").addObject().put("channel", "C1").put("threadTs", "1.5");
+        projected
+                .putArray("conversations")
+                .addObject()
+                .put("teamId", "T1")
+                .put("channel", "C1")
+                .put("threadTs", "1.5");
         when(projection.buildPayload(11L, 22L)).thenReturn(projected);
         var stored = mock(SlackThread.class);
         when(stored.getId()).thenReturn(33L);
-        when(threads.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(11L, "C1", "1.5"))
+        when(threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(11L, "T1", "C1", "1.5"))
                 .thenReturn(Optional.of(stored));
         var sources = mock(ConversationContextRequest.Sources.class);
 

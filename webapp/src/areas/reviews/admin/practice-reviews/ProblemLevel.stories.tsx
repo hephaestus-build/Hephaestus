@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { withPageBehind } from "@/stories/decorators";
@@ -70,6 +71,7 @@ const METADATA = "context/metadata.json";
 const quotedTitle = '"title" : "Test MR for close/reopen"';
 const metadataProblem = {
 	...reviewProblemDetail,
+	item: gitlabMergeRequest,
 	sourceKind: "scm.pull-request.core",
 	path: METADATA,
 	startLine: 3,
@@ -87,6 +89,7 @@ const metadataProblem = {
 				endLine: 3,
 				side: null,
 				commit: null,
+				piece: null,
 				verification: null,
 			},
 		],

@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.LongConsumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +48,7 @@ public class ConnectionUpkeep {
     private final SharedTokens sharedTokens;
     private final WebhookRegistrar registrar;
     private final ConnectionProblemService problems;
-    private final StoredConnectionQuery connections;
+    private final SyncConnections connections;
     private final Workspaces workspaces;
     private final InstanceWebhooks instanceWebhooks;
 
@@ -55,15 +57,21 @@ public class ConnectionUpkeep {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onActivated(ConnectionLifecycleEvent.Activated event) {
+        long connectionId = event.connectionId();
         for (TokenRenewal renewal : renewals) {
-            if (renewal.kind() != event.kind()) continue;
-            guarded(event.kind(), event.workspaceId(), workspaceId -> tokens.check(workspaceId, renewal));
+            if (!renewal.kind().equals(event.kind())) continue;
+            guarded(event.kind(), event.workspaceId(), workspaceId -> tokens.check(workspaceId, connectionId, renewal));
         }
         for (WebhookSetup setup : setups) {
-            if (setup.kind() != event.kind() || !setup.isConfigured() || !instanceWebhooks.providerChangesAllowed()) {
+            if (!setup.kind().equals(event.kind())
+                    || !setup.isConfigured()
+                    || !instanceWebhooks.providerChangesAllowed()) {
                 continue;
             }
-            guarded(event.kind(), event.workspaceId(), workspaceId -> check(workspaceId, setup, false, START_WAIT));
+            guarded(
+                    event.kind(),
+                    event.workspaceId(),
+                    workspaceId -> check(workspaceId, connectionId, setup, false, START_WAIT));
         }
     }
 
@@ -95,13 +103,14 @@ public class ConnectionUpkeep {
         long workspaceId = event.workspaceId();
         try {
             for (WebhookSetup setup : setups) {
-                if (setup.kind() == event.kind()
+                if (setup.kind().equals(event.kind())
                         && setup.isConfigured()
-                        && (undecided || registrar.isDueAgain(workspaceId, setup))) {
+                        && (undecided || registrar.isDueAgain(workspaceId, event.connectionId(), setup))) {
                     warnUnlessComplete(
                             workspaceId,
                             setup,
-                            registrar.checkAfterNewCredential(workspaceId, setup, undecided, START_WAIT, syncFollows));
+                            registrar.checkAfterNewCredential(
+                                    workspaceId, event.connectionId(), setup, undecided, START_WAIT, syncFollows));
                 }
             }
         } catch (RuntimeException failure) {
@@ -120,17 +129,17 @@ public class ConnectionUpkeep {
     @SchedulerLock(name = "connection-upkeep-missing", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void checkMissing() {
         for (TokenRenewal renewal : renewals) {
-            forEachWorkspace(renewal.kind(), workspaceId -> {
-                if (tokens.isDue(workspaceId, renewal)) tokens.check(workspaceId, renewal);
+            forEachConnection(renewal.kind(), (workspaceId, connectionId) -> {
+                if (tokens.isDue(workspaceId, connectionId, renewal)) tokens.check(workspaceId, connectionId, renewal);
             });
         }
         boolean undecided = instanceWebhooks.isUndecided();
         boolean allowed = instanceWebhooks.providerChangesAllowed();
         for (WebhookSetup setup : setups) {
             if (!setup.isConfigured()) continue;
-            forEachWorkspace(setup.kind(), workspaceId -> {
-                if (undecided || (allowed && registrar.isDue(workspaceId, setup))) {
-                    check(workspaceId, setup, undecided, Duration.ZERO);
+            forEachConnection(setup.kind(), (workspaceId, connectionId) -> {
+                if (undecided || (allowed && registrar.isDue(workspaceId, connectionId, setup))) {
+                    check(workspaceId, connectionId, setup, undecided, Duration.ZERO);
                 }
             });
         }
@@ -149,11 +158,14 @@ public class ConnectionUpkeep {
     public void checkAll() {
         for (TokenRenewal renewal : renewals) {
             compare(renewal.kind());
-            forEachWorkspace(renewal.kind(), workspaceId -> tokens.check(workspaceId, renewal));
+            forEachConnection(
+                    renewal.kind(), (workspaceId, connectionId) -> tokens.check(workspaceId, connectionId, renewal));
         }
         for (WebhookSetup setup : setups) {
             if (!setup.isConfigured()) continue;
-            forEachWorkspace(setup.kind(), workspaceId -> check(workspaceId, setup, true, Duration.ZERO));
+            forEachConnection(
+                    setup.kind(),
+                    (workspaceId, connectionId) -> check(workspaceId, connectionId, setup, true, Duration.ZERO));
         }
     }
 
@@ -170,13 +182,13 @@ public class ConnectionUpkeep {
     }
 
     /**
-     * Visits each workspace with an active connection of this kind, so a run costs nothing for the other workspaces. A
-     * suspended or purged workspace keeps its connection, but it must not call the provider.
+     * A suspended or purged workspace keeps its connections, but it must not call the provider.
      */
-    private void forEachWorkspace(IntegrationKind kind, LongConsumer check) {
-        for (long workspaceId : connections.findActiveWorkspaceIds(kind)) {
-            guarded(kind, workspaceId, id -> {
-                if (workspaces.find(id).filter(WorkspaceFacts::active).isPresent()) check.accept(id);
+    private void forEachConnection(IntegrationKind kind, BiConsumer<Long, Long> check) {
+        for (var connection : connections.findActive(Set.of(kind))) {
+            guarded(kind, connection.workspaceId(), id -> {
+                if (workspaces.find(id).filter(WorkspaceFacts::active).isPresent())
+                    check.accept(id, connection.connectionId());
             });
         }
     }
@@ -198,8 +210,8 @@ public class ConnectionUpkeep {
                 failure.getClass().getSimpleName());
     }
 
-    private void check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
-        warnUnlessComplete(workspaceId, setup, registrar.check(workspaceId, setup, readBack, wait));
+    private void check(long workspaceId, long connectionId, WebhookSetup setup, boolean readBack, Duration wait) {
+        warnUnlessComplete(workspaceId, setup, registrar.check(workspaceId, connectionId, setup, readBack, wait));
     }
 
     private static void warnUnlessComplete(long workspaceId, WebhookSetup setup, Outcome outcome) {

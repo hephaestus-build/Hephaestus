@@ -26,7 +26,7 @@ export function PublicActivitySetting({ state }: PublicActivitySettingProps) {
 		<SettingSwitch
 			id="public-activity"
 			label={SETTINGS["public-activity"].label}
-			description="Shows your pull or merge requests, reviews and issues in public repositories on public activity pages."
+			description="Shows your code changes, reviews and issues in public repositories on public activity pages."
 			checked={state.visible}
 			onChange={state.onVisibleChange}
 			pending={state.pending}

@@ -21,6 +21,8 @@ const ADMIN = [
 	"review-observations",
 	"review-problems",
 	"review-settings",
+	"runs",
+	"workflows",
 	"sent-feedback",
 	"mentoring-plans",
 	"integrations",
@@ -101,12 +103,30 @@ describe("commandList", () => {
 		});
 	});
 
+	it.each(["GitHub", "GitLab", "Slack", "Outline"])(
+		"finds connection and account settings by %s",
+		(name) => {
+			const commands = commandList({ ...member, isAdmin: true });
+			for (const id of ["integrations", "user-settings"]) {
+				expect(commands.find((command) => command.id === id)?.keywords).toContain(name);
+			}
+		},
+	);
+
+	it("finds board reviews in workspace settings and the linked account in personal settings", () => {
+		const commands = commandList({ ...member, isAdmin: true });
+		const terms = (id: string) => commands.find((command) => command.id === id)?.keywords;
+		expect(terms("workspace-settings")).toStrictEqual(expect.arrayContaining(["Figma", "FigJam"]));
+		expect(terms("integrations")).not.toContain("Figma");
+		expect(terms("user-settings")).toContain("Figma");
+	});
+
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
-			...ADMIN.slice(0, 11),
+			...ADMIN.slice(0, -1),
 			"member-onboarding",
-			...ADMIN.slice(11),
+			...ADMIN.slice(-1),
 		]);
 	});
 
@@ -130,6 +150,10 @@ describe("commandList", () => {
 			"instance-audit-log",
 			"provider-resource-cleanup",
 		]);
+		expect(linkOf(commands, "github-installations")).toStrictEqual({
+			to: "/admin/github-installations",
+			search: { chromeWorkspace: "acme" },
+		});
 		expect(linkOf(commands, "users")).toStrictEqual({
 			to: "/admin/users",
 			search: { chromeWorkspace: "acme" },
@@ -176,14 +200,19 @@ describe("commandList", () => {
 		]);
 	});
 
-	/** What a page was called until the sidebar got one entry per topic. People still type it. */
-	const EARLIER_NAMES: [id: string, name: string][] = [
+	/** Earlier page names and tool-specific terms that people use in Search. */
+	const SEARCH_TERMS: [id: string, name: string][] = [
 		["practice-profile", "Practice profile"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
+		["teams", "Groups"],
+		["teams", "Directory"],
+		["team-setup", "Group setup"],
+		["team-setup", "Team setup"],
+		["workspace-activity", "Group activity"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
 		["practice-reviews", "Practice reviews"],
@@ -200,7 +229,7 @@ describe("commandList", () => {
 		["instance-ai-usage", "AI usage"],
 	];
 
-	it.each(EARLIER_NAMES)("finds %s by its earlier name %s", (id, name) => {
+	it.each(SEARCH_TERMS)("finds %s by the search term %s", (id, name) => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
 		const found = commands
 			.filter(({ label, keywords }) =>

@@ -44,5 +44,5 @@ public interface ProviderMembers {
      * @return the count for the sync log: people reported for a complete roster or one event, grants recorded
      *     for an incomplete roster
      */
-    int apply(ProviderSync sync, Update update);
+    int apply(ProviderSync sync, long connectionId, Update update);
 }

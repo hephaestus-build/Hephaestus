@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.contract;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -54,6 +55,8 @@ public interface MessageOwner {
     }
 
     interface Threads {
+        Optional<Long> connectionId(long workspaceId, UUID id);
+
         Destination place(long workspaceId, UUID id, int generation, boolean check);
 
         /** Refreshes the server URL and subject from stored work after the write fence, without contacting the tool. */

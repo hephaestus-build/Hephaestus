@@ -35,6 +35,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";
 
@@ -59,7 +60,7 @@ import { PracticeReviewedByEditor } from "./PracticeReviewedByEditor";
 import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 import { PracticeVisualEditor } from "./PracticeVisualEditor";
 import { asShown, restoreSaved } from "./restore-saved";
-import { itemTypeFor, orderedItemTypes } from "./review-settings";
+import { itemTypeFor } from "./review-settings";
 
 // A choice is a string and `null` means nothing is selected, so "The work" needs a value of its own.
 const ABOUT_THE_WORK = "__work__";
@@ -126,7 +127,7 @@ function initialDraft(
 	if (initialData) {
 		return draftOf(initialData);
 	}
-	return blankDraft(orderedItemTypes(definitionOptions)[0]);
+	return blankDraft(definitionOptions.itemTypes[0]);
 }
 
 /**
@@ -306,7 +307,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 												}}
 												className="gap-2"
 											>
-												{orderedItemTypes(definitionOptions).map((option) => (
+												{definitionOptions.itemTypes.map((option) => (
 													<FieldLabel key={option.kind} htmlFor={`practice-kind-${option.kind}`}>
 														<Field orientation="horizontal">
 															<RadioGroupItem
@@ -314,7 +315,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 																value={option.kind}
 															/>
 															<FieldContent>
-																<FieldTitle>{option.label}</FieldTitle>
+																<FieldTitle>
+																	<WorkTypeLabel
+																		itemKind={option.kind}
+																		events={option.events}
+																		fallbackLabel={option.label}
+																	/>
+																</FieldTitle>
 																<FieldDescription>{itemKindHint(option.kind)}</FieldDescription>
 															</FieldContent>
 														</Field>
@@ -325,7 +332,17 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									) : (
 										<div className="space-y-1 text-sm">
 											<p className="font-medium">Reviews</p>
-											<p>{itemType?.label ?? "A kind of work this instance no longer offers."}</p>
+											<p>
+												{itemType ? (
+													<WorkTypeLabel
+														itemKind={itemType.kind}
+														events={itemType.events}
+														fallbackLabel={itemType.label}
+													/>
+												) : (
+													"A kind of work this instance no longer offers."
+												)}
+											</p>
 											<p className="text-muted-foreground">
 												You cannot change this after the practice exists.
 											</p>

@@ -244,6 +244,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		runTarget: operational.target,
 		workDetail: operational.detail,
 		personalRun: own.run,
+		personalTarget: own.target,
 		personalDetail: own.detail,
 		draft,
 		draftVersion,

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,8 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -47,6 +50,32 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     void setUp() {
         when(holder.itemKinds()).thenReturn(Set.of(KIND));
         suppressions = new RegisteredSourceSuppressions(List.of(holder), people);
+    }
+
+    @Test
+    void shouldAskOnlyTheHolderOfTheVerifiedDocumentOrigin() {
+        var outline = mock(SourcePeople.Documents.class);
+        var other = mock(SourcePeople.Documents.class);
+        var kind = DocumentEvents.DOCUMENT;
+        when(outline.itemKinds()).thenReturn(Set.of(kind.value()));
+        when(other.itemKinds()).thenReturn(Set.of(kind.value()));
+        when(outline.tool()).thenReturn("OUTLINE");
+        when(other.tool()).thenReturn("QUILLROOM");
+        var first = new ItemRef(WORKSPACE, 41L, kind, 101L, null, null, 21L, "OUTLINE");
+        var second = new ItemRef(WORKSPACE, 42L, kind, 101L, null, null, 22L, "QUILLROOM");
+        when(outline.owns(first)).thenReturn(true);
+        when(other.owns(second)).thenReturn(true);
+        when(outline.sourcesOfErasedAuthors(WORKSPACE, kind.value(), List.of(101L)))
+                .thenReturn(Set.of(101L));
+        var checked = new RegisteredSourceSuppressions(List.of(outline, other), people);
+        assertThat(checked.document(first)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+        assertThat(checked.document(second)).isEqualTo(SourceSuppression.NONE);
+        assertThat(checked.document(new ItemRef(WORKSPACE, 43L, kind, 101L, null, null)))
+                .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        assertThat(checked.document(new ItemRef(WORKSPACE, 44L, kind, 101L, null, null, 23L, "OUTLINE")))
+                .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        assertThat(new RegisteredSourceSuppressions(List.of(outline), people).document(second))
+                .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
     }
 
     /**

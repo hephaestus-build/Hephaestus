@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -149,6 +150,7 @@ public final class ActionVariants {
             Double.class,
             Character.class,
             UUID.class,
+            IntegrationKind.class,
             JsonNode.class);
 
     /** A value whose decoding names no variant: a scalar, a time, an id, or a tree the adapter reads itself. */

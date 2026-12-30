@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -84,9 +85,20 @@ public record WorkspaceDTO(
         @Schema(
                 description =
                         "Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.")
-        Boolean boardReviewsEnabled) {
+        Boolean boardReviewsEnabled,
+
+        @NonNull Boolean hasRoster,
+        @NonNull Boolean hasScmIdentity,
+
+        @NonNull @Schema(description = "Activity source keys for which this member has one verified identity")
+        List<String> ownActivitySources) {
     public static WorkspaceDTO from(
-            Workspace workspace, ConnectedProvider.@Nullable Provider source, String workspaceAddress) {
+            Workspace workspace,
+            ConnectedProvider.@Nullable Provider source,
+            String workspaceAddress,
+            boolean hasRoster,
+            boolean hasScmIdentity,
+            List<String> ownActivitySources) {
         var kind = source == null ? null : source.kind();
         return new WorkspaceDTO(
                 workspace.getId(),
@@ -107,6 +119,9 @@ public record WorkspaceDTO(
                 workspace.getFeatures().getPracticesEnabled(),
                 workspace.getFeatures().getPracticeReviewEventEnabled(),
                 workspace.getFeatures().getPracticeReviewRequestEnabled(),
-                workspace.getFeatures().getBoardReviewsEnabled());
+                workspace.getFeatures().getBoardReviewsEnabled(),
+                hasRoster,
+                hasScmIdentity,
+                ownActivitySources);
     }
 }

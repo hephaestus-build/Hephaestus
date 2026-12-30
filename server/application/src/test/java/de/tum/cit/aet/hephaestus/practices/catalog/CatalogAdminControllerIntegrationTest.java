@@ -69,8 +69,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldBindAnInstancePreviewToThePackageAndLeaveWorkspaceDetailsOut() {
         persistUser("admin");
         var offer = catalog.effectiveCatalog().installablePractices().stream()
-                .filter(row -> row.effective().workflow() == null
-                        && row.effective().definition().scan() == null)
+                .filter(row -> row.effective().workflow() == null)
                 .findFirst()
                 .orElseThrow();
         var document = offer.effective();

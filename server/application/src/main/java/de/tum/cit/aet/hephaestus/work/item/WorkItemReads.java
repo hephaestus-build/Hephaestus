@@ -247,8 +247,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     @Query(
-            value = "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,path,removed_at AS removedAt"
-                    + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
+            value =
+                    "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,path,removed_at AS removedAt,connection_id AS connectionId,source_tool AS sourceTool"
+                            + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
             nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);
 
@@ -262,7 +263,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
                         row.getSourceId(),
                         row.getParentId(),
                         row.getPath(),
-                        row.getRemovedAt()))
+                        row.getRemovedAt(),
+                        row.getConnectionId(),
+                        row.getSourceTool()))
                 .toList();
     }
 
@@ -290,6 +293,12 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
 
         @Nullable
         Instant getRemovedAt();
+
+        @Nullable
+        Long getConnectionId();
+
+        @Nullable
+        String getSourceTool();
     }
 
     @Override

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getFeedbackCardQueryKey,
@@ -11,7 +12,16 @@ import {
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { server } from "@/mocks/server";
 
-const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42" };
+const item = {
+	id: "pr-42",
+	kind: "scm.pull_request",
+	reference: exampleReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		nativeLabel: "#42",
+	}),
+};
 const posted = {
 	copyState: "POSTED",
 	item,

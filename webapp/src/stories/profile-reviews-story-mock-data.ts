@@ -5,6 +5,7 @@ import type {
 	ResultDetail,
 	ReviewRef,
 } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	detailResult,
@@ -22,13 +23,23 @@ export const reviewsLevel = { kind: "reviews", id: "all" };
 
 const TRACED_REVIEW = "11111111-1111-1111-1111-111111111111";
 
-/** GitLab, since only a GitLab note can be linked to from a review's row. */
-const tracedMergeRequest: ItemRef = {
-	...pullRequest(1423),
-	provider: "GITLAB",
-	label: "!1423",
-	url: "https://gitlab.example.com/acme/api/-/merge_requests/1423",
-};
+export const tracedMergeRequest = {
+	id: "2423",
+	kind: "scm.pull_request",
+	reference: exampleReference({
+		id: "1423",
+		kind: "scm.pull_request",
+		provider: "GITLAB",
+		nativeLabel: "!1423",
+		place: exampleReference({
+			id: "acme/api",
+			kind: "scm.repository",
+			provider: "GITLAB",
+			path: "acme/api",
+		}),
+		url: "https://gitlab.example.com/acme/api/-/merge_requests/1423",
+	}),
+} satisfies ItemRef;
 
 function onReview(
 	result: ResultDetail,

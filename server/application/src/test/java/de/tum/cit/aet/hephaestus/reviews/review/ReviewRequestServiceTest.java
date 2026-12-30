@@ -68,6 +68,21 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             admission);
 
     @Test
+    void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {
+        var key = UUID.randomUUID();
+        requesting(snapshot(1, AboutRole.AUTHOR, true));
+        lenient().when(access.isAdmin()).thenReturn(true);
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(8L), Optional.of(7L));
+        assertThatThrownBy(() -> service.again(1, 3, 7, 42, key)).isInstanceOf(AccessForbiddenException.class);
+        assertThat(service.again(1, 3, 7, 42, key).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        ArgumentCaptor<ReviewRequest> request = ArgumentCaptor.captor();
+        verify(reviews).request(request.capture());
+        assertThat(request.getValue().practiceIds()).containsExactly(42L);
+        assertThat(request.getValue().requestKey()).isEqualTo(key);
+        verifyNoInteractions(assurance);
+    }
+
+    @Test
     void authorAndAssigneeCanRequestTheirOwnItem() {
         when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
         for (var role : List.of(AboutRole.AUTHOR, AboutRole.ASSIGNEE))

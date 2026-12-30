@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -60,7 +62,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 .scopeId(100L)
                 .repositoryNameWithOwner("owner/repo")
                 .build();
-        when(targets.getSyncTargetsForScope(100L)).thenReturn(List.of(target));
+        when(targets.getSyncTargetsForScope(100L, IntegrationKind.GITLAB)).thenReturn(List.of(target));
         when(targets.isRepositoryUnavailable(100L, 7L)).thenReturn(true);
         var repository = TestEntities.repository(1L, "owner/repo", "main");
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
@@ -74,7 +76,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 targets,
                 projectAdmission);
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.abortedError(0));
-        verify(repositoryFetch, never()).fetch(any(), any());
+        verify(repositoryFetch, never()).fetch(any(), any(), anyLong());
     }
 
     @Test
@@ -95,7 +97,8 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo")).thenReturn("https://gitlab.example.com");
+        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo", 1L))
+                .thenReturn("https://gitlab.example.com");
         when(commits.findGitDetailsCapturedShas(1L, List.of("unchanged-head", "feature-commit")))
                 .thenReturn(Set.of("unchanged-head"));
         doAnswer(invocation -> {
@@ -108,7 +111,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 .forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(0));
-        verify(repositoryFetch).fetch(new RepositoryKey(100L, 1L), "owner/repo");
+        verify(repositoryFetch).fetch(new RepositoryKey(100L, 1L), "owner/repo", 1L);
         verify(git).forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
     }
 
@@ -129,7 +132,8 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo")).thenReturn("https://gitlab.example.com");
+        when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo", 1L))
+                .thenReturn("https://gitlab.example.com");
         doAnswer(invocation -> {
                     throw new IllegalStateException("Persistence unavailable");
                 })
@@ -238,7 +242,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
 
     private GitLabCommitBackfillService localBackfill(GitRepositoryManager git, CommitDetailsPersister persister) {
         var repositoryFetch = mock(GitLabRepositoryFetch.class);
-        when(repositoryFetch.fetch(any(), anyString())).thenAnswer(call -> {
+        when(repositoryFetch.fetch(any(), anyString(), anyLong())).thenAnswer(call -> {
             Path remote = temporary.resolve("remote").resolve(call.<String>getArgument(1) + ".git");
             git.ensureRepository(call.getArgument(0), remote.toUri().toString().replaceAll("/$", ""), null);
             return "https://gitlab.example.com";

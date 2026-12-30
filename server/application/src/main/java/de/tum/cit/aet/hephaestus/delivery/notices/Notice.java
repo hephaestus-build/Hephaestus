@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import jakarta.persistence.Column;
@@ -19,16 +18,15 @@ import org.jspecify.annotations.Nullable;
 @Table(name = "notice", indexes = @Index(name = "idx_notice_connection", columnList = "connection_id, workspace_id"))
 @IdClass(Notice.Key.class)
 class Notice {
-    public record Key(long workspaceId, IntegrationKind tool, ConnectionProblemType cause) {}
+    public record Key(long workspaceId, String tool, ConnectionProblemType cause) {}
 
     @Id
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
     @Id
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
-    private IntegrationKind tool;
+    private String tool;
 
     @Id
     @Enumerated(EnumType.STRING)

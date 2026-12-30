@@ -198,7 +198,7 @@ public class SlackUserPreferencesService {
         boolean allowed = slackLink.slackUserIds().stream()
                 .anyMatch(slackUserId -> decided.contains(slackUserId)
                         ? channelMessagesAllowed
-                        : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId));
+                        : participantConsentService.channelMessagesAllowed(workspaceId, requiredTeamId, slackUserId));
         return toDto(accountId, binding, slackLink, allowed, channelMessagesAllowed ? bindingRevision : null)
                 .orElseThrow(() -> notFound("Workspace is not available."));
     }
@@ -304,8 +304,7 @@ public class SlackUserPreferencesService {
                 ? channelMessagesAllowed
                 : slackLink.slackUserIds().stream()
                         .anyMatch(user ->
-                                !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                                        workspaceId, user));
+                                !participantConsentRepository.blocksIngestion(workspaceId, binding.teamId(), user));
         String teamId = binding.teamId();
         return new WorkspaceSlackPreferencesDTO(
                 workspace.slug(),

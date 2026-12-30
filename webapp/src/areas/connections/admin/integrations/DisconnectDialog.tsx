@@ -2,8 +2,10 @@ import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { ItemReference } from "@/integrations/items/ItemReference";
 
-import { type DisconnectTool, disconnectWords, stopsWords, TOOL_WORDS } from "./disconnect-words";
+import { disconnectSettings, type DisconnectTool } from "@/areas/connections/lib/settings";
+import { disconnectWords, stopsWords } from "./disconnect-words";
 
 export interface DisconnectDialogProps {
 	/** The connection as the admin saw it when the dialog opened. `null` closes the dialog. */
@@ -30,7 +32,7 @@ export function DisconnectDialog({
 	onConfirm,
 	onClose,
 }: DisconnectDialogProps) {
-	const { name } = TOOL_WORDS[tool];
+	const { name } = disconnectSettings(tool);
 	const before = ended ? "" : `${stopsWords(tool, effects)} `;
 	const erases = ended ? "This erases" : "Access ends first, then Hephaestus erases";
 	return (
@@ -42,7 +44,12 @@ export function DisconnectDialog({
 					? `${before}This erases the data that Hephaestus stored from ${name}, and you cannot undo this. We could not read the list of that data. Reload the page to see it before you ${ended ? "erase it" : "disconnect"}.`
 					: `${before}${erases} the data below. You cannot undo this.`
 			}
-			details={() => <Effects tool={tool} ended={ended} effects={effects} />}
+			details={(subject) => (
+				<div className="space-y-3">
+					<ItemReference to={subject.reference} level="placed" interactive={false} />
+					<Effects tool={tool} ended={ended} effects={effects} />
+				</div>
+			)}
 			confirmLabel={ended ? `Erase ${name} data` : `Disconnect ${name}`}
 			onConfirm={onConfirm}
 			onClose={onClose}
@@ -55,7 +62,7 @@ function Effects({
 	ended,
 	effects,
 }: Pick<DisconnectDialogProps, "tool" | "ended" | "effects">) {
-	const { name, again, instead } = TOOL_WORDS[tool];
+	const { name, again, instead } = disconnectSettings(tool);
 	const otherWay =
 		ended === true
 			? `To keep the data, cancel and connect the same ${name} workspace again.`

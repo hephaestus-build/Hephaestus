@@ -47,7 +47,7 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
     public boolean sourcesWait(long workspaceId, long connectionId) {
         return activeTeam(workspaceId)
                 .filter(team -> team.connection().connectionId() == connectionId)
-                .filter(team -> channels.existsWaiting(workspaceId, team.teamId()))
+                .filter(team -> channels.existsWaiting(workspaceId, connectionId, team.teamId()))
                 .isPresent();
     }
 

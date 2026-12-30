@@ -96,7 +96,7 @@ public class ReviewServiceImpl implements ReviewService {
                                 case ReviewRequestAdmission.Admission.Admitted locked -> {
                                     requireClaim(request);
                                     requirePinnedVersion(request, pinned);
-                                    requireSource(request, locked.item(), pinned);
+                                    requireSource(request, locked.item());
                                     var reviewId = recorder.record(
                                             request,
                                             workspace,
@@ -228,7 +228,6 @@ public class ReviewServiceImpl implements ReviewService {
                         ReviewRequestReason.CONCURRENT_DUPLICATE);
             return;
         }
-        if (!request.kind().checksOneItem()) return;
         if (items.currentWorkVersion(request.workspaceId(), request.itemId())
                         instanceof ProductItemQuery.CurrentWorkVersion.Known current
                 && !current.value().equals(pinned.version().value())) throw versionChanged(null);
@@ -258,18 +257,14 @@ public class ReviewServiceImpl implements ReviewService {
 
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
-     * document stays then, so the pin reads the source again. It reads only what is stored: a trial of a repository asks for the
-     * commit that the first pin fetched. A scan does not ask this: its plan, also under the lock, asks for the active
-     * connection of the repository instead ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
+     * document stays then, so the pin reads the source again. It reads only stored data.
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
      * {@link #requirePinnedVersion}. The listener settles that for an event review.
      */
-    private void requireSource(ReviewRequest request, ItemRef item, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return;
+    private void requireSource(ReviewRequest request, ItemRef item) {
         try {
-            if (items.isScanScope(item.kind())) items.pin(item, pinned.version());
-            else pin(request, item);
+            pin(request, item);
         } catch (ItemCaptureException unavailable) {
             if (occasion(request) == null && unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
                 throw versionChanged(unavailable);
@@ -304,7 +299,6 @@ public class ReviewServiceImpl implements ReviewService {
 
     /** After the plan, so that a refusal of the request itself comes before a wait that can pass. */
     private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return;
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
             throw ReviewRequestRejected.held(reason);
         });
@@ -312,7 +306,6 @@ public class ReviewServiceImpl implements ReviewService {
 
     private ReviewSourceReads.UnlockedRead unlockedRead(
             ReviewRequest request, ReviewRequestAdmission.Admission.Admitted admitted, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
@@ -403,9 +396,5 @@ public class ReviewServiceImpl implements ReviewService {
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
                         && r.batchId() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
-        if (r.kind() == ReviewKind.SCAN
-                && r.origin() == ReviewOrigin.REQUEST
-                && (r.requestKey() == null || r.requestDigest() == null))
-            throw new IllegalArgumentException("A scan requires its request key and digest.");
     }
 }

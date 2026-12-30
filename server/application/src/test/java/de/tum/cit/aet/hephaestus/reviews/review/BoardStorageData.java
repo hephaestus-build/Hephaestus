@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +36,7 @@ public class BoardStorageData {
     private static final long LARGEST_DOCUMENT = 2L * 1024 * 1024;
 
     private final JdbcClient jdbc;
+    private final ItemIndexService index;
     private final ReviewIntegrationData data;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -46,13 +50,9 @@ public class BoardStorageData {
 
     /** The Practice Review item of a captured board: the board's id is its source. */
     public long item(Workspace workspace, long boardId) {
-        return jdbc.sql(
-                        "INSERT INTO item(workspace_id, kind, source_id) VALUES (:ws, 'design.board', :source)"
-                                + " ON CONFLICT (workspace_id, kind, source_id) WHERE source_id IS NOT NULL DO UPDATE SET kind = excluded.kind RETURNING id")
-                .param("ws", id(workspace))
-                .param("source", boardId)
-                .query(Long.class)
-                .single();
+        return index.upsert(
+                        new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null, null))
+                .itemId();
     }
 
     /** One element, whose text is {@code text}, as the Figma plugin captures a sticky note. */
@@ -126,11 +126,24 @@ public class BoardStorageData {
     @Transactional
     public BoardReview review(
             ReviewIntegrationData.Scenario scenario, long requester, String marker, Instant recordedAt) {
+        return review(scenario, requester, marker, recordedAt, marker, document(marker));
+    }
+
+    /** The sender can name the submission separately from the contents that the review cites. */
+    @Transactional
+    public BoardReview review(
+            ReviewIntegrationData.Scenario scenario,
+            long requester,
+            String marker,
+            Instant recordedAt,
+            String title,
+            String document) {
         long workspace = id(scenario.workspace());
         long board = BoardRows.board(workspace);
         UUID source = Objects.requireNonNull(
                 owner.queryForObject("SELECT source_key FROM captured_work WHERE id = ?", UUID.class, board));
-        UUID version = version(workspace, board, requester, marker, recordedAt.minusSeconds(60));
+        UUID version = UUID.randomUUID();
+        store(version, workspace, board, requester, title, document, recordedAt.minusSeconds(60));
         long item = item(scenario.workspace(), board);
         UUID result = observation(scenario, requester, item, version, marker, recordedAt);
         return new BoardReview(board, source, version, item, reviewOf(result), result, problemOf(result));

@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { type BrandIcon, GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -10,6 +9,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { workspaceCreation, connectLater } from "@/integrations/setup";
 import type { PanelState } from "@/lib/panel-state";
 
 import { Button } from "@/components/ui/button";
@@ -17,31 +17,11 @@ import { WorkspaceDetailsFields } from "./ConfigureWorkspaceStep";
 import { ProviderChoiceSkeleton } from "./CreateWorkspaceSkeletons";
 import { workspaceDetailsSchema, type WorkspaceDetailsData } from "./schemas";
 
-export type WorkspaceProvider = "github" | "gitlab";
-
-const PROVIDERS = {
-	github: {
-		name: "GitHub",
-		description: "Install the Hephaestus GitHub App and choose which repositories to monitor.",
-		icon: GitHubIcon,
-		to: "/workspaces/new/github",
-	},
-	gitlab: {
-		name: "GitLab",
-		description: "Connect with an access token and select a group to monitor.",
-		icon: GitLabIcon,
-		to: "/workspaces/new/gitlab",
-	},
-} as const satisfies Record<
-	WorkspaceProvider,
-	{ name: string; description: string; icon: BrandIcon; to: string }
->;
-
 export interface CreateWorkspacePageProps {
 	/** An instance admin must set up the workspace if the reader cannot create one. */
 	onCreate: (details: WorkspaceDetailsData) => void;
 	pending?: boolean;
-	state: PanelState<{ adminOnly: true } | { providers: readonly WorkspaceProvider[] }>;
+	state: PanelState<{ adminOnly: true } | { providers: readonly string[] }>;
 }
 
 /** Each card links to its provider’s setup. The link name starts with the visible provider name. */
@@ -55,7 +35,10 @@ export function CreateWorkspacePage({
 	const [displayName, setName] = useState("");
 	const [address, setAddress] = useState({ workspaceSlug: "", slugManuallyEdited: false });
 	const retryRef = useFocusOnLeave(headingId);
-	const providers = state.status === "ready" && "providers" in state ? state.providers : undefined;
+	const providers =
+		state.status === "ready" && "providers" in state
+			? workspaceCreation(state.providers)
+			: undefined;
 	return (
 		<PageLayout width="reading">
 			<PageHeader
@@ -81,29 +64,26 @@ export function CreateWorkspacePage({
 			)}
 			{providers && providers.length > 0 && (
 				<div className="grid gap-4 sm:grid-cols-2">
-					{providers.map((provider) => {
-						const { name, description, icon: Icon, to } = PROVIDERS[provider];
-						return (
-							<Card
-								key={provider}
-								variant="interactive"
-								render={<Link to={to} />}
-								className="only:col-span-full"
-							>
-								<CardHeader>
-									<CardTitle
-										render={
-											<h2 className="flex items-center gap-2">
-												<Icon className="size-6" aria-hidden />
-												Start with {name}
-											</h2>
-										}
-									/>
-									<CardDescription>{description}</CardDescription>
-								</CardHeader>
-							</Card>
-						);
-					})}
+					{providers.map(({ source: { name, mark: Icon, provider }, description, to }) => (
+						<Card
+							key={provider}
+							variant="interactive"
+							render={<Link to={to} />}
+							className="only:col-span-full"
+						>
+							<CardHeader>
+								<CardTitle
+									render={
+										<h2 className="flex items-center gap-2">
+											<Icon size={24} aria-hidden />
+											Start with {name}
+										</h2>
+									}
+								/>
+								<CardDescription>{description}</CardDescription>
+							</CardHeader>
+						</Card>
+					))}
 				</div>
 			)}
 			{providers &&
@@ -152,8 +132,8 @@ export function CreateWorkspacePage({
 						<CardHeader>
 							<CardTitle>Start without code</CardTitle>
 							<CardDescription>
-								Choose a name and address. You can invite people and connect Slack or Outline from
-								the workspace.
+								Choose a name and address. You can invite people and connect {connectLater} from the
+								workspace.
 							</CardDescription>
 						</CardHeader>
 					</Card>

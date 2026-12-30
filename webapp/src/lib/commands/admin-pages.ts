@@ -1,5 +1,7 @@
 import { linkOptions } from "@tanstack/react-router";
 
+import { installations, connectionKeywords, generalKeywords } from "@/runtime/tool-navigation";
+
 import type { NavigationEntry } from "./navigation-entry";
 
 /** What only the admins of a workspace run, under the heading Admin. */
@@ -12,6 +14,8 @@ export function workspaceAdminEntries({
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
 	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
+	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
+	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
 	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -61,6 +65,8 @@ export function workspaceAdminEntries({
 				},
 			],
 		},
+		{ id: "runs", link: runs, pages: [{ id: "runs", link: runs }] },
+		{ id: "workflows", link: workflows, pages: [{ id: "workflows", link: workflows }] },
 		{
 			id: "sent-feedback",
 			link: feedback,
@@ -86,7 +92,7 @@ export function workspaceAdminEntries({
 				{
 					id: "integrations",
 					link: integrations,
-					keywords: ["connections", "GitHub", "GitLab", "Slack", "Outline"],
+					keywords: ["connections", ...connectionKeywords],
 				},
 			],
 		},
@@ -111,7 +117,13 @@ export function workspaceAdminEntries({
 					id: "workspace-settings",
 					tab: "General",
 					link: settings,
-					keywords: ["workspace settings", "hidden people", "public activity", "delete workspace"],
+					keywords: [
+						"workspace settings",
+						"hidden people",
+						"public activity",
+						"delete workspace",
+						...generalKeywords,
+					],
 				},
 				...(isOwner
 					? [
@@ -156,9 +168,9 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 			pages: [
 				{ id: "instance-workspaces", tab: "All workspaces", link: workspaces },
 				{
-					id: "github-installations",
-					tab: "GitHub installations",
-					link: linkOptions({ to: "/admin/github-installations", search }),
+					id: installations.id,
+					tab: installations.tab,
+					link: installations.link(chromeWorkspace),
 				},
 				{
 					id: "instance-failed-events",

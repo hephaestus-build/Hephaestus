@@ -1,0 +1,136 @@
+import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
+import type { GetWorkItemResponse, WorkItem, WorkNoun, VisibleReference } from "@/api/types.gen";
+import type { Glyph } from "@/components/patterns/status/status-def";
+import type { CitationViews } from "./citations/views";
+import type { NativeProps } from "./native";
+
+export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
+export type PieceId = `${Prefix}-${number}`;
+export type Section =
+	| "brand"
+	| "kinds"
+	| "lifecycle"
+	| "activities"
+	| "people"
+	| "references"
+	| "evidence"
+	| "compositions";
+export type Register = "native" | "compact";
+export type Comparison = "waiting" | "done" | "comment" | "checks" | "people";
+export type Availability =
+	| { status: "available"; field: string }
+	| { status: "needed"; field: string }
+	| { status: "example" };
+
+export type { Glyph } from "@/components/patterns/status/status-def";
+export interface NativeState {
+	label: string;
+	icon: Glyph;
+	/** Scoped utility or CSS module class for the foreground, including dark mode. */
+	ink: string;
+}
+interface NativeViews {
+	citations: CitationViews;
+	NativePreview: ComponentType<NativeProps>;
+	NativeEvidence: ComponentType<NativeProps>;
+}
+
+export function nativeViews(load: () => Promise<NativeViews>) {
+	return {
+		citations: async () => {
+			const { citations } = await load();
+			return citations;
+		},
+		preview: lazy(async () => {
+			const { NativePreview } = await load();
+			return { default: NativePreview };
+		}),
+		evidence: lazy(async () => {
+			const { NativeEvidence } = await load();
+			return { default: NativeEvidence };
+		}),
+	};
+}
+
+export interface LibraryAdapter {
+	order?: number;
+	/** Public pages have no workspace options. These labels confer no capabilities. */
+	nouns?: ReadonlyMap<string, WorkNoun>;
+	scopeKind?: string;
+	/** This site is implicit when the tool is named. Keep the host for every other installation. */
+	publicHost?: string;
+	/** A product can name a specific editor for its own work links. */
+	openIn?: (kind: string) => string | undefined;
+	/** Internal storage states need not be states in the tool. */
+	hideState?: (kind: string, code: string) => boolean;
+	/** Tools configured in General instead of the workspace connection catalog. */
+	generalSettings?: readonly string[];
+	artwork?: () => Promise<Artwork>;
+	provider: string;
+	name: string;
+	mark: Glyph;
+}
+
+export interface NativeActivity {
+	label: string;
+	icon: Glyph;
+	noun: WorkNoun;
+	decisive: boolean;
+}
+
+export interface Artwork {
+	workDetail?: (
+		response: GetWorkItemResponse,
+		level: 2 | 3,
+	) =>
+		| {
+				content: ReactElement;
+				shownCommit?: string;
+				work?: WorkItem;
+		  }
+		| undefined;
+	discussion?: ComponentType<{
+		discussion: NonNullable<GetWorkItemResponse["discussion"]>;
+		actors?: readonly VisibleReference[];
+	}>;
+	activity?: (kind: string) => NativeActivity | undefined;
+	citations?: () => Promise<CitationViews>;
+	preview?: ComponentType<NativeProps>;
+	evidence?: ComponentType<NativeProps>;
+
+	kind?: (kind: string, traits?: readonly { code: string }[]) => Glyph | undefined;
+	/** Receives only a confirmed provider's work. Return undefined for states you do not own. */
+	state?: (kind: string, state: string) => NativeState | undefined;
+}
+export interface Piece {
+	id: PieceId;
+	section: Section;
+	/** Exact name in the tool. */
+	label: string;
+	/** Official URL. */
+	source: string;
+	availability: Availability;
+	/** One short sentence when the example needs context. */
+	note?: string;
+	/** Set for at least one piece per relevant comparison. */
+	compare?: Comparison;
+	/** Wide for a row, evidence panel or other composition. */
+	wide?: boolean;
+	/** Both registers show the same typed facts. */
+	render: (register: Register) => ReactNode;
+}
+export interface Transition {
+	from: PieceId;
+	to: PieceId;
+	/** A short active sentence that names the actor and action. */
+	cause: string;
+}
+export interface Board {
+	adapter: LibraryAdapter;
+	prefix: Prefix;
+	/** Short description of the story the examples tell. */
+	summary: string;
+	pieces: readonly Piece[];
+	/** Group independent lifecycles. The shared renderer draws these from your actual pieces. */
+	flows: readonly { label: string; transitions: readonly Transition[] }[];
+}

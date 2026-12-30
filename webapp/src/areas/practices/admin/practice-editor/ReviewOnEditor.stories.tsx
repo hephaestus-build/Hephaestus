@@ -2,6 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
+import { WorkOptionsContext } from "@/lib/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
@@ -9,6 +10,7 @@ import { definitionOf } from "@/mocks/fixtures/practice";
 import { expectUnavailable } from "@/test/controls";
 import {
 	mockDocumentItemType,
+	mergeRequestOption,
 	mockFileItemType,
 	mockIssueItemType,
 	mockPullRequestItemType,
@@ -40,6 +42,25 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
+});
+
+export const GitLab = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[mergeRequestOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas, userEvent, args }) => {
+		const closed = canvas.getByRole("checkbox", { name: "Closed without merging" });
+		await userEvent.click(closed);
+		await expect(closed).toBeChecked();
+		await expect(args.onChange).toHaveBeenCalledWith({
+			...args.reviewOn,
+			events: [...args.reviewOn.events, "scm.pull_request.closed"].sort(),
+		});
+	},
 });
 
 export const PullRequest = meta.story({

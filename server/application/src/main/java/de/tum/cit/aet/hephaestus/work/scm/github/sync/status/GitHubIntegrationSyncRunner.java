@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -74,6 +75,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         try {
             for (var target : recentReads.waitingRepositories(
                     ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
@@ -100,6 +102,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         if (handle.firstRead()) scopeSync.syncNewConnection(ref.workspaceId(), handle);
         else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, SyncJobType.RECONCILIATION);
     }
@@ -134,7 +137,8 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
             // repositories finish, and computing the denominator from it would make the bar retreat
             // every time one completed. Completed targets contribute their full high-water mark to both
             // sides of the fraction, so the total holds still and the bar only fills.
-            List<SyncTarget> allTargets = syncTargetProvider.getSyncTargetsForScope(workspaceId);
+            List<SyncTarget> allTargets =
+                    syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB);
             List<SyncTarget> pending = allTargets.stream()
                     .filter(target -> !target.isBackfillComplete())
                     .toList();
@@ -179,7 +183,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
                 // Batch boundary: the checkpoint columns have just been written, so re-read them. The
                 // live tally tracked one repo's page-level minimum; this folds in whatever the batch
                 // actually persisted (including a repo that finished, or one that did no work at all).
-                tally.refresh(syncTargetProvider.getSyncTargetsForScope(workspaceId));
+                tally.refresh(syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB));
                 handle.progress(
                         tally.itemsProcessed(),
                         tally.itemsTotal(),

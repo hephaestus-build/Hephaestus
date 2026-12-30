@@ -1,0 +1,198 @@
+import { cn } from "cn";
+import type { ReactElement } from "react";
+import type { EvidenceLine } from "@/api/types.gen";
+import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
+import type { Register } from "@/integrations/define-integration";
+import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { GitLabLineRange, validRange, type Selection } from "./LineRange";
+import css from "@/integrations/gitlab/foundations/Colors.module.css";
+
+export interface Diff {
+	text: string;
+	lines?: readonly EvidenceLine[];
+	url?: string;
+	linkSide?: "OLD" | "NEW";
+	location?: string;
+	selection?: Selection;
+}
+
+// A suggestion can supply the start lines. Other excerpts need a hunk header before we number them.
+function diffLines(input: string, offsets?: { old: number; next: number }) {
+	let before = offsets?.old;
+	let after = offsets?.next;
+	return input.split(/\r?\n/u).map((text, index) => {
+		const header = /^@@ -(?<old>\d{1,9})(?:,\d+)? \+(?<next>\d{1,9})(?:,\d+)? @@/u.exec(text);
+		if (header?.groups) {
+			before = Number(header.groups.old);
+			after = Number(header.groups.next);
+			return { text, index, type: "header" };
+		}
+		if (text.startsWith("diff --git ") || text.startsWith("index ")) {
+			before = undefined;
+			after = undefined;
+		}
+		if (before === undefined && /^(?:---|\+\+\+) /u.test(text)) {
+			return { text, index, type: "header" };
+		}
+		const add = text.startsWith("+");
+		const del = text.startsWith("-");
+		const context = text.startsWith(" ");
+		const old = del || context ? before : undefined;
+		const next = add || context ? after : undefined;
+		if (old !== undefined) {
+			before = old + 1;
+		}
+		if (next !== undefined) {
+			after = next + 1;
+		}
+		const change = add ? "add" : "context";
+		return { text, index, type: del ? "del" : change, old, next };
+	});
+}
+
+export function GitLabDiff({
+	diff,
+	register,
+	offsets,
+	children,
+}: {
+	children?: ReactElement;
+	diff: Diff;
+	register: Register;
+	offsets?: { old: number; next: number };
+}) {
+	const { selection } = diff;
+	const gutter = linkedGutter(diff.lines);
+	const targetSide = diff.linkSide ?? selection?.side ?? "NEW";
+	function selected(old?: number, next?: number) {
+		if (!validRange(selection)) {
+			return;
+		}
+		const line = selection.side === "NEW" ? next : old;
+		return line !== undefined && line >= selection.startLine && line <= selection.endLine
+			? selection.side
+			: undefined;
+	}
+	const lines =
+		diff.lines !== undefined && diff.lines.length > 0
+			? diff.lines.map((row, index) => {
+					const { old, next, kind: type, line: text } = diffLine(row);
+					return { old, next, type, text, index };
+				})
+			: diffLines(diff.text, offsets);
+	const end = validRange(selection)
+		? lines.findIndex(
+				(line) => (selection.side === "NEW" ? line.next : line.old) === selection.endLine,
+			)
+		: -1;
+	function renderLines(rows: typeof lines) {
+		return (
+			<code dir="ltr" className={css.code} style={{ "--linked-gutter": gutter }}>
+				{rows.map((line) => (
+					<span
+						className={css.line}
+						data-change={line.type}
+						data-selection={selected(line.old, line.next)}
+						key={line.index}
+					>
+						<span>
+							<ProviderLink
+								className="justify-end whitespace-nowrap"
+								href={
+									line.old !== undefined && targetSide === "OLD"
+										? diff.lines?.[line.index]?.url
+										: undefined
+								}
+							>
+								{line.old}
+							</ProviderLink>
+						</span>
+						<span>
+							<ProviderLink
+								className="justify-end whitespace-nowrap"
+								href={
+									line.next !== undefined && targetSide === "NEW"
+										? diff.lines?.[line.index]?.url
+										: undefined
+								}
+							>
+								{line.next}
+							</ProviderLink>
+						</span>
+						<span>{line.text}</span>
+					</span>
+				))}
+			</code>
+		);
+	}
+	const split = children && end >= 0 ? end + 1 : lines.length;
+	return (
+		<div className={cn(css.base, css.panel, css.diff, register === "compact" && css.dense)}>
+			{(diff.location !== undefined || (!children && validRange(selection))) && (
+				<div dir="ltr" className={css.bar}>
+					{diff.location !== undefined && (
+						<>
+							<DocCode />
+							<bdi className={css.strong}>
+								<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+							</bdi>
+						</>
+					)}
+					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}
+				</div>
+			)}
+			{renderLines(lines.slice(0, split))}
+			{children && (
+				<div className={css.discussion}>
+					{validRange(selection) && (
+						<div className={css.commentRange}>
+							{selection.startLine === selection.endLine ? "Comment on line" : "Comment on lines"}
+							<GitLabLineRange selection={selection} />
+						</div>
+					)}
+					{children}
+				</div>
+			)}
+			{split < lines.length && renderLines(lines.slice(split))}
+		</div>
+	);
+}
+
+function logLevel(line: string) {
+	if (line.startsWith("ERROR:")) {
+		return "error";
+	}
+	return line.startsWith("$ ") ? "command" : undefined;
+}
+export function GitLabLog({
+	log,
+	register,
+	start,
+}: {
+	log: Diff;
+	register: Register;
+	start?: number;
+}) {
+	return (
+		<div
+			dir="ltr"
+			className={cn(css.base, css.panel, css.log, register === "compact" && css.dense)}
+		>
+			{log.location !== undefined && (
+				<div className={css.bar}>
+					<DocCode />
+					<bdi className={css.strong}>{log.location}</bdi>
+				</div>
+			)}
+			<code className={css.code}>
+				{log.text.split(/\r?\n/u).map((line, i) => (
+					<span key={i} className={css.logLine} data-level={logLevel(line)}>
+						{start !== undefined && <span aria-hidden="true">{start + i}</span>}
+						<span>{line}</span>
+					</span>
+				))}
+			</code>
+		</div>
+	);
+}

@@ -1,6 +1,8 @@
 import { AlertCircle, UserRoundX } from "lucide-react";
 import { useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { RefGroup, ItemScope } from "@/integrations/items/ItemReference";
+import type { ProviderReference } from "@/lib/item-reference";
 import type { LoadState } from "@/lib/panel-state";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -33,7 +35,7 @@ import { hasText } from "@/lib/text";
 export interface OwnerCandidate {
 	accountId: string;
 	name: string;
-	logins: string[];
+	identities: ProviderReference[];
 	/** The member's role now, in words. */
 	role: string;
 }
@@ -189,30 +191,39 @@ function CandidateList({
 	}
 	return (
 		<div className="grid gap-2">
-			<RadioGroup
-				value={value ?? null}
-				onValueChange={onValueChange}
-				disabled={disabled}
-				aria-label="Members"
-				className="max-h-72 overflow-y-auto"
-			>
-				{candidates.map((candidate) => (
-					<FieldLabel key={candidate.accountId} htmlFor={`${idPrefix}-${candidate.accountId}`}>
-						<Field orientation="horizontal">
-							<FieldContent>
-								<FieldTitle>{candidate.name}</FieldTitle>
-								<FieldDescription>
-									{[candidate.role, ...candidate.logins].join(" · ")}
-								</FieldDescription>
-							</FieldContent>
-							<RadioGroupItem
-								id={`${idPrefix}-${candidate.accountId}`}
-								value={candidate.accountId}
-							/>
-						</Field>
-					</FieldLabel>
-				))}
-			</RadioGroup>
+			<ItemScope items={candidates.flatMap((candidate) => candidate.identities)}>
+				<RadioGroup
+					value={value ?? null}
+					onValueChange={onValueChange}
+					disabled={disabled}
+					aria-label="Members"
+					className="max-h-72 overflow-y-auto"
+				>
+					{candidates.map((candidate) => (
+						<FieldLabel key={candidate.accountId} htmlFor={`${idPrefix}-${candidate.accountId}`}>
+							<Field orientation="horizontal">
+								<FieldContent>
+									<FieldTitle>{candidate.name}</FieldTitle>
+									<FieldDescription>
+										{candidate.role}
+										{candidate.identities.length > 0 && (
+											<>
+												{" "}
+												·{" "}
+												<RefGroup items={candidate.identities} level="placed" interactive={false} />
+											</>
+										)}
+									</FieldDescription>
+								</FieldContent>
+								<RadioGroupItem
+									id={`${idPrefix}-${candidate.accountId}`}
+									value={candidate.accountId}
+								/>
+							</Field>
+						</FieldLabel>
+					))}
+				</RadioGroup>
+			</ItemScope>
 			{unlisted > 0 && (
 				<p className="text-sm text-muted-foreground">
 					{unlisted === 1 ? "1 more member is" : `${unlisted} more members are`} not listed. Search

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -41,7 +40,6 @@ import org.springframework.stereotype.Component;
 public class ProviderEventErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ProviderEventErrorHandler.class);
-    private static final String UNKNOWN_KIND_TAG = "unknown";
 
     /** Prevent shift and multiplication overflow during a long outage. */
     private static final int MAX_EXPONENT = 30;
@@ -53,6 +51,7 @@ public class ProviderEventErrorHandler {
     private static final int ORIGIN_FRAMES = 15;
     private static final int APPLICATION_FRAMES = MAX_DIAGNOSTIC_FRAMES - ORIGIN_FRAMES - 1;
 
+    private final ProviderEventSubjects subjects;
     private final ProviderEventConsumerProperties properties;
     private final MeterRegistry meterRegistry;
     private final ProviderEventStore store;
@@ -64,7 +63,9 @@ public class ProviderEventErrorHandler {
             ProviderEventConsumerProperties properties,
             MeterRegistry meterRegistry,
             ProviderEventStore store,
-            Clock clock) {
+            Clock clock,
+            ProviderEventSubjects subjects) {
+        this.subjects = subjects;
         this.properties = properties;
         this.meterRegistry = meterRegistry;
         this.store = store;
@@ -81,7 +82,7 @@ public class ProviderEventErrorHandler {
             log.atInfo()
                     .addKeyValue("event.name", "integration.event.credential_wait")
                     .addKeyValue("integration.event.id", claimed.id())
-                    .addKeyValue("integration.route", ProviderEvent.routeLabel(subject))
+                    .addKeyValue("integration.route", subjects.routeLabel(subject))
                     .addKeyValue("workspace.id", claimed.workspaceId())
                     .log("Provider event waits until the provider accepts requests of its connection");
             return false;
@@ -154,14 +155,14 @@ public class ProviderEventErrorHandler {
         failedEventCounter(event.subject()).increment();
     }
 
-    private static LoggingEventBuilder captured(
+    private LoggingEventBuilder captured(
             String reason, long eventId, @Nullable Long workspaceId, String subject, int attempt) {
         return log.atError()
                 .addKeyValue("event.name", "integration.event.captured")
                 .addKeyValue("integration.failed_reason", reason)
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
-                .addKeyValue("integration.route", ProviderEvent.routeLabel(subject))
+                .addKeyValue("integration.route", subjects.routeLabel(subject))
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
     }
@@ -260,14 +261,14 @@ public class ProviderEventErrorHandler {
     }
 
     private Counter retryCounter(String subject) {
-        String kindTag = kindTag(subject);
+        String kindTag = subjects.kindTag(subject);
         return retryCounters.computeIfAbsent(
                 kindTag,
                 k -> Counter.builder(InboxMetricNames.RETRY).tag("kind", k).register(meterRegistry));
     }
 
     private Counter failedEventCounter(String subject) {
-        String kindTag = kindTag(subject);
+        String kindTag = subjects.kindTag(subject);
         return failedEventCounters.computeIfAbsent(
                 kindTag,
                 k -> Counter.builder(InboxMetricNames.FAILED_EVENTS)
@@ -280,9 +281,5 @@ public class ProviderEventErrorHandler {
         int clampedExponent = Math.max(0, Math.min(attempt, MAX_EXPONENT));
         long cap = baseMs > (maxMs >> clampedExponent) ? maxMs : baseMs * (1L << clampedExponent);
         return ThreadLocalRandom.current().nextLong(Math.max(1, cap / 2), Math.max(2, cap + 1));
-    }
-
-    static String kindTag(@Nullable String subject) {
-        return ProviderEvent.toolOf(subject).map(IntegrationKind::path).orElse(UNKNOWN_KIND_TAG);
     }
 }

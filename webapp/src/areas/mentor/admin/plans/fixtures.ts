@@ -4,6 +4,7 @@ import type {
 	MentoringPlanPreview,
 	MentoringPlanSummary,
 } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 import type { PlanMember } from "./PlanAudienceDialog";
@@ -202,9 +203,69 @@ export const PLAN_SUMMARIES: MentoringPlanSummary[] = [
 	},
 ];
 
+export const NAMESAKES: PlanMember[] = [
+	{
+		accountId: "51",
+		name: "Robin Ward",
+		signedIn: true,
+		identities: [
+			exampleReference({
+				provider: "GITLAB",
+				kind: "identity",
+				id: "51",
+				nativeLabel: "robin",
+				host: "maps.example.org",
+			}),
+			exampleReference({ provider: "GITHUB", kind: "identity", id: "23", nativeLabel: "r-ward" }),
+		],
+	},
+	{
+		accountId: "52",
+		name: "Robin Ward",
+		signedIn: true,
+		identities: [
+			exampleReference({
+				provider: "GITLAB",
+				kind: "identity",
+				id: "51",
+				nativeLabel: "robin",
+				host: "atlas.example.org",
+			}),
+		],
+	},
+];
+
 export const MEMBERS: PlanMember[] = [
-	{ accountId: "1", name: "Ada Lovelace", login: "ada", signedIn: true },
-	{ accountId: "2", name: "Alan Turing", login: "alan", signedIn: true },
-	{ accountId: "3", name: "Grace Hopper", login: "grace", signedIn: true },
-	{ accountId: "4", name: "Katherine Johnson", login: "katherine", signedIn: false },
+	{
+		accountId: "1",
+		name: "Ada Lovelace",
+		identities: [
+			exampleReference({ provider: "GITHUB", kind: "identity", id: "1", nativeLabel: "ada" }),
+		],
+		signedIn: true,
+	},
+	{
+		accountId: "2",
+		name: "Alan Turing",
+		identities: [
+			exampleReference({ provider: "GITHUB", kind: "identity", id: "2", nativeLabel: "alan" }),
+		],
+		signedIn: true,
+	},
+	{
+		accountId: "3",
+		name: "Grace Hopper",
+		identities: [
+			exampleReference({ provider: "GITHUB", kind: "identity", id: "3", nativeLabel: "grace" }),
+		],
+		signedIn: true,
+	},
+	{
+		accountId: "4",
+		name: "Katherine Johnson",
+		identities: [
+			exampleReference({ provider: "GITHUB", kind: "identity", id: "4", nativeLabel: "katherine" }),
+		],
+		signedIn: false,
+	},
 ];

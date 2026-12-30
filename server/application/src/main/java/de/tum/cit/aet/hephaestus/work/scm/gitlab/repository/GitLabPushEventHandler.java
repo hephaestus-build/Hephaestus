@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -147,7 +148,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
             // still
             // fetches so practice reviews see fresh refs.
             if (event.isDefaultBranch() && gitRepositoryManager.isEnabled()) {
-                boolean scopeActive = syncTargetProvider.isScopeActiveForSync(scopeId);
+                boolean scopeActive = syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB);
 
                 if (scopeActive) {
                     pushCommits.processCommitsViaLocalGit(event, repository, scopeId, read, attempt);

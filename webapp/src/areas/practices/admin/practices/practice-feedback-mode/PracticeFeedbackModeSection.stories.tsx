@@ -375,7 +375,12 @@ export const PracticeAutomaticRequiresConfirmation = meta.story({
 	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		const row = canvas.getByText("States the motivation").closest("li");
+		const link = canvas.getByRole("link", { name: "States the motivation" });
+		await expect(link).toHaveAttribute(
+			"href",
+			"/w/demo/practices/pull-request-hygiene-states-the-motivation",
+		);
+		const row = link.closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
 		}
@@ -448,7 +453,7 @@ export const PracticeContext = meta.story({
 		if (!(bare instanceof HTMLElement)) {
 			throw new Error("Bare row not rendered");
 		}
-		await expect(within(bare).getByText("Pull or merge request")).toBeVisible();
+		await expect(within(bare).getByText("Code change")).toBeVisible();
 		await expect(
 			within(bare).getByRole("link", { name: "Written by hand, and says nothing more" }),
 		).not.toHaveAttribute("data-slot", "hover-card-trigger");

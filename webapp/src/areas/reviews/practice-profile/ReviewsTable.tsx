@@ -1,7 +1,8 @@
-import { PulseIcon } from "@primer/octicons-react";
-import { CrosshairIcon, PlayIcon } from "lucide-react";
+import { ActivityIcon, CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
 
@@ -28,8 +29,9 @@ import { TableCell } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/use-now";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { describeText, referenceScope } from "@/integrations/items/ladder";
 import { formatDayTime, formatTime } from "@/lib/dates";
-import { hasText } from "@/lib/text";
 
 export interface ReviewsTableProps {
 	reviews: ProfileReview[];
@@ -38,7 +40,7 @@ export interface ReviewsTableProps {
 	 * list says nothing about whether any review exists.
 	 */
 	filtered: boolean;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	openReviewId?: string;
 	onReviewNow?: (itemId: string) => void;
 	requesting?: string;
@@ -73,7 +75,7 @@ function sawOf({ review, results }: ProfileReview): ReviewSaw {
 export function ReviewsTable({
 	reviews,
 	filtered,
-	onOpenReview,
+	workspaceSlug,
 	openReviewId,
 	onReviewNow,
 	requesting,
@@ -83,19 +85,18 @@ export function ReviewsTable({
 }: ReviewsTableProps) {
 	// The newest row of a narrowed list is only the newest of what the filter kept.
 	const latestId = filtered ? undefined : reviews[0]?.review.id;
-	const today = new Date(useNow());
-	const names = controlNames(reviews, today);
+	const references = reviews.map(({ review }) => review.item.reference);
+	const scope = referenceScope(references);
 	// Track narrows to a work's runs, so only a work with more than one review offers it.
 	const trackable = (entry: ProfileReview) =>
 		entry.totalOnWork > 1 || entry.review.item.id === trackedItemId;
 
 	const offersRequest =
-		onReviewNow !== undefined &&
-		reviews.some((entry) => entry.review.kind === "ITEM" && isLatestOnWork(entry));
+		onReviewNow !== undefined && reviews.some((entry) => canRequestAgain(entry));
 	const offersTrack = onTrack !== undefined && reviews.some(trackable);
 
 	return (
-		<>
+		<ItemScope items={references}>
 			{(offersRequest || offersTrack) && (
 				<RowActionsLegend request={offersRequest} track={offersTrack} />
 			)}
@@ -111,17 +112,16 @@ export function ReviewsTable({
 						entry={entry}
 						isLatest={entry.review.id === latestId}
 						open={entry.review.id === openReviewId}
-						onOpenReview={onOpenReview}
+						workspaceSlug={workspaceSlug}
 						request={
-							onReviewNow && entry.review.kind === "ITEM" && isLatestOnWork(entry)
+							onReviewNow && canRequestAgain(entry)
 								? {
 										pending: requesting === entry.review.item.id,
 										onRequest: () => onReviewNow(entry.review.item.id),
 									}
 								: undefined
 						}
-						workName={names.work.get(entry.review.item.id) ?? entry.review.item.label}
-						trackName={names.track.get(entry.review.id) ?? entry.review.item.label}
+						workName={describeText(entry.review.item.reference, "short", undefined, scope)}
 						track={
 							onTrack !== undefined && trackable(entry)
 								? {
@@ -141,79 +141,26 @@ export function ReviewsTable({
 					) : (
 						<EmptyState
 							variant="plain"
-							icon={<PulseIcon />}
+							icon={<ActivityIcon />}
 							title="No reviews of your work yet"
 							description="A review appears here as soon as it records an observation about your work."
 						/>
 					)
 				}
 			/>
-		</>
+		</ItemScope>
 	);
 }
 
 /** Whether a row is its work's latest review, by the server's count of every review of the work. */
 const isLatestOnWork = (entry: ProfileReview) => entry.positionOnWork === entry.totalOnWork;
 
-/**
- * The names a row's buttons say after their words, one per control on the page. A work is named by
- * its number ("#19"), with its repository or channel where another work on the page has the same
- * number. Track is on every run of a work, so its name adds which run: "review 2 of 3".
- */
-function controlNames(
-	reviews: readonly ProfileReview[],
-	today: Date,
-): { work: Map<string, string>; track: Map<string, string> } {
-	const itemsPerLabel = new Map<string, Set<string>>();
-	for (const { review } of reviews) {
-		const ids = itemsPerLabel.get(review.item.label) ?? new Set<string>();
-		ids.add(review.item.id);
-		itemsPerLabel.set(review.item.label, ids);
-	}
-	const work = new Map<string, string>();
-	for (const { review } of reviews) {
-		const { item } = review;
-		const shared = (itemsPerLabel.get(item.label)?.size ?? 0) > 1;
-		work.set(
-			item.id,
-			shared && hasText(item.container) ? `${item.label}, ${item.container}` : item.label,
-		);
-	}
-	// Two works can still share a number and a repository's name at two providers: the provider
-	// tells them apart, and a name that still repeats ends in its place among them.
-	const worksPerName = new Map<string, ItemRef[]>();
-	for (const { review } of reviews) {
-		const name = work.get(review.item.id) ?? review.item.label;
-		const items = worksPerName.get(name) ?? [];
-		if (!items.some((known) => known.id === review.item.id)) {
-			worksPerName.set(name, [...items, review.item]);
-		}
-	}
-	for (const [name, items] of worksPerName) {
-		if (items.length > 1) {
-			for (const [index, item] of items.entries()) {
-				const provider = item.provider === undefined ? undefined : PROVIDER_NAMES[item.provider];
-				work.set(
-					item.id,
-					`${name}${provider === undefined ? "" : ` at ${provider}`} (${index + 1})`,
-				);
-			}
-		}
-	}
-	// Every work's name is unique by now, and so is each run's place on its work.
-	const track = new Map(
-		reviews.map((entry) => {
-			const run =
-				entry.totalOnWork > 1
-					? `review ${entry.positionOnWork} of ${entry.totalOnWork}`
-					: formatDayTime(reviewedAt(entry), today);
-			return [
-				entry.review.id,
-				`${work.get(entry.review.item.id) ?? entry.review.item.label}, ${run}`,
-			] as const;
-		}),
+function canRequestAgain(entry: ProfileReview) {
+	return (
+		entry.review.kind === "ITEM" &&
+		isLatestOnWork(entry) &&
+		isAvailableReference(entry.review.item.reference)
 	);
-	return { work, track };
 }
 
 /**
@@ -249,12 +196,10 @@ interface ReviewRowProps {
 	entry: ProfileReview;
 	isLatest: boolean;
 	open: boolean;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	request?: { pending: boolean; onRequest: () => void };
 	/** The work as the row's buttons name it, unique among the works on the page. */
 	workName: string;
-	/** What Track's name says after its words, unique among the rows on the page. */
-	trackName: string;
 	/** The row's Track toggle, where its work has other reviews to narrow to. */
 	track?: { pressed: boolean; onPressedChange: (pressed: boolean) => void };
 }
@@ -263,16 +208,19 @@ function ReviewRow({
 	entry,
 	isLatest,
 	open,
-	onOpenReview,
+	workspaceSlug,
 	request,
 	workName,
-	trackName,
 	track,
 }: ReviewRowProps) {
 	const { review } = entry;
 	const { item } = review;
 	const at = reviewedAt(entry);
 	const today = new Date(useNow());
+	const run =
+		entry.totalOnWork > 1
+			? `review ${entry.positionOnWork} of ${entry.totalOnWork}`
+			: formatDayTime(at, today);
 
 	return (
 		<PracticeTableRow
@@ -285,8 +233,8 @@ function ReviewRow({
 			link={{
 				// The review level is the list of every practice the review reached, so the link says so.
 				text: OPEN_REVIEW_TEXT,
-				name: `for ${item.label}, ${formatDayTime(at, today)}`,
-				onOpen: () => onOpenReview(review.id),
+				name: `for ${workName}, ${formatDayTime(at, today)}`,
+				render: <ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} />,
 			}}
 		>
 			{/* The status over the time it was reached at, as the workspace admin's list labels it, with
@@ -317,7 +265,6 @@ function ReviewRow({
 				position={entry.positionOnWork}
 				total={entry.totalOnWork}
 				tags={review.origin !== "EVENT" && <ReviewOriginTag origin={review.origin} />}
-				titleFirst
 			/>
 			<ReviewSawCell saw={sawOf(entry)} />
 			<TableCell className="align-top whitespace-normal">
@@ -346,8 +293,8 @@ function ReviewRow({
 							<Toggle
 								variant="action"
 								size="icon"
-								// Each run of a work has its Track; `controlNames` tells them apart.
-								aria-label={`${TRACK_LABEL}: ${trackName}`}
+
+								aria-label={`${TRACK_LABEL}: ${workName}, ${run}`}
 								pressed={track.pressed}
 								onPressedChange={track.onPressedChange}
 							>
@@ -378,12 +325,6 @@ const REQUEST_AGAIN = "Request another review";
 
 /** The words on a row's own link, which opens the review's level. */
 export const OPEN_REVIEW_TEXT = "See the reviewed practices";
-
-/** A provider as a work's name says it, where two works would otherwise share a name. */
-const PROVIDER_NAMES: Partial<Record<NonNullable<ItemRef["provider"]>, string>> = {
-	GITHUB: "GitHub",
-	GITLAB: "GitLab",
-};
 
 /** The words in the latest review's corner. */
 export const LATEST_REVIEW = "Latest review";

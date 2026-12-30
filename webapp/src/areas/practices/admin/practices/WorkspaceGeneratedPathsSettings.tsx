@@ -19,11 +19,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { isRemovedReference, isVisibleReference } from "@/lib/item-reference";
 import {
-	type RepositoryOption,
+	type RepositoryRow,
 	type RepositoryScopeOptions,
-	isRemoved,
-	repositoryLabel,
+	repositoryRows,
 } from "./WorkspacePracticeReviewScopeSettings";
 
 export interface WorkspaceGeneratedPathsSettingsProps {
@@ -33,11 +34,12 @@ export interface WorkspaceGeneratedPathsSettingsProps {
 	onSave: (patch: UpdateReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 }
 
-function matches(repository: RepositoryOption, needle: string): boolean {
+function matches(repository: RepositoryRow, needle: string): boolean {
 	return (
 		needle === "" ||
-		repositoryLabel(repository).toLowerCase().includes(needle) ||
-		repository.itemId.includes(needle)
+		repository.name.toLowerCase().includes(needle) ||
+		repository.details?.toLowerCase().includes(needle) === true ||
+		repository.id.includes(needle)
 	);
 }
 
@@ -53,6 +55,10 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 	const { repositories } = props;
 	const [search, setSearch] = useState("");
 	const needle = search.trim().toLowerCase();
+	const { rows, references } = repositoryRows(
+		repositories.status === "ready" ? repositories.options : [],
+	);
+	const matched = new Set(rows.filter((row) => matches(row, needle)).map((row) => row.id));
 	return (
 		<section aria-labelledby="generated-paths-heading" className="space-y-4">
 			<div className="space-y-1">
@@ -90,12 +96,12 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 						<FieldLabel>Search repositories</FieldLabel>
 						<SearchInput
 							value={search}
-							placeholder="Name or ID"
+							placeholder="Name, host or ID"
 							onChange={(event) => setSearch(event.currentTarget.value)}
 						/>
 						<FieldDescription aria-live="polite">
 							{countText(
-								repositories.options.filter((repository) => matches(repository, needle)).length,
+								matched.size,
 								repositories.options.length,
 								repositories.total,
 								needle !== "",
@@ -103,26 +109,28 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 							. A repository with unsaved changes stays listed.
 						</FieldDescription>
 					</Field>
-					{!repositories.options.some((repository) => matches(repository, needle)) && (
+					{matched.size === 0 && (
 						<p className="text-sm text-muted-foreground">
 							No loaded repository matches “{search.trim()}”.
 						</p>
 					)}
 					{/* Rows that do not match are hidden, not unmounted, so their drafts and guards stay. */}
-					<ItemGroup aria-busy={repositories.more?.isLoadingMore === true || undefined}>
-						{repositories.options.map((option) => (
-							<RepositoryGeneratedPaths
-								key={option.itemId}
-								{...props}
-								repository={option}
-								matched={matches(option, needle)}
-							/>
-						))}
-						{repositories.more?.isLoadingMore === true &&
-							Array.from({ length: LOADING_MORE_ROWS }, (_, index) => (
-								<RepositorySkeleton key={index} />
+					<ItemScope items={references}>
+						<ItemGroup aria-busy={repositories.more?.isLoadingMore === true || undefined}>
+							{rows.map((option) => (
+								<RepositoryGeneratedPaths
+									key={option.id}
+									{...props}
+									repository={option}
+									matched={matched.has(option.id)}
+								/>
 							))}
-					</ItemGroup>
+							{repositories.more?.isLoadingMore === true &&
+								Array.from({ length: LOADING_MORE_ROWS }, (_, index) => (
+									<RepositorySkeleton key={index} />
+								))}
+						</ItemGroup>
+					</ItemScope>
 					{repositories.more !== undefined && (
 						<LoadMore {...repositories.more} loadOnPress items="more repositories" />
 					)}
@@ -153,11 +161,10 @@ function RepositoryGeneratedPaths({
 	matched,
 	pending,
 	onSave,
-}: WorkspaceGeneratedPathsSettingsProps & { repository: RepositoryOption; matched: boolean }) {
+}: WorkspaceGeneratedPathsSettingsProps & { repository: RepositoryRow; matched: boolean }) {
 	const id = useId();
-	const name = repositoryLabel(repository);
-	const removed = isRemoved(repository);
-	const saved = settings.generatedPaths[repository.itemId] ?? [];
+	const { name, removed, reference } = repository;
+	const saved = settings.generatedPaths[repository.id] ?? [];
 	const persisted = saved.join("\n");
 	const [stored, setStored] = useState({ text: persisted, base: persisted, etag: settings.etag });
 	const [state, setState] = useState<"editing" | "saving" | "error">("editing");
@@ -187,7 +194,7 @@ function RepositoryGeneratedPaths({
 	const save = async () => {
 		setState("saving");
 		try {
-			await onSave({ generatedPaths: { [repository.itemId]: patterns } }, sourceEtag);
+			await onSave({ generatedPaths: { [repository.id]: patterns } }, sourceEtag);
 			setStored({ text, base: text, etag: settings.etag });
 			setState("editing");
 		} catch {
@@ -212,11 +219,20 @@ function RepositoryGeneratedPaths({
 			>
 				<ItemContent className="min-w-0">
 					<ItemTitle className="w-full min-w-0 flex-wrap gap-2">
-						<span className="truncate font-mono" title={`${name} · item ${repository.itemId}`}>
-							{name}
+						<span className="min-w-0 grow wrap-anywhere" title={`${name} · item ${repository.id}`}>
+							{isVisibleReference(reference) ? (
+								<ItemReference
+									to={reference}
+									itemId={repository.id}
+									level="placed"
+									interactive={!removed}
+								/>
+							) : (
+								name
+							)}
 						</span>
-						{removed && <Badge variant="outline">Removed</Badge>}
-						{repository.nameKnown === false && <Badge variant="outline">Name unavailable</Badge>}
+						{removed && !isRemovedReference(reference) && <Badge variant="outline">Removed</Badge>}
+						{!isVisibleReference(reference) && <Badge variant="outline">Name unavailable</Badge>}
 					</ItemTitle>
 					<ItemDescription>{summary}</ItemDescription>
 				</ItemContent>

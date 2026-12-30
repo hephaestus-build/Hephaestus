@@ -159,14 +159,23 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId) {
-        if (subject.isBlank()) {
-            return Optional.empty();
-        }
-        return identityRepository
-                .findActiveByProviderSubject(providerId, subject, teamId)
-                .map(Identity::getAccount)
-                .filter(account -> account.getStatus() == Account.Status.ACTIVE)
-                .map(Account::getId);
+        return Optional.ofNullable(
+                activeOwners(providerId, List.of(subject), teamId).get(subject));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> resolveActiveAccountIds(
+            Long providerId, Collection<String> subjects, @Nullable String teamId) {
+        return activeOwners(providerId, subjects, teamId);
+    }
+
+    private Map<String, Long> activeOwners(Long providerId, Collection<String> subjects, @Nullable String teamId) {
+        var keys = subjects.stream().filter(key -> !key.isBlank()).distinct().toList();
+        if (keys.isEmpty()) return Map.of();
+        return identityRepository.findEnabledOwners(providerId, keys, teamId, Account.Status.ACTIVE).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.ActiveOwner::subject, IdentityRepository.ActiveOwner::accountId));
     }
 
     private IdentityView toView(Identity identity) {

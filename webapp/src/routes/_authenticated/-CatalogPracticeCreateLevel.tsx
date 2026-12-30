@@ -13,10 +13,8 @@ import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLev
 import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useRetryView } from "@/hooks/use-retry-view";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -42,18 +40,11 @@ export function CatalogPracticeCreateLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const readFailure = combineReadFailures(
+	const failure = combineReadFailures(
 		[catalogQuery, definitionOptionsQuery],
 		(problem) => !problemIsRetryable(problem),
 	);
-	const refused = readFailure !== undefined && !problemIsRetryable(readFailure.error);
-	const { view: editor, failure } = useRetryView(
-		undefined,
-		!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined
-			? { groups: catalogQuery.data.groups, definitionOptions: definitionOptionsQuery.data }
-			: undefined,
-		readFailure,
-	);
+	const refused = failure !== undefined && !problemIsRetryable(failure.error);
 
 	const createPractice = useMutation({
 		...createCatalogPracticeMutation(),
@@ -67,24 +58,14 @@ export function CatalogPracticeCreateLevel({
 	});
 
 	let body: ReactNode;
-	if (editor !== undefined) {
+	if (!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined) {
 		body = (
 			<CatalogPracticeForm
 				mode="create"
 				cancel={<LevelCancel />}
-				groups={editor.groups.map(({ slug, name }) => ({ slug, name }))}
+				groups={catalogQuery.data.groups.map(({ slug, name }) => ({ slug, name }))}
 				pending={createPractice.isPending ? "save" : undefined}
-				definitionOptions={editor.definitionOptions}
-				refreshAlert={
-					failure === undefined ? undefined : (
-						<QueryErrorAlert
-							error={failure.error}
-							title="We could not refresh the practice editor"
-							pending={failure.pending}
-							onRetry={failure.onRetry}
-						/>
-					)
-				}
+				definitionOptions={definitionOptionsQuery.data}
 				onSubmit={({ slug, kind, groupSlug, definition }) =>
 					createPractice.mutate({
 						body: { slug, kind, groupSlug, definition, workflow: null, position: null },
@@ -98,21 +79,10 @@ export function CatalogPracticeCreateLevel({
 				<PracticeDefinitionSkeleton />
 			</DrawerBody>
 		);
-	} else {
-		body = (
-			<DrawerBody>
-				<QueryErrorAlert
-					error={failure.error}
-					title="We could not load the practice editor"
-					pending={failure.pending}
-					onRetry={failure.onRetry}
-				/>
-			</DrawerBody>
-		);
 	}
 
 	return (
-		<CatalogFormLevel kind="practice-new" nested={nested} path={path}>
+		<CatalogFormLevel kind="practice-new" nested={nested} path={path} failure={failure}>
 			{body}
 		</CatalogFormLevel>
 	);

@@ -1,6 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
@@ -32,7 +32,10 @@ const practice = catalogPractice({
 });
 
 /** The form in its catalog drawer, as the catalog opens it. */
-function PracticeFormInDrawer(args: CatalogPracticeFormProps) {
+function PracticeFormInDrawer({
+	failure,
+	...args
+}: CatalogPracticeFormProps & { failure?: RefreshFailure }) {
 	return (
 		<Stateful
 			initial={[catalogPracticeLevel(args.mode === "edit" ? args.practice.slug : undefined)]}
@@ -46,6 +49,7 @@ function PracticeFormInDrawer(args: CatalogPracticeFormProps) {
 					{(entry, level) => (
 						<CatalogFormLevel
 							kind={entry.kind}
+							failure={failure}
 							nested={level.nested}
 							path={{
 								behind: [{ label: "Practice catalog", depth: 0 }],
@@ -293,15 +297,13 @@ export const RefreshFailed = meta.story({
 	args: {
 		mode: "edit",
 		practice,
-		refreshAlert: (
-			<QueryErrorAlert
-				error={{ status: 503 }}
-				title="We could not refresh the practice editor"
-				pending={false}
-				onRetry={fn()}
-			/>
-		),
 	},
+	render: (args) => (
+		<PracticeFormInDrawer
+			{...args}
+			failure={{ error: { status: 503 }, pending: false, onRetry: fn() }}
+		/>
+	),
 	play: async () => {
 		await expectPanelContentInset(await settledDrawerPanel());
 		await expect(screen.getByText("We could not refresh the practice editor")).toBeVisible();

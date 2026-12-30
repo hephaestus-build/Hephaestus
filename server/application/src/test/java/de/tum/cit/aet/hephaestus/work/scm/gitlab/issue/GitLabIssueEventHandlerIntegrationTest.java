@@ -708,11 +708,13 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 var recorded = new ScmReviewFixtures(
                                 fixtureJdbc, fixtureItems, fixturePeople, transactionTemplate, objectMapper)
                         .result(
-                                savedWorkspace.getId(), current,
+                                savedWorkspace.getId(),
+                                Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
+                                current,
                                 issueVersions
-                                                .of(ScmEventPayload.IssueData.from(current))
-                                                .value(),
-                                        at);
+                                        .of(ScmEventPayload.IssueData.from(current))
+                                        .value(),
+                                at);
                 fixtureJdbc.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
                         Timestamp.from(at),

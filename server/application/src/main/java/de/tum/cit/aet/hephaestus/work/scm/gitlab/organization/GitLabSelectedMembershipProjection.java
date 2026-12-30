@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -71,7 +72,7 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
-    private final ProviderMembers providerMembers;
+    private final RepositorySourceLocks locks;
     private final ProviderSyncLocks syncLocks;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
@@ -81,7 +82,7 @@ public class GitLabSelectedMembershipProjection {
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
-            ProviderMembers providerMembers,
+            RepositorySourceLocks locks,
             ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
@@ -89,7 +90,7 @@ public class GitLabSelectedMembershipProjection {
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
         this.userService = userService;
-        this.providerMembers = providerMembers;
+        this.locks = locks;
         this.syncLocks = syncLocks;
         this.transactionTemplate = transactionTemplate;
         this.snapshots = snapshots;
@@ -213,7 +214,7 @@ public class GitLabSelectedMembershipProjection {
                             ? ProviderMembers.Role.ADMIN
                             : ProviderMembers.Role.MEMBER);
         }
-        providerMembers.apply(sync, new ProviderMembers.Complete(desired));
+        locks.applyRoster(sync, snapshot.grant(), new ProviderMembers.Complete(desired));
         log.info("Synced selected workspace members: workspaceId={}, memberCount={}", workspaceId, desired.size());
         return Outcome.APPLIED;
     }

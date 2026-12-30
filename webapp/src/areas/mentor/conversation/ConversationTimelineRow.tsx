@@ -8,7 +8,7 @@ import { useNow } from "@/hooks/use-now";
 import { timeAgo } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { ConversationMessage } from "./ConversationMessage";
+import { ConversationMessage, visibleLinkText } from "./ConversationMessage";
 import type {
 	ConversationTimelineProps,
 	TimelineActions,
@@ -25,7 +25,7 @@ type RowProps = Pick<
 >;
 
 function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
-	return [entry.text, ...entry.links.map(({ text }) => text)].filter(hasText).join("\n\n");
+	return [entry.text, ...entry.links.map(visibleLinkText)].filter(hasText).join("\n\n");
 }
 
 /**
@@ -156,7 +156,7 @@ export function ConversationTimelineRow({
 	const { developer, actions, threadActions, workspaceSlug } = props;
 	switch (row.kind) {
 		case "entry": {
-			const { entry, queued, outcome, notFullyInSlack } = row;
+			const { entry, queued, outcome, incompleteDestination } = row;
 			const summary = entry.thread;
 			const thread = entry.parentEntryId === undefined ? threadActions?.(entry.id) : undefined;
 			return (
@@ -182,8 +182,11 @@ export function ConversationTimelineRow({
 								}}
 							/>
 						)}
-						{notFullyInSlack === true && (
-							<MessageStatus subject={subject} state={{ kind: "notFullyInSlack" }} />
+						{incompleteDestination !== undefined && (
+							<MessageStatus
+								subject={subject}
+								state={{ kind: "incompleteDelivery", destination: incompleteDestination }}
+							/>
 						)}
 						{outcome && (
 							<MessageStatus subject={subject} state={stateOfOutcome(outcome, actions)} />

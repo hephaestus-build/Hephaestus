@@ -16,22 +16,13 @@ appliesWhen:
   otherwise: the change touches no Swift source file
 about: AUTHOR
 reads:
+  extensions:
+    - ".swift"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -42,13 +33,7 @@ guidance:
   goingWell: Async work is scoped to its view and cancelled with it
   visualAlt: An unscoped task, Task {…} inside .onAppear in DetailView, keeps the fetch running when the view closes. A view-scoped task, .task {…} on DetailView, cancels the fetch when the view closes.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -58,10 +43,7 @@ REVIEW FOCUS: async work tied to the lifetime that owns it, UI state mutated on 
 Judge the concurrency code the selected code adds against a closed list. (1) View-lifecycle work belongs in `.task { }` or an equivalent observed cancellation lifecycle. A `Task { }` in a synchronous button action is a native bridge to asynchronous work, not a defect by itself. Judge whether its lifetime and cancellation fit the operation: work that must stop with the view has an effective cancellation path, while a user-initiated operation can legitimately complete after the view disappears. A stored handle or a written reason can establish intent but is not mandatory when the captured code already establishes the lifecycle. (2) State the UI reads is mutated on the main actor: a type that holds view state is isolated to the main actor — by `@MainActor`, by the target's default actor isolation or by what it inherits, including SwiftUI `View` when the project's SDK declares it main-actor isolated — or the mutation is `await MainActor.run`; a mutation of `@Published`/`@Observable` UI state from a background context is a lapse. (3) Detached work and `DispatchQueue` uses have an evidenced need for their independent execution or scheduling; the captured code may establish that need without a redundant comment. (4) A result needed by the operation is consumed; a task can perform a side effect without its handle being stored. Judge selected lines; existing concurrency the change did not touch is not the selected code's.
 
 ## Applicability
-This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the added lines contain a concurrency construct that the closed list in the standard covers: a `.task` modifier, a `Task`, detached work, a `DispatchQueue` use, or a mutation of UI state from an asynchronous context. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such construct. Record COULD_NOT_DETERMINE only when an added line mutates UI state from an asynchronous context and neither the diff nor the checkout shows the isolation of its type. Name the type. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every concurrency construct in this file. Read the effective isolation and cancellation contract. A file with no concurrency construct does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the added lines contain a concurrency construct that the closed list in the standard covers: a `.task` modifier, a `Task`, detached work, a `DispatchQueue` use, or a mutation of UI state from an asynchronous context. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such construct. Record COULD_NOT_DETERMINE only when an added line mutates UI state from an asynchronous context and neither the diff nor the checkout shows the isolation of its type. Name the type.
 
 ## Sources
 1. The diff with markers: the added concurrency constructs and where they sit (a view modifier, a model method, a service). It establishes what was written. It never establishes the actor a type is isolated to when that declaration is outside the diff.

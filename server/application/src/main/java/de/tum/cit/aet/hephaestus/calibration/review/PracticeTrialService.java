@@ -204,10 +204,11 @@ public class PracticeTrialService {
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
         var item = items.findAlsoRemoved(workspaceId, trial.itemId()).orElse(null);
-        if (item == null
-                || (item.sourceId() != null
-                        && sourceSuppressions.isSuppressed(
-                                workspaceId, item.kind().value(), item.sourceId()))) return false;
+        if (item == null) return false;
+        if (item.kind().isDocument()) {
+            if (sourceSuppressions.document(item).suppressed()) return false;
+        } else if (item.sourceId() != null
+                && sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.sourceId())) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }

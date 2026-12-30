@@ -27,9 +27,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -258,6 +262,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             812501L,
                             "workspace_id",
                             c.getWorkspaceId(),
+                            "connection_id",
+                            c.getId(),
+                            "provider_id",
+                            Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT provider_id FROM workspace_source_provider WHERE workspace_id=? AND connection_id=?",
+                                    Long.class,
+                                    c.getWorkspaceId(),
+                                    c.getId())),
                             "generated_paths",
                             "[]"));
         seed.insert(
@@ -287,7 +299,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRegisterAndEraseAnOutlineOnlyPersonAndMatchANewEquivalentConnection() {
+    void shouldRegisterAndEraseAnOutlineOnlyPersonAndMatchANewEquivalentConnection(@Autowired ItemIndexService items) {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
         String sourceUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
@@ -334,10 +346,13 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
-        assertThat(sources.isSuppressed(workspaceId, "docs.document", mirrored.getId()))
-                .isTrue();
-        assertThat(sources.isSuppressed(workspaceId, "docs.document", other.getId()))
-                .isFalse();
+        var restricted = items.importRoot(
+                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, mirrored.getId(), null, null),
+                second.getId());
+        var allowed = items.importRoot(
+                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, other.getId(), null, null), second.getId());
+        assertThat(sources.document(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+        assertThat(sources.document(allowed)).isEqualTo(SourceSuppression.NONE);
         assertThat(documents.searchByRelevance(
                         workspaceId, outlineSources.active(workspaceId).getFirst(), "needle", 1))
                 .extracting(OutlineDocument::getId)

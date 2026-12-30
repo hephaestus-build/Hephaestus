@@ -96,7 +96,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -228,7 +228,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .thenReturn(new Entries(List.of()));
         lenient()
                 .when(outlineContentClient.text(any(), eq(Part.DOCUMENTS), anyString(), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
+                .thenReturn(new OutlineContent.Listing(List.of()));
         lenient()
                 .when(outlineContentClient.text(any(), eq(Part.TREE), anyString(), any()))
                 .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
@@ -373,7 +373,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
+                                + " one.");
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getProviderAccountId, Connection::getState)
@@ -394,7 +395,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
+                                + " one.");
 
         assertThat(connectionRepository.findById(former)).hasValueSatisfying(row -> {
             assertThat(row.getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -519,7 +521,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, "team-1-key");
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(NEW_SERVER_URL, "outline-token");
         assertThat(jdbc.queryForList(
-                        "SELECT event_type FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY id",
+                        "SELECT event_type FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY"
+                                + " id",
                         String.class,
                         workspace.getId(),
                         connection.getId()))
@@ -728,7 +731,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
+                                + " one.");
 
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(stored.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -821,17 +825,15 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** A suspended workspace hides its connections and keeps their data, so an admin resumes it before a disconnect. */
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB", "OUTLINE"})
+    @ValueSource(strings = {"GITHUB", "GITLAB", "OUTLINE"})
     @WithAdminUser
     void shouldRefuseADisconnectUntilTheSuspendedWorkspaceIsResumed(IntegrationKind disconnected) {
         ensureAdminMembership(workspace);
         mirrorOldDocument();
-        monitorRepository(workspace);
         IntegrationKind sourceKind =
-                disconnected == IntegrationKind.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
+                IntegrationKind.GITLAB.equals(disconnected) ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
         Connection source = seedSourceConnection(workspace, sourceKind);
+        monitorRepository(workspace, source);
         Workspace neighbour = createWorkspace(
                 "outline-neighbour-" + System.nanoTime(),
                 "Neighbour",
@@ -839,9 +841,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 AccountType.ORG,
                 persistUser("outline-neighbour-owner-" + System.nanoTime()));
         mirrorDocument(seedActiveOutlineConnection(neighbour, NEW_SERVER_URL, "team-2"));
-        seedSourceConnection(neighbour, sourceKind);
-        monitorRepository(neighbour);
-        Connection target = disconnected == IntegrationKind.OUTLINE ? connection : source;
+        monitorRepository(neighbour, seedSourceConnection(neighbour, sourceKind));
+        Connection target = IntegrationKind.OUTLINE.equals(disconnected) ? connection : source;
         String etag = etag(target);
         changeStatus("SUSPENDED");
 
@@ -862,7 +863,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .get()
                 .extracting(Connection::getState)
                 .isEqualTo(ConnectionState.DISCONNECTED);
-        boolean outline = disconnected == IntegrationKind.OUTLINE;
+        boolean outline = IntegrationKind.OUTLINE.equals(disconnected);
         assertThat(documentsOf(workspace)).isEqualTo(outline ? 0 : 1);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(outline ? 1 : 0);
         assertThat(documentsOf(neighbour)).isOne();
@@ -904,8 +905,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private HttpStatusCode deliver(String subscription, String route, String eventId) throws GeneralSecurityException {
         String[] segments = route.split("/", 2);
         String body = """
-                {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update","payload":{"id":"document-1"}}
-                """.formatted(eventId, subscription);
+            {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update","payload":{"id":"document-1"}}
+            """.formatted(eventId, subscription);
         String time = Long.toString(Instant.now().toEpochMilli());
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(
@@ -931,7 +932,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private List<String> storedEvents() {
         return jdbc
                 .queryForList(
-                        "SELECT convert_from(payload, 'UTF8')::jsonb ->> 'id' FROM provider_event WHERE workspace_id = ?",
+                        "SELECT convert_from(payload, 'UTF8')::jsonb ->> 'id' FROM provider_event WHERE workspace_id ="
+                                + " ?",
                         String.class,
                         workspace.getId())
                 .stream()
@@ -940,7 +942,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private Connection seedSourceConnection(Workspace owner, IntegrationKind kind) {
-        ConnectionConfig config = kind == IntegrationKind.GITLAB
+        ConnectionConfig config = IntegrationKind.GITLAB.equals(kind)
                 ? new GitLabConfig("https://gitlab.example.test", 42L, null)
                 : new GitHubAppConfig(System.nanoTime(), "https://github.com");
         var source = new Connection(owner.getId(), kind, config);
@@ -949,9 +951,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         return connectionRepository.saveAndFlush(source);
     }
 
-    private void monitorRepository(Workspace owner) {
-        monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(owner, owner.getAccountLogin() + "/app", System.nanoTime()));
+    private void monitorRepository(Workspace owner, Connection source) {
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                owner, source.getId(), owner.getAccountLogin() + "/app", System.nanoTime()));
     }
 
     private long documentsOf(Workspace owner) {
@@ -983,11 +985,11 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private List<String> removalsAtTheOldAddress() {
         return jdbc.queryForList("""
-                SELECT operation.resource_id || ' ' || operation.state
-                FROM provider_resource_operation operation
-                JOIN provider_resource_operation_owner reference ON reference.operation_id = operation.id
-                WHERE reference.connection_id = ? AND operation.origin = ? AND operation.resource_type = 'SUBSCRIPTION'
-                """, String.class, connection.getId(), SERVER_URL).stream()
+            SELECT operation.resource_id || ' ' || operation.state
+            FROM provider_resource_operation operation
+            JOIN provider_resource_operation_owner reference ON reference.operation_id = operation.id
+            WHERE reference.connection_id = ? AND operation.origin = ? AND operation.resource_type = 'SUBSCRIPTION'
+            """, String.class, connection.getId(), SERVER_URL).stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }
@@ -995,11 +997,11 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     /** Does what the scheduled retry does, without the wait. */
     private void retryRemovalsAtTheOldAddress() {
         jdbc.update("""
-                UPDATE provider_resource_operation operation SET next_attempt_at = clock_timestamp() - interval '1 minute'
-                FROM provider_resource_operation_owner reference
-                WHERE reference.operation_id = operation.id AND reference.connection_id = ? AND operation.origin = ?
-                  AND operation.resource_type = 'SUBSCRIPTION'
-                """, connection.getId(), SERVER_URL);
+            UPDATE provider_resource_operation operation SET next_attempt_at = clock_timestamp() - interval '1 minute'
+            FROM provider_resource_operation_owner reference
+            WHERE reference.operation_id = operation.id AND reference.connection_id = ? AND operation.origin = ?
+              AND operation.resource_type = 'SUBSCRIPTION'
+            """, connection.getId(), SERVER_URL);
         removalDispatcher.removeNow(
                 connection.getWorkspaceId(), Objects.requireNonNull(connection.getId()), Instant.MAX);
     }
@@ -1059,20 +1061,19 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                                 List.of(OutlineClientModels.node(DOCUMENT, "New", "/doc/" + DOCUMENT, List.of())))));
         lenient()
                 .when(outlineContentClient.text(at(NEW_SERVER_URL), eq(Part.DOCUMENTS), eq(COLLECTION), any()))
-                .thenReturn(new Text(JsonMapper.shared()
-                        .writeValueAsString(List.of(OutlineClientModels.document(
-                                DOCUMENT,
-                                "/doc/" + DOCUMENT,
-                                "New",
-                                changed,
-                                changed,
-                                DOCUMENT,
-                                null,
-                                COLLECTION,
-                                author,
-                                author,
-                                List.of("user-1"),
-                                null)))));
+                .thenReturn(OutlineClientModels.listing(List.of(OutlineClientModels.document(
+                        DOCUMENT,
+                        "/doc/" + DOCUMENT,
+                        "New",
+                        changed,
+                        changed,
+                        DOCUMENT,
+                        null,
+                        COLLECTION,
+                        author,
+                        author,
+                        List.of("user-1"),
+                        null))));
         lenient()
                 .when(outlineContentClient.text(at(NEW_SERVER_URL), eq(Part.MARKDOWN), eq(DOCUMENT), any()))
                 .thenReturn(new Text("# New address"));

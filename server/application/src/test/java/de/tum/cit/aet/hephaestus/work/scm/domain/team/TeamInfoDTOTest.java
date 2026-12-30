@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,6 +21,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
     void shouldCountOnlyTheListedMembersWhenOneIsHiddenAndOneIsABot() {
         var team = new Team();
         team.setId(1L);
+        team.setProviderId(1L);
         team.setName("Core");
         member(team, 1L, User.Type.USER);
         member(team, 2L, User.Type.USER);
@@ -27,7 +30,11 @@ class TeamInfoDTOTest extends BaseUnitTest {
 
         JsonNode sent = new JsonMapper()
                 .valueToTree(TeamInfoDTO.fromTeamWithScopeSettings(
-                        team, false, Set.of(), Set.of(), Set.of(), Set.of(HIDDEN)));
+                        team,
+                        false,
+                        Set.of(),
+                        new TeamInfoDTO.Scope(Set.of(), Set.of(), Set.of(HIDDEN)),
+                        Mockito.mock(ScmReferences.Page.class)));
 
         assertThat(sent.path("members").size()).isEqualTo(2);
         assertThat(sent.path("membershipCount").asInt()).isEqualTo(2);
@@ -36,6 +43,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
     private static void member(Team team, long id, User.Type type) {
         var user = new User();
         user.setId(id);
+        user.setProviderId(1L);
         user.setLogin("user-" + id);
         user.setType(type);
         team.addMembership(new TeamMembership(team, user, TeamMembership.Role.MEMBER));

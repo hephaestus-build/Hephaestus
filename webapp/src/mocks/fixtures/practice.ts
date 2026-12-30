@@ -12,6 +12,7 @@ import type {
 	ReviewedBy,
 } from "@/api/types.gen";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;
 
@@ -358,7 +359,17 @@ export const mockAdmin: AccountRef = {
 	id: "7",
 	displayName: "Ada Lovelace",
 	status: "ACTIVE",
-	identities: [{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" }],
+	identities: [
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: "ada",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+	],
 };
 
 export function inheritedFeedbackMode(

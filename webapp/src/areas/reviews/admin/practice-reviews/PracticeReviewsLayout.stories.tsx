@@ -1,6 +1,9 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -56,7 +59,12 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 const TRACKING = (
 	<ReviewSelectionBar
 		kind="review"
-		name={{ status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" }}
+		name={{
+			status: "ready",
+			name: "Review of Hephaestus#1423 · 5 October, 2:02 pm",
+			reference: reviewItem.reference,
+			time: "5 October, 2:02 pm",
+		}}
 		trace={{ kind: "review", id: "11111111-1111-1111-1111-111111111111" }}
 		onClear={fn()}
 	/>
@@ -131,7 +139,7 @@ export const ScopeAndTracking = meta.story({
 			"1 Sep – 10 Sep 2026",
 		);
 		const tracking = within(scope).getByRole("group", { name: "Selection" });
-		within(tracking).getByText("Review of #1423 · 5 October, 2:02 pm");
+		within(tracking).getByText("Hephaestus#1423");
 		within(tracking).getByRole("button", { name: /^Stop tracking/u });
 		within(tracking).getByRole("link", { name: "Show trace" });
 		await expect(
@@ -190,6 +198,27 @@ export const OverviewKeepsTheScope = meta.story({
 		await expect(
 			within(scope).queryByRole("button", { name: /^(?:Group|Practice)\b/u }),
 		).toBeNull();
+	},
+});
+
+export const SharedWorkFilter = meta.story({
+	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "scm.pull_request" }} /> },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		const { scope } = layoutOf(canvas);
+		await expect(
+			within(scope).getByRole("button", {
+				name: "Clear kind filter (Pull requests and merge requests)",
+			}),
+		).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 

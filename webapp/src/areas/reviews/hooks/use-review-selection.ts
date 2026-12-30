@@ -7,7 +7,7 @@ import {
 	getReviewResultOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ItemRef } from "@/api/types.gen";
+
 import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
 import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
 import {
@@ -21,10 +21,9 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-selection";
 import type { ReviewSelectionName } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
 import { useNow } from "@/hooks/use-now";
+import { refText } from "@/integrations/items/sentence";
 import { formatDayTime } from "@/lib/dates";
-import { itemName } from "@/lib/item-kinds";
 import { panelState } from "@/lib/panel-state";
-import { hasText } from "@/lib/text";
 
 export interface ReviewSelectionRead {
 	/** The record the scope narrows to, picked with a crosshair or filtered by. */
@@ -115,7 +114,8 @@ function useRecordRead(
 				picked,
 				name: panelState(itemQuery, ({ item }) => ({
 					status: "ready" as const,
-					name: workName(item),
+					name: refText(item.reference, "placed"),
+					reference: item.reference,
 				})),
 				trace,
 			};
@@ -124,10 +124,15 @@ function useRecordRead(
 			return {
 				selection,
 				picked,
-				name: panelState(reviewQuery, (review) => ({
-					status: "ready" as const,
-					name: `Review of ${review.item.label} · ${formatDayTime(review.createdAt, new Date(nowMs))}`,
-				})),
+				name: panelState(reviewQuery, (review) => {
+					const time = formatDayTime(review.createdAt, new Date(nowMs));
+					return {
+						status: "ready" as const,
+						name: `Review of ${refText(review.item.reference, "short")} · ${time}`,
+						reference: review.item.reference,
+						time,
+					};
+				}),
 				trace,
 			};
 		}
@@ -168,8 +173,4 @@ function useRecordRead(
 			};
 		}
 	}
-}
-
-function workName(item: ItemRef): string {
-	return [itemName(item), item.title].filter(hasText).join(" · ");
 }

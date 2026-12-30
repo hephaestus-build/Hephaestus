@@ -34,7 +34,7 @@ import { hasText } from "@/lib/text";
 import { NavContextHeader } from "./NavContextHeader";
 import { type EntryMark, NavEntries } from "./NavEntries";
 import { SidebarBrand, type SidebarBrandProps } from "./SidebarBrand";
-import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { WorkspaceSwitcher, type WorkspaceAccount } from "./WorkspaceSwitcher";
 
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** The mark, the name, and the controls beside them: the same on every page. */
@@ -51,6 +51,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	showConversation: boolean;
 	conversationUnread?: boolean;
 	workspaces: WorkspaceListItem[];
+	workspaceAccount?: WorkspaceAccount;
 	activeWorkspace?: WorkspaceListItem;
 	/** Verified server metadata for instance administration, never an entry in the membership switcher. */
 	/** The verified target identity remains even while its metadata is pending or refused. */
@@ -71,6 +72,7 @@ export function AppSidebar({
 	showConversation,
 	conversationUnread = false,
 	workspaces,
+	workspaceAccount,
 	activeWorkspace,
 	administrationWorkspace,
 	administrationWorkspaceSlug,
@@ -208,6 +210,7 @@ export function AppSidebar({
 				<SidebarBrand {...brand} />
 				{area === undefined && administrationWorkspaceSlug === undefined && (
 					<WorkspaceSwitcher
+						Account={workspaceAccount}
 						loading={workspacesLoading}
 						workspaces={workspaces}
 						activeWorkspace={activeWorkspace}

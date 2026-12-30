@@ -65,13 +65,13 @@ public class GitLabWebhookClient {
      * @throws WebClientResponseException on API errors (e.g., 403 Forbidden)
      * @throws NotSentException when the connection has no usable credential or ends before the request leaves
      */
-    public WebhookInfo registerGroupWebhook(Long scopeId, long groupId, WebhookConfig config) {
-        return register(scopeId, HookParent.GROUP, groupId, config);
+    public WebhookInfo registerGroupWebhook(long scopeId, long connectionId, long groupId, WebhookConfig config) {
+        return register(scopeId, connectionId, HookParent.GROUP, groupId, config);
     }
 
     /** Registers a project webhook, which every GitLab tier offers. The payload's group-only events are ignored. */
-    public WebhookInfo registerProjectWebhook(Long scopeId, long projectId, WebhookConfig config) {
-        return register(scopeId, HookParent.PROJECT, projectId, config);
+    public WebhookInfo registerProjectWebhook(long scopeId, long connectionId, long projectId, WebhookConfig config) {
+        return register(scopeId, connectionId, HookParent.PROJECT, projectId, config);
     }
 
     /** A request that never reached GitLab, so it changed nothing. */
@@ -84,10 +84,11 @@ public class GitLabWebhookClient {
         }
     }
 
-    private WebhookInfo register(Long scopeId, HookParent parent, long parentId, WebhookConfig config) {
+    private WebhookInfo register(
+            long scopeId, long connectionId, HookParent parent, long parentId, WebhookConfig config) {
         GitLabCalls.Access access;
         try {
-            access = gitlab.ofWorkspace(scopeId);
+            access = gitlab.ofWorkspace(scopeId, connectionId);
         } catch (RuntimeException unavailable) {
             throw new NotSentException(unavailable);
         }
@@ -207,8 +208,8 @@ public class GitLabWebhookClient {
     }
 
     /** Every webhook of the project, across all pages. */
-    public List<WebhookInfo> listProjectWebhooks(Long scopeId, long projectId) {
-        return hooks(gitlab.ofWorkspace(scopeId), HookParent.PROJECT, projectId);
+    public List<WebhookInfo> listProjectWebhooks(long scopeId, long connectionId, long projectId) {
+        return hooks(gitlab.ofWorkspace(scopeId, connectionId), HookParent.PROJECT, projectId);
     }
 
     /** Where GitLab keeps a group's or a project's webhooks. */
@@ -247,8 +248,8 @@ public class GitLabWebhookClient {
         }
     }
 
-    public Delivery latestDelivery(Long scopeId, HookParent parent, long parentId, long hookId) {
-        var access = gitlab.ofWorkspace(scopeId);
+    public Delivery latestDelivery(long scopeId, long connectionId, HookParent parent, long parentId, long hookId) {
+        var access = gitlab.ofWorkspace(scopeId, connectionId);
         try {
             var events = access.read(
                             REQUEST_TIMEOUT, EVENTS, parent.hooks() + "/{hookId}/events?per_page=1", parentId, hookId)
@@ -311,17 +312,18 @@ public class GitLabWebhookClient {
      * @param webhookId the webhook ID
      * @return the webhook info, or empty if not found (404)
      */
-    public Optional<WebhookInfo> getGroupWebhook(Long scopeId, long groupId, long webhookId) {
-        return get(scopeId, HookParent.GROUP, groupId, webhookId);
+    public Optional<WebhookInfo> getGroupWebhook(long scopeId, long connectionId, long groupId, long webhookId) {
+        return get(scopeId, connectionId, HookParent.GROUP, groupId, webhookId);
     }
 
     /** The project webhook with this id, or empty when GitLab answers 404. */
-    public Optional<WebhookInfo> getProjectWebhook(Long scopeId, long projectId, long webhookId) {
-        return get(scopeId, HookParent.PROJECT, projectId, webhookId);
+    public Optional<WebhookInfo> getProjectWebhook(long scopeId, long connectionId, long projectId, long webhookId) {
+        return get(scopeId, connectionId, HookParent.PROJECT, projectId, webhookId);
     }
 
-    private Optional<WebhookInfo> get(Long scopeId, HookParent parent, long parentId, long webhookId) {
-        var access = gitlab.ofWorkspace(scopeId);
+    private Optional<WebhookInfo> get(
+            long scopeId, long connectionId, HookParent parent, long parentId, long webhookId) {
+        var access = gitlab.ofWorkspace(scopeId, connectionId);
 
         try {
             Map<String, Object> response = access.read(
@@ -354,8 +356,8 @@ public class GitLabWebhookClient {
      * @param groupId the numeric group ID
      * @return list of webhook info
      */
-    public List<WebhookInfo> listGroupWebhooks(Long scopeId, long groupId) {
-        var response = gitlab.ofWorkspace(scopeId)
+    public List<WebhookInfo> listGroupWebhooks(long scopeId, long connectionId, long groupId) {
+        var response = gitlab.ofWorkspace(scopeId, connectionId)
                 .read(REQUEST_TIMEOUT, HOOKS, HookParent.GROUP.hooks() + "?per_page=100", groupId)
                 .getBody();
 

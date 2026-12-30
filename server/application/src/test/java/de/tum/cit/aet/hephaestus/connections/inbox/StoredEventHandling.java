@@ -179,7 +179,7 @@ public final class StoredEventHandling {
     /** Stores one event for a workspace, or an installation event, and returns its id. */
     public static long stored(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {
         String delivery = UUID.randomUUID().toString();
-        var provider = IntegrationKind.valueOf(
+        var provider = IntegrationKind.fromName(
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), EMPTY)));
@@ -206,7 +206,7 @@ public final class StoredEventHandling {
             String subject,
             byte[] payload) {
         String delivery = UUID.randomUUID().toString();
-        var provider = IntegrationKind.valueOf(
+        var provider = IntegrationKind.fromName(
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), payload)));

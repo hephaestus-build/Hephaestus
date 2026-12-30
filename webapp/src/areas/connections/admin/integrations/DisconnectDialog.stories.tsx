@@ -16,10 +16,10 @@ import {
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectDialogFitsViewport } from "@/stories/reflow";
 
-import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
+import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import { DisconnectDialog, type DisconnectDialogProps } from "./DisconnectDialog";
 
-const target = { connectionId: 7, etag: '"3"' };
+const target = exampleDisconnectTarget("GITLAB", "GitLab");
 
 const meta = preview.meta({
 	component: DisconnectDialog,
@@ -64,18 +64,27 @@ export const GitLabTokenThatEnds = meta.story({
 
 /** Hephaestus removes the app installation itself, so nothing is left to do on GitHub. */
 export const GitHubApp = meta.story({
-	args: { tool: "GITHUB_APP", effects: DISCONNECT_EFFECTS.GITHUB_APP },
+	args: {
+		tool: "GITHUB_APP",
+		target: exampleDisconnectTarget("GITHUB", "GitHub"),
+		effects: DISCONNECT_EFFECTS.GITHUB_APP,
+	},
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(/removes its app installation from GitHub/u);
+		await expect(dialog).toHaveAccessibleDescription(/removes this GitHub App installation/u);
+		await expect(within(dialog).getByText("Activity from this connection")).toBeVisible();
 		await expect(within(dialog).queryByText("Still to do in GitHub")).toBeNull();
 	},
 });
 
 /** A token stays valid until the admin revokes it. */
 export const GitHubToken = meta.story({
-	args: { tool: "GITHUB_TOKEN", effects: DISCONNECT_EFFECTS.GITHUB_TOKEN },
+	args: {
+		tool: "GITHUB_TOKEN",
+		target: exampleDisconnectTarget("GITHUB", "GitHub"),
+		effects: DISCONNECT_EFFECTS.GITHUB_TOKEN,
+	},
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
@@ -87,7 +96,11 @@ export const GitHubToken = meta.story({
 
 /** Colleagues lose answers too, so the list says how far back they go. */
 export const Slack = meta.story({
-	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	args: {
+		tool: "SLACK",
+		target: exampleDisconnectTarget("SLACK", "Slack"),
+		effects: DISCONNECT_EFFECTS.SLACK,
+	},
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
 		await expectSettledVisible(dialog);
@@ -101,6 +114,7 @@ export const Slack = meta.story({
 export const DataOfAnEndedConnection = meta.story({
 	args: {
 		tool: "SLACK",
+		target: exampleDisconnectTarget("SLACK", "Slack"),
 		ended: true,
 		effects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
 	},
@@ -112,7 +126,7 @@ export const DataOfAnEndedConnection = meta.story({
 		await expect(within(dialog).getByText(/connect the same Slack workspace again/u)).toBeVisible();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith(target);
+		await expect(args.onConfirm).toHaveBeenCalledWith(args.target);
 		await expectDismissed("alertdialog");
 		const trigger = screen.getByRole("button", { name: "Open dialog" });
 		await userEvent.click(trigger);
@@ -126,17 +140,29 @@ export const DataOfAnEndedConnection = meta.story({
 });
 
 export const Outline = meta.story({
-	args: { tool: "OUTLINE", effects: DISCONNECT_EFFECTS.OUTLINE },
+	args: {
+		tool: "OUTLINE",
+		target: exampleDisconnectTarget("OUTLINE", "Outline"),
+		effects: DISCONNECT_EFFECTS.OUTLINE,
+	},
 });
 
 export const Dark = meta.story({
-	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	args: {
+		tool: "SLACK",
+		target: exampleDisconnectTarget("SLACK", "Slack"),
+		effects: DISCONNECT_EFFECTS.SLACK,
+	},
 	globals: { theme: "dark" },
 });
 
 /** The longest list, at the reflow width. */
 export const Narrow = meta.story({
-	args: { tool: "SLACK", effects: DISCONNECT_EFFECTS.SLACK },
+	args: {
+		tool: "SLACK",
+		target: exampleDisconnectTarget("SLACK", "Slack"),
+		effects: DISCONNECT_EFFECTS.SLACK,
+	},
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
 	play: async () => {
@@ -233,7 +259,7 @@ export const ByKeyboard = meta.story({
 		await expect(within(dialog).getByRole("button", { name: "Disconnect GitLab" })).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith(target);
+		await expect(args.onConfirm).toHaveBeenCalledWith(args.target);
 		await expectDismissed("alertdialog");
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");

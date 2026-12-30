@@ -1,6 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -11,7 +12,12 @@ const channel: SlackMonitoredChannel = {
 	id: "1",
 	slackTeamId: "T0000000000",
 	slackChannelId: "C02PENDING02",
-	channelName: "team-standup",
+	reference: exampleReference({
+		kind: "chat.channel",
+		provider: "SLACK",
+		id: "C02PENDING02",
+		nativeLabel: "#team-standup",
+	}),
 	consentState: "PENDING",
 	consentAnnouncedAt: null,
 	createdAt: new Date("2026-07-01T00:00:00Z"),
@@ -58,10 +64,20 @@ export const Open = meta.story({
 
 /** Falls back to the stable id when Slack never gave the channel a name. */
 export const NoChannelName = meta.story({
-	args: { channel: { ...channel, channelName: null } },
+	args: {
+		channel: {
+			...channel,
+			reference: exampleReference({
+				kind: "chat.channel",
+				provider: "SLACK",
+				id: "C02PENDING02",
+				nativeLabel: "C02PENDING02",
+			}),
+		},
+	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await expect(dialog.getAllByText(/#C02PENDING02/u).length).toBeGreaterThan(0);
+		await expect(dialog.getAllByText(/C02PENDING02/u).length).toBeGreaterThan(0);
 	},
 });
 

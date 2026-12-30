@@ -3,7 +3,7 @@ import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "story
 import preview from "#.storybook/preview";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
-import { mockIssueReviewFields } from "@/mocks/fixtures/practice";
+import { mockPracticeDefinitionOptions, mockIssueReviewFields } from "@/mocks/fixtures/practice";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -118,7 +118,9 @@ const meta = preview.meta({
 	tags: ["page"],
 });
 
-export const Everything = meta.story();
+export const Everything = meta.story({
+	args: { itemTypes: mockPracticeDefinitionOptions.itemTypes },
+});
 
 /** A screen reader hears the save: the row's live region is there before it and then names the group. */
 export const SavingIsAnnounced = meta.story({
@@ -255,13 +257,15 @@ function FilterTransition(props: ComponentProps<typeof CatalogPage>) {
 }
 
 export const FilteringOpensMatchingGroups = meta.story({
+	args: { itemTypes: [{ kind: "docs.document" }] },
 	render: (args) => <FilterTransition {...args} />,
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
 		const group = canvas.getByRole("button", { name: /^Packaging work for review 3$/u });
 		await userEvent.click(group);
 		await userEvent.click(canvas.getByRole("combobox", { name: "Filter by kind of work" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Pull or merge requests" }));
+		await expect(await screen.findByRole("option", { name: "Documents" })).toBeVisible();
+		await userEvent.click(await screen.findByRole("option", { name: "Code changes" }));
 		await canvas.findByText("Keep a change to one concern");
 		await expect(group).toHaveAttribute("aria-expanded", "true");
 		await expect(group).toHaveAttribute("aria-disabled", "true");
@@ -429,6 +433,19 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The catalog is empty")).toBeVisible();
+	},
+});
+
+export const RetiredKind = meta.story({
+	args: { search: { kind: "old.chapter" } },
+	render: (args) => <FilterTransition {...args} />,
+	play: async ({ canvas, userEvent: interaction }) => {
+		const filter = canvas.getByRole("combobox", { name: "Filter by kind of work" });
+		await expect(filter).toHaveTextContent("Other work");
+		await interaction.click(filter);
+		await interaction.click(await screen.findByRole("option", { name: "All work" }));
+		await expect(filter).toHaveTextContent("All work");
+		await canvas.findByText("Keep a change to one concern");
 	},
 });
 

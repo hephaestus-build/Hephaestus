@@ -95,8 +95,6 @@ public class ReviewDetailQueryService {
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                s.coverage(),
-                s.change(),
                 shown ? state : state.statusOnly(),
                 shown ? notes : List.of(),
                 execution.outcomes(),

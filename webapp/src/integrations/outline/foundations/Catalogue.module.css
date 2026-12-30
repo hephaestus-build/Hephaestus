@@ -1,0 +1,205 @@
+.guide {
+	color: var(--foreground);
+	font: inherit;
+	max-width: 90rem;
+	margin: auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.stage {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+	max-width: 64rem;
+	gap: 24px;
+	padding: 12px 0;
+}
+.stage > p {
+	font-size: 14px;
+	color: var(--muted-foreground);
+	border-top: 1px solid var(--border);
+	padding-top: 12px;
+	overflow-wrap: anywhere;
+}
+.guide {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+	line-height: 1.55;
+}
+.guide > p {
+	max-width: 80ch;
+	margin: 0;
+}
+.guide > figure {
+	margin: 0;
+}
+.links,
+.tools,
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+}
+.links,
+.tools {
+	font-size: 14px;
+}
+.tools > input {
+	flex: 1;
+	min-width: min(100%, 16rem);
+	max-width: 30rem;
+}
+.actions {
+	gap: 8px;
+}
+.elevated {
+	padding: 16px;
+	width: 100%;
+}
+.icons {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+	gap: 16px;
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+.icons li {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	line-height: 1.4;
+	font-size: 14px;
+	min-width: 0;
+}
+.icons li strong {
+	font-weight: 600;
+}
+.icons li small {
+	color: var(--muted-foreground);
+	font-size: 13px;
+}
+.pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	width: 100%;
+	overflow: clip;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	margin-bottom: 4px;
+}
+.swatch {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	padding-block: 18px;
+}
+.swatch[data-color="Secondary"] {
+	color: var(--ol-mute);
+}
+.swatch[data-color="Alert"] {
+	color: var(--ol-danger);
+}
+.swatch[data-color="Link"] {
+	color: var(--ol-link);
+}
+.swatch[data-color="Star"] {
+	color: var(--ol-star);
+}
+.sample {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+}
+.guide h3 {
+	margin: 8px 0 0;
+	font-size: 18px;
+	line-height: 1.35;
+	font-weight: 600;
+}
+.roles,
+.scale {
+	display: grid;
+	width: 100%;
+	gap: 8px;
+}
+.roles {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: 8px 18px;
+	font-size: 14px;
+}
+.roles > div,
+.scale > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.roles > div > span:first-child {
+	width: 24px;
+	height: 24px;
+	flex: none;
+	background: var(--sample-color);
+	border: 1px solid var(--ol-line);
+	border-radius: 4px;
+}
+.roles > div > code {
+	margin-inline-start: auto;
+}
+.scale > div > code {
+	min-width: min(100%, 5.5rem);
+	text-align: center;
+}
+.steps,
+.shapes,
+.glyphs {
+	display: flex;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	gap: 12px;
+	width: 100%;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.steps > div,
+.shapes > div,
+.glyphs > span {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	min-width: 20px;
+}
+.steps > div > span {
+	width: var(--sample-width);
+	height: 20px;
+	background: var(--ol-link);
+	border-radius: 2px;
+}
+.shapes > div > span {
+	border-radius: var(--sample-radius);
+	display: grid;
+	place-items: center;
+	min-width: 54px;
+	height: 44px;
+	background: var(--ol-fill);
+	border: 1px solid var(--ol-mute);
+}
+@container (max-width:275px) {
+	.elevated {
+		padding-inline: 0;
+	}
+	.roles > div {
+		font-size: 13px;
+	}
+}
+
+.markBox {
+	display: inline-flex;
+	background: var(--ol-fill);
+	outline: 1px dashed var(--ol-mute);
+}

@@ -36,13 +36,9 @@ public final class ArchitectureTestConstants {
     public static final String BASE_PACKAGE = "de.tum.cit.aet.hephaestus";
 
     /** The adapters of the providers. Every owner keeps its code for a provider below a package with its name. */
-    static final String[] PROVIDER_ADAPTERS = {
-        BASE_PACKAGE + "..github..",
-        BASE_PACKAGE + "..gitlab..",
-        BASE_PACKAGE + "..slack..",
-        BASE_PACKAGE + "..outline..",
-        BASE_PACKAGE + "..figma.."
-    };
+    static final String[] PROVIDER_ADAPTERS = ProviderAdapters.TOOLS.stream()
+            .map(tool -> BASE_PACKAGE + ".." + tool + "..")
+            .toArray(String[]::new);
 
     /** The adapters and the code that their provider families share: source control, chat, documents, submissions. */
     static final String[] PROVIDER_CODE = concat(

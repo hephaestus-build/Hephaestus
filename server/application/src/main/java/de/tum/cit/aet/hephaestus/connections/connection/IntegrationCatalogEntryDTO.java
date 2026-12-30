@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool.ScopeWordsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -68,4 +69,6 @@ public record IntegrationCatalogEntryDTO(
                 description =
                         "Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection")
         @Nullable
-        String connectionEtag) {}
+        String connectionEtag,
+
+        @NonNull ProviderReference reference) {}
