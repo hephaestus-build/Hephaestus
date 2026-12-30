@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { ReactElement } from "react";
 import type { EvidenceLine, GitLabDetail, WorkChanges, WorkFile } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks } from "@/integrations/define-integration";
@@ -18,13 +17,13 @@ import parts from "@/integrations/gitlab/foundations/SpacingAndShape.module.css"
 /** One file of the diff. `lines` narrows it to an excerpt of the same file. */
 export function ChangedFile({
 	file,
-	fileLink,
+	partLink,
 	notes,
 	lines: excerpt,
 	selection,
 }: {
 	file: WorkFile;
-	fileLink?: ReactElement;
+	partLink?: ItemLinks["partLink"];
 	notes?: LineNotes;
 	lines?: readonly EvidenceLine[];
 	selection?: Selection;
@@ -42,7 +41,7 @@ export function ChangedFile({
 			{lines.length > 0 ? (
 				<GitLabDiff
 					register="native"
-					fileLink={fileLink}
+					partLink={partLink}
 					diff={{
 						text: "",
 						lines,
@@ -58,8 +57,8 @@ export function ChangedFile({
 				<div className={css.panel}>
 					<div dir="ltr" className={cn(css.bar, page.lone)}>
 						<bdi className={cn(css.strong, css.code)}>
-							{fileLink ? (
-								<InlineLink render={fileLink} tone="inherit">
+							{partLink ? (
+								<InlineLink render={partLink(`file:${file.path}`)} tone="inherit">
 									{file.path}
 								</InlineLink>
 							) : (
@@ -136,7 +135,7 @@ export function ChangesPanel({
 				<ul className={page.blocks} aria-label="File changes">
 					{changes.files.map((file, index) => (
 						<li key={file.path} id={fileId(index)} tabIndex={-1} className={page.target}>
-							<ChangedFile file={file} notes={notes} fileLink={partLink?.(`file:${file.path}`)} />
+							<ChangedFile file={file} notes={notes} partLink={partLink} />
 						</li>
 					))}
 				</ul>

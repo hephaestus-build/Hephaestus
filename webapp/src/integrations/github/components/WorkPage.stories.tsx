@@ -101,9 +101,13 @@ export const PullRequest = meta.story({
 		await expect(
 			within(files).getByRole("link", { name: "src/route-editor/route.ts" }),
 		).toHaveAttribute("href", "#file:src/route-editor/route.ts");
-		await expect(within(files).getByRole("link", { name: /^24/u })).toHaveAttribute(
+		await expect(within(files).getByRole("link", { name: "Original line 24" })).toHaveAttribute(
 			"href",
-			"https://git.example.org/atlas/web/pull/18/files#routeR24",
+			"#file:src/route-editor/route.ts:OLD:24",
+		);
+		await expect(within(files).getByRole("link", { name: "New line 24" })).toHaveAttribute(
+			"href",
+			"#file:src/route-editor/route.ts:NEW:24",
 		);
 	},
 });
@@ -246,6 +250,10 @@ export const FilePart = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvasElement).toHaveTextContent("save(stops);");
 		canvas.getByText("Can we save an empty route?");
+		await expect(canvas.getByRole("link", { name: /^24/u })).toHaveAttribute(
+			"href",
+			"https://git.example.org/atlas/web/pull/18/files#routeR24",
+		);
 		await expect(canvas.queryByRole("heading")).toBeNull();
 	},
 });

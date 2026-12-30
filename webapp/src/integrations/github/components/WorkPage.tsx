@@ -383,11 +383,7 @@ function FilesPanel({
 					<div className={cn(s.box, c.tree)}>
 						<GitHubFiles files={tree(changes.files)} />
 					</div>
-					<GitHubFilesChanged
-						files={changes.files}
-						notes={notes}
-						fileLink={partLink && ((path) => partLink(`file:${path}`))}
-					/>
+					<GitHubFilesChanged files={changes.files} notes={notes} partLink={partLink} />
 				</div>
 			)}
 		</>

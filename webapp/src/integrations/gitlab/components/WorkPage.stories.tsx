@@ -359,6 +359,14 @@ export const Long = meta.story({
 			"href",
 			`#${encodeURIComponent(`file:${longPath}`)}`,
 		);
+		await expect(changes.getByRole("link", { name: "New line 20" })).toHaveAttribute(
+			"href",
+			`#${encodeURIComponent(`file:${longPath}:NEW:20`)}`,
+		);
+		await expect(changes.getByRole("link", { name: "Original line 2" })).toHaveAttribute(
+			"href",
+			`#${encodeURIComponent("file:src/map/legacy-restore.ts:OLD:2")}`,
+		);
 		await expectNoPageOverflow();
 	},
 });
