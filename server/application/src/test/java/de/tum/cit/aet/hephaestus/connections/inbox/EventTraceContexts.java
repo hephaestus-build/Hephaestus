@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectParser;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;

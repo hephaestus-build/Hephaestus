@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import java.time.Duration;

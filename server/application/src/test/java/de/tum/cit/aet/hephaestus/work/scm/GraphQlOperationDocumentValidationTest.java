@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlDocuments;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlDocuments;
 import graphql.ExecutionInput;
 import graphql.GraphQLError;
 import graphql.ParseAndValidate;

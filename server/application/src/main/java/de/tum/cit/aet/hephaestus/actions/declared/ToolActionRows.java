@@ -1,0 +1,61 @@
+package de.tum.cit.aet.hephaestus.actions.declared;
+
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
+    /** One stored action, as a read gives it. */
+    record Stored(
+            String key,
+            String tool,
+            String name,
+            long connectionId,
+            String itemKind,
+            String item,
+            @Nullable String targetKey,
+            ActionOutcome outcome,
+            @Nullable String nativeId,
+            @Nullable String reason,
+            Instant createdAt,
+            @Nullable Instant endedAt) {}
+
+    String STORED = """
+            select new de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows$Stored(
+                a.key, a.tool, a.name, a.connectionId, a.itemKind, a.item, a.targetKey, a.outcome, a.nativeId,
+                a.reason, a.createdAt, a.endedAt)
+              from ToolAction a
+            """;
+
+    ToolAction save(ToolAction action);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from ToolAction a where a.workspaceId = :workspaceId and a.key = :key")
+    Optional<ToolAction> lock(long workspaceId, String key);
+
+    @Query(STORED + " where a.workspaceId = :workspaceId and a.key = :key")
+    Optional<Stored> find(long workspaceId, String key);
+
+    @Query(STORED + """
+             where a.workspaceId = :workspaceId and a.connectionId = :connectionId and a.itemKind = :itemKind
+               and a.item = :item
+             order by a.createdAt, a.key
+            """)
+    List<Stored> onItem(long workspaceId, long connectionId, String itemKind, String item);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value = "DELETE FROM tool_action WHERE workspace_id = :workspaceId AND action_key = ANY(:keys)",
+            nativeQuery = true)
+    int erase(long workspaceId, String[] keys);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM tool_action WHERE workspace_id = :workspaceId", nativeQuery = true)
+    int eraseWorkspace(long workspaceId);
+}

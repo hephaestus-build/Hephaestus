@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Target;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

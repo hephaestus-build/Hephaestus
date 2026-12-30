@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

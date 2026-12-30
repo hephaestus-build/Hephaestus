@@ -15,6 +15,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
+import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -72,6 +73,7 @@ export const Default = meta.story({
 		// The time frame under the bars ends today.
 		await expect(within(reviews).getByText("Today")).toBeVisible();
 		await expect(within(reviews).getByText("UTC weeks")).toBeVisible();
+		await drawnCharts(canvasElement);
 		for (const tile of within(pullRequests.closest("ul") ?? canvasElement).getAllByRole("link")) {
 			await expect(peakLabels(tile)).toHaveLength(1);
 			await expect(columns(tile)).toBe(MONTH_WEEKS);
@@ -91,6 +93,7 @@ export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
 	play: async ({ canvas, canvasElement }) => {
 		const pullRequests = canvas.getByRole("link", { name: /^Work\s*3\s*merged/u });
+		await drawnCharts(pullRequests);
 		await expect(peakLabels(pullRequests)).toStrictEqual(["2"]);
 		await expect(columns(pullRequests)).toBe(MONTH_WEEKS);
 		// With no month before to set it against, the tile makes no comparison.
@@ -110,7 +113,7 @@ export const Empty = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 		await expect(canvas.queryByRole("tablist")).not.toBeInTheDocument();
-		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(0);
+		await expect(canvasElement.querySelectorAll("[data-slot=plot]")).toHaveLength(0);
 	},
 });
 
@@ -120,6 +123,7 @@ export const TwelveMonths = meta.story({
 	play: async ({ canvas }) => {
 		const comments = canvas.getByRole("link", { name: /^Comments/u });
 		await expect(comments).toHaveAccessibleDescription(/^1,692 comments\. Busiest week .+, \d+$/u);
+		await drawnCharts(comments);
 		await expect(columns(comments)).toBe(weekStarts(spanOf("1y").from, spanOf("1y").to).length);
 		// The frame starts with its year and, like every preset, ends now.
 		await expect(within(comments).getByText(/^\d+ \p{L}+ \d{4}$/u)).toBeVisible();

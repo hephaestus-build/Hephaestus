@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.ResourceType;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

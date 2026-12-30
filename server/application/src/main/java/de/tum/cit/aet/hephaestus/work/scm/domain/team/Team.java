@@ -104,7 +104,7 @@ public class Team extends BaseGitServiceEntity {
      * was last synchronized via GraphQL. Used to implement sync cooldown logic
      * and detect stale data.
      *
-     * @see de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService
+     * @see de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService
      */
     private Instant lastSyncAt;
 

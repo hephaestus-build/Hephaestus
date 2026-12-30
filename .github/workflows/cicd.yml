@@ -1043,8 +1043,8 @@ jobs:
               - 'server/application/src/main/java/**/connections/connection/CreateWorkspaceRequestDTO.java'
               - 'server/application/src/main/java/**/workspaces/adapter/NewWorkspacesAdapter.java'
               - 'server/application/src/main/java/**/connections/connection/WorkspaceTokens.java'
-              - 'server/application/src/main/java/**/connections/provider/calls/**'
-              - 'server/application/src/main/java/**/connections/provider/{github,gitlab}/{client,connection}/**'
+              - 'server/application/src/main/java/**/connections/integrations/calls/**'
+              - 'server/application/src/main/java/**/connections/integrations/{github,gitlab}/{client,connection}/**'
             kubernetes:
               - 'runtime/**'
               - 'docker/**'

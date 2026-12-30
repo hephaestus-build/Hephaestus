@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenHolders.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenHolders.Token;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import java.time.Duration;
 import java.util.HashSet;

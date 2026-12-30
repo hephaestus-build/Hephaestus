@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Target;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.LongStream;

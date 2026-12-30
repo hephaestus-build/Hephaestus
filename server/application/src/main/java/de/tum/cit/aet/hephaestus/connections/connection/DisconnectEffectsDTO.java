@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.ProviderStep;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

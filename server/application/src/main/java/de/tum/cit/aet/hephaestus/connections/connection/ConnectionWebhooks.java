@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository.HookRow;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;

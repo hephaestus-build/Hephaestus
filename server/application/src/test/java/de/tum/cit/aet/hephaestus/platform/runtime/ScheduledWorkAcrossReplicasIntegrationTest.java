@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
