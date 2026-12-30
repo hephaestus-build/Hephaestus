@@ -150,6 +150,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
     }
 
     String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
+            + "stop_reason IS NOT DISTINCT FROM 'TIME_UNKNOWN' AS timeUnknown,"
             + "found_by AS foundBy,pin_due_at AS pinDueAt,name='scm.pull_request.merged' AS merge FROM item_event WHERE workspace_id=:workspaceId";
 
     interface RecordedRow {
@@ -170,6 +171,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
         Instant getPinDueAt();
 
         boolean getMerge();
+
+        boolean getTimeUnknown();
     }
 
     private static Recorded recorded(RecordedRow row) {
@@ -181,7 +184,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
                 row.getOccurredAt(),
                 row.getFoundBy().name(),
                 row.getPinDueAt(),
-                row.getMerge());
+                row.getMerge(),
+                row.getTimeUnknown());
     }
 
     @Query(value = RECORDED + " AND id IN (:ids)", nativeQuery = true)

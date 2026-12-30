@@ -100,6 +100,21 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepProviderTimeUnknownWhenSyncObservedTheCurrentRevision() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.MET, at);
+        linkMergeEvent(result, result.getItemId(), "SYNC", at.minusSeconds(30));
+        jdbc.sql("UPDATE item_event SET stop_reason='TIME_UNKNOWN' WHERE workspace_id=:ws AND item_id=:item")
+                .param("ws", result.getWorkspaceId())
+                .param("item", result.getItemId())
+                .update();
+        assertThat(facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+                        .getFirst()
+                        .eventAt())
+                .isNull();
+    }
+
+    @Test
     void shouldKeepTheMergeButOmitTheTimeOfABackfill() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
