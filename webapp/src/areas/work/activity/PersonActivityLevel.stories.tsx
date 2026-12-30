@@ -74,10 +74,11 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: /Ada Lovelace/u })).toBeVisible();
-		for (const link of panel.getAllByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })) {
-			await expect(link).toHaveAttribute("href", "https://github.com/ada");
-		}
+		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^GitHub ada/u })).toHaveAttribute(
+			"href",
+			"https://github.com/ada",
+		);
 		// The same parts as the Activity page, after what needs you.
 		const sections = panel
 			.getAllByRole("heading", { level: 3 })
@@ -193,8 +194,8 @@ export const LoginOnly = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: /ada.*GitHub/u })).toBeVisible();
-
-		await expect(panel.queryByRole("link", { name: /^ada.*GitHub/u })).not.toBeInTheDocument();
+		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
+		await expect(panel.getByText("ada", { selector: "dd bdi" })).toBeVisible();
+		await expect(panel.queryByRole("link", { name: /^GitHub ada/u })).not.toBeInTheDocument();
 	},
 });

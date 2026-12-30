@@ -2,12 +2,15 @@ import type { ReactElement } from "react";
 
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { refText } from "@/integrations/items/ladder";
+import { type PersonIdentity, personAccount } from "@/integrations/levels/person-header-parts";
+import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
-import { PersonActivityHeader } from "./PersonActivityHeader";
 import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
 
 export interface PersonActivityLevelProps {
@@ -28,6 +31,21 @@ export interface PersonActivityLevelProps {
 	automationAction?: ReactElement;
 	/** An admin's way to leave the person out of the activity pages, where they may. */
 	hideAction?: ReactElement;
+}
+
+function identityOf(user: ActivityPersonIdentity | undefined): PersonIdentity {
+	if (user === undefined) {
+		return { name: "Person", accounts: [] };
+	}
+	const { reference, login } = user;
+	if (!isVisibleReference(reference)) {
+		return { name: "Person unavailable", accounts: [] };
+	}
+	return {
+		name: refText(reference, "named"),
+		avatarUrl: reference.avatarUrl,
+		accounts: [personAccount(reference, login)],
+	};
 }
 
 /**
@@ -51,14 +69,14 @@ export function PersonActivityLevel({
 }: PersonActivityLevelProps) {
 	return (
 		<>
-			<PersonActivityHeader
+			<PersonLevelHeader
 				nested={nested}
 				path={path}
-				person={user}
 				loading={identityLoading}
-				scope={scope}
+				{...identityOf(user)}
 			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
+				{scope !== undefined && <p className="text-sm text-muted-foreground">{scope}</p>}
 				{absent === false ? (
 					<PersonActivitySections
 						level={3}

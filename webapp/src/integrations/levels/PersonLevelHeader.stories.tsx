@@ -92,11 +92,14 @@ export const Default = meta.story({
 		await expectSettledVisible(name);
 		// A person has no state: the only badge says that the record is the reader's own.
 		await expect(panel.getByText("You")).toBeVisible();
-		// The first three of five accounts, and the rest as a number.
+		// The first three of five accounts. The number opens the rest, also by touch.
 		await expect(panel.getByText("@ilse")).toBeVisible();
-		const [accounts, memberships] = panel.getAllByText("+2");
-		await expect(accounts).toHaveTextContent("+2 more accounts");
-		await expect(memberships).toHaveTextContent(/\+2 more$/u);
+		await expect(panel.getByRole("button", { name: "2 more memberships" })).toBeVisible();
+		await userEvent.click(panel.getByRole("button", { name: "2 more accounts" }));
+		const rest = within(await screen.findByRole("dialog", { name: "2 more accounts" }));
+		await expect(rest.getAllByRole("listitem")).toHaveLength(2);
+		await expect(rest.getByText("Figma")).toBeInTheDocument();
+		await userEvent.keyboard("{Escape}");
 		// The name and the facts are about a person, so the page tools do not read them.
 		await expect(name).toHaveAttribute("data-agent-hidden");
 		await expect(panel.getByText("@ilse").closest("[data-agent-hidden]")).not.toBeNull();
@@ -152,8 +155,10 @@ export const LongNames = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expectNoPanelOverflow(panel);
-		await expect(within(panel).getByText("+9")).toHaveTextContent("+9 more accounts");
-		await expect(within(panel).getByText("+5")).toHaveTextContent("+5 more");
+		await expect(within(panel).getByRole("button", { name: "9 more accounts" })).toBeVisible();
+		await expect(
+			within(panel).getByRole("button", { name: "5 more repositories and channels" }),
+		).toBeVisible();
 		// The actions keep their place beside the path, however long the name is.
 		const actions = within(panel).getByRole("link", { name: /Open in GitHub/u });
 		const close = within(panel).getByRole("button", { name: "Close" });
