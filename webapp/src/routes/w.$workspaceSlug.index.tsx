@@ -92,19 +92,33 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		}
 		const workspaces = await context.queryClient
 			.query({ ...listWorkspacesOptions(), retry: false })
-			.catch(() => undefined);
+			.catch((error: unknown) => {
+				if (source !== undefined) {
+					throw error;
+				}
+				return undefined;
+			});
 		const member = workspaces?.find(({ workspaceSlug }) => workspaceSlug === params.workspaceSlug);
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
 		// these pages answers for it, as it does for every other address of the workspace.
 		if (workspaces === undefined || member !== undefined) {
 			if (source !== undefined) {
+				// PublicActivityDTO publishes the tool and host in place of the private connection ID.
+				const matches = activitySources(member?.activitySources ?? []).filter(
+					(origin) =>
+						origin.host !== undefined && `public:${origin.provider}:${origin.host}` === source,
+				);
+				const [connection] = matches;
+				if (matches.length !== 1 || !connection) {
+					throw notFound();
+				}
 				throw redirect({
 					to: "/w/$workspaceSlug/work",
 					params,
 					search: {
 						...location.search,
 						view: "workspace",
-						source,
+						source: connection.sourceKey,
 						repo: nonEmpty(search.repo?.filter((key) => !key.startsWith("source:")) ?? []),
 					},
 					replace: true,
