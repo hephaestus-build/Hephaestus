@@ -74,6 +74,8 @@ export interface WorldPoint {
 export interface WorldPracticeReview {
 	outcome: ActivityOutcome;
 	results: WorkResult[];
+	/** The results about the author's contribution. Empty for every reader but the author. */
+	personalResultIds: string[];
 	points: WorldPoint[];
 	/** The oldest first. The results are those of the last one. */
 	versions: WorldVersion[];
@@ -168,8 +170,31 @@ const EXPLANATIONS: Record<
 	COULD_NOT_DETERMINE: () => "The diff was too large to read whole.",
 };
 
-/** The practice review of a change, or nothing: most work was never reviewed by Hephaestus. */
-export function practiceReview(world: World, item: WorldItem): WorldPracticeReview | undefined {
+/** A result about the author's own contribution. Only the author reads it. */
+function personalResult(world: World, item: WorldItem, readerId: number): WorkResult | undefined {
+	const random = createRandom(world.seed).fork(`personal:${item.id}`);
+	const told = fixedFor(world, item) !== undefined || random.chance(0.2);
+	if (!told || readerId !== item.authorId) {
+		return undefined;
+	}
+	return {
+		resultId: uuid(random),
+		practiceName: "Respond to review",
+		outcome: "NOT_MET",
+		explanation: "Two threads of the last review have no answer from you.",
+	};
+}
+
+/**
+ * The practice review of a change as one reader sees it, or nothing: most work was never reviewed
+ * by Hephaestus. A result about the work is readable for whoever may open the work. A result about
+ * the author's contribution (`personalResultIds`) is there only when the reader is the author.
+ */
+export function practiceReview(
+	world: World,
+	item: WorldItem,
+	readerId = world.cast.mondayReader,
+): WorldPracticeReview | undefined {
 	const random = createRandom(world.seed).fork(`practice:${item.id}`);
 	if (!isReviewed(world, item, random)) {
 		return undefined;
@@ -216,9 +241,15 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 			});
 		}
 	}
+	const personal = personalResult(world, item, readerId);
+	if (personal !== undefined) {
+		results.push(personal);
+		counts.NOT_MET = (counts.NOT_MET ?? 0) + 1;
+	}
 	const author = world.people.find((person) => person.id === item.authorId);
 	return {
 		results,
+		personalResultIds: personal === undefined ? [] : [personal.resultId],
 		points,
 		versions,
 		outcome: {
