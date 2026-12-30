@@ -1,7 +1,7 @@
 import type { ActivityOutcome, ResultOutcome, WorkResult } from "@/api/types.gen";
 
 import { createRandom, type Random } from "./world-random";
-import type { World, WorldItem } from "./world-types";
+import { need, type World, type WorldItem } from "./world-types";
 
 /**
  * What Hephaestus said about a change: one result for each practice that it checked. Students'
@@ -48,18 +48,79 @@ const PATHS = [
 	"src/alerts/rules.ts",
 ] as const;
 
-/** Where a result that was not met points to. The API has no read for this place yet. */
+/** A version of a change that Hephaestus reviewed: a push. */
+export interface WorldVersion {
+	number: number;
+	sha: string;
+	at: Date;
+}
+
+/** Where a result that was not met points to, and since when. The API has no read for this place yet. */
 export interface WorldPoint {
 	resultId: string;
 	practiceName: string;
 	path: string;
+	side: "LEFT" | "RIGHT";
+	/** The line in the newest version. */
 	line: number;
+	firstSeenVersion: number;
+	seenInVersions: number[];
+	/** Set when the line moved between two versions. */
+	movedFrom?: { version: number; line: number };
+	/** The comment thread of the tool on the same line, in `discussions.threads` of the detail. */
+	threadId?: string;
 }
 
 export interface WorldPracticeReview {
 	outcome: ActivityOutcome;
 	results: WorkResult[];
 	points: WorldPoint[];
+	/** The oldest first. The results are those of the last one. */
+	versions: WorldVersion[];
+}
+
+/** The pieces of work whose feedback a journey tells: one open point each, at a known place. */
+interface Fixed {
+	first: number;
+	explanation?: string;
+	path: string;
+	line: number;
+	/** Minutes after the change was opened, one for each version. */
+	versions: number[];
+	firstSeenVersion: number;
+	movedFrom?: WorldPoint["movedFrom"];
+}
+export const MONDAY_POINT = { path: "src/ingest/batch_writer.py", line: 58, lineBefore: 44 };
+
+function fixedFor(world: World, item: WorldItem): Fixed | undefined {
+	if (item.id === world.picks.feedbackPullRequest) {
+		return {
+			first: 2,
+			path: "src/ui/map/StationGroups.tsx",
+			line: 44,
+			versions: [0],
+			firstSeenVersion: 1,
+		};
+	}
+	if (item.id === world.picks.mondayPullRequest) {
+		return {
+			first: 2,
+			explanation:
+				"The writer now drops a reading that the batch already holds. No test sends the same reading twice.",
+			path: MONDAY_POINT.path,
+			line: MONDAY_POINT.line,
+			// Opened on Friday, pushed again 70 minutes later, and again on Sunday evening.
+			versions: [0, 70, 3210],
+			firstSeenVersion: 2,
+			movedFrom: { version: 2, line: MONDAY_POINT.lineBefore },
+		};
+	}
+	return undefined;
+}
+
+export function versionSha(world: World, itemId: string, version: number): string {
+	const random = createRandom(world.seed).fork(`version:${itemId}:${version}`);
+	return Array.from({ length: 40 }, () => random.int(0, 15).toString(16)).join("");
 }
 
 function uuid(random: Random): string {
@@ -72,7 +133,10 @@ function isReviewed(world: World, item: WorldItem, random: Random): boolean {
 	if (item.kind !== "scm.pull_request" || !item.readable || item.authorId === undefined) {
 		return false;
 	}
-	if (item.id === world.picks.feedbackPullRequest || item.id === world.picks.hugePullRequest) {
+	if (item.id === world.picks.mondaySecondPullRequest) {
+		return false;
+	}
+	if (fixedFor(world, item) !== undefined || item.id === world.picks.hugePullRequest) {
 		return true;
 	}
 	const author = world.people.find((person) => person.id === item.authorId);
@@ -110,29 +174,45 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 	if (!isReviewed(world, item, random)) {
 		return undefined;
 	}
-	const fixed = item.id === world.picks.feedbackPullRequest;
-	const first = fixed ? 2 : random.int(0, PRACTICES.length - 1);
-	const count = fixed ? 4 : random.int(2, 5);
+	const fixed = fixedFor(world, item);
+	const first = fixed?.first ?? random.int(0, PRACTICES.length - 1);
+	const count = fixed === undefined ? random.int(2, 5) : 4;
+	const opened = item.createdAt.getTime();
+	const versions = (fixed?.versions ?? [0]).map((minutes, index) => ({
+		number: index + 1,
+		sha: versionSha(world, item.id, index + 1),
+		at: new Date(opened + minutes * 60_000),
+	}));
+	const last = need(versions.at(-1), "version");
 	const results: WorkResult[] = [];
 	const points: WorldPoint[] = [];
 	const counts: Record<string, number> = {};
 	for (let index = 0; index < count; index += 1) {
 		const practice = PRACTICES[(first + index) % PRACTICES.length] ?? PRACTICES[0];
-		const outcome = outcomeOf(random, fixed, index);
+		const outcome = outcomeOf(random, fixed !== undefined, index);
 		const resultId = uuid(random);
+		const explanation = EXPLANATIONS[outcome](practice);
 		results.push({
 			resultId,
 			practiceName: practice.name,
 			outcome,
-			explanation: EXPLANATIONS[outcome](practice),
+			explanation: outcome === "NOT_MET" ? (fixed?.explanation ?? explanation) : explanation,
 		});
 		counts[outcome] = (counts[outcome] ?? 0) + 1;
 		if (outcome === "NOT_MET") {
+			const since = fixed?.firstSeenVersion ?? 1;
 			points.push({
 				resultId,
 				practiceName: practice.name,
-				path: fixed ? PATHS[0] : random.pick(PATHS),
-				line: fixed ? 44 : random.int(3, 380),
+				path: fixed?.path ?? random.pick(PATHS),
+				side: "RIGHT",
+				line: fixed?.line ?? random.int(3, 380),
+				firstSeenVersion: since,
+				seenInVersions: versions
+					.map((version) => version.number)
+					.filter((number) => number >= since),
+				movedFrom: fixed?.movedFrom,
+				threadId: fixed?.movedFrom === undefined ? undefined : `${item.id}-t1`,
 			});
 		}
 	}
@@ -140,12 +220,13 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 	return {
 		results,
 		points,
+		versions,
 		outcome: {
 			reviewId: uuid(random),
 			resultIds: results.map((result) => result.resultId),
 			counts,
 			recordedAt: new Date(
-				Math.min(world.now.getTime(), item.createdAt.getTime() + random.int(6, 50) * 60_000),
+				Math.min(world.now.getTime(), last.at.getTime() + random.int(6, 50) * 60_000),
 			),
 			reviewedPerson:
 				author === undefined

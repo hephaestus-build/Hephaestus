@@ -51,8 +51,9 @@ import {
 	type WorldPlace,
 	type WorldRelease,
 	type WorldSize,
+	type WorldSpot,
 } from "./world-model";
-import { practiceReview } from "./world-practice";
+import { MONDAY_POINT, practiceReview, versionSha } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
 import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReply } from "./world-text";
 
@@ -82,7 +83,8 @@ const SCM_KINDS = new Set<string>([
 	"ISSUE_CLOSED",
 ]);
 const UNAVAILABLE: ProviderReference = { availability: "UNAVAILABLE" };
-const WEEK = 7 * 24 * 3_600_000;
+const DAY = 24 * 3_600_000;
+const WEEK = 7 * DAY;
 
 const worlds = new Map<WorldSize, World>();
 /** The world of one size with the fixed seed and clock, built once. */
@@ -505,13 +507,69 @@ function checkRuns(world: World, item: WorldItem): WorkCheckRuns | undefined {
 	};
 }
 
+/** The places in this work that name other work, and where other work is named in it. */
+function spotsIn(world: World, item: WorldItem): WorldSpot[] {
+	const named = world.items.flatMap((other) =>
+		other.links.filter((link) => link.itemId === item.id).map((link) => link.to),
+	);
+	return [...item.links.map((link) => link.from), ...named].filter((spot) => spot !== undefined);
+}
+
+/** A comment that names other work, as a thread without a line. */
+function mentionThreads(world: World, item: WorldItem): WorkDiscussions["threads"] {
+	return spotsIn(world, item)
+		.filter((spot) => spot.part === "COMMENT")
+		.map((spot) => ({
+			id: spot.id,
+			comments: [
+				{
+					id: `${spot.id}-1`,
+					createdAt: spot.at,
+					author:
+						spot.authorId === undefined
+							? undefined
+							: personReference(findPerson(world, spot.authorId), item.tool),
+					body: spot.text,
+				},
+			],
+		}));
+}
+
+/** The reviewer asked for a test on the line that Hephaestus points to, one version earlier. */
+function pinToPoint(world: World, item: WorldItem, threads: WorkDiscussions["threads"]): void {
+	const [first] = threads;
+	if (item.id !== world.picks.mondayPullRequest || first === undefined) {
+		return;
+	}
+	first.anchor = {
+		path: MONDAY_POINT.path,
+		line: MONDAY_POINT.lineBefore,
+		side: "RIGHT",
+		original: true,
+		sha: versionSha(world, item.id, 2),
+	};
+	first.outdated = true;
+	first.resolved = false;
+	const texts = [
+		"What happens when the same reading comes twice in one batch? I see no test for it.",
+		"Right, the test only covers two batches. I will add one.",
+	];
+	for (const [index, comment] of first.comments.entries()) {
+		comment.body = texts[index] ?? comment.body;
+	}
+}
+
 function reviewThreads(world: World, item: WorldItem): WorkDiscussions {
 	const random = createRandom(world.seed).fork(`threads:${item.id}`);
 	const notes = eventsOf(world, item.id).filter((event) => event.kind === "CODE_COMMENTED");
 	const limit = 40;
 	const threads: WorkDiscussions["threads"] = [];
 	for (let index = 0; index < notes.length && threads.length < limit;) {
-		const size = Math.min(notes.length - index, random.chance(0.6) ? 1 : random.int(2, 5));
+		const roll = random.chance(0.6) ? 1 : random.int(2, 5);
+		const size = Math.min(
+			notes.length - index,
+			item.id === world.picks.mondayPullRequest ? 2 : roll,
+		);
 		const path = `src/${random.pick(["ingest", "api", "ui", "cli"])}/${random.pick(["batch_writer", "station_page", "retention", "alerts"])}.${random.pick(["py", "ts", "tsx"])}`;
 		threads.push({
 			id: `${item.id}-t${threads.length + 1}`,
@@ -536,22 +594,29 @@ function reviewThreads(world: World, item: WorldItem): WorkDiscussions {
 		});
 		index += size;
 	}
-	return { threads, partial: notes.length > 0 && threads.length === limit };
+	pinToPoint(world, item, threads);
+	return {
+		threads: [...threads, ...mentionThreads(world, item)],
+		partial: notes.length > 0 && threads.length === limit,
+	};
 }
 
 function scmDetail(world: World, item: WorldItem): GitHubDetail {
 	const random = createRandom(world.seed).fork(`detail:${item.id}`);
 	const change = item.kind === "scm.pull_request";
+	const text = item.hasBody
+		? paragraph(random, Math.max(1, Math.round(random.logNormal(4, 0.9))))
+		: undefined;
+	const described = spotsIn(world, item).find((spot) => spot.part === "DESCRIPTION");
+	const head = practiceReview(world, item)?.versions.at(-1)?.sha ?? sha(world, `head:${item.id}`);
 	return {
 		work: workItem(world, item),
-		body: item.hasBody
-			? paragraph(random, Math.max(1, Math.round(random.logNormal(4, 0.9))))
-			: undefined,
+		body: described === undefined ? text : `${described.text}\n\n${text ?? ""}`.trim(),
 		labels: item.labels.map((name) => labelInfo(item, name)),
 		additions: change ? item.additions : undefined,
 		deletions: change ? item.deletions : undefined,
 		changedFiles: change ? item.changedFiles : undefined,
-		headSha: change ? sha(world, `head:${item.id}`) : undefined,
+		headSha: change ? head : undefined,
 		sourceBranch: item.branch,
 		targetBranch: change ? "main" : undefined,
 		checkRuns: change ? checkRuns(world, item) : undefined,
@@ -601,18 +666,20 @@ function gitLabDetail(world: World, item: WorldItem): GitLabDetail {
 function slackDiscussion(world: World, item: WorldItem): WorkDiscussion {
 	const random = createRandom(world.seed).fork(`messages:${item.id}`);
 	const events = eventsOf(world, item.id);
+	const spots = new Map(spotsIn(world, item).map((spot) => [spot.id, spot.text]));
 	const limit = 50;
 	return {
 		threadTs: (item.createdAt.getTime() / 1000).toFixed(6),
 		partial: events.length > limit,
 		messages: events.slice(0, limit).map((event, index) => {
 			const person = event.actorId === undefined ? undefined : findPerson(world, event.actorId);
+			const ts = (event.at.getTime() / 1000).toFixed(6);
 			return {
-				ts: (event.at.getTime() / 1000).toFixed(6),
+				ts,
 				sentAt: event.at,
 				author: person?.handles.SLACK ?? "unknown",
 				authorName: person?.name,
-				text: index === 0 ? item.title : threadReply(random),
+				text: index === 0 ? item.title : (spots.get(ts) ?? threadReply(random)),
 				reply: index > 0,
 				edited: random.chance(0.08),
 				details: random.chance(0.25)
@@ -660,6 +727,9 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 				resolvedAt: random.chance(0.4) ? item.updatedAt : undefined,
 			})),
 		text: [
+			...spotsIn(world, item)
+				.filter((spot) => spot.part === "PASSAGE")
+				.map((spot) => spot.text),
 			...(item.title.startsWith("Decision:")
 				? [`## Decision\n\n${item.title.slice(10)}. ${paragraph(random, 2)}`]
 				: []),
@@ -718,21 +788,35 @@ export interface WorldLink {
 	kind: WorldLinkKind | "LINKED_FROM";
 	item: WorldItem;
 	reference: ProviderReference;
+	/** Where the work that was asked for names the other one. */
+	here?: WorldSpot;
+	/** Where the other work names it. */
+	there?: WorldSpot;
 }
 
 /** Everything that a piece of work is connected to, in both directions and across tools. */
 export function linksOf(world: World, item: WorldItem): WorldLink[] {
 	const out = item.links.map((link) => {
 		const target = findItem(world, link.itemId);
-		return { kind: link.kind, item: target, reference: itemReference(world, target) };
+		return {
+			kind: link.kind,
+			item: target,
+			reference: itemReference(world, target),
+			here: link.from,
+			there: link.to,
+		};
 	});
-	const back = world.items
-		.filter((other) => other.links.some((link) => link.itemId === item.id))
-		.map((other) => ({
-			kind: "LINKED_FROM" as const,
-			item: other,
-			reference: itemReference(world, other),
-		}));
+	const back = world.items.flatMap((other) =>
+		other.links
+			.filter((link) => link.itemId === item.id)
+			.map((link) => ({
+				kind: "LINKED_FROM" as const,
+				item: other,
+				reference: itemReference(world, other),
+				here: link.to,
+				there: link.from,
+			})),
+	);
 	return [...out, ...back];
 }
 
@@ -1321,6 +1405,7 @@ export function selectPlace(world: World, placeId: string) {
 		}),
 		members: place.memberIds.map((personId) => userInfo(world, personId, place.tool)),
 		totals: totals(world, items),
+		weekly: teamTotals(world, placeId),
 		weeks: weeklyFlow(world, { placeId }),
 		releases: releasesIn(world, { placeId }),
 		milestones: milestonesIn(world, { placeId }),
@@ -1647,5 +1732,39 @@ export function since(world: World, moment: Date, scope: WorldScope = {}) {
 			.map((item) => sourceActivity(world, item)),
 		/** The ids of the work that is new since the moment, for the mark on a row. */
 		newItemIds: touched.filter((item) => item.createdAt >= moment).map((item) => item.id),
+	};
+}
+
+const middle = (values: number[]) => {
+	values.sort((first, second) => first - second);
+	return values[Math.floor(values.length / 2)];
+};
+
+/** What a lead reads before the weekly meeting: the open work of a team, and this period against the one before. */
+export function teamTotals(world: World, placeId: string, days = 7) {
+	const items = itemsIn(world, { placeId, readableOnly: true }).filter(
+		(item) => item.kind === "scm.pull_request",
+	);
+	const now = world.now.getTime();
+	const open = items.filter((item) => item.state === "OPEN");
+	const waiting = waitingForReview(world, { placeId });
+	const ages = waiting.map((request) => (now - request.requestedAt.getTime()) / DAY);
+	const within = (date: Date | undefined, from: number, to: number) =>
+		date !== undefined && date.getTime() > now - from * DAY && date.getTime() <= now - to * DAY;
+	const merged = items.filter((item) => item.state === "MERGED");
+	return {
+		days,
+		open: open.length,
+		drafts: open.filter((item) => item.isDraft).length,
+		inReview: open.filter((item) => !item.isDraft && item.reviewers.length > 0).length,
+		waiting: { count: waiting.length, oldestDays: Math.max(0, ...ages), medianDays: middle(ages) },
+		merged: {
+			now: merged.filter((item) => within(item.closedAt, days, 0)).length,
+			before: merged.filter((item) => within(item.closedAt, 2 * days, days)).length,
+		},
+		opened: {
+			now: items.filter((item) => within(item.createdAt, days, 0)).length,
+			before: items.filter((item) => within(item.createdAt, 2 * days, days)).length,
+		},
 	};
 }

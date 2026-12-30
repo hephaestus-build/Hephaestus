@@ -14,6 +14,7 @@ import { toWire } from "@/test/to-wire";
 import {
 	activityPeople,
 	releasesIn,
+	teamTotals,
 	since,
 	waitingForFirstAnswer,
 	waitingForReview,
@@ -118,6 +119,72 @@ const unknownPlaceKeys = (world: World) => {
 };
 const decisionText = (world: World) =>
 	workDetail(world, selectItem(world, world.picks.decisionDocument).item).outline?.text;
+/** The Monday chain, read the way a page reads it: each step lands on a part that the detail of the target holds. */
+const mondayChain = (world: World) => {
+	const { picks } = world;
+	const step = (from: string, to: string) =>
+		selectItem(world, from).links.find((link) => link.item.id === to);
+	const closes = step(picks.mondayPullRequest, picks.mondayIssue);
+	const discussed = step(picks.mondayIssue, picks.mondayThread);
+	const described = step(picks.mondayThread, picks.mondayPassage);
+	const issue = selectItem(world, picks.mondayIssue).detail?.github;
+	const thread = selectItem(world, picks.mondayThread).detail?.discussion;
+	const document = selectItem(world, picks.mondayPassage).detail?.outline;
+	return {
+		kinds: [closes?.kind, discussed?.kind, described?.kind],
+		description: selectItem(world, picks.mondayPullRequest).detail?.github?.body?.startsWith(
+			closes?.here?.text ?? "none",
+		),
+		issueComment: issue?.discussions.threads.some((entry) => entry.id === closes?.there?.id),
+		message: thread?.messages.find((message) => message.ts === discussed?.there?.id)?.text,
+		named: discussed?.there?.text,
+		passage: document?.text?.includes(described?.there?.text ?? "none"),
+		back: selectItem(world, picks.mondayIssue).links.some(
+			(link) => link.kind === "LINKED_FROM" && link.here?.part === "COMMENT",
+		),
+	};
+};
+const mondayPoint = (world: World) => {
+	const { picks } = world;
+	const { practice } = selectItem(world, picks.mondayPullRequest);
+	const point = practice?.points[0];
+	const thread = selectItem(
+		world,
+		picks.mondayPullRequest,
+	).detail?.github?.discussions.threads.find((entry) => entry.id === point?.threadId);
+	return {
+		points: practice?.points.length,
+		versions: practice?.versions.length,
+		firstSeenVersion: point?.firstSeenVersion,
+		seenInVersions: point?.seenInVersions,
+		movedFrom: point?.movedFrom,
+		line: point?.line,
+		anchor: [thread?.anchor?.original, thread?.anchor?.line, thread?.anchor?.path === point?.path],
+		anchorSha: thread?.anchor?.sha === practice?.versions[1]?.sha,
+		second: selectItem(world, picks.mondaySecondPullRequest).practice,
+	};
+};
+const mondayRequests = (world: World) =>
+	waitingForReview(world, { personId: world.cast.mondayReader }).map((request) => ({
+		id: request.item.reference.availability === "UNAVAILABLE" ? "" : String(request.item.id),
+		hours: Math.round((WORLD_NOW.getTime() - request.requestedAt.getTime()) / 3_600_000),
+		asked: request.requestedBy !== undefined,
+	}));
+const lastVisit = (world: World) => world.visits.at(-1) ?? WORLD_NOW;
+const openThingsOf = (world: World, personId: number, placeId: string) =>
+	count(
+		selectPlace(world, placeId).work,
+		(item) => item.state === "OPEN" && item.author?.id === personId,
+	);
+const undeclaredKinds = (world: World) => {
+	const { places } = selectPeople(world);
+	const declared = new Set(
+		places.tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.provider}:${kind.code}`)),
+	);
+	return places.places.filter(
+		(place) => !declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
+	).length;
+};
 const openPoints = (world: World, itemId: string) =>
 	practiceReview(world, selectItem(world, itemId).item)?.points.length;
 const reviewed = (world: World) =>
@@ -215,10 +282,10 @@ describe("the story world", () => {
 		expect(waitingForReview(normal, { personId: cast.busyReviewer }).length).toBeGreaterThanOrEqual(
 			10,
 		);
-		expect(waitingForReview(normal, { personId: cast.developer })).toHaveLength(2);
+		expect(waitingForReview(normal, { personId: cast.mondayReader })).toHaveLength(2);
 		expect(openPoints(normal, picks.feedbackPullRequest)).toBe(1);
 		expect(reviewed(normal)).toBeGreaterThan(50);
-		expect(waitingForReview(normal, { placeId: picks.leadTeam }).length).toBeGreaterThan(0);
+		expect(waitingForReview(normal, { placeId: picks.weeklyTeam }).length).toBeGreaterThan(0);
 		expect(waitingForFirstAnswer(normal).map((item) => item.id)).toContain(
 			selectItem(normal, picks.firstAnswerWaiting).item.sequence,
 		);
@@ -238,7 +305,53 @@ describe("the story world", () => {
 		expect(decisionText(normal)).toContain("## Decision");
 	});
 
+	it("tells Monday morning down and across", () => {
+		const { picks } = normal;
+		expect(normal.visits).toHaveLength(5);
+		expect(lastVisit(normal).toISOString()).toBe("2027-02-05T17:40:00.000Z");
+		expect(since(normal, lastVisit(normal)).changes).toBeGreaterThan(10);
+		expect(mondayRequests(normal)).toStrictEqual([
+			{ id: selectItem(normal, picks.mondayPullRequest).item.id, hours: 64, asked: true },
+			{ id: selectItem(normal, picks.mondaySecondPullRequest).item.id, hours: 10, asked: true },
+		]);
+		const chain = mondayChain(normal);
+		expect(chain).toMatchObject({
+			kinds: ["CLOSES", "DISCUSSED_IN", "DESCRIBED_IN"],
+			description: true,
+			issueComment: true,
+			passage: true,
+			back: true,
+		});
+		expect(chain.message).toBe(chain.named);
+		expect(mondayPoint(normal)).toStrictEqual({
+			points: 1,
+			versions: 3,
+			firstSeenVersion: 2,
+			seenInVersions: [2, 3],
+			movedFrom: { version: 2, line: 44 },
+			line: 58,
+			anchor: [true, 44, true],
+			anchorSha: true,
+			second: undefined,
+		});
+		expect(mondayChain(small).kinds).toStrictEqual(["CLOSES", "DISCUSSED_IN", "DESCRIBED_IN"]);
+	});
+
+	it("gives the lead a team before the weekly meeting", () => {
+		const { cast, picks } = normal;
+		const weekly = teamTotals(normal, picks.weeklyTeam);
+		expect(weekly.waiting.count).toBeGreaterThan(0);
+		expect(weekly.waiting.oldestDays).toBeGreaterThan(7);
+		expect(weekly.open).toBeGreaterThanOrEqual(weekly.inReview + weekly.drafts);
+		expect(openThingsOf(normal, cast.weeklyMember, picks.weeklyTeam)).toBeGreaterThanOrEqual(3);
+		expect(selectPlace(normal, picks.weeklyTeam).repositories.length).toBeGreaterThan(0);
+		expect(selectPlace(normal, picks.weeklyTeam).members.map((member) => member.id)).toContain(
+			cast.weeklyLead,
+		);
+	});
+
 	it("gives places and people with the same keys", () => {
+		expect(undeclaredKinds(normal)).toBe(0);
 		expect(unknownPlaceKeys(normal)).toBe(0);
 		expect(unknownPlaceKeys(small)).toBe(0);
 		const { places, people } = selectPeople(normal);
