@@ -1900,6 +1900,22 @@ describe("Workspace activity", () => {
 		});
 		listSources(sources);
 		server.use(
+			http.get("*/workspaces/acme/activity/people", ({ request }) => {
+				record(request);
+				return HttpResponse.json({
+					...people,
+					people: people.people.map((row) => ({
+						...row,
+						person: {
+							...row.person,
+							reference: {
+								...row.person.reference,
+								origin: { ...row.person.reference.origin, sourceKey: "18" },
+							},
+						},
+					})),
+				});
+			}),
 			http.get("*/workspaces/acme/activity/work", ({ request }) => {
 				record(request);
 				return HttpResponse.json({ content });
@@ -1911,17 +1927,20 @@ describe("Workspace activity", () => {
 			await screen.findByRole("button", { name: /Events for.*Pull request 2/u }, ROUTE_RENDER_WAIT),
 		);
 		expect(readsOf("/activity/work")[0]?.searchParams.get("repo")).toBe("source:*");
-		const link = screen.getByRole("link", { name: /Ada/u });
+		const link = screen.getByRole<HTMLAnchorElement>("link", { name: /Ada/u });
+		const address = new URL(link.href);
+		expect(address.pathname).toBe("/w/acme/people/7");
+		expect(address.searchParams.get("source")).toBe('"18"');
 		await user.click(link);
 		await waitFor(() => expect(readsOf("/activity/people/7/work").length).toBeGreaterThan(0));
-		expect(router.state.location.search.source).toBe("18");
+		expect(router.state.location.maskedLocation?.pathname).toBe("/w/acme/people/7");
 		for (const path of ["/activity/people", "/activity/people/7", "/activity/people/7/work"]) {
 			expect(new Set(readsOf(path).map((read) => read.searchParams.get("repo")))).toStrictEqual(
 				new Set(["source:18"]),
 			);
 		}
 		await user.keyboard("{Escape}");
-		await waitFor(() => expect(router.state.location.search.source).toBeUndefined());
+		await waitFor(() => expect(router.state.location.maskedLocation).toBeUndefined());
 		expect(router.state.location.search.detail).toBeUndefined();
 	});
 

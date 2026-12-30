@@ -3,11 +3,12 @@ import {
 	type LinkOptions,
 	type RegisteredRouter,
 	Navigate,
+	useElementScrollRestoration,
 	useLocation,
 	useRouter,
 } from "@tanstack/react-router";
 import { ArrowLeft, Expand, X } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -86,7 +87,11 @@ export function DetailBoundary({
 			return address;
 		}
 		const destination = router.buildLocation(address);
-		if (!inside(destination.pathname) || !resolve(destination)) {
+		if (
+			(!target && destination.pathname === location.pathname) ||
+			!inside(destination.pathname) ||
+			!resolve(destination)
+		) {
 			return address;
 		}
 		return {
@@ -161,10 +166,50 @@ function DetailPanel({
 						<X aria-hidden />
 					</DrawerClose>
 				</DrawerHeader>
-				<DrawerBody key={entry} data-scroll-restoration-id={`detail-${entry}`}>
+				<DetailBody key={entry} id={`detail-${entry}`}>
 					{view.content}
-				</DrawerBody>
+				</DetailBody>
 			</DrawerContent>
 		</Drawer>
+	);
+}
+
+function DetailBody({ id, children }: { id: string; children: ReactNode }) {
+	const content = useRef<HTMLDivElement>(null);
+	const saved = useElementScrollRestoration({ id });
+	// The router restores on navigation, when the new body's loading state can still be shorter
+	// than the saved offset. Give the read a chance to fill the drawer before restoring it.
+	useLayoutEffect(() => {
+		const element = content.current;
+		const body = element?.parentElement;
+		if (!body || !saved || saved.scrollY === 0) {
+			return;
+		}
+		let position = body.scrollTop;
+		const observer = new ResizeObserver(() => {
+			body.scrollTop = saved.scrollY;
+			position = body.scrollTop;
+			if (position >= saved.scrollY - 1) {
+				observer.disconnect();
+			}
+		});
+		function stopOnScroll() {
+			if (body?.scrollTop !== position) {
+				observer.disconnect();
+			}
+		}
+		observer.observe(element);
+		body.addEventListener("scroll", stopOnScroll);
+		return () => {
+			observer.disconnect();
+			body.removeEventListener("scroll", stopOnScroll);
+		};
+	}, [saved]);
+	return (
+		<DrawerBody data-scroll-restoration-id={id}>
+			<div ref={content} className="flow-root">
+				{children}
+			</div>
+		</DrawerBody>
 	);
 }

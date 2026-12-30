@@ -381,7 +381,9 @@ describe("practice profile route", () => {
 			{ name: /Whose names appear on a map.*Quillroom.*seminar\.example\.org/u },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(within(title).getByRole("link").getAttribute("href")).toBe(articleRef.url);
+		expect(within(title).getByRole("link").getAttribute("href")).toBe(
+			`/w/acme/work/items/${item.id}`,
+		);
 	});
 
 	it("sends a reader away when this workspace does not review practices, without delivering feedback", async () => {
@@ -663,6 +665,63 @@ describe("practice profile route", () => {
 		await reviewTable();
 		await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
 		expect(asked).toHaveLength(2);
+	});
+
+	it("opens the selected observation inside its review and keeps the link on that review", async () => {
+		const results: string[] = [];
+		server.use(
+			http.get(REVIEW, () => HttpResponse.json(openProfileReviewDetail)),
+			http.get(RESULT, ({ params }) => {
+				results.push(String(params.resultId));
+				return HttpResponse.json({
+					...observation,
+					id: selected.id,
+					item: selected.item,
+					practiceSlug: selected.practiceSlug,
+					practiceName: selected.practiceName,
+					reviewId: selected.reviewId,
+				});
+			}),
+		);
+		const path = `/w/acme/reviews/${openProfileReview.review.id}`;
+		const { router } = renderRouteAtWithRouter(path);
+		const link = await screen.findByRole(
+			"link",
+			{ name: `Open observation for ${selected.practiceName}` },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(results).toStrictEqual([]);
+		expect(link.getAttribute("href")).toBe(`${path}#result-${selected.id}`);
+		fireEvent.click(link);
+		await waitFor(() => expect(router.state.location.hash).toBe(`result-${selected.id}`));
+		expect(router.state.location.pathname).toBe(path);
+		await waitFor(() => expect(results).toStrictEqual([selected.id]));
+		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("dialog")).toBeNull();
+		router.history.back();
+		await waitFor(() => expect(screen.queryByText(explanation)).toBeNull());
+	});
+
+	it("keeps a different review’s observation out of a shared result link", async () => {
+		server.use(
+			http.get(REVIEW, () => HttpResponse.json(openProfileReviewDetail)),
+			http.get(RESULT, () =>
+				HttpResponse.json({
+					...observation,
+					id: selected.id,
+					item: selected.item,
+					practiceSlug: selected.practiceSlug,
+					reviewId: laterObservation.reviewId,
+				}),
+			),
+		);
+		renderRouteAtWithRouter(`/w/acme/reviews/${openProfileReview.review.id}#result-${selected.id}`);
+		await screen.findByText(
+			"This observation does not match the entry in this review.",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByText(explanation)).toBeNull();
 	});
 
 	it("opens the exact observation of a review, and returns to that review", async () => {
