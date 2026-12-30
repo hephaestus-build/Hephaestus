@@ -1,4 +1,7 @@
 ---
+"hephaestus": patch
 ---
 
-No release note: this change was to the earlier review engine, which is gone before a release has it.
+The upgrade adds the attempt number to the review jobs that the database already holds.
+
+**Operators:** Stop every role for the upgrade. Run the migration before you start the new release.
