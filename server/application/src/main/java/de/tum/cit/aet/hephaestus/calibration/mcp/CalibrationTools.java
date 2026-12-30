@@ -87,7 +87,7 @@ class CalibrationTools {
         try {
             return UUID.fromString(McpTools.requiredString(args, "caseId"));
         } catch (IllegalArgumentException invalid) {
-            throw new InvalidInputException("Give the caseId of a test case.");
+            throw new InvalidInputException("Give the caseId of a test case.", invalid);
         }
     }
 
