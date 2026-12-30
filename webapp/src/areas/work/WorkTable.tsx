@@ -86,6 +86,8 @@ function GroupRow({
 		!person && group.detail !== undefined ? `${group.detail} / ${group.name}` : group.name;
 	const items = rows.status === "ready" ? rows.page.content.slice(0, 3) : [];
 	const first = items[0];
+	const latest = group.latest ?? first?.lastEventAt;
+	const counts = group.counts?.filter((count) => count.count > 0) ?? [];
 
 	const ids = items.map((item) => item.id).filter(Boolean);
 	const { itemLink } = links;
@@ -121,7 +123,7 @@ function GroupRow({
 					</div>
 				</TableCell>
 				{working && (
-					<TableCell label="Working on" className="min-w-0">
+					<TableCell label="Working on" className="min-w-0 @max-2xl/table:empty:hidden">
 						{first && (
 							<div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
 								<div className="relative -m-1 truncate p-1">
@@ -135,18 +137,18 @@ function GroupRow({
 					</TableCell>
 				)}
 				{hasCounts && (
-					<TableCell label="In the period">
-						<div className="flex flex-wrap gap-2">
-							{group.counts
-								?.filter((count) => count.count > 0)
-								.map((count) => (
+					<TableCell label="In the period" className="@max-2xl/table:empty:hidden">
+						{counts.length > 0 && (
+							<div className="flex flex-wrap gap-2">
+								{counts.map((count) => (
 									<Count key={JSON.stringify([count.tool, count.kind])} count={count} />
 								))}
-						</div>
+							</div>
+						)}
 					</TableCell>
 				)}
 				{weeks && (
-					<TableCell label="Activity">
+					<TableCell label="Activity" className="@max-2xl/table:empty:hidden">
 						{group.weeks && group.weeks.length > 0 && (
 							<Spark
 								className="max-w-24"
@@ -157,15 +159,11 @@ function GroupRow({
 					</TableCell>
 				)}
 				{last && (
-					<TableCell label="Last activity" className="min-w-0">
-						<div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
-							{(group.latest ?? first?.lastEventAt) && (
-								<RelativeTime
-									className="text-xs text-muted-foreground"
-									value={group.latest ?? first?.lastEventAt}
-								/>
-							)}
-						</div>
+					<TableCell
+						label="Last activity"
+						className="whitespace-normal @max-2xl/table:empty:hidden"
+					>
+						{latest && <RelativeTime className="text-xs text-muted-foreground" value={latest} />}
 					</TableCell>
 				)}
 			</TableRow>

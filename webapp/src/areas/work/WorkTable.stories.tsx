@@ -8,6 +8,8 @@ import {
 	ada,
 	AUTOMATION,
 	LARGE_PEOPLE,
+	lastWorkOn,
+	longTitlePullRequest,
 	PEOPLE,
 	peopleOf,
 	readyPeople,
@@ -20,9 +22,12 @@ import { workspacePeopleState } from "./activity/workspace-people";
 import { peopleWorkTableState, type WorkTableGroup } from "./work-table";
 import { WorkTable, type WorkTableProps } from "./WorkTable";
 
+const morePeople = LARGE_PEOPLE.slice(0, 7).map((row, i) =>
+	i === 0 ? { ...row, lastWork: lastWorkOn(longTitlePullRequest, minutesBefore(50)) } : row,
+);
 const people = peopleWorkTableState(
 	workspacePeopleState(
-		readyPeople(peopleOf([...PEOPLE, ...LARGE_PEOPLE.slice(0, 7)], { automation: AUTOMATION })),
+		readyPeople(peopleOf([...PEOPLE, ...morePeople], { automation: AUTOMATION })),
 	),
 	{
 		viewerId: ada.id,
@@ -80,11 +85,23 @@ const meta = preview.meta({
 		itemLink: (id, ids) => <a href={`#work-${id}`} data-order={ids.join(",")} />,
 	},
 });
+function textStart(element: HTMLElement) {
+	const range = document.createRange();
+	range.selectNodeContents(element);
+	return range.getBoundingClientRect().left;
+}
+
 export const ByPerson = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const table = within(canvas.getByRole("table", { name: "Work" }));
 		await expect(table.getAllByRole("row")[1]).toHaveTextContent("Ada Lovelace (you)");
 		await expect(table.queryByRole("columnheader", { name: "In the period" })).toBeNull();
+		const heading = table.getByRole("columnheader", { name: "Last activity" });
+		const time = table.getAllByText(/ago$/u)[0];
+		if (!time) {
+			throw new Error("Missing timestamp");
+		}
+		await expect(textStart(time)).toBeCloseTo(textStart(heading), 0);
 		const toggle = table.getByRole("button", { name: "Ada Lovelace", expanded: false });
 		await userEvent.click(toggle);
 		await expect(table.getByRole("link", { name: "Show all Ada Lovelace" })).toHaveAttribute(
@@ -142,6 +159,12 @@ export const ErrorState = meta.story({
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
+		const dana = canvas.getByRole("row", { name: /Dana Okafor/u });
+		await expect(dana.querySelector('[data-label="Working on"]')).not.toBeVisible();
+		const title = await canvas.findByRole("link", { name: /#2325/u });
+		await expect(title.getBoundingClientRect().height).toBeLessThan(28);
+		const table = canvas.getByRole("table", { name: "Work" });
+		await expect(table.parentElement?.scrollWidth).toBe(table.parentElement?.clientWidth);
 		await expect(canvas.getByRole("navigation", { name: "Group by" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Person", current: "page" })).toHaveAttribute(
 			"href",
