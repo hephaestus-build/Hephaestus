@@ -99,11 +99,14 @@ GRANT USAGE ON SCHEMA public TO hephaestus_backup_reporter;
 -- A database that another role migrated, such as the administrator before 1.0, moves to the owner. REASSIGN OWNED
 -- cannot do this: it refuses the bootstrap superuser, which owns the system catalogs. The objects of an extension
 -- stay with the role that created it. A sequence that a column owns moves with its table.
+-- The default privileges at the end of this file do not reach a moved object, so the application role gets its rows
+-- here. A table or sequence on which it already holds a right keeps exactly the rights that the migration gave.
+-- An object that hephaestus_owner owns already keeps its rights: only a migration changes them.
 DO $$
 DECLARE
     statement text;
-BEGIN
-    FOR statement IN
+    -- An array reads the owners and rights before the first statement changes them.
+    statements text[] := ARRAY(
         SELECT format('ALTER SCHEMA %I OWNER TO hephaestus_owner', n.nspname)
         FROM pg_namespace n
         WHERE n.nspname = 'partman' AND n.nspowner <> 'hephaestus_owner'::regrole
@@ -123,6 +126,19 @@ BEGIN
         WHERE n.nspname IN ('public', 'partman') AND p.proowner <> 'hephaestus_owner'::regrole
           AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
                           AND d.deptype = 'e')
+    ) || ARRAY(
+        SELECT format(CASE c.relkind WHEN 'S' THEN 'GRANT USAGE, SELECT, UPDATE ON SEQUENCE %s TO hephaestus_app'
+                                     ELSE 'GRANT SELECT, INSERT, UPDATE, DELETE ON %s TO hephaestus_app' END,
+                      c.oid::regclass)
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+          AND c.relowner <> 'hephaestus_owner'::regrole
+          AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_app'::regrole)
+          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
+                          AND d.deptype = 'e')
+    );
+BEGIN
+    FOREACH statement IN ARRAY statements
     LOOP
         EXECUTE statement;
     END LOOP;
@@ -139,37 +155,14 @@ WHERE e.extname IN ('pg_partman', 'citext', 'btree_gist') AND e.extversion IS DI
 SELECT 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA partman TO hephaestus_owner'
 WHERE EXISTS (SELECT FROM pg_namespace WHERE nspname = 'partman') \gexec
 
--- The rows, for the objects that exist and for each one that the owner creates later. Functions keep PUBLIC's
--- EXECUTE unless the migration revokes it, as it does for the partition maintenance of auth_event.
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO hephaestus_app;
--- The application reads backup metadata. It cannot publish or remove a recovery point.
-SELECT 'REVOKE INSERT, UPDATE, DELETE ON privacy_journal_backup_horizon FROM hephaestus_app'
-WHERE to_regclass('public.privacy_journal_backup_horizon') IS NOT NULL \gexec
+-- A migration that ran before the reporter role existed could not give it its rights on the table of backup times.
 SELECT 'GRANT SELECT, INSERT, UPDATE (observed_at, oldest_backup_at) ON privacy_journal_backup_horizon TO hephaestus_backup_reporter'
-WHERE to_regclass('public.privacy_journal_backup_horizon') IS NOT NULL \gexec
--- A saved case never changes, except its note and expected answer. A REVOKE on the table also takes the rights on its columns.
-SELECT 'REVOKE UPDATE ON calibration_capture FROM hephaestus_app'
-WHERE to_regclass('public.calibration_capture') IS NOT NULL \gexec
-SELECT 'GRANT UPDATE (note, note_edited_at) ON calibration_capture TO hephaestus_app'
-WHERE to_regclass('public.calibration_capture') IS NOT NULL \gexec
-SELECT 'GRANT UPDATE (expected_outcome, expected_at) ON calibration_capture TO hephaestus_app'
-WHERE EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('public.calibration_capture')
-              AND attname = 'expected_outcome' AND NOT attisdropped) \gexec
-SELECT 'REVOKE UPDATE ON calibration_file FROM hephaestus_app'
-WHERE to_regclass('public.calibration_file') IS NOT NULL \gexec
+FROM pg_class c
+WHERE c.oid = to_regclass('public.privacy_journal_backup_horizon')
+  AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_backup_reporter'::regrole) \gexec
 
-GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO hephaestus_app;
--- The routines of the schema only: those of an extension keep PUBLIC's EXECUTE, and a grant on them by an
--- administrator that does not own them only warns.
-SELECT format('GRANT EXECUTE ON ROUTINE %s TO hephaestus_app', p.oid::regprocedure)
-FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname = 'public' AND p.proowner = 'hephaestus_owner'::regrole
-  AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e') \gexec
--- The model charge functions run only as triggers.
-SELECT 'REVOKE EXECUTE ON FUNCTION public.llm_record_charges() FROM hephaestus_app'
-WHERE to_regprocedure('public.llm_record_charges()') IS NOT NULL \gexec
-SELECT 'REVOKE EXECUTE ON FUNCTION public.llm_adjust_charges() FROM hephaestus_app'
-WHERE to_regprocedure('public.llm_adjust_charges()') IS NOT NULL \gexec
+-- The rights on each object that the owner creates later. This changes no right on an object that exists: a migration
+-- that wants fewer rights for the application role revokes them once, and each later run of this file leaves them so.
 ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO hephaestus_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA public
