@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ShownConversationAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -266,7 +267,8 @@ public class DisconnectErasureCheck {
         var deleted = new HashMap<String, Long>();
         jdbc.query("""
                 SELECT COALESCE(pg_partition_root(relid), relid::regclass)::text AS name, sum(n_tup_del) AS deleted
-                FROM pg_stat_xact_user_tables WHERE schemaname = 'public' GROUP BY 1
+                FROM pg_stat_xact_user_tables WHERE schemaname::regnamespace::oid IN""" + OwnSchemas.OIDS + """
+                GROUP BY 1
                 """, row -> {
             deleted.put(row.getString("name"), row.getLong("deleted"));
         });
@@ -275,13 +277,14 @@ public class DisconnectErasureCheck {
 
     private Set<String> tablesWithWords() {
         String everyTable = jdbc.queryForList("""
-                        SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+                        SELECT c.oid::regclass::text FROM pg_class c
+                        WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                          AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                           AND has_table_privilege(c.oid, 'SELECT')
                         """, String.class).stream()
                 .map(table -> """
                         SELECT '%1$s' AS name WHERE EXISTS (
-                            SELECT 1 FROM public."%1$s" whole_row WHERE whole_row::text LIKE '%%%2$s%%')
+                            SELECT 1 FROM %1$s whole_row WHERE whole_row::text LIKE '%%%2$s%%')
                         """.formatted(table, WORDS))
                 .collect(Collectors.joining(" UNION ALL "));
         return new HashSet<>(jdbc.queryForList(everyTable, String.class));
@@ -291,12 +294,13 @@ public class DisconnectErasureCheck {
     private Set<String> withDependents(Set<String> tables) {
         return new HashSet<>(jdbc.queryForList("""
                 WITH RECURSIVE gone(id) AS (
-                    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                    WHERE n.nspname = 'public' AND c.relname = ANY(string_to_array(?, ','))
+                    SELECT c.oid FROM pg_class c
+                    WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                      AND c.oid::regclass::text = ANY(string_to_array(?, ','))
                     UNION
                     SELECT f.conrelid FROM pg_constraint f JOIN gone ON f.confrelid = gone.id
                     WHERE f.contype = 'f' AND f.confdeltype NOT IN ('n', 'd'))
-                SELECT c.relname FROM pg_class c JOIN gone ON gone.id = c.oid
+                SELECT c.oid::regclass::text FROM pg_class c JOIN gone ON gone.id = c.oid
                 """, String.class, String.join(",", tables)));
     }
 }

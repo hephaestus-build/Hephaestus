@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -237,6 +238,38 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("TOOL");
         change(HttpMethod.PATCH, "/people/" + told + "/accounts/" + told, "{\"automated\":false}", admin, 409);
         change(HttpMethod.PATCH, "/people/" + key + "/accounts/" + told, "{\"automated\":true}", admin, 404);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTakeAMarkAndAHideBackWhenTwoConnectionsShareOneServer() {
+        ConnectionFixtures.connect(
+                lifecycle,
+                connections.saveAndFlush(new Connection(
+                        workspace.getId(),
+                        IntegrationKind.GITHUB,
+                        new GitHubAppConfig(
+                                workspace.getId() + 1_000_000,
+                                ensureGitHubProvider().getServerUrl()))));
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        var admin = TestAuthUtils.withCurrentUser();
+        String key = "github.account." + visitor.getId();
+        String account = "/people/" + key + "/accounts/" + key;
+
+        change(HttpMethod.PATCH, account, "{\"automated\":true}", admin, 204);
+        assertThat(keys(read("/people/" + key, admin), "$.accounts[*].automatedBy"))
+                .containsExactly("ADMIN");
+        change(HttpMethod.PATCH, account, "{\"automated\":false}", admin, 204);
+        assertThat(read("/people/" + key, admin)).doesNotContain("automatedBy");
+
+        change(HttpMethod.PATCH, "/people/" + key, "{\"hidden\":true}", admin, 204);
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key")).containsExactly(key);
+        change(HttpMethod.PATCH, "/people/" + key, "{\"hidden\":false}", admin, 204);
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(key);
+
+        assertThat(keys(read("/people/me", as(reader)), "$.accounts[*].key"))
+                .containsExactly("github.account." + reader.getId());
     }
 
     @Test

@@ -42,7 +42,9 @@ public class MembershipViews {
         var stored = memberships.managed(workspaceId);
         var references = accounts.references(
                 workspaceId, stored.stream().map(ManagedMembership::accountId).toList());
+        // An account that was deleted after the first read is no longer somebody to manage.
         return stored.stream()
+                .filter(row -> references.containsKey(row.accountId()))
                 .map(row -> new Managed(row, Objects.requireNonNull(references.get(row.accountId()))))
                 .toList();
     }

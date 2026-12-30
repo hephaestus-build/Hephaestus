@@ -841,7 +841,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         doReturn(pinned).when(productItems).pin(eq(repository), isNull());
         var key = UUID.randomUUID();
         var first = service.request(scan(key));
-        jdbc.update("UPDATE item SET removed_at = now() WHERE id = ?", repository.itemId());
+        jdbc.queryForList("SELECT item_end(?, ?, now())", repository.workspaceId(), repository.itemId());
         doThrow(new AssertionError("A replay pins nothing")).when(productItems).pin(any(), any());
 
         assertThat(service.request(scan(key))).isEqualTo(first);

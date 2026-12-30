@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.util.ArrayList;
@@ -43,8 +44,8 @@ class MaintenanceBarrierDatabaseTest {
     }
 
     /** The lease tables that lack a trigger they need. */
-    static final String UNGUARDED = "SELECT c.relname FROM pg_class c"
-            + " WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition"
+    static final String UNGUARDED = "SELECT " + OwnSchemas.name("c") + " FROM pg_class c"
+            + " WHERE c.relnamespace IN " + OwnSchemas.OIDS + " AND c.relkind IN ('r', 'p') AND NOT c.relispartition"
             + " AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND NOT a.attisdropped"
             + " AND a.attnum > 0 AND " + CONVENTION + ")"
             + " AND (NOT " + guard(16)
@@ -55,7 +56,8 @@ class MaintenanceBarrierDatabaseTest {
 
     /** The tables that the barrier's triggers guard. */
     static final String GUARDED = """
-            SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+            SELECT DISTINCT""" + OwnSchemas.name("c") + """
+            FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
             JOIN pg_class c ON c.oid = t.tgrelid
             WHERE p.proname = 'refuse_lease_during_migration' AND t.tgparentid = 0
             ORDER BY 1

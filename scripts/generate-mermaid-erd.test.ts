@@ -35,17 +35,12 @@ await test("the ERD CLI accepts positional arguments, overrides and dash-prefixe
 		"--username=chosen-user",
 		"--password",
 		"--example-password",
-		"--schema",
-		"example",
 		"--dry-run",
 		"--log-level",
 		"debug",
 	);
 	assert.equal(result.status, 0, result.stderr);
-	assert.match(
-		result.stdout,
-		/username=chosen-user, password=--\*{4}rd, output=sample-erd, schema=example/u,
-	);
+	assert.match(result.stdout, /username=chosen-user, password=--\*{4}rd, output=sample-erd/u);
 	assert.match(result.stdout, /Dry run enabled/u);
 	assert.doesNotMatch(result.stdout, /example-password/u);
 });
@@ -91,11 +86,12 @@ await describe("tableNames", async () => {
 		const source = [
 			'@Table(schema = "public", name = "issue", indexes = {@Index(name = "idx_issue")})',
 			'@JoinTable(joinColumns = @JoinColumn(name = "issue_id"), name = "issue_label")',
+			'@Table(name = "issue", schema = "gitlab")',
 			String.raw`@CollectionTable(name = "\"order\"")`,
 			"/** See {@Table} for the unique constraints. */",
 		].join("\n");
 
-		assert.deepEqual(tableNames(source), ["issue", "issue_label", "order"]);
+		assert.deepEqual(tableNames(source), ["issue", "issue_label", "gitlab.issue", "order"]);
 	});
 });
 

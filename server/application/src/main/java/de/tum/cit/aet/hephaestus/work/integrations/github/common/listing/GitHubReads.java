@@ -142,6 +142,7 @@ public class GitHubReads {
      * @param owner what each page must name, because a query by name can reach another resource between two pages
      * @param counted whether the entries must reach GitHub's {@code totalCount}. Some connections count more than they
      *     list, such as the members of a team
+     * @param stopsAtLimit whether a limit of GitHub ends the read. The client has already waited and asked again
      */
     public record ListQuery<T>(
             String document,
@@ -150,25 +151,31 @@ public class GitHubReads {
             Class<T> type,
             Waiter waiter,
             @Nullable Owner owner,
-            boolean counted) {
+            boolean counted,
+            boolean stopsAtLimit) {
         public static <T> ListQuery<T> nodes(String document, String field, Class<T> type) {
-            return new ListQuery<>(document, field, "nodes", type, Waiter.SYNC, null, false);
+            return new ListQuery<>(document, field, "nodes", type, Waiter.SYNC, null, false, false);
         }
 
         public static <T> ListQuery<T> edges(String document, String field, Class<T> type) {
-            return new ListQuery<>(document, field, "edges", type, Waiter.SYNC, null, false);
+            return new ListQuery<>(document, field, "edges", type, Waiter.SYNC, null, false, false);
         }
 
         public ListQuery<T> of(String idPath, @Nullable Long nativeId) {
-            return new ListQuery<>(document, field, entries, type, waiter, new Owner(idPath, nativeId), counted);
+            return new ListQuery<>(
+                    document, field, entries, type, waiter, new Owner(idPath, nativeId), counted, stopsAtLimit);
         }
 
         public ListQuery<T> allCounted() {
-            return new ListQuery<>(document, field, entries, type, waiter, owner, true);
+            return new ListQuery<>(document, field, entries, type, waiter, owner, true, stopsAtLimit);
+        }
+
+        public ListQuery<T> endingAtLimit() {
+            return new ListQuery<>(document, field, entries, type, waiter, owner, counted, true);
         }
 
         public ListQuery<T> waitedForBy(Waiter who) {
-            return new ListQuery<>(document, field, entries, type, who, owner, counted);
+            return new ListQuery<>(document, field, entries, type, who, owner, counted, stopsAtLimit);
         }
 
         private String parent() {
@@ -204,7 +211,8 @@ public class GitHubReads {
         return list(
                 grant,
                 ListQuery.nodes(document, "repository." + field, type)
-                        .of("repository.databaseId", repository.getNativeId()),
+                        .of("repository.databaseId", repository.getNativeId())
+                        .endingAtLimit(),
                 new Arguments(Map.of("owner", path.owner(), "name", path.name()), Map.of(), size));
     }
 
@@ -287,6 +295,11 @@ public class GitHubReads {
             if (page instanceof Unanswered<T>(var reason, var parent)) {
                 if (parent && (reason == Failure.NOT_FOUND || reason == Failure.FORBIDDEN)) return Stop.NOT_VISIBLE;
                 var failure = classify(workspace, reason);
+                if (query.stopsAtLimit() && failure.category() == Category.RATE_LIMITED) {
+                    // Keep the pause before the next list.
+                    coordinator.handleFinalGraphQlFailure(failure, query.field(), "workspaceId", workspace, log);
+                    return Stop.RATE_LIMITED;
+                }
                 if (again(query.field(), query.waiter(), failure, attempt++, grant)) continue;
                 if (Thread.currentThread().isInterrupted()) return Stop.CANCELLED;
                 return failure.category() == Category.RATE_LIMITED ? Stop.RATE_LIMITED : Stop.FAILED;
@@ -353,6 +366,9 @@ public class GitHubReads {
             }
             boolean hidden = false;
             for (var gap : data.unanswered()) {
+                // An error on the list or around it leaves the entries that came with it unproven.
+                if (query.field().equals(gap.path()) || query.field().startsWith(gap.path() + "."))
+                    return new Stopped<>(Stop.UNREADABLE);
                 if (!gap.path().startsWith(query.field() + ".")) continue;
                 // Never repeat a page only because GitHub hides one of its entries.
                 if (!gap.path().startsWith(query.field() + "." + query.entries() + "["))

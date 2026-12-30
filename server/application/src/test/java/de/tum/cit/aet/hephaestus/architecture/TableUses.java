@@ -101,8 +101,9 @@ final class TableUses {
                     + "(?:\\s+(?:as\\s+)?(?!on\\b|where\\b|set\\b|using\\b)[a-z_][a-z0-9_]*)?(\\s*,)?",
             Pattern.CASE_INSENSITIVE);
     /**
-     * Another word before the point is an alias: JPQL joins a field of an entity that way. The alias and the field can both
-     * have the name of a table.
+     * The schemas whose tables have no schema in their name here. The table of a tool has one, as {@code gitlab.issue}.
+     * Another word before the point is an alias: JPQL joins a field of an entity that way. The alias and the field can
+     * both have the name of a table.
      */
     private static final Set<String> SCHEMAS = Set.of("public", "lifecycle_private");
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
@@ -169,9 +170,9 @@ final class TableUses {
             boolean more = true;
             while (more && listed.region(from, sql.length()).lookingAt()) {
                 String schema = listed.group(1);
-                String table = tableOf.apply(listed.group(2));
-                if (!table.isEmpty() && (schema == null || SCHEMAS.contains(schema.toLowerCase(Locale.ROOT))))
-                    found.add(new Named(table, !READING.contains(keyword)));
+                boolean bare = schema == null || SCHEMAS.contains(schema.toLowerCase(Locale.ROOT));
+                String table = tableOf.apply(bare ? listed.group(2) : schema + "." + listed.group(2));
+                if (!table.isEmpty()) found.add(new Named(table, !READING.contains(keyword)));
                 more = listed.group(3) != null;
                 from = listed.end();
             }
@@ -354,6 +355,22 @@ final class TableUses {
             }
         });
         return across;
+    }
+
+    /**
+     * The uses of a tool's table, as {@code gitlab.issue}, outside that tool: by a class outside its {@code integrations}
+     * folder, or by a key of a table in another schema. The tables that every tool shares are in {@code public}.
+     */
+    static Set<Use> outsideItsTool(Collection<Use> uses) {
+        var outside = new TreeSet<Use>();
+        for (Use use : uses) {
+            int point = use.used().indexOf('.');
+            if (point < 0) continue;
+            String tool = use.used().substring(0, point);
+            if (!use.user().startsWith(tool + ".") && !use.user().contains(".integrations." + tool + "."))
+                outside.add(use);
+        }
+        return outside;
     }
 
     private static boolean writes(String kind) {

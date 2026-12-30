@@ -1,9 +1,9 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkItem } from "@/api/types.gen";
 import { pull, openPull, merge, sam, unavailable } from "@/integrations/items/token-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { minutesBefore } from "@/stories/story-clock";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import type { WorkListItem } from "./work-list-item";
 import { WorkRow, WorkReference } from "./WorkRow";
 
@@ -229,6 +229,75 @@ export const ListedMergeRequest = meta.story({
 		);
 		await expect(canvas.getByText("0 comments")).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+const waiting = [
+	{ key: "review", number: "#21", reason: "requests", reviewRequestedAt: daysBefore(2) },
+	{ key: "changes", number: "#22", reason: "changes" },
+	{ key: "failed", number: "#23", reason: "failed" },
+] as const;
+const waitingRows = [openPull, merge].flatMap((reference) =>
+	waiting.map(({ key, number, reason, ...facts }) => ({
+		reason,
+		item: {
+			id: `${reference.origin.provider}-${key}`,
+			tool: reference.origin.provider.toLowerCase(),
+			kind: reference.kind,
+			reference: {
+				...reference,
+				id: `${reference.id}-${key}`,
+				nativeLabel: reference.nativeLabel
+					.replace("#18", number)
+					.replace("!18", `!${number.slice(1)}`),
+			},
+			state: "open",
+			draft: false,
+			labels: [],
+			people: [],
+			openedAt: daysBefore(3),
+			lastEventAt: minutesBefore(40),
+			...facts,
+		} satisfies WorkListItem,
+	})),
+);
+/**
+ * Work that waits for its reader, as "Needs your attention" lists it. Each tool draws the reason
+ * as its own state on the line of the number, so a row has two lines.
+ */
+export const Waiting = meta.story({
+	args: { hideTime: true },
+	render: (args) => (
+		<ul className="divide-y divide-border">
+			{waitingRows.map(({ item, reason }) => (
+				<li key={item.id}>
+					<WorkRow {...args} item={item} reason={reason} />
+				</li>
+			))}
+		</ul>
+	),
+	play: async ({ canvas }) => {
+		const rows = canvas.getAllByRole("listitem");
+		const words = [
+			"Review requested",
+			"Changes requested",
+			"Checks failing",
+			"Review requested",
+			"Changes requested",
+			"Pipeline failed",
+		];
+		for (const [index, row] of rows.entries()) {
+			const state = await within(row).findByText(words[index] ?? "", undefined, { timeout: 3000 });
+			const number = within(row).getByText(/atlas\/web[#!]2\d$/u);
+			await expect(number).toAppearBefore(state);
+			// The state stands on the line of the number, not on a line of its own.
+			const drop = state.getBoundingClientRect().top - number.getBoundingClientRect().top;
+			await expect(Math.abs(drop)).toBeLessThan(8);
+		}
+		// A request says its time once, beside the state.
+		for (const row of [rows[0], rows[3]]) {
+			await expect(row).toHaveTextContent(/Review requested ?2 days ago/u);
+			await expect(row?.textContent.match(/Review requested/gu)).toHaveLength(1);
+		}
 	},
 });
 export const WithheldListItem = meta.story({

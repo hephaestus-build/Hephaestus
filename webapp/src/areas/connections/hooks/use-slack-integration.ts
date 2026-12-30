@@ -290,7 +290,6 @@ export function useSlackIntegration(
 		if (isConnectionActive) {
 			return {
 				state: "connected",
-				reference: entry.reference,
 				problem: entry.problem,
 				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
 					status: "ready" as const,
