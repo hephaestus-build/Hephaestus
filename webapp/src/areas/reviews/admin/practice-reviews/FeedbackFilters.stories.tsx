@@ -70,7 +70,7 @@ const meta = preview.meta({
 export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("11 pieces of feedback.");
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
@@ -82,7 +82,7 @@ export const FilteredCountReadsDifferently = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("3 pieces of feedback match your filters.");
-		canvas.getByRole("button", { name: "Reset" });
+		canvas.getByRole("button", { name: "Clear" });
 	},
 });
 
@@ -230,7 +230,7 @@ export const SortIsNotAFilter = meta.story({
 		// The leaving popup still blocks the pointer under a loaded test pool, so Reset waits for it.
 		await waitFor(async () => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
 
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(sort).toHaveTextContent("Oldest first");
 
 		await userEvent.click(sort);

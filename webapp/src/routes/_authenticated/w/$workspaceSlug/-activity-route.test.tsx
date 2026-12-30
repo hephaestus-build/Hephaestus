@@ -3066,7 +3066,7 @@ describe("Workspace activity", () => {
 			// The address can be cleared without revealing a name after a refused read.
 			const filter = screen.getByRole("combobox", { name: "Repository" });
 			expect(filter.textContent).not.toContain("acme/api");
-			screen.getByRole("button", { name: "Reset" });
+			screen.getByRole("button", { name: "Clear" });
 			expect(readsOf("/activity/people")).toHaveLength(0);
 		});
 	});
@@ -3130,7 +3130,7 @@ describe("Workspace activity", () => {
 		);
 	});
 
-	it("writes each repository as its own key, and Reset clears them and keeps focus in the filters", async () => {
+	it("writes each repository as its own key, and Clear removes them and keeps focus in the filters", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
@@ -3152,7 +3152,7 @@ describe("Workspace activity", () => {
 			]),
 		);
 		await user.keyboard("{Escape}");
-		const reset = screen.getByRole("button", { name: "Reset" });
+		const reset = screen.getByRole("button", { name: "Clear" });
 		act(() => reset.focus());
 		await user.keyboard("{Enter}");
 		await waitFor(() =>
@@ -3179,7 +3179,7 @@ describe("Workspace activity", () => {
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		await user.click(screen.getByRole("button", { name: "Reset" }));
+		await user.click(screen.getByRole("button", { name: "Clear" }));
 
 		await waitFor(() =>
 			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people"),
