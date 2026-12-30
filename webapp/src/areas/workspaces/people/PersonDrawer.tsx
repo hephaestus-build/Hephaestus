@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ExpandIcon } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactElement } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -22,7 +22,7 @@ export function PersonDrawer({
 	places,
 	selected,
 	state,
-	work,
+	workLink,
 	workspaceSlug,
 	query,
 	previous,
@@ -34,7 +34,7 @@ export function PersonDrawer({
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 	state?: LoadState;
-	work?: ReactNode;
+	workLink?: ReactElement;
 	workspaceSlug: string;
 	query?: string;
 	previous?: DirectoryEntry;
@@ -82,7 +82,7 @@ export function PersonDrawer({
 				}
 				actions={
 					<>
-						{work}
+						{workLink}
 						<Link
 							to="/w/$workspaceSlug/people/$personId"
 							params={{ workspaceSlug, personId: person.id }}

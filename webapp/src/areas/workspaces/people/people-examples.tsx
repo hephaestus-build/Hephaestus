@@ -19,12 +19,12 @@ export const emptyPerson = { id: "member-9", name: "Unnamed member", accounts: [
 export function rosterFor(
 	data: DirectoryData,
 ): ComponentProps<typeof PeopleDirectory>["placeRoster"] {
-	return function (key, work) {
+	return function (key) {
 		const selected = allPlaces(data.places).find((p) => p.key === key);
 		const rows = data.people.filter((person) =>
 			person.accounts.some((account) => account.places.includes(key)),
 		);
-		return <PeopleTable selected={selected} rows={rows} places={data.places} work={work} />;
+		return <PeopleTable selected={selected} rows={rows} places={data.places} />;
 	};
 }
 export const pageSize = 40;

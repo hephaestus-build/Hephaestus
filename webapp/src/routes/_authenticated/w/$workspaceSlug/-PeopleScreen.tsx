@@ -50,12 +50,10 @@ function Roster({
 	workspaceSlug,
 	filters,
 	placeKey,
-	work,
 }: {
 	workspaceSlug: string;
 	filters: PlaceList;
 	placeKey: string;
-	work: React.ComponentProps<typeof PeopleTable>["work"];
 }) {
 	const state = usePeople(workspaceSlug, placeKey);
 	const data = directoryData(filters, state.status === "ready" ? state.people : []);
@@ -67,7 +65,6 @@ function Roster({
 			rows={data.people}
 			places={data.places}
 			selected={selected}
-			work={work}
 		/>
 	);
 }
@@ -127,8 +124,8 @@ function Directory({
 			state={rows}
 			more={rows.status === "ready" ? rows : undefined}
 			personStates={states}
-			placeRoster={(placeKey, work) => (
-				<Roster workspaceSlug={workspaceSlug} filters={filters} placeKey={placeKey} work={work} />
+			placeRoster={(placeKey) => (
+				<Roster workspaceSlug={workspaceSlug} filters={filters} placeKey={placeKey} />
 			)}
 			onChange={(next) => {
 				void navigate({

@@ -4,7 +4,7 @@ import { personLevel } from "@/integrations/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, emptyPerson, withDirectory } from "./people-examples";
-import { PeopleWorkLink } from "./PeopleDirectory";
+
 import { PersonDrawer } from "./PersonDrawer";
 
 const meta = preview.meta({
@@ -25,17 +25,7 @@ const meta = preview.meta({
 	},
 	render: (args) => (
 		<InLevelStack path={args.path} entry={personLevel(args.person?.id ?? "unavailable")}>
-			{(level) => (
-				<PersonDrawer
-					{...args}
-					{...level}
-					work={
-						args.person && (
-							<PeopleWorkLink workspaceSlug={args.workspaceSlug} person={args.person} />
-						)
-					}
-				/>
-			)}
+			{(level) => <PersonDrawer {...args} {...level} />}
 		</InLevelStack>
 	),
 });

@@ -5,7 +5,7 @@ import { allPlaces } from "@/integrations/places/people";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, placeAction, withDirectory, rosterFor } from "./people-examples";
-import { PeopleTable, PeopleWorkLink } from "./PeopleDirectory";
+import { PeopleTable } from "./PeopleDirectory";
 import { PlaceDrawer } from "./PlaceDrawer";
 
 const places = allPlaces(atlas.places);
@@ -14,14 +14,10 @@ function group(key: string) {
 	if (!place) {
 		throw new Error(key);
 	}
-	const work = (person: (typeof atlas.people)[number]) => (
-		<PeopleWorkLink workspaceSlug="atlas" person={person} place={key} />
-	);
 	return {
 		place,
-		workspaceSlug: "atlas",
 		places,
-		roster: rosterFor(atlas)(key, work),
+		roster: rosterFor(atlas)(key),
 	};
 }
 const team = group("11/2");
@@ -57,11 +53,11 @@ export const Group = meta.story({ args: group("21/1") });
 export const Channel = meta.story({ args: group("31/2") });
 export const Collection = meta.story({ args: group("41/2") });
 export const Empty = meta.story({
-	args: { roster: <PeopleTable rows={[]} places={[]} work={() => null} /> },
+	args: { roster: <PeopleTable rows={[]} places={[]} /> },
 });
 export const Loading = meta.story({
 	args: {
-		roster: <PeopleTable state={{ status: "loading" }} rows={[]} places={[]} work={() => null} />,
+		roster: <PeopleTable state={{ status: "loading" }} rows={[]} places={[]} />,
 	},
 });
 const onRetry = fn();
@@ -73,7 +69,6 @@ export const ErrorState = meta.story({
 				state={{ status: "error", error: new Error("offline"), pending: false, onRetry }}
 				rows={[]}
 				places={[]}
-				work={() => null}
 			/>
 		),
 	},

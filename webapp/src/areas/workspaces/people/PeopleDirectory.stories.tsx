@@ -49,10 +49,7 @@ export const Directory = meta.story({
 		await userEvent.click(drawer.getByRole("button", { name: "Close" }));
 		await waitFor(async () => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 		await expect(page.getAllByRole("link", { name: /^Amara Okafor/u })).toHaveLength(2);
-		await expect(page.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			expect.stringContaining("person=member-1"),
-		);
+		await expect(page.queryAllByRole("link", { name: /^Work by /u })).toHaveLength(0);
 	},
 });
 function TidewaterDirectory(props: ComponentProps<typeof PeopleDirectory>) {
@@ -97,8 +94,9 @@ export const SearchByHandle = meta.story({
 	args: { view: { q: "@ilse" } },
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
-		const link = within(table.getByRole("link", { name: /^Ilse Brandvold Slack @ilse/u }));
-		const handle = link.getByText("@ilse");
+		const person = within(table.getByRole("rowheader", { name: /Ilse Brandvold.*Slack @ilse/u }));
+		await expect(person.getByRole("link", { name: /^Ilse Brandvold/u })).toBeVisible();
+		const handle = person.getByText("@ilse");
 		await expect(handle).toBeVisible();
 		await expect(handle.scrollWidth).toBeLessThanOrEqual(handle.clientWidth);
 	},
@@ -160,14 +158,9 @@ export const GitHubOrganization = meta.story({
 	args: { view: { place: "11/org-1" } },
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
-		await expect(main.getByRole("link", { name: "Work" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&place=11%2Forg-1",
-		);
-		await expect(main.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&place=11%2Forg-1&person=member-1",
-		);
+		await expect(main.queryByRole("link", { name: "Work" })).not.toBeInTheDocument();
+		const role = main.getByRole("columnheader", { name: "Role" });
+		await expect(role.getBoundingClientRect().width).toBe(120);
 		await expect(main.getByRole("columnheader", { name: "Teams" })).toBeVisible();
 	},
 });
@@ -246,7 +239,13 @@ export const LongNames = meta.story({
 	args: { data: longDirectory() },
 	globals: { viewport: { value: "reflow" } },
 });
-export const Empty = meta.story({ args: { data: { places: [], people: [] } } });
+export const Empty = meta.story({
+	args: { data: { places: [], people: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("navigation", { name: "Filters" })).not.toBeInTheDocument();
+		await expect(canvas.getByText("No people")).toBeVisible();
+	},
+});
 export const UnnamedMember = meta.story({
 	args: {
 		data: directoryData({ tools: [], places: [] }, [
@@ -259,10 +258,6 @@ export const UnnamedMember = meta.story({
 		await userEvent.click(member);
 		const drawer = within(await screen.findByRole("dialog", { name: "Unnamed member" }));
 		await expect(drawer.getByText("No connected accounts")).toBeVisible();
-		await expect(drawer.getByRole("link", { name: "Work by Unnamed member" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&person=member-9",
-		);
 	},
 });
 export const NoMatches = meta.story({ args: { view: { q: "nonexistent" } } });
@@ -275,7 +270,7 @@ export const Drawer = meta.story({
 		const panel = await screen.findByRole("dialog", { name: "Ada Lindqvist" });
 		for (const control of [
 			drawer.getByRole("button", { name: "Close" }),
-			drawer.getByRole("link", { name: "Work by Ada Lindqvist" }),
+			drawer.getByRole("link", { name: "Open as page" }),
 		]) {
 			await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(
 				Math.min(window.innerWidth, panel.getBoundingClientRect().right),
@@ -330,11 +325,6 @@ export const PlaceStack = meta.story({
 			"0",
 		);
 		await expect(team.getByRole("link", { name: /^Ada Lindqvist/u })).toBeVisible();
-		const work = await placeAction("Work in API", "link");
-		await expect(work).toHaveAttribute("href", "/w/atlas/work?view=people&place=11%2F3");
-		if (work.getAttribute("role") === "menuitem") {
-			await userEvent.keyboard("{Escape}");
-		}
 		for (const label of ["Platform", "Atlas Lab", "Ada Lindqvist"]) {
 			await userEvent.click(await screen.findByRole("button", { name: `Back to ${label}` }));
 			const panel = await screen.findByRole("dialog", { name: label });
@@ -352,10 +342,7 @@ export const PlaceMember = meta.story({
 		await expectSettledVisible(panel);
 		await userEvent.click(within(panel).getByRole("link", { name: /^Ada Lindqvist/u }));
 		const member = within(await screen.findByRole("dialog", { name: "Ada Lindqvist" }));
-		await expect(member.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&place=11%2F2&person=member-1",
-		);
+
 		await expect(member.getByRole("link", { name: "Open as page" })).toHaveAttribute(
 			"href",
 			"/w/atlas/people/member-1?place=11/2",
@@ -407,10 +394,7 @@ export const ExpandPerson = meta.story({
 		await userEvent.click(drawer.getByRole("link", { name: "Open as page" }));
 		const main = within(canvas.getByRole("main"));
 		await expect(await main.findByRole("heading", { name: "Ada Lindqvist" })).toBeVisible();
-		await expect(main.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&place=21%2F1&person=member-1",
-		);
+
 		await userEvent.click(main.getByRole("button", { name: "Back to People" }));
 		await expect(await main.findByRole("heading", { name: "Research Cloud" })).toBeVisible();
 	},

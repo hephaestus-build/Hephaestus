@@ -72,7 +72,7 @@ beforeEach(() => {
 		http.get("*/workspaces/acme/people/member.7", () => HttpResponse.json(person)),
 	);
 });
-it("opens a person by key, keeps the place on Work and reads its roster separately", async () => {
+it("opens a person by key and reads the selected organization’s roster separately", async () => {
 	const user = userEvent.setup();
 	const reads: URL[] = [];
 	server.use(
@@ -84,9 +84,7 @@ it("opens a person by key, keeps the place on Work and reads its roster separate
 	renderRouteAtWithRouter(address);
 	await screen.findByRole("heading", { name: "Ada" }, ROUTE_RENDER_WAIT);
 	screen.getByText("Owner");
-	expect(screen.getByRole("link", { name: "Work by Ada" }).getAttribute("href")).toBe(
-		"/w/acme/work?view=people&place=org%3A17&person=member.7",
-	);
+
 	expect(reads).toHaveLength(0);
 	await user.click(screen.getByRole("link", { name: /^Atlas/u }));
 	const level = within(await screen.findByRole("dialog", { name: "Atlas" }));

@@ -2,15 +2,13 @@ import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
 import { placeLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelEmpty } from "@/integrations/levels/LevelStates";
 import { PlaceLevelHeader } from "@/integrations/levels/PlaceLevelHeader";
+import { PlaceRow } from "@/integrations/levels/PlaceRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { PeoplePlace } from "@/integrations/places/people";
-import { PlacePicture } from "@/integrations/places/Where";
-import { workAddress } from "./people-address";
 
 export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: ReactNode }) {
 	const definition = place.tool.people?.places.get(place.kind);
@@ -25,14 +23,7 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
 						{place.children.map((child) => (
 							<li key={child.key} className="min-w-0">
-								<InlineLink
-									className="inline-flex min-h-9 items-center"
-									tone="action"
-									render={<WorkLevelLink level={placeLevel(child.key)} />}
-								>
-									<PlacePicture place={child} />
-									<bdi className="min-w-0 wrap-anywhere">{child.name}</bdi>
-								</InlineLink>
+								<PlaceRow place={child} link={<WorkLevelLink level={placeLevel(child.key)} />} />
 							</li>
 						))}
 					</ul>
@@ -54,7 +45,6 @@ export function PlaceDrawer({
 	path,
 	nested,
 	onSelect,
-	workspaceSlug,
 	places,
 	roster,
 }: {
@@ -62,7 +52,6 @@ export function PlaceDrawer({
 	path: LevelPath;
 	nested: boolean;
 	onSelect: (key: string) => void;
-	workspaceSlug: string;
 	places: PeoplePlace[];
 	roster?: ReactNode;
 }) {
@@ -94,12 +83,6 @@ export function PlaceDrawer({
 				parents={parents}
 				actions={
 					<LevelActions
-						work={
-							<a
-								href={workAddress(workspaceSlug, { place: place.key })}
-								aria-label={`Work in ${place.name}`}
-							/>
-						}
 						only={{ kind: kind.toLowerCase(), onSelect: () => onSelect(place.key) }}
 						tool={
 							place.href === undefined
