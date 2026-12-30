@@ -701,8 +701,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheQuotesAndProblemsOfAResultOnlyInItsWorkspace() {
         var elsewhere = data.result(data.inAnotherWorkspace(scenario), ResultOutcome.NOT_MET, Instant.now());
         var ids = List.of(result.getId(), elsewhere.getId());
-        var problems = jdbc.queryForList(
-                "SELECT problem_id FROM sighting WHERE result_id IN (?,?)", UUID.class, ids.toArray());
+        var problems = jdbc.query(
+                "SELECT problem_id FROM sighting WHERE result_id IN (?,?)",
+                (row, number) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                ids.toArray());
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
 
         assertThat(sightings.findByWorkspaceIdAndResultIdIn(workspace, ids))
