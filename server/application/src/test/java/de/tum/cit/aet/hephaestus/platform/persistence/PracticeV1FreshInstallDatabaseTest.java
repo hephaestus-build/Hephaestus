@@ -43,8 +43,8 @@ class PracticeV1FreshInstallDatabaseTest {
                 .containsExactly("name|ALWAYS", "review_digest|ALWAYS");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT (count(*)=2)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"
-                                + " c.relname IN ('uk_result_current','uk_result_review_claim') AND"
+                        "SELECT (count(*)=1)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"
+                                + " c.relname='uk_problem_subject' AND"
                                 + " i.indnullsnotdistinct"))
                 .containsExactly("true");
         assertThat(PracticeMigrationFixture.column(
