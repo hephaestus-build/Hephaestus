@@ -368,6 +368,8 @@ const entries: CursorPageDtoConversationEntry = {
 	],
 };
 
+const AT = { "X-Conversation-Scope-Epoch": "0", "X-Conversation-Position": "2" };
+
 const conversation: Conversation = {
 	activeTurns: [],
 	id: entries.content[0]?.conversationId,
@@ -811,13 +813,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
-	// Every conversation read names the scope it answered in.
-	http.get(`${ws}/conversation`, () =>
-		HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-	),
-	http.get(`${ws}/conversation/entries`, () =>
-		HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
-	),
+	// Every conversation read names the scope and the position it answered at.
+	http.get(`${ws}/conversation`, () => HttpResponse.json(conversation, { headers: AT })),
+	http.get(`${ws}/conversation/entries`, () => HttpResponse.json(entries, { headers: AT })),
 	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
 	http.get(
