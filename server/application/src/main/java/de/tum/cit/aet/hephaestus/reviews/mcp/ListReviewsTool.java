@@ -76,7 +76,6 @@ class ListReviewsTool implements McpTool {
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["reviews", "page", "hasMore", "days"], "additionalProperties": false,
              "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"},
-               "withheld": {"type": "boolean", "description": "On signal and daily pages, true if access to work or evidence kept some attempts out of the results."},
                "days":{"type":"array","items":{"type":"object","description":"UTC day, distinct reviews, attempts, distinct new results and distinct matching feedback for answer filters."}},
                "reviews": {"type": "array", "items": {"type": "object",
                  "description": "With a signal, one row per matching result and feedbackId, or per assignment without a result, with reviewId, practiceSlug, practiceVersionId, status, itemState and resultId when present. Otherwise one review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
@@ -107,7 +106,8 @@ class ListReviewsTool implements McpTool {
                         + " get_review for each practice. To investigate weak reviews, set signal to DISAGREE,"
                         + " UNHELPFUL, INCORRECT or NO_RESULT. Open feedbackId with get_review_feedback and resultId"
                         + " with get_review_result. Use daily=true for counts with the same filters. Signal searches"
-                        + " exclude trials and personal reviews. Narrow large searches with from and to."
+                        + " exclude trials and personal reviews. Attempts and daily counts include only work and evidence"
+                        + " you can read. Narrow large searches with from and to."
                         + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);

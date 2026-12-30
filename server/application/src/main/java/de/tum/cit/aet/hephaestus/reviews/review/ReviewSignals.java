@@ -94,7 +94,7 @@ public class ReviewSignals {
 
     public record Day(LocalDate day, long reviews, long attempts, long results, long feedback) {}
 
-    public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore, boolean withheld) {}
+    public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore) {}
 
     @RequireWorkspaceAdminMembership
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -103,7 +103,6 @@ public class ReviewSignals {
         var matches = new ArrayList<Attempt>();
         var links = new LinkedHashMap<UUID, List<UUID>>();
         int rowsMatched = 0;
-        boolean withheld = false;
         // Bound each read separately. The public limit counts only rows this admin can see.
         for (var batch = PageRequest.of(0, 512); ; batch = batch.next()) {
             var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId(), batch);
@@ -113,7 +112,6 @@ public class ReviewSignals {
             var visible = candidates.stream()
                     .filter(a -> readable.contains(reviewed(a)))
                     .toList();
-            withheld |= visible.size() < candidates.size();
             if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
             for (var attempt : visible) {
                 var feedback = links.get(attempt.resultId());
@@ -135,8 +133,7 @@ public class ReviewSignals {
                     .limit(page.getPageSize())
                     .map(entry -> count(entry.getKey(), entry.getValue(), links))
                     .toList();
-            return new Page(
-                    List.of(), counts, page.getPageNumber(), days.size() > page.getOffset() + counts.size(), withheld);
+            return new Page(List.of(), counts, page.getPageNumber(), days.size() > page.getOffset() + counts.size());
         }
         var names = practices.practices(
                 ws, matches.stream().map(Attempt::practiceId).collect(Collectors.toSet()));
@@ -164,8 +161,7 @@ public class ReviewSignals {
                 rows.stream().skip(page.getOffset()).limit(page.getPageSize()).toList(),
                 List.of(),
                 page.getPageNumber(),
-                rows.size() > page.getOffset() + page.getPageSize(),
-                withheld);
+                rows.size() > page.getOffset() + page.getPageSize());
     }
 
     private static WorkReadAccess.Reviewed reviewed(Attempt attempt) {

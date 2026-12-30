@@ -177,17 +177,45 @@ class WorkReadAccessTest extends BaseUnitTest {
         var signals = new ReviewSignals(reviews, access, mock(ReviewAnswers.class), mock(Practices.class));
         var page = PageRequest.of(0, 10);
         var listed = signals.find(WORKSPACE, READER, filter, false, page);
-        assertThat(listed.withheld()).isTrue();
         assertThat(listed.reviews())
                 .extracting(ReviewSignals.Match::reviewId)
                 .containsExactlyInAnyOrder(empty, unrequested);
         var daily = signals.find(WORKSPACE, READER, filter, true, page);
-        assertThat(daily.withheld()).isTrue();
         assertThat(daily.days()).extracting(ReviewSignals.Day::reviews).containsExactly(2L);
         when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(source, Feature.ALL));
         var all = signals.find(WORKSPACE, READER, filter, false, page);
-        assertThat(all.withheld()).isFalse();
         assertThat(all.reviews()).hasSize(ids.size());
+    }
+
+    @Test
+    void shouldReturnTheSamePageWhenOnlyAnUnreadableReviewMatches() {
+        var reviews = mock(ReviewRepository.class);
+        var signals = new ReviewSignals(
+                reviews, mock(WorkReadAccess.class), mock(ReviewAnswers.class), mock(Practices.class));
+        var filters = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var hidden = new ReviewSignals.Attempt(
+                UUID.randomUUID(),
+                Instant.EPOCH,
+                "DONE",
+                PULL_REQUEST,
+                1,
+                null,
+                "JUDGED",
+                null,
+                UUID.randomUUID(),
+                "MET");
+        var page = PageRequest.of(0, 10);
+        for (var signal : List.of(ReviewSignals.Signal.MET, ReviewSignals.Signal.INCORRECT)) {
+            var filter = new ReviewSignals.Filter(filters, signal, null);
+            for (boolean daily : List.of(false, true)) {
+                when(reviews.attempts(WORKSPACE, filters, signal, null, PageRequest.of(0, 512)))
+                        .thenReturn(List.of(hidden))
+                        .thenReturn(List.of());
+                var matched = signals.find(WORKSPACE, READER, filter, daily, page);
+                var unmatched = signals.find(WORKSPACE, READER, filter, daily, page);
+                assertThat(matched).as("%s daily=%s", signal, daily).isEqualTo(unmatched);
+            }
+        }
     }
 
     private ReviewJobRepository.ReviewSources job(UUID id, @Nullable String summary) {
