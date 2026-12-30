@@ -188,21 +188,17 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.KEEP,
                     List.of(
                             DISCONNECT_PROOF,
-                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
-                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote",
-                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead",
+                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
+                                    + "shouldStoreTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
+                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
+                                    + "shouldStoreNoSummaryThatTheTurnWroteAfterItsQuestion",
                             "mentor.conversation.StoredToolOutputMigrationTest#"
                                     + "shouldReplaceEachStoredOutputByTheNoteThatTheServerWrites",
                             "mentor.conversation.StoredToolOutputMigrationTest#"
                                     + "shouldReplaceEachSummaryAndChangeNoOtherRow"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
-                            + " context tool's result as its note, never its output, and this release's path renders an"
-                            + " older row's output as its note (ADR 0154). A turn stores no summary that it wrote after"
-                            + " its question, because that summary can quote an output. A running turn stores no summary after the"
-                            + " erasure commits, because its sandbox is revoked. The upgrade replaced the outputs"
+                            + " context tool's result as its note, never its output (ADR 0154). A turn stores no summary that"
+                            + " it wrote after its question, because that summary can quote an output. The upgrade replaced the outputs"
                             + " and the summaries that an earlier release stored (ADR 0154, decision 5)."),
             new Cell(
                     CascadeCause.ERASURE,
@@ -377,8 +373,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.SANDBOX,
                     Action.DELETE,
-                    List.of(SANDBOX_ERASURE
-                            + "shouldAcknowledgeOnlyAfterPhysicalCopiesAreGoneAndKeepOtherWorkspacesAndReviews"),
+                    List.of(SANDBOX_ERASURE + "shouldEraseTheRowsOfAnEarlierReleaseAndKeepOtherWorkspacesAndReviews"),
                     ""),
             new Cell(CascadeCause.NARROWING, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
             // MODEL_PROVIDER_COPY

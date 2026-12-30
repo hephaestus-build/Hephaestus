@@ -8,9 +8,7 @@ import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
-import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenErrorDTO;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -74,7 +72,6 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                 });
         var writes = accesses.stream()
                 .filter(call -> !call.getTarget().getName().equals("getProperties"))
-                .filter(call -> !internalOnly(call.getOriginOwner()))
                 .toList();
         var sources = writes.stream()
                 .map(call -> Path.of(
@@ -103,11 +100,6 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                     .isEqualTo(writes.size());
             assertThat(published).containsExactlyInAnyOrderEntriesOf(scanner.members);
         }
-    }
-
-    // The budget exception supplies data for a refused call, outside the public HTTP responses.
-    private static boolean internalOnly(JavaClass type) {
-        return type.isEquivalentTo(WorkspaceBudgetExceededException.class);
     }
 
     private static final class Writes extends TreePathScanner<@Nullable Void, @Nullable Void> {

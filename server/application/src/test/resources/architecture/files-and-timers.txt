@@ -38,7 +38,6 @@ thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | 
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
-timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils | A deadline for one proxied stream.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
 timer de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads | The deadline and the retry waits of one read.
 timer de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients | A deadline for one call.

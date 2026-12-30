@@ -107,10 +107,10 @@ class LlmModelResolverTest extends BaseUnitTest {
      * and {@code apiProtocol} still produces a non-null credential that talks to the wrong provider.
      */
     @Test
-    void shouldResolveEveryCredentialFieldForAnActivePublicInstanceModel() {
-        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L);
+    void shouldResolveEveryCredentialFieldForAProbe() {
+        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, null);
 
-        LlmModelResolver.ProxyCredential credential = resolver.resolveProxyCredential(ref);
+        LlmModelResolver.ProxyCredential credential = resolver.resolveProbeCredential(ref);
 
         assertThat(credential).isNotNull();
         assertThat(credential.baseUrl()).isEqualTo("https://api.example.test/v1");
@@ -123,24 +123,17 @@ class LlmModelResolverTest extends BaseUnitTest {
 
     /**
      * An empty {@code Authorization: Bearer} header is a request the provider rejects with a confusing
-     * 401, whereas no key at all lets the proxy fall through to unauthenticated access.
+     * 401, whereas no key at all lets the probe fall through to unauthenticated access.
      */
     @Test
     void shouldReportABlankApiKeyAsNoCredentialAtAll() {
         connection.replaceApiKey("   ", SECRETS);
-        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L);
+        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, null);
 
-        LlmModelResolver.ProxyCredential credential = resolver.resolveProxyCredential(ref);
+        LlmModelResolver.ProxyCredential credential = resolver.resolveProbeCredential(ref);
 
         assertThat(credential).isNotNull();
         assertThat(credential.apiKey()).isNull();
-    }
-
-    @Test
-    void shouldRejectDisabledInstanceModelEvenWhenConnectionIsActive() {
-        model.setEnabled(false);
-        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L);
-        assertThat(resolver.resolveProxyCredential(ref)).isNull();
     }
 
     @Test
@@ -199,34 +192,20 @@ class LlmModelResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRejectCatalogSnapshotWithoutModelIdentity() {
+    void shouldResolveNoCredentialWithoutAModelIdentity() {
         var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, null, null);
-        assertThat(resolver.resolveProxyCredential(ref)).isNull();
+        assertThat(resolver.resolveProbeCredential(ref)).isNull();
     }
 
     @Test
     void shouldRejectRevokedGrantedInstanceModel() {
         model.setVisibility(ModelVisibility.GRANTED);
         when(grants.existsByIdModelIdAndIdWorkspaceId(20L, 30L)).thenReturn(false);
-        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 20L, 30L);
-        assertThat(resolver.resolveProxyCredential(ref)).isNull();
-    }
+        var binding = binding();
+        binding.setInstanceModel(model);
 
-    @Test
-    void shouldRejectWorkspaceModelOwnedByAnotherWorkspace() {
-        Workspace owner = new Workspace();
-        owner.setId(31L);
-        WorkspaceLlmConnection workspaceConnection = new WorkspaceLlmConnection();
-        workspaceConnection.setId(11L);
-        workspaceConnection.setWorkspaceId(owner.getId());
-        workspaceConnection.setEnabled(true);
-        WorkspaceLlmModel workspaceModel = new WorkspaceLlmModel();
-        workspaceModel.setId(21L);
-        workspaceModel.setWorkspaceId(owner.getId());
-        workspaceModel.setConnection(workspaceConnection);
-        workspaceModel.setEnabled(true);
-        var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 11L, 21L, 30L);
-        assertThat(resolver.resolveProxyCredential(ref)).isNull();
+        assertThat(resolver.isAvailable(binding)).isFalse();
+        assertThat(resolver.resolveIfAvailable(binding)).isNull();
     }
 
     @Test
@@ -260,8 +239,8 @@ class LlmModelResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotResolveLegacyProxyCredential() {
-        assertThat(resolver.resolveProxyCredential(LlmModelResolver.ConnectionRef.NONE))
+    void shouldResolveNoCredentialForNoConnection() {
+        assertThat(resolver.resolveProbeCredential(LlmModelResolver.ConnectionRef.NONE))
                 .isNull();
     }
 }

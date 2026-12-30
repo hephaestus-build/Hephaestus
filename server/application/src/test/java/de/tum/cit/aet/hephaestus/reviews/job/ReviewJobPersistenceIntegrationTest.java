@@ -83,46 +83,6 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void captureWritesRequireTheWorkspaceWorkerAndCurrentRunningAttempt() {
-        UUID id = staleRunningJob(readableSnapshot());
-        var job = jobRepository.findById(id).orElseThrow();
-        var stamp = objectMapper.createObjectNode().put("inputsDigest", "a".repeat(64));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-capture-ws"));
-        transactionTemplate.executeWithoutResult(status -> {
-            assertThat(jobRepository.updateCapture(id, other.getId(), job.getRunId(), job.getAttempt(), stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), UUID.randomUUID(), job.getAttempt(), stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt() + 1, stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), stamp))
-                    .isEqualTo(1);
-        });
-        assertThat(jobRepository.findById(id).orElseThrow().getCapture()).isEqualTo(stamp);
-    }
-
-    @Test
-    @DisplayName("the call fields of a run's job read without its capture, in its workspace only")
-    void shouldReadTheCallFieldsOfARunsJobInItsWorkspaceOnly() {
-        UUID id = staleRunningJob(readableSnapshot());
-        var job = jobRepository.findById(id).orElseThrow();
-        var capture = objectMapper.createObjectNode();
-        capture.putObject("program").putObject("files").put("review.json", "A".repeat(8 * 1024 * 1024));
-        transactionTemplate.executeWithoutResult(status -> assertThat(
-                        jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), capture))
-                .isEqualTo(1));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-attempt-ws"));
-        var attempt = jobRepository.findCallByRun(job.getRunId(), workspace.getId());
-
-        assertThat(attempt).hasValueSatisfying(read -> {
-            assertThat(read.id()).isEqualTo(id);
-            assertThat(read.attempt()).isEqualTo(job.getAttempt());
-            assertThat(read.configSnapshot()).isEqualTo(job.getConfigSnapshot());
-        });
-        assertThat(jobRepository.findCallByRun(job.getRunId(), other.getId())).isEmpty();
-    }
-
-    @Test
     @DisplayName("cancelling a running job settles every call its run left open")
     void shouldSettleTheOpenCallsWhenARunningJobIsCancelled() {
         UUID jobId = staleRunningJob(readableSnapshot());

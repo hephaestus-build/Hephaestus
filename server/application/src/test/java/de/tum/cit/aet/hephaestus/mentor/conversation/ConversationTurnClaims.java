@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,11 +22,17 @@ public class ConversationTurnClaims {
     private final ConversationTurnService turns;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
+    private final ConversationBasis basis;
 
-    ConversationTurnClaims(ConversationTurnService turns, TransactionTemplate transactions, JdbcTemplate jdbc) {
+    ConversationTurnClaims(
+            ConversationTurnService turns,
+            TransactionTemplate transactions,
+            JdbcTemplate jdbc,
+            ConversationBasis basis) {
         this.turns = turns;
         this.transactions = transactions;
         this.jdbc = jdbc;
+        this.basis = basis;
     }
 
     /** The admission document of an attempt that runs with this model at its admitted price. */
@@ -44,6 +51,44 @@ public class ConversationTurnClaims {
         return lease("r.id = ?", turn.getRunId())
                 .orElseThrow(
                         () -> new IllegalStateException("The turn's run was not queued, or a stop holds its turn"));
+    }
+
+    /**
+     * Binds what an attempt of an earlier release read to its basis: its question, and each message before it that is not
+     * erased, that has known sources and that the surface of the turn can read.
+     *
+     * @return the text of the question, as the attempt stored it
+     */
+    public String read(ConversationTurn turn) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var question = jdbc.queryForMap(
+                    "SELECT q.id, q.text, t.basis_id FROM conversation_turn t JOIN conversation_entry q"
+                            + " ON q.workspace_id = t.workspace_id AND q.turn_id = t.id AND q.kind = 'USER'"
+                            + " WHERE t.workspace_id = ? AND t.id = ? ORDER BY q.seq LIMIT 1",
+                    turn.getWorkspaceId(),
+                    turn.getId());
+            var read = new ArrayList<UUID>(jdbc
+                    .queryForList(
+                            "SELECT e.id FROM conversation c JOIN conversation_entry e ON e.workspace_id = c.workspace_id"
+                                    + " LEFT JOIN conversation_entry parent ON parent.id = c.parent_entry_id"
+                                    + " WHERE c.workspace_id = ? AND c.id = ? AND e.redacted_at IS NULL"
+                                    + " AND (e.kind = 'USER' OR e.basis_id IS NOT NULL)"
+                                    + " AND e.turn_id IS DISTINCT FROM ? AND (? OR e.surface = ?)"
+                                    + " AND (e.conversation_id = c.id"
+                                    + " OR (e.conversation_id = c.parent_conversation_id AND e.seq <= parent.seq))",
+                            UUID.class,
+                            turn.getWorkspaceId(),
+                            turn.getConversationId(),
+                            turn.getId(),
+                            turn.getSurface().readsEverySurface(),
+                            turn.getSurface().entrySurface().name())
+                    .stream()
+                    .map(Objects::requireNonNull)
+                    .toList());
+            read.add((UUID) Objects.requireNonNull(question.get("id")));
+            basis.bind(turn.getWorkspaceId(), (UUID) Objects.requireNonNull(question.get("basis_id")), read);
+            return (String) Objects.requireNonNull(question.get("text"));
+        }));
     }
 
     private Optional<ConversationTurn> lease(String which, Object... args) {

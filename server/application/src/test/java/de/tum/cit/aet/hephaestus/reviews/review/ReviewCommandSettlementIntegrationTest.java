@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -355,15 +354,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 target,
                 "Hephaestus could not review this " + work(target)
                         + " this time, so it has no new feedback. The review in Hephaestus says why.");
-    }
-
-    /** The application's role reads these rows only for a bound workspace. */
-    private static List<@Nullable String> records(Result result) {
-        return PostgreSQLTestContainer.ownerJdbc()
-                .queryForList(
-                        "SELECT audience || ':' || state FROM review_feedback WHERE review_id = ?",
-                        String.class,
-                        result.getReviewId());
     }
 
     private static String work(ReplyTarget target) {

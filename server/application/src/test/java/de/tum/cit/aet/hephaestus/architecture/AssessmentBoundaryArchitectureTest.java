@@ -97,7 +97,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             resideInAnyPackage("..mentor.review.board..").or(BOARD_SEAL_COMMIT);
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
-            .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
             .or(equivalentTo(AdmittedResultSnapshot.class))
             .or(equivalentTo(AdmittedProblemSnapshot.class))
             .or(equivalentTo(ResultCandidate.class));

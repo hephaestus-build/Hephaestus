@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -104,7 +103,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -179,9 +177,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationEntryService entries;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private ConversationSearch searches;
@@ -1818,7 +1813,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     /** Answers the question from its context, so that the answer derives from what the attempt read. */
     private void answer(ConversationTurnService.Submission asked) {
         var running = claims.claim(asked.turn());
-        paths.forTurn(workspace.getId(), running.getId(), ZoneOffset.UTC);
+        claims.read(running);
         end(running, "An answer");
     }
 

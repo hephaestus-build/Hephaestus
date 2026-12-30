@@ -522,8 +522,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         int attempt = expired.getAttempt();
         JsonNode partial = JsonNodeFactory.instance.objectNode().put("activity", "writing");
 
-        assertThat(turnRepository.hasLiveLease(turnId, workspaceId, attempt, leaseId))
-                .isFalse();
         assertThatThrownBy(() -> turns.admit(workspaceId, turnId, attempt, leaseId, partial))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThatThrownBy(() -> turns.updatePartial(
@@ -545,12 +543,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         ConversationTurn running = claims.claimNext().orElseThrow();
         UUID leaseId = Objects.requireNonNull(running.getRunId());
 
-        assertThat(turnRepository.hasLiveLease(
-                        running.getId(), running.getWorkspaceId(), running.getAttempt(), leaseId))
-                .isTrue();
-        assertThat(turnRepository.hasLiveLease(
-                        running.getId(), running.getWorkspaceId() + 1, running.getAttempt(), leaseId))
-                .isFalse();
         assertThat(turnRuns.renew(running.getWorkspaceId() + 1, leaseId, running.getAttempt()))
                 .isFalse();
         assertThatThrownBy(() -> turns.updatePartial(
