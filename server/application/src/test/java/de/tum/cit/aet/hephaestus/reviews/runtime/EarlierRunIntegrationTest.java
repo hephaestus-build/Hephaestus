@@ -102,7 +102,10 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 .as("another workspace")
                 .isEmpty();
 
-        data.mark(result, ResultMarkKind.INCORRECT, scenario.account().getId());
+        data.mark(
+                result,
+                ResultMarkKind.INCORRECT,
+                Objects.requireNonNull(scenario.account().getId()));
 
         assertThat(answered(workspace, run)).isEmpty();
     }
