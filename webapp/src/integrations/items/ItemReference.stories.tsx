@@ -42,7 +42,38 @@ export const PersonWithoutPhoto = meta.story({
 		level: "named",
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("SA")).toBeVisible();
 		await expect(canvas.getByRole("link")).toHaveAccessibleName(/^Sam sam-west .*GitLab/u);
+	},
+});
+
+export const QuietPlaces = meta.story({
+	render: () => (
+		<ItemScope items={[merge.place, mirror.place]}>
+			<div className="grid gap-3 text-sm">
+				<ItemReference
+					to={{ ...merge.place, url: "https://code.example.org/atlas/web" }}
+					level="named"
+					quiet
+					textOnly
+				/>
+				<ItemReference to={mirror.place} level="named" quiet textOnly />
+			</div>
+		</ItemScope>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const link = canvas.getByRole("link", { name: /code\.example\.org/u });
+		const button = canvas.getByRole("button", { name: /research\.example\.org/u });
+		for (const trigger of [link, button]) {
+			await expect(within(trigger).queryByRole("img", { hidden: true })).toBeNull();
+			await expect(getComputedStyle(trigger).textDecorationLine).toBe("none");
+			await userEvent.tab();
+			await expect(trigger).toHaveFocus();
+			await expect(getComputedStyle(trigger).textDecorationLine).toBe("underline");
+		}
+		await userEvent.keyboard("{Enter}");
+		await expectSettledVisible(await screen.findByRole("dialog"));
+		await userEvent.keyboard("{Escape}");
 	},
 });
 
