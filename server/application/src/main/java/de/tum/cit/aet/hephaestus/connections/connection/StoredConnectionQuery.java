@@ -63,10 +63,10 @@ public class StoredConnectionQuery {
      */
     public Optional<StoredConnection> findActive(
             IntegrationKind kind, WebhookSet.Target target, String webhookId, String route) {
-        // Each registration has its own random route, so at most one connection has it.
-        return webhooks.holders(target, webhookId).stream()
+        var matches = webhooks.holders(target, webhookId).stream()
                 .filter(holder -> route.equals(holder.route()))
-                .findFirst()
+                .toList();
+        return ConnectionRepository.unique(matches)
                 .flatMap(holder ->
                         findActive(new WorkspaceConnectionRef(kind, holder.workspaceId(), null, holder.connectionId())))
                 // A reconnect, also at another address, replaces the fencing token as it forgets the webhook. So the
@@ -80,15 +80,16 @@ public class StoredConnectionQuery {
                 && now.hooks().stream().anyMatch(hook -> hook.nativeId().equals(webhookId));
     }
 
-    /** The connection whose data is stored: the active one, or the latest removed one that waits for its erasure. */
+    /** The sole active connection, or the latest removal awaiting erasure if none is active. */
     public Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind) {
-        return findWithData(workspaceId, kind).stream()
-                .findFirst()
-                .flatMap(connection -> connections.findStored(workspaceId, kind, connection.id()));
+        var rows = findWithData(workspaceId, kind);
+        var active = rows.stream().filter(ConnectionView::active).toList();
+        var selected = active.isEmpty() ? rows.stream().findFirst() : ConnectionRepository.unique(active);
+        return selected.flatMap(connection -> connections.findStored(workspaceId, kind, connection.id()));
     }
 
     /**
-     * The connections whose data is stored, from one read: the active one, then the removed ones that wait for their
+     * The connections whose data is stored, from one read: active connections, then the removed ones that wait for their
      * erasure, the latest date first.
      */
     public List<ConnectionView> findWithData(long workspaceId, IntegrationKind kind) {

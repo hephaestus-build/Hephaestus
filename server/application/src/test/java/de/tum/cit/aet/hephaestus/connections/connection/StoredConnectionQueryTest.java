@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.DataHolder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -61,6 +62,25 @@ class StoredConnectionQueryTest extends BaseUnitTest {
         assertThat(find(ROUTE)).map(StoredConnection::id).contains(CONNECTION);
         verify(webhooks, never()).find(eq(43L), anyLong());
         verify(connections, never()).findStored(43L, IntegrationKind.OUTLINE, 72L);
+    }
+
+    @Test
+    void shouldNotReadEitherConnectionWhenTwoRegistrationsClaimTheSameRoute() {
+        registered(holder(CONNECTION, WORKSPACE, ROUTE), holder(72L, WORKSPACE, ROUTE));
+
+        assertThat(find(ROUTE)).isEmpty();
+        verify(connections, never()).findStored(eq(WORKSPACE), eq(IntegrationKind.OUTLINE), anyLong());
+    }
+
+    @Test
+    void shouldNotReadTheNewestOfTwoActiveConnections() {
+        when(connections.findViewsWithData(WORKSPACE, IntegrationKind.GITLAB))
+                .thenReturn(List.of(
+                        new ConnectionView(72L, IntegrationKind.GITLAB, ConnectionState.ACTIVE, "8", null),
+                        new ConnectionView(CONNECTION, IntegrationKind.GITLAB, ConnectionState.ACTIVE, "7", null)));
+
+        assertThat(query.findStored(WORKSPACE, IntegrationKind.GITLAB)).isEmpty();
+        verify(connections, never()).findStored(eq(WORKSPACE), eq(IntegrationKind.GITLAB), anyLong());
     }
 
     @Test
