@@ -24,9 +24,35 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
     static final String PROPERTY = "hephaestus.review-history-transfer";
     private static final Logger log = LoggerFactory.getLogger(StoppedReviewTransfer.class);
 
+    /**
+     * The rows that this transfer copied out are still the rows that the conversion counted. The last change set drops
+     * their tables only after this receipt and the check of the converter, which reads it by the same rule
+     * ({@code runtime/src/converter/receipts.ts}). A repeat finds the same receipt.
+     */
+    private static final String RECEIPT = """
+            WITH source AS (
+                SELECT sum(records) AS records,
+                    encode(sha256(convert_to(string_agg(digest, ',' ORDER BY kind), 'UTF8')), 'hex') AS digest
+                FROM public.conversion_receipt
+                WHERE kind IN ('before:person_evidence_copy', 'before:review_attempt_input', 'before:review_job',
+                    'before:review_step')
+                HAVING count(*) = 4
+            )
+            INSERT INTO public.conversion_receipt AS kept (kind, records, digest)
+            SELECT 'moved:review-history', records, digest FROM source
+            WHERE NOT EXISTS (SELECT FROM public.conversion_differences() AS d(name)
+                WHERE d.name IN ('person_evidence_copy', 'review_attempt_input', 'review_job', 'review_step'))
+            ON CONFLICT (kind) DO UPDATE SET kind = excluded.kind
+            WHERE (kept.records, kept.digest) = (excluded.records, excluded.digest)
+            """;
+
     @Override
     public void run(Connection session, Environment environment) throws SQLException {
         var mode = environment.getRequiredProperty(PROPERTY);
+        if (dropped(session)) {
+            log.info("The review history has already left the database. Nothing to transfer.");
+            return;
+        }
         var retention = Binder.get(environment)
                 .bindOrCreate("hephaestus.agent", ReviewRetentionProperties.class)
                 .payloadRetention();
@@ -51,7 +77,23 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             }
             if (!inventory.digest().equals(mode)) throw new IllegalStateException("Inspect the review history again");
             transfer(inventory, evidence, history);
+            record(session);
             log.info("Review history transfer verified for {} workspaces.", workspaces.size());
+        }
+    }
+
+    static boolean dropped(Connection session) throws SQLException {
+        try (var statement = session.createStatement();
+                var rows = statement.executeQuery("SELECT to_regclass('public.review_job') IS NULL")) {
+            return rows.next() && rows.getBoolean(1);
+        }
+    }
+
+    static void record(Connection session) throws SQLException {
+        try (var statement = session.createStatement()) {
+            if (statement.executeUpdate(RECEIPT) != 1)
+                throw new IllegalStateException(
+                        "The review history changed after the migration counted it. Restore the backup and start again");
         }
     }
 
