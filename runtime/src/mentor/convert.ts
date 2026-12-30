@@ -5,11 +5,11 @@ import { checksum, record } from "./import.ts";
 const scope = z.strictObject({
 	workspace: z.string().regex(/^[1-9]\d*$/u),
 	person: z.string().regex(/^[1-9]\d*$/u),
+	// The person left the workspace. Their history stays readable, and nothing wakes it.
+	left: z.boolean(),
 });
-const receipt = z.object({
-	ok: z.literal(true),
-	value: z.object({ count: z.int(), digest: z.string() }),
-});
+const accepted = z.object({ ok: z.literal(true), value: z.unknown() });
+const receipt = z.object({ count: z.int(), digest: z.string() });
 // Run on a drained database. PostgreSQL renders timestamps so the transfer retains microseconds.
 const queries = [
 	{
@@ -58,30 +58,26 @@ export async function transferConversations(client: Client) {
 			AND NOT row_security_active('public.conversation')
 			AND NOT row_security_active('public.conversation_entry')
 			AND NOT row_security_active('public.conversation_turn')
+			AND NOT row_security_active('public.membership')
 			AND NOT EXISTS (SELECT 1 FROM public.conversation_turn WHERE status IN ('QUEUED','RUNNING')) AS ready,
 			((SELECT count(*) FROM public.conversation) + (SELECT count(*) FROM public.conversation_entry)
 				+ (SELECT count(*) FROM public.conversation_turn))::text AS records`);
 	if (source.rows[0]?.ready !== true) {
 		throw new Error("Conversation source incomplete, active or locked");
 	}
-	const { rows } = await client.query(
-		"SELECT DISTINCT workspace_id::text AS workspace, account_id::text AS person FROM public.conversation ORDER BY 1,2",
-	);
+	const { rows } = await client.query(`
+		SELECT workspace_id::text AS workspace, account_id::text AS person, NOT EXISTS (
+			SELECT FROM public.membership m
+			WHERE m.workspace_id = c.workspace_id AND m.account_id = c.account_id AND m.left_at IS NULL) AS "left"
+		FROM (SELECT DISTINCT workspace_id, account_id FROM public.conversation) c ORDER BY 1,2`);
 	let total = 0;
 	for (const item of rows) {
-		const { workspace, person } = scope.parse(item);
+		const { workspace, person, left } = scope.parse(item);
+		const address = `mentor:${workspace}/${person}`;
 		let count = 0;
 		let digest = "";
-		const copy = async (input: unknown) => {
-			const row = input === null ? null : record.parse(input);
-			const body = {
-				owner: { kind: "mentor", person },
-				generation: 1,
-				op: "import",
-				ordinal: count,
-				previous: digest,
-				row,
-			};
+		const send = async (key: string, operation: Record<string, unknown>) => {
+			const body = { owner: { kind: "session", address }, generation: 1, ...operation };
 			const response = await fetch(new URL("/internal/runtime/control", url), {
 				method: "POST",
 				redirect: "error",
@@ -91,16 +87,22 @@ export async function transferConversations(client: Client) {
 					authorization: `Bearer ${token}`,
 					"x-runtime-workspace": workspace,
 					"x-runtime-principal": "system",
-					"x-runtime-owner": `mentor:${person}`,
+					"x-runtime-owner": `session:${address}`,
 					"x-runtime-generation": "1",
 					"x-runtime-audience": "PERSONAL",
 				},
-				body: JSON.stringify({ op: "control", workspace, key: String(count), body }),
+				body: JSON.stringify({ op: "control", workspace, key, body }),
 			});
 			if (!response.ok) {
 				throw new Error("Transfer unavailable");
 			}
-			const ack = receipt.parse(await response.json()).value;
+			return accepted.parse(await response.json()).value;
+		};
+		const copy = async (input: unknown) => {
+			const row = input === null ? null : record.parse(input);
+			const ack = receipt.parse(
+				await send(String(count), { op: "import", ordinal: count, previous: digest, row }),
+			);
 			if (row) {
 				digest = await checksum(digest, row);
 				count += 1;
@@ -126,6 +128,9 @@ export async function transferConversations(client: Client) {
 			await client.query("CLOSE history");
 		}
 		await copy(null);
+		if (left) {
+			await send("close", { op: "close" });
+		}
 		total += count;
 	}
 	if (source.rows[0].records !== String(total)) {
