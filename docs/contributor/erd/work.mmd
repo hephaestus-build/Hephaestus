@@ -701,19 +701,6 @@ erDiagram
         BIGINT connection_id FK
     }
 
-    WorkspaceTeamLabelFilter {
-        BIGINT workspace_id PK,FK
-        BIGINT team_id PK,FK
-        BIGINT label_id PK,FK
-    }
-
-    WorkspaceTeamRepositorySetting {
-        BIGINT workspace_id PK,FK
-        BIGINT team_id PK,FK
-        BIGINT repository_id PK,FK
-        BOOLEAN hidden_from_contributions "NOT NULL"
-    }
-
     WorkspaceTeamSetting {
         BIGINT workspace_id PK,FK
         BIGINT team_id PK,FK
@@ -846,12 +833,6 @@ erDiagram
     Connection }o--o{ WorkspaceOrganization : has
     Organization }o--o{ WorkspaceOrganization : has
     Workspace }o--o{ WorkspaceOrganization : has
-    Label }o--o{ WorkspaceTeamLabelFilter : labeled
-    Team }o--o{ WorkspaceTeamLabelFilter : labeled
-    Workspace }o--o{ WorkspaceTeamLabelFilter : labeled
-    Repository }o--o{ WorkspaceTeamRepositorySetting : has
-    Team }o--o{ WorkspaceTeamRepositorySetting : has
-    Workspace }o--o{ WorkspaceTeamRepositorySetting : has
     Team }o--o{ WorkspaceTeamSetting : has
     Workspace }o--o{ WorkspaceTeamSetting : has
 
