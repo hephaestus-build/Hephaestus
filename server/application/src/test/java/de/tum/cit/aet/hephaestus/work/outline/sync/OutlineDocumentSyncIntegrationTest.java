@@ -403,8 +403,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var proof = outlineProof();
         var refresh = Objects.requireNonNull(proof.prove(OutlineDeliveryFixture.stored(
                 "outline.sub.documents~update", """
-                {"webhookSubscriptionId":"sub","event":"documents.update"}
-                """.getBytes(StandardCharsets.UTF_8), RECEIVED_AT)));
+                    {"webhookSubscriptionId":"sub","event":"documents.update"}
+                    """.getBytes(StandardCharsets.UTF_8), RECEIVED_AT)));
         assertThat(access.delivery(refresh)).isEqualTo(queued);
         var deletion = Objects.requireNonNull(proof.prove(OutlineDeliveryFixture.stored(
                 "outline.sub.documents~delete",
@@ -442,11 +442,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"PAUSED,true", "DELETED,true", "ENABLED,false"})
     void shouldRejectAStoredTeamProofWithoutAnEnabledCollectionAndRequestTime(String state, boolean stamped) {
         assertThatThrownBy(() -> eventJdbc.update("""
-                UPDATE outline_collection
-                SET state = ?, visibility_class = 'PROVIDER_TEAM', proof_state = 'PROVEN', proof_reason = 'OPEN_TO_TEAM',
-                    readers_synced_at = CASE WHEN ? THEN now() END
-                WHERE workspace_id = ? AND connection_id = ? AND collection_id = ?
-                """, state, stamped, workspaceId, connectionId, COLLECTION_ID))
+            UPDATE outline_collection
+            SET state = ?, visibility_class = 'PROVIDER_TEAM', proof_state = 'PROVEN', proof_reason = 'OPEN_TO_TEAM',
+                readers_synced_at = CASE WHEN ? THEN now() END
+            WHERE workspace_id = ? AND connection_id = ? AND collection_id = ?
+            """, state, stamped, workspaceId, connectionId, COLLECTION_ID))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_outline_collection_readers_proof");
     }
@@ -613,7 +613,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         registerRoute();
         saveBody(connectionId, COLLECTION_ID, "old body");
         when(outlineApiClient.text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(docOneUpdate())));
+                .thenReturn(OutlineClientModels.info(docOneUpdate()));
         when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any()))
                 .thenReturn(new Text(V2_BODY));
         long delivery = received("documents.update", DOC_ONE, COLLECTION_ID, T2);
@@ -716,7 +716,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         row.setOutlineUpdatedAt(T2);
         documentRepository.saveAndFlush(row);
         when(outlineApiClient.text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(docOneUpdate())));
+                .thenReturn(OutlineClientModels.info(docOneUpdate()));
         long late = received("documents.delete", DOC_ONE, COLLECTION_ID, T2, null);
         if (suspended) eventJdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
@@ -742,9 +742,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineDocument stored = reconcileDocOne(T2, V2_BODY);
         assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(stored.getId());
         when(outlineApiClient.text(any(), eq(Part.READABLE_DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared()
-                        .writeValueAsString(OutlineClientModels.document(
-                                DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, null, null))));
+                .thenReturn(OutlineClientModels.info(
+                        OutlineClientModels.document(DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, null, null)));
 
         handle(received("documents.unpublish", DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, T2));
 
@@ -771,9 +770,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var json = JsonMapper.builder().build();
         var deriver = new OutlineSubjectKeyDeriver(json);
         byte[] body = """
-                {"webhookSubscriptionId":"sub","event":"%s","createdAt":"%s","payload":{"id":"%s","model":
-                {"id":"%s","collectionId":%s,"updatedAt":"%s","deletedAt":%s,"text":"private words"}}}
-                """.formatted(
+            {"webhookSubscriptionId":"sub","event":"%s","createdAt":"%s","payload":{"id":"%s","model":
+            {"id":"%s","collectionId":%s,"updatedAt":"%s","deletedAt":%s,"text":"private words"}}}
+            """.formatted(
                         event,
                         at,
                         id,
@@ -811,7 +810,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 event);
         dispatchWebhook(Objects.requireNonNull(stored), webhookHandler());
         eventJdbc.update(
-                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id = ?",
+                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id"
+                        + " = ?",
                 event);
     }
 
@@ -883,7 +883,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 // new one.
                 eventJdbc.execute("SELECT pg_stat_clear_snapshot()");
                 return Boolean.TRUE.equals(eventJdbc.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() ="
+                                + " ANY(pg_blocking_pids(pid)))",
                         Boolean.class));
             });
             // A purge takes the connection next. The recorder must not hold it while it waits for the workspace.
@@ -1168,7 +1169,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var queued = grant();
         saveBody(connectionId, COLLECTION_ID, "keep this body");
         when(outlineApiClient.text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(docOneUpdate())));
+                .thenReturn(OutlineClientModels.info(docOneUpdate()));
         when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any()))
                 .thenAnswer(call -> {
                     if (disconnect) {
@@ -1308,7 +1309,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheOriginalUpdateWhenTheWebhookWroteTheDeliveryVersionFirst() {
         reconcileDocOne(T1, "# Alpha");
         when(outlineApiClient.text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(docOneUpdate())));
+                .thenReturn(OutlineClientModels.info(docOneUpdate()));
         when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any()))
                 .thenReturn(new Text(V2_BODY));
         Consumer<EventSteps> refresh =
@@ -1377,7 +1378,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineDocument reconciled = reconcileDocOne(T2, V2_BODY);
         clearInvocations(outlineApiClient);
         when(outlineApiClient.text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(docOneUpdate())));
+                .thenReturn(OutlineClientModels.info(docOneUpdate()));
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~delete");
 
         StoredEventHandling.dispatch(
@@ -1655,7 +1656,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             await(held);
             // The removal must take this lock before it can delete the registration and let another one use its ID.
             assertThat(eventJdbc.queryForList(
-                            "SELECT id FROM outline_collection WHERE workspace_id=? AND connection_id=? AND collection_id=? FOR UPDATE SKIP LOCKED",
+                            "SELECT id FROM outline_collection WHERE workspace_id=? AND connection_id=? AND"
+                                    + " collection_id=? FOR UPDATE SKIP LOCKED",
                             Long.class,
                             workspaceId,
                             connectionId,
@@ -1748,7 +1750,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         null))
                 .toList();
         when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(metas)));
+                .thenReturn(OutlineClientModels.listing(metas));
     }
 
     @Test
@@ -1800,7 +1802,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var readFirst = new AtomicReference<@Nullable String>();
         when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), any(), any())).thenAnswer(call -> {
             if (!readFirst.compareAndSet(null, call.getArgument(2))) first.stop();
-            return new Text("[]");
+            return new OutlineContent.Listing(List.of());
         });
         new SyncRuns(
                         first,
@@ -1859,7 +1861,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         registerSecondCollection();
                         syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
                     }
-                    return new Text("[]");
+                    return new OutlineContent.Listing(List.of());
                 });
 
         runSync();
@@ -1881,7 +1883,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(runner.sourcesWait(workspaceId, connectionId)).isFalse();
 
-        doReturn(new Text("[]")).when(outlineApiClient).text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any());
+        doReturn(new OutlineContent.Listing(List.of()))
+                .when(outlineApiClient)
+                .text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any());
         registerSecondCollection();
         syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
 
@@ -2000,20 +2004,19 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         stubCollection(List.of(DOC_ONE), T1, T1);
         Instant archivedAt = Instant.parse("2026-03-01T00:00:00Z");
         when(outlineApiClient.text(any(), eq(Part.ARCHIVE), eq(COLLECTION_ID), any()))
-                .thenReturn(new Text(JsonMapper.shared()
-                        .writeValueAsString(List.of(OutlineClientModels.document(
-                                DOC_TWO,
-                                "/doc/" + DOC_TWO,
-                                DOC_TWO.toUpperCase(Locale.ROOT),
-                                T0,
-                                T1,
-                                DOC_TWO,
-                                null,
-                                COLLECTION_ID,
-                                AUTHOR,
-                                AUTHOR,
-                                List.of("user-1"),
-                                archivedAt)))));
+                .thenReturn(OutlineClientModels.listing(List.of(OutlineClientModels.document(
+                        DOC_TWO,
+                        "/doc/" + DOC_TWO,
+                        DOC_TWO.toUpperCase(Locale.ROOT),
+                        T0,
+                        T1,
+                        DOC_TWO,
+                        null,
+                        COLLECTION_ID,
+                        AUTHOR,
+                        AUTHOR,
+                        List.of("user-1"),
+                        archivedAt))));
 
         runSync();
 

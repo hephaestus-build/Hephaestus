@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.work.outline.item;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
+import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Local {
+    private final Outline sources;
+    private final OutlineDocumentRepository documents;
+    private final OutlineReaders viewers;
+    private final OutlineDocumentPermission permission;
+    private final ItemOrigins.References words;
+
+    @Override
+    public boolean supports(ItemKind kind) {
+        return DocumentEvents.DOCUMENT.equals(kind);
+    }
+
+    @Override
+    public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
+        var result = new HashMap<Long, ProviderReference>();
+        preview(workspaceId, accountId, items).forEach((id, preview) -> result.put(id, preview.reference()));
+        return Map.copyOf(result);
+    }
+
+    @Override
+    public Map<Long, Preview> preview(long workspaceId, long accountId, Collection<ItemRef> items) {
+        var result = new HashMap<Long, Preview>();
+        for (var source : sources.active(workspaceId)) {
+            var ids = ItemReferenceSource.bySource(
+                    workspaceId,
+                    items.stream()
+                            .filter(item -> IntegrationKind.OUTLINE.name().equals(item.sourceTool())
+                                    && Objects.equals(item.connectionId(), source.connectionId())
+                                    && item.parentId() == null)
+                            .toList(),
+                    DocumentEvents.DOCUMENT);
+            if (ids.isEmpty()) continue;
+            var reader = viewers.viewer(workspaceId, accountId, source);
+            if (reader.isEmpty()) continue;
+            var origin = ProviderReference.Origin.connection(
+                    source.connectionId(), IntegrationKind.OUTLINE, source.serverUrl());
+            var name = words.name(IntegrationKind.OUTLINE.name(), DocumentEvents.DOCUMENT.value());
+            for (var row : documents.references(workspaceId, source, reader.get(), ids.keySet())) {
+                Long id = ids.get(row.getId());
+                if (id == null || !permission.permits(workspaceId, row.getId())) continue;
+                String slug = row.getSlug();
+                String address = slug != null && slug.matches("[\\p{L}\\p{N}_-]{1,512}") && source.serverUrl() != null
+                        ? source.serverUrl().replaceAll("/+$", "") + "/doc/" + slug
+                        : null;
+                var state = row.getArchived() == null
+                        ? new ProviderReference.State("ACTIVE", "Active", row.getUpdated())
+                        : new ProviderReference.State("ARCHIVED", "Archived", row.getArchived());
+                var place = new ProviderReference.VisiblePlace(
+                        "AVAILABLE",
+                        Long.toString(row.getRegistration()),
+                        "collection",
+                        origin,
+                        new ProviderReference.Noun("collection", "collections"),
+                        null,
+                        row.getCollection(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+                var reference = new ProviderReference.Visible(
+                        "AVAILABLE",
+                        id.toString(),
+                        DocumentEvents.DOCUMENT.value(),
+                        origin,
+                        new ProviderReference.Noun(name.one(), name.many()),
+                        null,
+                        row.getTitle(),
+                        null,
+                        address,
+                        null,
+                        state,
+                        null,
+                        place);
+                var at = row.getPublished();
+                String activity = "published";
+                if (row.getUpdated() != null && row.getUpdated().isAfter(at)) {
+                    at = row.getUpdated();
+                    activity = "updated";
+                }
+                if (row.getArchived() != null && !row.getArchived().isBefore(at)) {
+                    at = row.getArchived();
+                    activity = "archived";
+                }
+                result.put(id, new Preview(reference, at, Long.toString(row.getRevision()), activity));
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    @Override
+    public EvidencePiece read(Request request) {
+        var item = request.item();
+        var citation = request.citation();
+        Long mirrorId = item.sourceId();
+        Long connection = item.connectionId();
+        if (mirrorId == null
+                || connection == null
+                || citation == null
+                || request.discussion()
+                || !DocumentContentSource.SOURCE.equals(citation.source())
+                || citation.side() != null
+                || citation.commit() != null
+                || citation.quote().isBlank()
+                || !List.of("context/document.md", "item/document.md").contains(citation.path()))
+            return EvidencePiece.UNAVAILABLE;
+        var reference =
+                references(item.workspaceId(), request.reader(), List.of(item)).get(item.itemId());
+        if (reference == null) return EvidencePiece.UNAVAILABLE;
+        var document = sources.recorded(item.workspaceId(), connection)
+                .flatMap(source -> viewers.viewer(item.workspaceId(), request.reader(), source)
+                        .flatMap(reader -> documents.forReader(item.workspaceId(), source, reader, mirrorId)));
+        if (document.isEmpty()) return EvidencePiece.UNAVAILABLE;
+        var row = document.get();
+        var body = row.getBodyMarkdown();
+        var hash = row.getContentHash();
+        if (body == null
+                || hash == null
+                || !OutlineDocumentSnapshot.of(row).itemVersion(hash).value().equals(request.version())
+                || !citation.matches(body)) return EvidencePiece.UNAVAILABLE;
+        var lines = body.lines()
+                .skip(citation.startLine() - 1L)
+                .limit(citation.endLine() - citation.startLine() + 1L)
+                .toList();
+        return new EvidencePiece.Passage(
+                "PASSAGE",
+                reference,
+                request.version(),
+                request.observedAt(),
+                List.of(),
+                List.of(),
+                EvidenceReader.plain(String.join("\n", lines)),
+                EvidenceReader.plain(citation.quote()));
+    }
+}

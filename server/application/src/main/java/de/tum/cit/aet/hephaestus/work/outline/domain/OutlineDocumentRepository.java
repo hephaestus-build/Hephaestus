@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
+import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders.Reader;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -36,6 +37,24 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
                   OR jsonb_exists(d.collaborator_subjects,p.provider_user_key)))
         """;
+
+    /** Stamp only the document versions that the same key actually listed. */
+    @Modifying
+    @Query(value = """
+            UPDATE outline_document d
+            SET reader_registration=:registration, reader_generation=:generation, version=d.version+1
+            FROM (SELECT x.id FROM outline_document x
+                  JOIN unnest(CAST(:ids AS bigint[]),CAST(:versions AS bigint[])) seen(id,v)
+                    ON (x.id,x.version)=(seen.id,seen.v)
+                  WHERE x.workspace_id=:workspaceId AND x.connection_id=:connectionId
+                    AND x.collection_id=:collectionId AND x.deleted_at IS NULL
+                    AND x.published_at IS NOT NULL AND x.outline_revision IS NOT NULL
+                  ORDER BY x.id FOR UPDATE OF x) held
+            WHERE d.workspace_id=:workspaceId AND d.id=held.id
+            """, nativeQuery = true)
+    int confirmListed(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId, @Param("registration") long registration,
+            @Param("generation") long generation, @Param("ids") Long[] ids, @Param("versions") Long[] versions);
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 
@@ -92,13 +111,54 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
-    /** The ids among these of the workspace's documents that are not tombstoned. A plain read. */
-    @Query(
-            value =
-                    "SELECT id FROM outline_document WHERE workspace_id = :workspaceId"
-                            + " AND connection_id=ANY(CAST(:connections AS bigint[])) AND id = ANY(CAST(:ids AS bigint[])) AND deleted_at IS NULL",
-            nativeQuery = true)
-    List<Long> findLiveIds(long workspaceId, Long[] connections, Long[] ids);
+    String SELECTED = """
+            AND d.connection_id=:#{#source.connectionId()}
+            AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
+            AND EXISTS (SELECT 1 FROM outline_collection c
+                WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+                  AND c.collection_id=d.collection_id AND c.state='ENABLED'
+                  AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
+                  AND c.visibility_class='PROVIDER_TEAM' AND c.proof_state='PROVEN'
+                  AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
+                  AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()}
+                  AND c.reader_subject IN (:#{#reader.subjects()}))
+            """;
+
+    @NativeQuery("SELECT d.id FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) "
+            + SELECTED)
+    List<Long> readableIds(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, @Param("ids") Collection<Long> ids);
+
+    @NativeQuery("SELECT d.id AS id, d.title AS title, d.slug AS slug, d.outline_updated_at AS updated, "
+            + "d.archived_at AS archived, d.outline_revision AS revision, d.published_at AS published, "
+            + "place.id AS registration, place.name AS collection FROM outline_document d "
+            + "JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration "
+            + "WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) "
+            + SELECTED)
+    List<Reference> references(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, @Param("ids") Collection<Long> ids);
+
+    interface Reference {
+        long getId();
+        @Nullable String getTitle();
+        @Nullable String getSlug();
+        @Nullable Instant getUpdated();
+        @Nullable Instant getArchived();
+        long getRevision();
+        Instant getPublished();
+        long getRegistration();
+        @Nullable String getCollection();
+    }
+
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:id "
+            + SELECTED)
+    Optional<OutlineDocument> forReader(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, @Param("id") long id);
+
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId "
+            + SELECTED + "ORDER BY d.outline_updated_at DESC NULLS LAST, d.id ASC")
+    List<OutlineDocument> recentForReader(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, Pageable pageable);
 
     /** Locks the connection's mirrored rows, in id order, and returns their ids. */
     @Query(
@@ -146,24 +206,22 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("documentId") String documentId);
 
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(
+                d.id,d.documentId,d.collectionId,d.collectionSlug,d.parentDocumentId,d.title,d.slug,d.archivedAt,
+                d.outlineUpdatedAt,d.contentHash,d.deletedAt,LENGTH(d.bodyMarkdown),d.version,d.createdBySubject,
+                d.outlineRevision,d.publishedAt)
+            FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId AND d.id=:id
+            """)
+    Optional<OutlineDocumentSnapshot> snapshot(@Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId, @Param("id") long id);
+
     /** A bounded page of the workspace's mirrored documents: live rows first, most-recently-updated first within each group. */
     @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
             + PERSON_PROJECTION_GUARD
             + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
     List<OutlineDocument> findForProjection(
             @Param("workspaceId") long workspaceId, @Param("source") Server source, Pageable pageable);
-
-    /**
-     * The linked-document lookup: matches reference tokens against either the document id or the slug, so a raw id
-     * or a URL's trailing segment both resolve.
-     */
-    @NativeQuery(
-            "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId AND (d.document_id IN (:refs) OR d.slug IN (:refs)) "
-                    + PERSON_PROJECTION_GUARD)
-    List<OutlineDocument> findByWorkspaceIdAndReferenceIn(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("refs") Collection<String> refs);
 
     @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
@@ -199,12 +257,15 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * back to rebuilding a tsvector per row per call. See {@link #FTS_BODY_CHAR_LIMIT} for why the
      * {@code left(...)} bound is a correctness guard and not an optimisation.
      */
-    @Query(
-            value =
-                    "SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
-                            + PERSON_PROJECTION_GUARD
-                            + "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit",
-            nativeQuery = true)
+    String RANKED = "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit";
+
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
+            + SELECTED + RANKED)
+    List<OutlineDocument> searchForReader(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, @Param("query") String query, @Param("limit") int limit);
+
+    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
+            + PERSON_PROJECTION_GUARD + RANKED)
     List<OutlineDocument> searchByRelevance(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,

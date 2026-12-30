@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -17,6 +18,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 public final class OutlineClientModels {
 
     private OutlineClientModels() {}
+
+    public static OutlineContent.Listing listing(List<OutlineDocumentModel> documents) {
+        return GrantedOutlineContent.listing(documents);
+    }
+
+    public static OutlineContent.Document info(OutlineDocumentModel document) {
+        return GrantedOutlineContent.document(document);
+    }
 
     public static OutlineDocumentModel document(
             @Nullable String id,

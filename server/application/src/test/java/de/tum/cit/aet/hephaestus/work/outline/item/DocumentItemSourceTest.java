@@ -100,6 +100,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         document.setDocumentId("native-document");
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
+        document.setCollectionId("selected");
         document.setContentHash("body-hash");
         document.setTitle("Document");
         document.setBodyMarkdown("Full body");
@@ -131,8 +132,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldWithholdAnotherNativeDocumentEvenWhenTheLocalIdAndBodyMatch() {
         readyDocument();
-        var pinned = source.pin(item, null);
         document.setDocumentId("another-native-document");
+        var pinned = source.pin(item, null);
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         assertThat(source.capture(pinned, request()).files()).isEmpty();
     }

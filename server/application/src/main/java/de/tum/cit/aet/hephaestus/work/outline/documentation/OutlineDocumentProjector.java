@@ -45,26 +45,39 @@ public class OutlineDocumentProjector implements DocumentProjection {
     private final OutlineDocumentSelector documentSelector;
     private final PersonDataCopyRecorder personCopies;
     private final OutlineDocumentPermission permission;
+    private final OutlineReaders readers;
 
     @Override
-    public boolean workspaceReadable(long workspaceId) {
-        return permission.workspaceReadable(workspaceId);
+    public Set<Long> readableIds(long workspaceId, long readerAccountId, Collection<Long> documentIds) {
+        if (documentIds.isEmpty()) return Set.of();
+        var admitted = new LinkedHashSet<Long>();
+        for (var source : sources.active(workspaceId)) {
+            readers.viewer(workspaceId, readerAccountId, source)
+                    .ifPresent(reader ->
+                            admitted.addAll(documentRepository.readableIds(workspaceId, source, reader, documentIds)));
+        }
+        admitted.removeIf(id -> !permission.permits(workspaceId, id));
+        return Set.copyOf(admitted);
     }
 
     @Override
-    public List<ProjectedDocument> documentsForWorkspace(long workspaceId) {
+    public List<ProjectedDocument> documentsForWorkspace(long workspaceId, long readerAccountId) {
         if (!permission.workspaceReadable(workspaceId)) return List.of();
         Map<Long, AuthorContext> authors = new HashMap<>();
         Map<CollectionKey, String> collectionNames = collectionNames(workspaceId);
         return sources.active(workspaceId).stream()
-                .flatMap(source ->
-                        documentRepository.findForProjection(workspaceId, source, Pageable.unpaged()).stream())
+                .flatMap(source -> readers.viewer(workspaceId, readerAccountId, source).stream()
+                        .flatMap(reader ->
+                                documentRepository
+                                        .recentForReader(workspaceId, source, reader, Pageable.ofSize(16))
+                                        .stream()))
+                .filter(doc -> !doc.isDeleted())
+                .limit(16)
                 .filter(doc -> permission.permits(workspaceId, doc.getId()))
                 .map(doc -> project(doc, authorContext(doc, authors), collectionNames))
                 .toList();
     }
 
-    @Override
     public Optional<ProjectedDocument> documentById(long workspaceId, long documentId) {
         if (!permission.permits(workspaceId, documentId)) return Optional.empty();
         return sources.active(workspaceId).stream()
@@ -77,54 +90,10 @@ public class OutlineDocumentProjector implements DocumentProjection {
     }
 
     @Override
-    public List<ProjectedDocument> documentsByReference(long workspaceId, Collection<String> documentRefs) {
+    public List<ProjectedDocument> searchDocuments(
+            long workspaceId, long readerAccountId, String queryText, int limit) {
         if (!permission.workspaceReadable(workspaceId)) return List.of();
-        if (documentRefs == null || documentRefs.isEmpty()) {
-            return List.of();
-        }
-        // A reference is either a raw Outline document id or a document URL; match on the id and slug columns,
-        // adding the last URL path segment as a candidate token so a link resolves to the mirrored row.
-        Set<String> tokens = new LinkedHashSet<>();
-        for (String ref : documentRefs) {
-            if (ref == null || ref.isBlank()) {
-                continue;
-            }
-            String trimmed = ref.trim();
-            tokens.add(trimmed);
-            int lastSlash = trimmed.lastIndexOf('/');
-            String lastSegment =
-                    lastSlash >= 0 && lastSlash < trimmed.length() - 1 ? trimmed.substring(lastSlash + 1) : trimmed;
-            if (lastSlash >= 0 && lastSlash < trimmed.length() - 1) {
-                tokens.add(lastSegment);
-            }
-            // Defense-in-depth: a mirrored row may carry only the short Outline urlId (e.g. "psUl8qCles")
-            // as its slug; the trailing "-<urlId>" segment of a full-URL-shaped reference
-            // (e.g. "setup-guide-psUl8qCles") lets such a row still resolve.
-            int lastDash = lastSegment.lastIndexOf('-');
-            if (lastDash >= 0 && lastDash < lastSegment.length() - 1) {
-                String urlIdCandidate = lastSegment.substring(lastDash + 1);
-                if (urlIdCandidate.length() > 8) {
-                    tokens.add(urlIdCandidate);
-                }
-            }
-        }
-        if (tokens.isEmpty()) {
-            return List.of();
-        }
-        Map<Long, AuthorContext> authors = new HashMap<>();
-        Map<CollectionKey, String> collectionNames = collectionNames(workspaceId);
-        return sources.active(workspaceId).stream()
-                .flatMap(source ->
-                        documentRepository.findByWorkspaceIdAndReferenceIn(workspaceId, source, tokens).stream())
-                .filter(doc -> permission.permits(workspaceId, doc.getId()))
-                .map(doc -> project(doc, authorContext(doc, authors), collectionNames))
-                .toList();
-    }
-
-    @Override
-    public List<ProjectedDocument> searchDocuments(long workspaceId, String queryText, int limit) {
-        if (!permission.workspaceReadable(workspaceId)) return List.of();
-        List<OutlineDocument> hits = documentSelector.select(workspaceId, queryText, limit);
+        List<OutlineDocument> hits = documentSelector.select(workspaceId, readerAccountId, queryText, limit);
         if (hits.isEmpty()) {
             return List.of();
         }

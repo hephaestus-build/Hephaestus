@@ -50,7 +50,13 @@ class OutlineCollectionTest {
         var collection = selected(1L);
         collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
         var request = collection.selection();
+        assertThat(collection.confirmReader(request, " ", 1, 2)).isFalse();
+        assertThat(collection.confirmReader(request, "x".repeat(65), 1, 2)).isFalse();
+        assertThat(collection.confirmReader(request, "owner", 1, 2)).isTrue();
+        assertThat(collection.getReaderSubject()).isEqualTo("owner");
         collection.setState(MirrorState.PAUSED);
+        assertThat(collection.getReaderSubject()).isNull();
+        assertThat(collection.confirmReader(request, "owner", 1, 2)).isFalse();
         assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
         collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
         assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
@@ -64,6 +70,7 @@ class OutlineCollectionTest {
         assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
         replacement.recordTeamAccess(replacement.selection(), REQUESTED, "read_write");
         assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
+        assertThat(replacement.confirmReader(request, "owner", 1, 2)).isFalse();
         replacement.setState(MirrorState.DELETED);
         assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
         var selectedAgain = selected(3L);

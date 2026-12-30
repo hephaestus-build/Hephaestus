@@ -110,7 +110,12 @@ public class ConversationBasis {
                 .filter(source -> source.kind() == SourceKind.OUTLINE_DOCUMENT)
                 .map(source -> Long.parseLong(source.id()))
                 .collect(Collectors.toSet());
-        if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
+        if (!read.isEmpty()) {
+            var owner = turns.findByIdAndWorkspaceId(turnId, workspaceId)
+                    .orElseThrow()
+                    .getAccountId();
+            if (!outlineDocuments.live(workspaceId, owner, read).containsAll(read)) return false;
+        }
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
         if (attemptBasis == null) return true;
         sources.stream()
@@ -253,9 +258,9 @@ public class ConversationBasis {
      * caller holds the tree.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean lostSource(long workspaceId, UUID basisId) {
+    public boolean lostSource(long workspaceId, long readerAccountId, UUID basisId) {
         return sourceEdges.hasErasedEntry(workspaceId, basisId)
-                || lostOutlineDocument(workspaceId, basisId)
+                || lostOutlineDocument(workspaceId, readerAccountId, basisId)
                 || !readable(
                         workspaceId, sourceEdges.findSourceIds(workspaceId, basisId, SourceKind.DOCUMENT_ITEM.name()));
     }
@@ -278,9 +283,10 @@ public class ConversationBasis {
         return true;
     }
 
-    private boolean lostOutlineDocument(long workspaceId, UUID basisId) {
+    private boolean lostOutlineDocument(long workspaceId, long readerAccountId, UUID basisId) {
         List<Long> read = sourceEdges.findSourceIds(workspaceId, basisId, SourceKind.OUTLINE_DOCUMENT.name());
-        return !read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read);
+        return !read.isEmpty()
+                && !outlineDocuments.live(workspaceId, readerAccountId, read).containsAll(read);
     }
 
     /**

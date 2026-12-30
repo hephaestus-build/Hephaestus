@@ -4,14 +4,28 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for Outline. */
 @Component
-public class OutlineManifest implements IntegrationManifest {
+public class OutlineManifest implements SourceOperationManifest {
+    private Optional<Reader> operations = Optional.empty();
+
+    @Autowired(required = false)
+    void operations(OutlineOperations reader) {
+        operations = Optional.of(reader);
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        return DocumentEvents.DOCUMENT.equals(kind) ? operations : Optional.empty();
+    }
 
     @Override
     public IntegrationKind kind() {

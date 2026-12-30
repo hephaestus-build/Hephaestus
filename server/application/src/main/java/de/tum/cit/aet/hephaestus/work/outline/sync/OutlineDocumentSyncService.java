@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Mode;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead;
-import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Document;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -107,6 +107,8 @@ public class OutlineDocumentSyncService {
      * failed offer never fails the sync, because the ledger row already written is what a later pass re-offers.
      */
     private final OutlineDocumentEventRecorder eventRecorder;
+
+    private final OutlineReaderSync readerSync;
 
     /**
      * Full reconcile of the workspace's mirror against upstream Outline, for a delivery that names no document. A
@@ -671,7 +673,9 @@ public class OutlineDocumentSyncService {
             }
         }
 
-        OptionalInt archived = syncArchivedDocuments(ctx, collection, existing, seen, pass, now, cancelled, attempt);
+        var archivedRows = MirrorRead.documents(ctx.read(Part.ARCHIVE, collectionId));
+        OptionalInt archived =
+                syncArchivedDocuments(ctx, collection, archivedRows, existing, seen, pass, now, cancelled, attempt);
         if (archived.isEmpty()) {
             abortIncomplete(ctx, collectionId, attempt);
             return false;
@@ -727,6 +731,31 @@ public class OutlineDocumentSyncService {
                     target.setLastSyncError(null);
                 },
                 attempt);
+        if (collection.getReaders().getReadersSyncedAt() != null) {
+            if (!pass.checkedReader) {
+                pass.reader = content.reader(ctx.grant(), ctx.mode());
+                pass.checkedReader = true;
+            }
+            pass.reader.ifPresent(subject -> readerSync.confirm(
+                    ctx.grant(),
+                    collection.selection(),
+                    subject,
+                    java.util.stream.Stream.concat(metas.stream(), archivedRows.stream())
+                            .filter(meta -> meta.id() != null
+                                    && isPublished(meta)
+                                    && collectionId.equals(meta.collectionId())
+                                    && observedRevision(meta) != null)
+                            .map(meta -> {
+                                var observed = existing.get(meta.id());
+                                return observed != null
+                                                && Objects.equals(observed.outlineRevision(), observedRevision(meta))
+                                                && Objects.equals(observed.outlineUpdatedAt(), meta.updatedAt())
+                                        ? observed
+                                        : null;
+                            })
+                            .filter(Objects::nonNull)
+                            .toList()));
+        }
         // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
         return access.accepts(ctx.grant(), Outline.Check.CURRENT);
     }
@@ -881,6 +910,7 @@ public class OutlineDocumentSyncService {
     private OptionalInt syncArchivedDocuments(
             SyncContext ctx,
             OutlineCollection collection,
+            List<Document> archived,
             Map<String, OutlineDocumentSnapshot> existing,
             Set<String> seen,
             SyncPass pass,
@@ -888,7 +918,6 @@ public class OutlineDocumentSyncService {
             BooleanSupplier cancelled,
             EventSteps attempt) {
         int skipped = 0;
-        List<Document> archived = MirrorRead.documents(ctx.read(Part.ARCHIVE, collection.getCollectionId()));
         archived.stream().map(Document::id).filter(Objects::nonNull).forEach(pass.listed::add);
         for (Document meta : archived) {
             if (cancelled.getAsBoolean()) {
@@ -1056,6 +1085,8 @@ public class OutlineDocumentSyncService {
     private static final class SyncPass {
 
         private final Set<String> listed = new HashSet<>();
+        private boolean checkedReader;
+        private Optional<String> reader = Optional.empty();
         private int remaining;
 
         SyncPass(int budget) {

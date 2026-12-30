@@ -59,7 +59,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -142,7 +141,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 properties,
                 mirrorWriter,
                 retention,
-                mock(OutlineDocumentEventRecorder.class));
+                mock(OutlineDocumentEventRecorder.class),
+                mock(OutlineReaderSync.class));
     }
 
     @BeforeEach
@@ -211,19 +211,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(tree.data());
-
-        // Export bodies: real Markdown text captured for the two fixture-capture documents; a
-        // deterministic placeholder for the rest of the (unrelated, pre-existing) documents in the
-        // shared live collection so the pass completes without asserting on them.
-        lenient()
-                .when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
-                .thenAnswer(inv -> "# placeholder body for " + inv.getArgument(2));
-        lenient()
-                .when(outlineApiClient.exportDocument(SERVER_URL, "token", PARENT_DOC_ID))
-                .thenReturn(realBodyText("/outline-api/documents.info.json"));
-        lenient()
-                .when(outlineApiClient.exportDocument(SERVER_URL, "token", CHILD_DOC_ID))
-                .thenReturn(realBodyText("/outline-api/documents.info.child.json"));
     }
 
     @Test
@@ -331,15 +318,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         try (InputStream in = OutlineDocumentSyncFixtureMappingTest.class.getResourceAsStream(classpath)) {
             assertThat(in).as("fixture %s must be on the classpath", classpath).isNotNull();
             return MAPPER.readValue(in.readAllBytes(), type);
-        }
-    }
-
-    /** Pulls the real {@code data.text} Markdown out of a {@code documents.info} fixture (not part of the DTO). */
-    private static String realBodyText(String classpath) throws IOException {
-        try (InputStream in = OutlineDocumentSyncFixtureMappingTest.class.getResourceAsStream(classpath)) {
-            assertThat(in).as("fixture %s must be on the classpath", classpath).isNotNull();
-            JsonNode root = MAPPER.readTree(in.readAllBytes());
-            return root.path("data").path("text").asString("");
         }
     }
 }

@@ -73,6 +73,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(outline.kinds()).thenReturn(Set.of(DOCUMENT.kind()));
         when(outline.supports(DOCUMENT)).thenReturn(true);
         when(documents.owns(DOCUMENT)).thenReturn(true);
+        when(documents.live(1L, 5L, List.of(20L))).thenReturn(Set.of(20L));
         when(outline.permits(DOCUMENT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
@@ -130,7 +131,6 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .thenReturn(Map.of(
                         2L,
                         new ItemLabel(2, "Guide", "Onboarding guide", "document", 69, null, "https://docs/x", null)));
-        when(documents.live(1L, List.of(20L))).thenReturn(Set.of(20L));
         var attempts = attempts();
         var payload = attempts.overview(1, 5);
         var row = payload.path("attempts").get(0);
@@ -396,7 +396,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 ASSIGNMENT.itemId(), "Guide", "Guide", "document", null, "Notes", null, IntegrationKind.OUTLINE);
         when(labels.modelLabels(1L, List.of(document))).thenReturn(Map.of(ASSIGNMENT.itemId(), label));
         when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), document));
-        when(documents.live(1L, List.of(69L))).thenReturn(live ? Set.of(69L) : Set.of());
+        when(documents.live(1L, 5L, List.of(69L))).thenReturn(live ? Set.of(69L) : Set.of());
         when(reader.kinds()).thenReturn(Set.of(document.kind()));
         when(reader.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
@@ -417,8 +417,8 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         var rows = new JsonMapper()
                 .readTree(files.get(ReviewAttemptsContentSource.OUTPUT_KEY))
                 .path("attempts");
-        assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).at("/work/title").asString()).isEqualTo(live ? "Guide" : "document");
+        assertThat(rows).hasSize(live ? 1 : 0);
+        if (live) assertThat(rows.get(0).at("/work/title").asString()).isEqualTo("Guide");
         assertThat(named).isEqualTo(live ? List.of("69 " + ReviewAttemptsContentSource.OUTPUT_KEY) : List.<String>of());
     }
 

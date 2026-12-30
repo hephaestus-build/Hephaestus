@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,6 +62,19 @@ class GrantedOutlineContent implements OutlineContent {
     }
 
     @Override
+    public Optional<String> reader(Access access, Mode mode) {
+        try {
+            var owner = waits(mode).read(() -> read(access, key -> client.validateToken(access.serverUrl(), key)));
+            if (owner == null || access.teamId().isBlank() || !access.teamId().equals(owner.teamId()))
+                return Optional.empty();
+            return Optional.ofNullable(owner.userId()).filter(id -> !id.isBlank() && id.length() <= 64);
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not confirm the reader for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public Deletion collectionDeleted(Access access, String id, Mode mode) {
         try {
             return waits(mode).read(() -> read(access, key -> client.collectionDeleted(access.serverUrl(), key, id)));
@@ -77,8 +94,8 @@ class GrantedOutlineContent implements OutlineContent {
         String url = access.serverUrl();
         try {
             return switch (part) {
-                case DOCUMENTS -> read(access, key -> json(client.listDocuments(url, key, id, waits)));
-                case ARCHIVE -> read(access, key -> json(client.listArchivedDocuments(url, key, id, waits)));
+                case DOCUMENTS -> read(access, key -> listing(client.listDocuments(url, key, id, waits)));
+                case ARCHIVE -> read(access, key -> listing(client.listArchivedDocuments(url, key, id, waits)));
                 case TREE -> waits.read(() -> read(access, key -> json(client.listCollectionDocuments(url, key, id))));
                 case DOCUMENT, READABLE_DOCUMENT ->
                     waits.read(() -> read(
@@ -86,7 +103,7 @@ class GrantedOutlineContent implements OutlineContent {
                             key -> (part == Part.DOCUMENT
                                             ? client.getDocumentInfo(url, key, id)
                                             : client.findReadableDocument(url, key, id))
-                                    .<Content>map(GrantedOutlineContent::json)
+                                    .<Content>map(GrantedOutlineContent::document)
                                     .orElse(Absent.INSTANCE)));
                 case MARKDOWN ->
                     waits.read(() -> read(
@@ -119,6 +136,34 @@ class GrantedOutlineContent implements OutlineContent {
                         ? "Outline answered with an error"
                         : Objects.requireNonNullElse(failure.getMessage(), "Outline API call failed"),
                 TransientFailures.isTransient(failure));
+    }
+
+    static Listing listing(List<OutlineDocumentModel> rows) {
+        return new Listing(rows.stream().map(GrantedOutlineContent::document).toList());
+    }
+
+    static Document document(OutlineDocumentModel row) {
+        return new Document(
+                row.getId(),
+                row.getCollectionId(),
+                row.getParentDocumentId(),
+                row.getTitle(),
+                row.getUrl(),
+                row.getUrlId(),
+                row.getCreatedAt(),
+                row.getUpdatedAt(),
+                row.getPublishedAt(),
+                row.getArchivedAt(),
+                row.getDeletedAt(),
+                author(row.getCreatedBy()),
+                author(row.getUpdatedBy()),
+                row.getCollaboratorIds(),
+                row.getRevision(),
+                row.getText());
+    }
+
+    private static @Nullable Author author(@Nullable OutlineUser user) {
+        return user == null ? null : new Author(user.getId(), user.getName());
     }
 
     private static Text json(Object value) {

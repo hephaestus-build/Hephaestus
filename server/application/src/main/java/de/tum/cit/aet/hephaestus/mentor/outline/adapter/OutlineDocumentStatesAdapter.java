@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.outline.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -15,10 +16,10 @@ import org.springframework.stereotype.Component;
 class OutlineDocumentStatesAdapter implements OutlineDocumentStates {
     private final OutlineDocumentRepository documents;
 
-    private final Outline sources;
+    private final Optional<DocumentProjection> projection;
 
-    OutlineDocumentStatesAdapter(OutlineDocumentRepository documents, Outline sources) {
-        this.sources = sources;
+    OutlineDocumentStatesAdapter(OutlineDocumentRepository documents, Optional<DocumentProjection> projection) {
+        this.projection = projection;
         this.documents = documents;
     }
 
@@ -40,14 +41,10 @@ class OutlineDocumentStatesAdapter implements OutlineDocumentStates {
     }
 
     @Override
-    public Set<Long> live(long workspaceId, Collection<Long> documentIds) {
+    public Set<Long> live(long workspaceId, long readerAccountId, Collection<Long> documentIds) {
         if (documentIds.isEmpty()) return Set.of();
-        var active = sources.active(workspaceId).stream()
-                .filter(server -> server.active() && server.workspaceId() == workspaceId)
-                .map(Outline.Server::connectionId)
-                .toArray(Long[]::new);
-        return active.length == 0
-                ? Set.of()
-                : Set.copyOf(documents.findLiveIds(workspaceId, active, documentIds.toArray(Long[]::new)));
+        return projection
+                .map(reader -> reader.readableIds(workspaceId, readerAccountId, documentIds))
+                .orElse(Set.of());
     }
 }

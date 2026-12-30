@@ -91,6 +91,12 @@ public class OutlineDocument {
     @Column(name = "content_hash", length = 64)
     private @Nullable String contentHash;
 
+    @Column(name = "reader_registration")
+    private @Nullable Long readerRegistration;
+
+    @Column(name = "reader_generation")
+    private @Nullable Long readerGeneration;
+
     /** Present only when the same response supplied the Markdown. */
     @Column(name = "outline_revision")
     private @Nullable Long outlineRevision;

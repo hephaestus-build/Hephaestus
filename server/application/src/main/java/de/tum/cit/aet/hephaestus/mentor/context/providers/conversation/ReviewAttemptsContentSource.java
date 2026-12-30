@@ -150,10 +150,11 @@ public class ReviewAttemptsContentSource implements ContentSource {
         var root = objectMapper.createObjectNode().put("readAt", now.toString());
         root.put(
                 "about",
-                "Runs of Hephaestus's automated practice review on the developer's own work, with their results in "
-                        + "results_history.json. They are not reviews by people: the reviews the developer gave are "
-                        + "in activity.json, and the latest review of each reviewer on their pull request is in its "
-                        + "merge_readiness detail. COULD_NOT_CHECK means capture failed before the review measured a practice.");
+                "Runs of Hephaestus's automated practice review on the developer's own work, with their results in"
+                        + " results_history.json. They are not reviews by people: the reviews the developer gave are in"
+                        + " activity.json, and the latest review of each reviewer on their pull request is in its"
+                        + " merge_readiness detail. COULD_NOT_CHECK means capture failed before the review measured a"
+                        + " practice.");
         var coverage = root.putObject("coverage")
                 .put("scope", "RETAINED_REVIEW_JOBS_ABOUT_DEVELOPER")
                 .put("lookbackDays", LOOKBACK_DAYS)
@@ -167,6 +168,16 @@ public class ReviewAttemptsContentSource implements ContentSource {
                         .map(job -> new ReviewAssignmentQuery.RetainedRun(
                                 job.reviewId(), job.id(), job.input().assignments()))
                         .toList());
+        var candidatesForReader = runs.values().stream()
+                .flatMap(List::stream)
+                .filter(entry -> entry.people().contains(developerId))
+                .map(ReviewAssignmentQuery.Retained::item)
+                .filter(documents::owns)
+                .map(ItemRef::sourceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        var live = documents.live(workspaceId, developerId, candidatesForReader);
         Map<ItemRef, Boolean> permitted = new HashMap<>();
         coverage.put("listingComplete", candidates.size() <= 200);
         var rows = root.putArray("attempts");
@@ -190,6 +201,9 @@ public class ReviewAttemptsContentSource implements ContentSource {
                             || (entry.item().kind().equals(selection.get().kind())
                                     && Long.valueOf(selection.get().sourceId())
                                             .equals(entry.item().sourceId())))
+                    .filter(entry -> !documents.owns(entry.item())
+                            || (entry.item().sourceId() != null
+                                    && live.contains(entry.item().sourceId())))
                     .filter(entry -> permitted.computeIfAbsent(entry.item(), this::permitsConversation))
                     .findFirst();
             if (pinned.isEmpty()) continue;
@@ -221,8 +235,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
         if (!attributionComplete)
             coverage.put(
                     "attributionNote",
-                    "Some retained runs in this workspace no longer show whose work they reviewed, so they are left out;"
-                            + " this list may be missing runs about the developer.");
+                    "Some retained runs in this workspace no longer show whose work they reviewed, so they are left"
+                            + " out; this list may be missing runs about the developer.");
         Map<Long, ItemLabel> named = listed.isEmpty()
                 ? Map.of()
                 : labels(workspaceId, listed.stream().map(Listed::item).toList(), sources, file);
@@ -247,24 +261,16 @@ public class ReviewAttemptsContentSource implements ContentSource {
      */
     private Map<Long, ItemLabel> labels(
             long workspaceId, List<ItemRef> listed, ConversationContextRequest.Sources sources, String file) {
-        Map<Long, ItemLabel> named = new HashMap<>(labels.modelLabels(workspaceId, listed));
+        var named = labels.modelLabels(workspaceId, listed);
         var reviewed = listed.stream()
                 .filter(item -> item.kind().equals(DOCUMENT))
                 .distinct()
                 .toList();
-        var live = documents.live(
-                workspaceId,
-                reviewed.stream()
-                        .filter(documents::owns)
-                        .map(ItemRef::sourceId)
-                        .filter(Objects::nonNull)
-                        .toList());
         for (var document : reviewed) {
             Long sourceId = document.sourceId();
             sources.documentItem(document.itemId(), file);
             if (!documents.owns(document)) continue;
-            if (sourceId != null && live.contains(sourceId)) sources.outlineDocument(sourceId, file);
-            else named.computeIfPresent(document.itemId(), (id, label) -> label.withoutTitle());
+            if (sourceId != null) sources.outlineDocument(sourceId, file);
         }
         return named;
     }

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Reads with the grant of one server. Only a job waits for a short limit inside a call. */
@@ -12,6 +14,9 @@ public interface OutlineContent {
      * Its absence does not prove a deletion.
      */
     Catalog catalog(Access access, CatalogMode mode);
+
+    /** The authenticated subject of this exact grant, only when Outline confirms its team. */
+    Optional<String> reader(Access access, Mode mode);
 
     Deletion collectionDeleted(Access access, String id, Mode mode);
 
@@ -40,7 +45,44 @@ public interface OutlineContent {
 
     sealed interface Catalog permits Entries, Failed {}
 
-    sealed interface Content permits Text, Absent, Failed {}
+    sealed interface Content permits Text, Absent, Failed, Listing, Document {}
+
+    record Listing(List<Document> documents) implements Content {}
+
+    record Document(
+            @Nullable String id,
+            @Nullable String collectionId,
+            @Nullable String parentDocumentId,
+            @Nullable String title,
+            @Nullable String url,
+            @Nullable String urlId,
+            @Nullable Instant createdAt,
+            @Nullable Instant updatedAt,
+            @Nullable Instant publishedAt,
+            @Nullable Instant archivedAt,
+            @Nullable Instant deletedAt,
+            @Nullable Author createdBy,
+            @Nullable Author updatedBy,
+            @Nullable List<String> collaboratorIds,
+            @Nullable BigDecimal revision,
+            @Nullable String text)
+            implements Content {
+        public @Nullable Long number() {
+            if (revision == null || revision.signum() < 0) return null;
+            try {
+                return revision.longValueExact();
+            } catch (ArithmeticException malformed) {
+                return null;
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "Document[redacted]";
+        }
+    }
+
+    record Author(@Nullable String id, @Nullable String name) {}
 
     record Entries(List<Entry> entries) implements Catalog {}
 

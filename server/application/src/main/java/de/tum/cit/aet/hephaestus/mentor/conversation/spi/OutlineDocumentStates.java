@@ -19,6 +19,6 @@ public interface OutlineDocumentStates {
     /** Only the rows of this Outline connection, including tombstones. */
     Collection<Long> stored(WorkspaceConnectionRef source);
 
-    /** The ids among these that name a document of the workspace that is not tombstoned or gone. A plain read. */
-    Set<Long> live(long workspaceId, Collection<Long> documentIds);
+    /** The ids among these that name a document of the workspace that the reader can still open. A plain read. */
+    Set<Long> live(long workspaceId, long readerAccountId, Collection<Long> documentIds);
 }

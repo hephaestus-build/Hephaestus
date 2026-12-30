@@ -50,10 +50,10 @@ class DocumentBasisTest {
         var indexed = Map.of(42L, new ItemIndexService.IndexedItem(original, false, 22L));
         when(items.findAllIndexed(7L, List.of(42L))).thenReturn(indexed);
         when(items.findAllIndexed(7L, Set.of(42L))).thenReturn(indexed);
-        assertThat(basis.lostSource(7L, id)).isFalse();
+        assertThat(basis.lostSource(7L, 8L, id)).isFalse();
         store.erase(source);
         assertThat(store.read(replacement)).isPresent();
-        assertThat(basis.lostSource(7L, id)).isTrue();
+        assertThat(basis.lostSource(7L, 8L, id)).isTrue();
         assertThat(basis.bindSources(
                         7L,
                         UUID.randomUUID(),

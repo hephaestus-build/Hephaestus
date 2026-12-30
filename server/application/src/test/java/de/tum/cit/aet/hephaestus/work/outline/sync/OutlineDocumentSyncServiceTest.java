@@ -172,7 +172,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 properties,
                 mirrorWriter,
                 retention,
-                mock(OutlineDocumentEventRecorder.class));
+                mock(OutlineDocumentEventRecorder.class),
+                mock(OutlineReaderSync.class));
     }
 
     private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {
@@ -326,7 +327,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         OutlineDocument unlisted = mirrored(unlistedCopy());
         inMirror(listed, unlisted);
         String document = """
-            {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}\
+            {"id":"doc-%d","title":"Design","collectionId":"col-1","publishedAt":"2026-01-01T00:00:00Z","updatedAt":"2026-02-01T00:00:00.000Z"}\
             """;
         String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
         AtomicInteger pages = new AtomicInteger();
@@ -1847,7 +1848,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
                 .thenReturn(List.of());
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
-                .thenReturn(List.of(meta("doc-b", T1)));
+                .thenReturn(List.of(meta("doc-b", T1).collectionId(COLLECTION_ID_B)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-b")).thenReturn("# b body");
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
