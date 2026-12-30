@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SessionRecord {
-    enum State implements Lifecycle<State> {
+    public enum State implements Lifecycle<State> {
         OPEN,
         CLOSED;
 

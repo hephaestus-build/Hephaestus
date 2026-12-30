@@ -47,6 +47,8 @@ class MentorProfilesTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
+    private final MentorProfileRemovalAdapter removed =
+            new MentorProfileRemovalAdapter(goals, preferences, notes, mock(ExportSources.class), owners, journal);
     private final MentorProfiles profiles = new MentorProfiles(
             goals,
             preferences,
@@ -54,7 +56,7 @@ class MentorProfilesTest {
             mock(ExportSources.class),
             owners,
             removals,
-            journal,
+            removed,
             mock(PersonDataErasureAudit.class),
             Clock.systemUTC());
 
@@ -122,7 +124,7 @@ class MentorProfilesTest {
         var restored = new LearningGoal(
                 first, 7, LearningGoal.StartedBy.PERSON, "Review faster", LearningGoal.State.ACTIVE, Instant.EPOCH);
         stored.addFirst(restored);
-        profiles.removeAgain(7, Set.of(first));
+        removed.deleteAgain(7, Set.of(first));
         verify(goals).deleteAll(List.of(restored));
         assertThat(second.getId()).isNotEqualTo(first);
     }
@@ -176,9 +178,9 @@ class MentorProfilesTest {
         when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7))
                 .thenReturn(List.of(forgotten, kept))
                 .thenReturn(List.of(kept));
-        profiles.removeAgain(7, Set.of(forgotten.getId()));
+        removed.deleteAgain(7, Set.of(forgotten.getId()));
         verify(goals).deleteAll(List.of(forgotten));
-        profiles.removeAgain(7, Set.of(forgotten.getId()));
+        removed.deleteAgain(7, Set.of(forgotten.getId()));
         verify(goals).deleteAll(List.of());
         verify(goals, never()).saveAndFlush(any());
     }

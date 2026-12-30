@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetTool;
 import java.time.Clock;
 import java.time.Instant;
@@ -70,6 +71,29 @@ class ToolDisconnectsTest {
         assertThat(bodies.getLast().required("at").asString()).isEqualTo(at.toString());
         assertThat(bodies.getLast().required("body"))
                 .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
+    }
+
+    @Test
+    void shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), eq(1L), any(), any(), any()))
+                .thenAnswer(call -> {
+                    told.add(call.getArgument(2) + " " + call.getArgument(5) + " "
+                            + call.<JsonNode>getArgument(7).required("body"));
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        var from = Instant.parse("2026-01-01T00:00:00Z");
+        var to = disconnects.forgetLooks(11, from);
+        assertThat(to).isAfter(at);
+        disconnects.forgetLooks(11, from, to);
+        events.forEach(event -> disconnects.forget((ForgetLooks) event));
+        String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
+        assertThat(told)
+                .hasSize(4)
+                .containsOnly("session:mentor:11/7 PERSONAL" + body, "session:work:4 OPERATIONAL" + body);
     }
 
     @Test

@@ -42,9 +42,8 @@ E2E_LIVE_USERNAME=e2e E2E_GITHUB_WORKSPACE=github-workspace \
 
 Set `E2E_MUTATE_LIVE_INTEGRATIONS=true` as well to run the provider-sync mutation test.
 
-`conversation.spec.ts` drives the Hephaestus page with no model: the packaged-server suite has no workflow runtime,
-so a question stays queued. The CI proof that a seeded member's question, in the app
-or in Slack, gets its answer is the k3d turn drill, not this suite
+`conversation.spec.ts` drives the Hephaestus page against a runtime with a stand-in model, which `scripts/e2e-runtime.ts`
+starts. The stand-in answers one question and leaves each other one in progress
 ([End-to-end testing](../../docs/contributor/e2e-testing.mdx#conversation-turns)).
 `conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server that is connected to a
 workflow runtime ([Local development](../../docs/contributor/local-development.mdx#port-map)). It is skipped unless

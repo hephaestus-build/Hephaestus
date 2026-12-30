@@ -141,9 +141,10 @@ class CascadeTableTest extends BaseUnitTest {
     private static final List<String> PARTIAL_DROPPED =
             List.of("mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
 
-    /** The agent runtime of the conversations is not in this version, and the earlier one is gone. */
-    private static final String NO_RUNNING_TURN = "No turn runs in this version. The change that runs turns again"
-            + " decides this cell with its own fence and test.";
+    /** The turns run in the runtime, which holds no right to read: the server decides at each call. */
+    private static final String READS_AT_THE_CALL = "A turn that runs goes on. Each call that reads work or results"
+            + " checks the access of the person again, and an answer that comes after the narrowing is dropped"
+            + " (AdmittedSourceOperationsTest).";
 
     private static final String NO_SANDBOX =
             "No server runs a sandbox. A row that an earlier version left goes with the" + " person's erasure.";
@@ -237,7 +238,8 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE
                                     + "shouldStoreNoConversationOrQuestionOfADeveloperWhoseErasureCameAfterTheAdmission"),
                     ""),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.ANSWERING_TURN, Action.KEEP, List.of(), NO_RUNNING_TURN),
+            new Cell(
+                    CascadeCause.NARROWING, CascadeDependent.ANSWERING_TURN, Action.KEEP, List.of(), READS_AT_THE_CALL),
             // PARTIAL_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,
@@ -377,6 +379,44 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(SANDBOX_ERASURE + "shouldEraseTheRowsOfAnEarlierReleaseAndKeepOtherWorkspacesAndReviews"),
                     ""),
             new Cell(CascadeCause.NARROWING, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
+            // SESSION_STORE
+            new Cell(
+                    CascadeCause.REMOVAL,
+                    CascadeDependent.SESSION_STORE,
+                    Action.DELETE,
+                    List.of(
+                            "mentor.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentor.integrations.slack.conversation.MentorSlackTest"
+                                    + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
+                    "The session removes the message with each answer and note that rests on it"
+                            + " (runtime/test/session-door.ts)."),
+            new Cell(
+                    CascadeCause.SOURCE_ERASURE,
+                    CascadeDependent.SESSION_STORE,
+                    Action.DELETE,
+                    List.of(
+                            "mentor.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
+                            "mentor.runtime.ToolDisconnectsTest"
+                                    + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
+                    "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
+                            + " it wrote after a look at that time. The notes of a work session stay after its"
+                            + " repository or document is removed, until the workspace is purged: a gap."),
+            new Cell(
+                    CascadeCause.ERASURE,
+                    CascadeDependent.SESSION_STORE,
+                    Action.DELETE,
+                    List.of(
+                            "mentor.runtime.MentorHistoryTest"
+                                    + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
+                            "mentor.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
+                    "The transaction that removes the rows stores the command to the runtime. The server repeats it"
+                            + " until the runtime confirms."),
+            new Cell(
+                    CascadeCause.NARROWING,
+                    CascadeDependent.SESSION_STORE,
+                    Action.KEEP,
+                    List.of(),
+                    "A narrowing changes no stored note. Each call for work or results checks access again."),
             // MODEL_PROVIDER_COPY
             new Cell(CascadeCause.REMOVAL, CascadeDependent.MODEL_PROVIDER_COPY, Action.KEEP, List.of(), PROVIDER),
             new Cell(
@@ -476,6 +516,7 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL Mentor profile", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.
@@ -487,7 +528,7 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Temporary review capture and context copies", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
-                    "Server-local repository mirrors, checkout caches and attempt folders",
+                    "Server-local repository mirrors, checkout caches and temporary evidence copies",
                     EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
                     "Research datasets outside the instance database, held by the research team at `[location]`",
@@ -503,7 +544,8 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("Container logs and support bundles", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL and filesystem backups", EnumSet.of(CascadeDependent.BACKUP)),
             Map.entry("S3 privacy journal objects", EnumSet.noneOf(CascadeDependent.class)),
-            Map.entry("Conversation sandboxes of an earlier release", EnumSet.of(CascadeDependent.SANDBOX)));
+            Map.entry("Conversation sandboxes of an earlier release", EnumSet.of(CascadeDependent.SANDBOX)),
+            Map.entry("Durable sessions", EnumSet.of(CascadeDependent.SESSION_STORE)));
 
     /**
      * The rows of the person-data map's main table whose copies are the stores that they name, keyed by the row's name.
@@ -513,7 +555,6 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> STORE_ROWS = Set.of(
             "Calibration sessions",
             "PostgreSQL GitHub App installations",
-            "PostgreSQL Mentor profile",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
             "PostgreSQL own changes to a Mentoring Plan",

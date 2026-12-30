@@ -67,6 +67,34 @@ const fail = (journal: Journal, turn: Turn) => {
 	assert.ok(now);
 	journal.again(now, "No decision");
 };
+await test("a claimed account is the person, and an erasure that arrived first wins", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
+		journal.memory.write({ id, text: id, sources: [], about, readers, by }, null);
+	note("both", ["tool:80", "8"]);
+	note("own", ["9"], "tool:80", { people: ["tool:80", "9"] });
+	const claim = (subject: string, now: string) =>
+		journal.apply(
+			{
+				at: "2026-12-30T00:00:00Z",
+				cause: { source: "event", id: subject, at: "2026-12-30T00:00:00Z" },
+				body: { kind: "rename", subject, now },
+			},
+			subject,
+		);
+	claim("tool:80", "8");
+	assert.deepEqual(
+		journal.memory.current().map(({ about, by, readers }) => [about, by, readers]),
+		[
+			[["8"], "session", item],
+			[["9"], "8", { people: ["8", "9"] }],
+		],
+	);
+	assert.equal(journal.forget("8").notes, 2);
+	note("late", ["tool:81"]);
+	claim("tool:81", "8");
+	assert.deepEqual(journal.memory.current(), []);
+});
 await test("a turn that never decides ends after three tries and gives back what it holds", () => {
 	const journal = new Journal(store(), "mentor:17/7", standing);
 	wake(journal);

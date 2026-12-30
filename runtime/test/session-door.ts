@@ -8,7 +8,7 @@ import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
-	members: ["7", "8", "9"],
+	members: ["5", "6", "7", "8", "9"],
 	admins: [],
 	places: {},
 	items: {},
@@ -228,6 +228,35 @@ const count = async (n: number, conversation = side) =>
 }
 console.log("ok the web app");
 
+// A person stops an answer while the model still writes. Their next question does not wait for it.
+{
+	const never = Promise.withResolvers<undefined>();
+	world.thinks = never.promise;
+	const [slow, next] = [randomUUID(), randomUUID()];
+	const ask = async (id: string, text: string) =>
+		accepted(world.post(maya, "event", id, said(id, text, { conversation: "stopped" }), "7"));
+	await accepted(input("stopped", { kind: "conversation", id: "stopped", op: "open" }));
+	const before = world.asked;
+	await ask(slow, "A slow question");
+	const turnOf = async (id: string) =>
+		z
+			.object({ turn: z.object({ id: z.uuid(), status: z.string() }) })
+			.parse(await timeline("submission", { id })).turn;
+	await world.until("the model has the slow question", async () => world.asked > before);
+	world.thinks = Promise.resolve();
+	const { id: turn } = await turnOf(slow);
+	await accepted(input("stop", { kind: "stop", conversation: "stopped", turn }));
+	await ask(next, "The next question");
+	await world.until("the next answer", async () => {
+		const answered = await turnOf(next);
+		return answered.status === "DONE";
+	});
+	const stopped = await turnOf(slow);
+	assert.equal(stopped.status, "STOPPED");
+	never.resolve(undefined);
+}
+console.log("ok a stopped answer holds up nothing");
+
 // A direct message of a tool. The answer leaves through Java, and its receipt comes later.
 {
 	const surface = { kind: "tool", connection: "T", channel: "D" };
@@ -297,6 +326,103 @@ console.log("ok the web app");
 }
 console.log("ok a direct message, a closed history and erasure");
 
+// An answer in a direct message of a tool knows only what was said there. That tool keeps every
+// message, so nothing of the app gets into it. The app knows what was said in both.
+{
+	const noor = world.mentor("6");
+	const surface = { kind: "tool", connection: "T", channel: "D6" };
+	const write = async (nativeId: string, text: string, more: object = {}) =>
+		world.post(
+			noor,
+			"event",
+			nativeId,
+			{ ...said(nativeId, text, more, "6"), to: noor, cause: cause(nativeId, "6") },
+			"6",
+		);
+	const replies = async (n: number) =>
+		world.until(`${String(n)} answers to Noor`, async () => {
+			const all = await world.answers("6");
+			return all.length === n;
+		});
+	const { script } = world;
+	const wanted = {
+		"In the app": [
+			{
+				name: "note",
+				arguments: { id: "n", text: "Noor fears the audit", about: [], sources: [] },
+			},
+		],
+		"In the tool": [
+			{ name: "history", arguments: { request: '{"op":"search","query":"app"}' } },
+			{ name: "practices", arguments: {} },
+			{ name: "look", arguments: { about: "item:pr1" } },
+			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
+			{ name: "profile", arguments: { change: "{}" } },
+		],
+	};
+	const told: string[][] = [];
+	world.script = (view, owner) => {
+		const calls = Object.entries(wanted).find(([asked]) => asked === view.asked)?.[1] ?? [];
+		if (view.asked === "In the tool") {
+			told.push(view.results);
+		}
+		return calls[view.results.length] ?? script(view, owner);
+	};
+	await accepted(write("noor-1", "In the app"));
+	await replies(1);
+	const before = world.prompts.length;
+	await accepted(write("ts-6", "In the tool", { surface }));
+	await replies(2);
+	const direct = world.prompts.slice(before).map(({ raw }) => raw);
+	assert.equal(direct.length, 6);
+	for (const raw of direct) {
+		assert.match(raw, /"name":"practices","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read)","description"/u);
+		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
+	}
+	const [found, practices, ...refusals] = told.at(-1) ?? [];
+	assert.match(found ?? "", /"matches":\[\]/u);
+	assert.match(practices ?? "", /Payments uses these practices:\n- p1: Errors are handled/u);
+	assert.equal(refusals.length, 3);
+	for (const refusal of refusals) {
+		assert.match(refusal, /not available/u);
+	}
+	// The app reads what was said in the tool, once.
+	await accepted(write("noor-2", "And in the app again"));
+	await replies(3);
+	const both = world.prompts.at(-1)?.raw ?? "";
+	assert.match(both, /Goal of/u);
+	assert.match(both, /the audit/u);
+	assert.equal(both.split("You said: In the tool").length, 2);
+	await accepted(write("noor-3", "Once more"));
+	await replies(4);
+	assert.equal(world.prompts.at(-1)?.raw.split("You said: In the tool").length, 2);
+	// A second direct message goes on where the first ended, still without the app.
+	await accepted(write("ts-7", "Again in the tool", { surface }));
+	await replies(5);
+	const second = world.prompts.at(-1)?.raw ?? "";
+	assert.match(second, /In the tool/u);
+	assert.doesNotMatch(second, /In the app|in the app again|Once more|the audit|Goal of/u);
+	// Its deletion in the tool takes back every answer that could have read it.
+	await accepted(
+		world.post(
+			noor,
+			"event",
+			"delete",
+			{
+				to: noor,
+				at,
+				cause: cause("delete", "6"),
+				body: { kind: "edited", surface, nativeId: "ts-6", revision: "2", text: null },
+			},
+			"6",
+		),
+	);
+	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
+	world.script = script;
+}
+console.log("ok a direct message knows only what was said there");
+
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.
 {
@@ -356,6 +482,86 @@ console.log("ok a direct message, a closed history and erasure");
 	await answered(5);
 }
 console.log("ok a tool that is disconnected");
+
+// A source ended that a tool can have shown, such as a channel. Nothing says which answer copied it.
+{
+	const amir = world.mentor("5");
+	const { script } = world;
+	world.script = (view, owner) => {
+		if (view.asked !== "Look at pr1") {
+			return script(view, owner);
+		}
+		const [first, second] = [
+			{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+			{
+				name: "note",
+				arguments: { text: "Copied into a note", about: [], sources: [] },
+			},
+		];
+		return [first, second][view.results.length] ?? script(view, owner);
+	};
+	const ask = async (id: string, text: string) =>
+		world.post(
+			amir,
+			"event",
+			id,
+			{ ...said(id, text, {}, "5"), to: amir, cause: cause(id, "5") },
+			"5",
+		);
+	const texts = async () =>
+		z
+			.object({ content: z.array(z.object({ text: z.string() })) })
+			.parse(await world.inspect(amir, { op: "entries", conversation: "main", size: 20 }, "5"))
+			.content.map((one) => one.text)
+			.toReversed();
+	const notes = async () =>
+		z
+			.array(z.object({ text: z.string() }))
+			.parse(await world.inspect(amir, { op: "notes", after: 0 }, "5"))
+			.map((one) => one.text);
+	const questions = ["Before the look", "Look at pr1", "After the look"];
+	for (const [n, text] of questions.entries()) {
+		await accepted(ask(`look-${String(n)}`, text));
+		await world.until(`answer ${String(n)}`, async () => {
+			const all = await texts();
+			return all.length === 2 * n + 2;
+		});
+	}
+	assert.deepEqual(await notes(), ["Copied into a note"]);
+	const uncopy = async (key: string, from: string, to: string, person?: string) =>
+		world.post(
+			amir,
+			"event",
+			key,
+			{ to: amir, at: to, cause: cause(key, "5"), body: { kind: "uncopy", from, to } },
+			person,
+		);
+	assert.deepEqual(await uncopy("mine", at, at, "5"), denied);
+	const before = await texts();
+	await accepted(uncopy("earlier", at, "2026-01-02T00:00:00Z"));
+	assert.deepEqual(await texts(), before);
+	const now = new Date().toISOString();
+	const first = await uncopy("channel", at, now);
+	assert.ok(first.ok);
+	assert.deepEqual(await uncopy("channel", at, now), first);
+	const kept = ["Before the look", "You said: Before the look", "Look at pr1", "After the look"];
+	assert.deepEqual(await texts(), kept);
+	assert.deepEqual(await notes(), []);
+	const stored = world.stored();
+	assert.ok(!stored.includes("Copied into a note"));
+	assert.ok(!stored.includes("You said: Look at pr1"));
+	// The conversation goes on, in a transcript that has not looked.
+	await accepted(ask("look-3", "And now?"));
+	await world.until("the next answer", async () => {
+		const all = await texts();
+		return all.length === 6;
+	});
+	assert.ok(!(world.prompts.at(-1)?.raw ?? "").includes("You said: After the look"));
+	await accepted(uncopy("again", at, new Date().toISOString()));
+	assert.deepEqual(await texts(), [...kept, "And now?", "You said: And now?"]);
+	world.script = script;
+}
+console.log("ok a source that a tool showed");
 
 // The conversion of an old conversation. A question that it answered is not asked again.
 {

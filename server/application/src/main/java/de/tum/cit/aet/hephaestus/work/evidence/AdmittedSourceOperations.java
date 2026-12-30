@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
@@ -51,7 +50,6 @@ class AdmittedSourceOperations implements SourceOperations {
     private final List<ItemSourceAccess> permissions;
     private final ClasspathSourceCatalogRegistry catalog;
     private final Members members;
-    private final ItemReaders readers;
     private final Clock clock;
 
     @Override
@@ -206,11 +204,9 @@ class AdmittedSourceOperations implements SourceOperations {
             var declared = connections.tools().get(manifest.get().kind().path());
             if (declared == null || !declared.turnedOn()) return Optional.empty();
         }
-        boolean mentor = access.ownerKind().equals("mentor");
-        if (mentor
-                && !readers.hiddenFromContributions(access.workspaceId(), List.of(id))
-                        .isEmpty()) return Optional.empty();
-        var purpose = mentor ? SourceUsePurpose.CONVERSATIONAL_MENTORING : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        var purpose = access.ownerKind().equals("mentor")
+                ? SourceUsePurpose.CONVERSATIONAL_MENTORING
+                : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
         if (descriptor.isEmpty()) return Optional.empty();
         var operation =

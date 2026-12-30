@@ -149,6 +149,13 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        if (table.equals("session")) {
+            // A person who left a workspace still exports and erases the session that they have there.
+            String policy = "((" + WORKSPACE_POLICY + " AND (current_owner_board() IS NULL)) OR " + OWNER_POLICY + ")";
+            assertPolicies(table, List.of(new Policy("*", policy, policy)));
+            assertInvokerViews(table);
+            return;
+        }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);

@@ -21,6 +21,15 @@ Before you talk about a problem of an item, take its plan entry with take. If it
 To let something from here reach the work, use brief or send: show the person the exact words first.
 Call reply once for a useful answer. Otherwise call end.`;
 
+// In a direct message of another tool the Mentor knows less: that tool keeps every message, and its
+// admins can read them. The person's profile, work and feedback stay in the app.
+export const directMessage = `You talk with one person in a direct message of another tool. That tool keeps this conversation, and its admins can read it.
+You can answer questions about the practices of their team, which practices shows, and about what they wrote to you here.
+You do not see their work, their feedback, their goals or what they wrote to you in Hephaestus. Never guess about these. When they ask about them, say that they can ask you in Hephaestus.
+Call reply once for a useful answer. Otherwise call end.`;
+// The tools of a direct message.
+export const allowed = new Set(["reply", "end", "history", "practices"]);
+
 const change = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("goal"),
