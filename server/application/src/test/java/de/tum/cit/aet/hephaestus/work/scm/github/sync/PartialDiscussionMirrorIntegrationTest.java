@@ -308,7 +308,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var scheduler = mock(SyncSchedulerProperties.class);
         lenient()
                 .when(scheduler.backfill())
-                .thenReturn(new SyncSchedulerProperties.BackfillProperties(true, 1, 100, 60));
+                .thenReturn(new SyncSchedulerProperties.BackfillProperties(true, 2, 100, 60));
         backfill = new GitHubHistoricalBackfillService(
                 targets,
                 context.getBean(BackfillStateProvider.class),
@@ -414,16 +414,20 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private PullRequest openedPullRequest() {
+        return openedPullRequest(NUMBER);
+    }
+
+    private PullRequest openedPullRequest(int number) {
         var repository = context.getBean(RepositoryRepository.class)
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow();
         var pull = new PullRequest();
         pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNativeId(base);
-        pull.setNumber(NUMBER);
+        pull.setNativeId(base + number - NUMBER);
+        pull.setNumber(number);
         pull.setTitle("Work");
-        pull.setHtmlUrl("https://example.com/repo/pull/42");
+        pull.setHtmlUrl("https://example.com/repo/pull/" + number);
         pull.setState(Issue.State.OPEN);
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
@@ -1010,6 +1014,49 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertRepaired();
     }
 
+    @Test
+    void shouldAdvancePastAWarningAndReadTheLowerNumberInTheNextBatch() {
+        seedCompletedHistory();
+        var higher = openedPullRequest(NUMBER + 1);
+        pullRequests.recordDiscussionRead(higher.getId(), false);
+        var reviews = reviewRequest();
+        var unavailable = mock(ClientGraphQlResponse.class);
+        var higherRequest = mock(RequestSpec.class);
+        when(reviews.variable("number", NUMBER + 1)).thenReturn(higherRequest);
+        when(higherRequest.variable(anyString(), any())).thenReturn(higherRequest);
+        when(higherRequest.execute()).thenReturn(Mono.just(unavailable));
+        var response = reviewPage();
+        when(reviews.execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        stubTheConversation(Mono.just(conversationPage(base + 200, false)));
+
+        runScheduledBatch();
+
+        assertThat(storedTarget().pullRequestBackfillCheckpoint()).isEqualTo(NUMBER);
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        runStoredBatch();
+
+        assertRepaired();
+        assertThat(pullRequests.findById(higher.getId()).orElseThrow().getDiscussionReadWhole())
+                .isFalse();
+        verify(higherRequest).execute();
+    }
+
+    @Test
+    void shouldKeepTheCheckpointWhenTheDiscussionHitsARateLimit() {
+        seedCompletedHistory();
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubThreadPagerHittingACriticalRateLimit();
+
+        runScheduledBatch(0);
+
+        assertThat(critical.get()).isTrue();
+        assertThat(storedTarget().pullRequestBackfillCheckpoint()).isEqualTo(NUMBER);
+        assertThat(storedTarget().isBackfillComplete()).isFalse();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+    }
+
     private void seedCompletedHistory() {
         pullRequests.recordDiscussionRead(openedPullRequest().getId(), false);
         var monitor = monitors.findById(monitorId).orElseThrow();
@@ -1024,12 +1071,16 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void runScheduledBatch() {
+        runScheduledBatch(1);
+    }
+
+    private void runScheduledBatch(int processed) {
         var session = mock(SyncTargetProvider.SyncSession.class);
         when(session.scopeId()).thenReturn(workspaceId);
         var target = storedTarget();
         when(session.syncTargets()).thenReturn(List.of(target));
         when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
-        assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isOne();
+        assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 
     private SyncTargetProvider.SyncTarget storedTarget() {

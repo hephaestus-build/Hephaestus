@@ -560,7 +560,7 @@ public class GitHubHistoricalBackfillService {
         }
 
         boolean issuesComplete = !issueResult.hasMore() || target.isIssueBackfillComplete();
-        int totalPRsSynced = 0;
+        int pullRequestsProcessed = 0;
         boolean pullRequestsComplete = target.isPullRequestBackfillComplete();
         if (repairing || target.isBackfillComplete()) {
             int checkpoint =
@@ -571,26 +571,27 @@ public class GitHubHistoricalBackfillService {
                 saveDiscussionProgress(grant, target, partial.getFirst().getNumber(), 0);
             }
             for (var pull : partial) {
-                if (totalPRsSynced == batchSize || !canReadDiscussion(scopeId)) break;
+                if (pullRequestsProcessed == batchSize || !canReadDiscussion(scopeId)) break;
                 var status = readDiscussion(scopeId, pull);
+                if (Thread.currentThread().isInterrupted() || status == SyncResult.Status.ABORTED_RATE_LIMIT) break;
                 if (status == SyncResult.Status.COMPLETED) {
                     sourceWrites.write(grant, () -> {
                         pullRequestRepository.recordDiscussionRead(pull.getId(), true);
                         return null;
                     });
-                } else if (status == SyncResult.Status.ABORTED_ERROR) {
+                } else {
                     log.warn(
-                            "GitHub refused a pull request during history repair: workspaceId={}, repositoryId={}, number={}",
+                            "GitHub discussion still partial after history repair: status={}, workspaceId={}, repositoryId={}, number={}",
+                            status,
                             scopeId,
                             repositoryId,
                             pull.getNumber());
-                } else {
-                    break;
                 }
-                totalPRsSynced++;
+                pullRequestsProcessed++;
+                if (status == SyncResult.Status.COMPLETED_WITH_WARNINGS) break;
             }
-            int next = totalPRsSynced < partial.size()
-                    ? partial.get(totalPRsSynced).getNumber()
+            int next = pullRequestsProcessed < partial.size()
+                    ? partial.get(pullRequestsProcessed).getNumber()
                     : 0;
             saveDiscussionProgress(grant, target, next, repairing ? checkpoint : 0);
             pullRequestsComplete = next == 0;
@@ -606,12 +607,12 @@ public class GitHubHistoricalBackfillService {
                     target.pullRequestSyncCursor(),
                     batchSize,
                     observer);
-            totalPRsSynced = result.itemsSynced();
+            pullRequestsProcessed = result.itemsSynced();
             if (!result.hasMore()) {
                 int next = nextDiscussion(repositoryId);
                 saveDiscussionProgress(grant, target, next, result.maxNumber());
                 pullRequestsComplete = next == 0;
-            } else if (totalPRsSynced > 0) {
+            } else if (pullRequestsProcessed > 0) {
                 backfillStateProvider.updatePullRequestBackfillState(
                         syncTargetId,
                         isPullRequestFirstBatch ? result.maxNumber() : null,
@@ -629,30 +630,15 @@ public class GitHubHistoricalBackfillService {
             }
         }
 
-        if (issuesComplete && pullRequestsComplete) {
-            log.info(
-                    "Backfill complete: repo={}, totalIssues={}, totalPullRequests={}",
-                    safeRepoName,
-                    totalIssuesSynced,
-                    totalPRsSynced);
-        } else {
-            // Log progress (sync goes newest to oldest by CREATED_AT DESC)
-            String issueProgress = issueResult.itemsSynced() > 0
-                    ? String.format("issues=#%d..#%d", issueResult.minNumber(), issueResult.maxNumber())
-                    : "issues=0";
-            String prProgress = prResult.itemsSynced() > 0
-                    ? String.format("pullRequests=#%d..#%d", prResult.minNumber(), prResult.maxNumber())
-                    : "pullRequests=0";
-            log.info(
-                    "Backfill batch: repo={}, {}, {}, issuesComplete={}, pullRequestsComplete={}",
-                    safeRepoName,
-                    issueProgress,
-                    prProgress,
-                    issuesComplete,
-                    pullRequestsComplete);
-        }
+        log.info(
+                "Backfill batch: repo={}, issues={}, pullRequestsProcessed={}, issuesComplete={}, pullRequestsComplete={}",
+                safeRepoName,
+                totalIssuesSynced,
+                pullRequestsProcessed,
+                issuesComplete,
+                pullRequestsComplete);
 
-        return totalIssuesSynced > 0 || totalPRsSynced > 0;
+        return totalIssuesSynced > 0 || pullRequestsProcessed > 0;
     }
 
     private int nextDiscussion(long repositoryId) {

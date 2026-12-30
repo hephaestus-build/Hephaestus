@@ -207,6 +207,9 @@ The pull request cursor holds `local:discussions` during this step. The checkpoi
 Each batch reads at most `backfill.batch-size` pull requests with their reviews, review threads and conversation comments.
 
 If GitHub reports that the pull request is missing or forbidden, backfill logs the refusal and continues.
+If a read ends with a warning, backfill logs the partial discussion, moves past it and ends the batch.
+In both cases the scan can finish with a partial discussion. Scheduled backfill checks it again after one day.
+A rate limit or an interrupt keeps the checkpoint on the same pull request.
 The [repair guide](../admin/activity-history-repair.mdx#run-the-repair) explains how to check these discussions.
 
 The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
