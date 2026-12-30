@@ -1066,4 +1066,65 @@ ALTER TABLE public.feedback_copy DROP COLUMN chat_earlier, DROP COLUMN chat_loca
 ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-6" author="hephaestus">
+        <comment>A problem can show what a complete search did not find. Keep the search on that problem. Other problems still need a citation.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_result_children(p_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE r public.result%ROWTYPE; n bigint; worst integer; expected varchar(16);
+BEGIN
+  SELECT * INTO r FROM public.result WHERE id=p_id FOR NO KEY UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT count(*),max(CASE severity WHEN 'CRITICAL' THEN 3 WHEN 'MAJOR' THEN 2
+                       WHEN 'MINOR' THEN 1 WHEN 'TRIVIAL' THEN 0 END)
+    INTO n,worst FROM public.problem WHERE result_id=p_id;
+  IF (r.outcome='NOT_MET') <> (n>0) THEN
+    RAISE EXCEPTION 'result % has invalid problem count',p_id USING ERRCODE='23514';
+  END IF;
+  IF r.evidence_version=1 AND EXISTS(SELECT 1 FROM public.problem
+       WHERE result_id=p_id AND (basis IS NULL OR (jsonb_array_length(citations)=0 AND NOT COALESCE(
+           basis->>'type' = 'state'
+           AND jsonb_typeof(basis->'search'->'lookedFor') = 'string'
+           AND btrim(basis->'search'->>'lookedFor') <> ''
+           AND jsonb_typeof(basis->'search'->'boundary') = 'string'
+           AND btrim(basis->'search'->>'boundary') <> ''
+           AND basis->'search'->>'hits' IS NULL, false)))) THEN
+    RAISE EXCEPTION 'result % has incomplete problem proof',p_id USING ERRCODE='23514';
+  END IF;
+  expected := CASE worst WHEN 3 THEN 'CRITICAL' WHEN 2 THEN 'MAJOR'
+                       WHEN 1 THEN 'MINOR' WHEN 0 THEN 'TRIVIAL' END;
+  IF r.severity IS DISTINCT FROM expected THEN
+    UPDATE public.result SET severity=expected WHERE id=p_id;
+  END IF;
+END $$;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_result_children(p_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE r public.result%ROWTYPE; n bigint; worst integer; expected varchar(16);
+BEGIN
+  SELECT * INTO r FROM public.result WHERE id=p_id FOR NO KEY UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT count(*),max(CASE severity WHEN 'CRITICAL' THEN 3 WHEN 'MAJOR' THEN 2
+                       WHEN 'MINOR' THEN 1 WHEN 'TRIVIAL' THEN 0 END)
+    INTO n,worst FROM public.problem WHERE result_id=p_id;
+  IF (r.outcome='NOT_MET') <> (n>0) THEN
+    RAISE EXCEPTION 'result % has invalid problem count',p_id USING ERRCODE='23514';
+  END IF;
+  IF r.evidence_version=1 AND EXISTS(SELECT 1 FROM public.problem
+       WHERE result_id=p_id AND (basis IS NULL OR jsonb_array_length(citations)=0)) THEN
+    RAISE EXCEPTION 'result % has incomplete problem proof',p_id USING ERRCODE='23514';
+  END IF;
+  expected := CASE worst WHEN 3 THEN 'CRITICAL' WHEN 2 THEN 'MAJOR'
+                       WHEN 1 THEN 'MINOR' WHEN 0 THEN 'TRIVIAL' END;
+  IF r.severity IS DISTINCT FROM expected THEN
+    UPDATE public.result SET severity=expected WHERE id=p_id;
+  END IF;
+END $$;
+]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
