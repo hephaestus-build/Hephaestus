@@ -76,8 +76,6 @@ class ScmItemReferences implements ItemReferenceSource.Local {
             var kind = new ItemKind(row.getKind());
             ProviderReference reference;
             if (kind.equals(ScmItemEvents.REPOSITORY)) reference = place;
-            else if (kind.equals(ScmItemEvents.FILE))
-                reference = page.file(provider, row.getId(), row.getTitle(), place);
             else
                 reference = page.work(
                         provider,

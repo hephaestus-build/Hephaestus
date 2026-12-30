@@ -827,8 +827,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
         private static final Map<String, String> CROSS_WORKSPACE_LISTS = Map.of(
                 "ConnectionService.findWorkspaceIdsWithConnection",
                 "finds the workspaces with a connection of one kind, for instance-wide scheduling",
-                "ReviewScanStoreService.active",
-                "the scan scheduler claims active scans across workspaces; each snapshot reads in its review's workspace",
                 "PracticeGroupStandingService.summarize",
                 "summarizes a standing snapshot that its caller read in one workspace, and reads nothing itself");
 

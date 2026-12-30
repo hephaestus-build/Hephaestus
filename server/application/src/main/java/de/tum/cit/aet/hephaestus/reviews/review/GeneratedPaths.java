@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.review.dto.GeneratedPathReviewDTO;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import org.springframework.util.AntPathMatcher;
 
 /** Repository-root, case-sensitive Ant globs; never filesystem-dependent or provider-dependent. */
@@ -38,16 +36,6 @@ public final class GeneratedPaths {
                 .distinct()
                 .sorted()
                 .toList();
-    }
-
-    public static GeneratedPathReviewDTO review(List<String> patterns, Set<String> paths) {
-        var normalized = normalize(patterns);
-        var excluded = paths.stream()
-                .filter(path -> matches(normalized, path))
-                .sorted()
-                .toList();
-        boolean withheld = !paths.isEmpty() && excluded.size() == paths.size();
-        return new GeneratedPathReviewDTO(normalized, excluded, withheld, withheld ? "ALL_PATHS_GENERATED" : null);
     }
 
     public static boolean matches(List<String> patterns, String path) {

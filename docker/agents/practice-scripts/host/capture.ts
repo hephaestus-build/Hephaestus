@@ -180,16 +180,7 @@ export async function openCapture(folder: string) {
 		partBytes: number,
 		by: Readonly<Record<string, string>>,
 	) {
-		const assigned =
-			kind === "scm.file" ? z.object({ path: z.string() }).parse(frozenItem).path : undefined;
-		const allowed = all.filter(
-			(entry) =>
-				available(entry.source) &&
-				(assigned === undefined ||
-					entry.source !== TREE_SOURCE ||
-					entry.derived === true ||
-					entry.path === assigned),
-		);
+		const allowed = all.filter((entry) => available(entry.source));
 
 		const observations = new Set<string>();
 		const equivalents = new Map<string, string[]>();
@@ -266,13 +257,10 @@ export async function openCapture(folder: string) {
 				!entry.stagedPath.startsWith("repos/reviewed/") &&
 				contextName(entry.path) === descriptor.file,
 		);
-		const witness =
-			assigned === undefined
-				? allowed.find(
-						(entry) => entry.derived !== true && contextName(entry.path).startsWith("snapshot/"),
-					)
-				: allowed.find((entry) => entry.source === TREE_SOURCE && entry.path === assigned);
-		// The tree source also carries item.json and its fields. Only the checkout contains repository files.
+		const witness = allowed.find(
+			(entry) => entry.derived !== true && contextName(entry.path).startsWith("snapshot/"),
+		);
+		// Only the checkout contains repository files.
 		const trees = allowed.filter(
 			(entry) =>
 				entry.source === TREE_SOURCE &&
@@ -428,8 +416,7 @@ export async function openCapture(folder: string) {
 						Number(contextName(right.path) === "commits.json"),
 			);
 		async function sectionsFor(wanted?: readonly Source[], signal?: AbortSignal) {
-			const selected =
-				wanted ?? sources.filter((source) => source !== TREE_SOURCE || kind === "scm.file");
+			const selected = wanted ?? sources.filter((source) => source !== TREE_SOURCE);
 			const result: Section[] = [];
 			for (const item of canonical) {
 				signal?.throwIfAborted();

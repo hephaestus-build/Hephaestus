@@ -93,7 +93,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -313,7 +312,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -327,7 +325,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     private double ended(String status, String reason) {
-        return meters.counter(PracticeMetrics.REVIEW_ENDED, "kind", "item", "status", status, "reason", reason)
+        return meters.counter(PracticeMetrics.REVIEW_ENDED, "status", status, "reason", reason)
                 .count();
     }
 
@@ -340,7 +338,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 scenario.item().getId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var version = new ItemVersion("closure-selection", null);
         var pinned = new ItemSnapshot(

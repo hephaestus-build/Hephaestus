@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -137,15 +136,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {
         List<SourceOperations.Section> result = new ArrayList<>();
         switch (current.detail()) {
-            case GitHubActivity.Tree tree ->
-                result.add(partial(
-                        "repository",
-                        List.of(entry(
-                                current,
-                                RepositoryTreeContentSource.KIND,
-                                "item/tree.json",
-                                mapper.writeValueAsString(tree),
-                                null))));
             case GitHubActivity.Decision review -> result.add(decisions(current, List.of(review)));
             case GitHubActivity.Ticket issue -> result.add(record(current, issue, null));
             case GitHubActivity.Pull pull -> {

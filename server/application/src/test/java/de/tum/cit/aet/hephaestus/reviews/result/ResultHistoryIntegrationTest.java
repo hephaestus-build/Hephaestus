@@ -687,7 +687,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 new ItemKind("slack.thread"),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                null,
                 null));
         var thread = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),

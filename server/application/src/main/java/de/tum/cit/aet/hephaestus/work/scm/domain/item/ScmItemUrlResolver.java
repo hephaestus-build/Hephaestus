@@ -49,7 +49,6 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
                     work.kind(),
                     match.getSourceId(),
                     match.getParentId(),
-                    null,
                     connection.connectionId(),
                     kind.name());
         }

@@ -76,10 +76,7 @@ class PracticeReadsMigrationTest {
                 .catalog()
                 .practices()
                 .forEach(entry -> shipped.put(entry.slug(), entry.definition()));
-        var example = shipped.entrySet().stream()
-                .filter(entry -> entry.getValue().definition().scan() != null)
-                .findFirst()
-                .orElseThrow();
+        var example = shipped.firstEntry();
         adoptShippedPractices(jdbc, shipped, example.getKey());
         var expect = resource("expect");
         // Give three released results different contexts. Only the fixture setup bypasses the version guard.

@@ -261,8 +261,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         long space = id(workspace);
         long account = accountId(reader);
         long connection = WorkspaceTestFixtures.sourceId(space);
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null, null), connection);
+        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null), connection);
         var work = new PullRequest();
         work.setNativeId(nativeIds.incrementAndGet());
         work.setProviderId(repo.getProviderId());
@@ -279,8 +278,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         work.setHeadRefOid(revision);
         work.observeHeadChecks("b".repeat(40), CheckState.SUCCESS, true);
         var stored = pulls.saveAndFlush(work);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId()));
         var page = references.page(space).onConnection(connection);
         var place = page.repository(repo.getProviderId(), id(repo), repo.getNameWithOwner(), repo.getHtmlUrl());
         var ref = (ProviderReference.Visible)

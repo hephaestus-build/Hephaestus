@@ -102,12 +102,10 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         list(monitor, Set.of(author.getNativeId()));
         long repo = Objects.requireNonNull(repository.getId());
-        var root =
-                index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null, null), connection);
+        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
         var pull = pull(author, repository, gitlab);
         if (!gitlab) inline(pull, author);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
         String work = Long.toString(item.itemId());
         var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");

@@ -43,7 +43,7 @@ public class ReviewEngines {
     }
 
     /**
-     * Records the build at the first real start, including the inventory of a scan, under the parent lock. A later start
+     * Records the build at the first real start under the parent lock. A later start
      * keeps it: {@link #check} ends an unfinished review that another build started. Feedback for an item goes before its seal.
      */
     void pin(Review review) {

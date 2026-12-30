@@ -42,11 +42,5 @@ reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Capture
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmGitTree
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmGitTree$Inventory
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess
 reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace

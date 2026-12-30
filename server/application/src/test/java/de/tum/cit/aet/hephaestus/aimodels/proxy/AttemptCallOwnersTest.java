@@ -51,7 +51,7 @@ class AttemptCallOwnersTest {
 
     @Test
     void shouldRefuseASourceWhoseWorkNothingLimits() {
-        var limits = each(AttemptCallLimits.class, CallSource.REVIEW);
+        var limits = each(AttemptCallLimits.class);
 
         assertThatThrownBy(() -> with(each(AttemptCallFence.class, CallSource.values()), limits))
                 .isInstanceOf(IllegalStateException.class)
@@ -72,7 +72,7 @@ class AttemptCallOwnersTest {
     }
 
     private static AttemptCallOwners withFences(List<AttemptCallFence> fences) {
-        return with(fences, each(AttemptCallLimits.class, CallSource.REVIEW, CallSource.MENTOR));
+        return with(fences, each(AttemptCallLimits.class, CallSource.MENTOR));
     }
 
     private static AttemptCallOwners with(List<AttemptCallFence> fences, List<AttemptCallLimits> limits) {

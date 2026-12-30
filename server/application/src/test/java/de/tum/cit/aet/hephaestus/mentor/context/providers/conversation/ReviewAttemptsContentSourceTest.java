@@ -59,8 +59,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     private final ReviewAttemptHistory jobs = mock(ReviewAttemptHistory.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
-    private static final ItemRef DOCUMENT =
-            new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null, 3L, "OUTLINE");
+    private static final ItemRef DOCUMENT = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, 3L, "OUTLINE");
     private final DocumentItemSource outline = mock(DocumentItemSource.class);
     private final ItemSourceAccess source = mock(ItemSourceAccess.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
@@ -187,7 +186,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldShowCouldNotCheckWithoutAnOutcomeWhenCaptureFails() {
-        var ref = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request"), 42L, null, null);
+        var ref = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request"), 42L, null);
         var run = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(run, ReviewJobStatus.FAILED);
         attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, ref, List.of(5L))));
@@ -351,14 +350,14 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheReviewedWorkAndThePullRequestOfAReview() {
-        var review = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request_review"), 43L, 9L, null);
+        var review = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("scm.pull_request_review"), 43L, 9L);
         var run = RuntimeReviewTestData.job();
         attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, review, List.of(5L))));
         listed(run);
         when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), review));
         when(items.findAll(1L, List.of(9L)))
-                .thenReturn(Map.of(9L, new ItemRef(1, 9, new ItemKind("scm.pull_request"), 42L, null, null)));
+                .thenReturn(Map.of(9L, new ItemRef(1, 9, new ItemKind("scm.pull_request"), 42L, null)));
         when(source.kinds()).thenReturn(Set.of(review.kind()));
         when(source.permits(review, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
         var named = new ArrayList<String>();
@@ -385,8 +384,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveTheTitleOfAReviewedDocumentAndNameItOnlyWhileItIsLive(boolean live) {
-        var document =
-                new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null, 3L, "OUTLINE");
+        var document = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, 3L, "OUTLINE");
         var reader = mock(DocumentItemSource.class);
         when(documents.owns(document)).thenReturn(true);
         var run = RuntimeReviewTestData.job();

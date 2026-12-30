@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -31,16 +30,5 @@ class ReviewJobEventListenerTest extends BaseUnitTest {
         verify(queue).enqueue(review, 2, List.of(assignment.id()));
         // The parent stays QUEUED until a worker claims its job.
         verify(reviews, never()).start(1, review.id());
-    }
-
-    @Test
-    void shouldLeaveScanEnumerationToItsDriver() {
-        var reviews = mock(ReviewService.class);
-        var queue = mock(ReviewQueue.class);
-        var assignments = mock(ReviewAssignmentQuery.class);
-        var review = RuntimeReviewTestData.review(ReviewKind.SCAN, RuntimeReviewTestData.assignment(null, null));
-        when(reviews.find(1, review.id())).thenReturn(Optional.of(review));
-        new ReviewJobEventListener(reviews, queue, assignments).onReviewRequested(new ReviewRequested(review.id(), 1));
-        verifyNoInteractions(queue, assignments);
     }
 }

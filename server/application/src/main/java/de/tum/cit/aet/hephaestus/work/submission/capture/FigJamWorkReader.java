@@ -104,12 +104,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                 .map(versions -> {
                     var row = versions.getFirst();
                     var item = new ItemRef(
-                            query.workspaceId(),
-                            row.itemId(),
-                            CapturedBoardDescriptor.BOARD,
-                            row.boardId(),
-                            null,
-                            null);
+                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId(), null);
                     var events = versions.stream()
                             .map(v -> submitted(v.capturedAt(), actor.get()))
                             .toList();

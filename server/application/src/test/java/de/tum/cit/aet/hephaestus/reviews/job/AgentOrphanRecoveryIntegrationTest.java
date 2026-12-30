@@ -804,8 +804,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             long itemId = job.getInput().itemId();
             jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
-                            + " SELECT review_id,workspace_id,?,?,status,level,method FROM review_practice"
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,method)"
+                            + " SELECT review_id,workspace_id,?,?,status,method FROM review_practice"
                             + " WHERE review_id=? AND workspace_id=? AND practice_id=?",
                     sibling.getId(),
                     sibling.getCurrentVersion().getId(),
@@ -813,14 +813,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     practice.getId());
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)"
-                            + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)"
+                            + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
                     job.getReviewId(),
                     workspace.getId(),
                     sibling.getId(),
                     itemId,
-                    itemId,
-                    workspace.getId(),
                     itemId,
                     workspace.getId(),
                     workspace.getId(),
@@ -1544,7 +1542,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
                     .itemKind(workItem.getKind().value())
-                    .itemPath(workItem.getPath())
                     .itemVersion("fixture:one")
                     .developerId(null)
                     .outcome(ResultOutcome.MET)
@@ -1692,22 +1689,20 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         String digest = requireNonNull(jdbc.queryForObject(
                 "SELECT review_model_digest(CAST(? AS jsonb))", String.class, objectMapper.writeValueAsString(slots)));
         jdbc.update(
-                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
-                        + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
+                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,method)"
+                        + " VALUES (?,?,?,?,'READY',CAST(? AS jsonb))",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
                 practice.getCurrentVersion().getId(),
                 objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
-                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
-                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,NULL)",
+                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail) VALUES"
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,NULL)",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
                 itemId,
-                itemId,
-                workspace.getId(),
                 itemId,
                 workspace.getId(),
                 itemVersion);

@@ -41,7 +41,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
-        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, null, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, 5L, "GITHUB");
         for (var access : List.of(
                 new SourceOperations.Access(2, 7, "review", "1", 1, "PERSONAL"),
                 new SourceOperations.Access(1, 0, "review", "1", 1, "PERSONAL"),
@@ -83,7 +83,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void splitsTheCapturedPatchAtFileBoundariesAndKeepsTheMergeBaseAndOriginalBytes() {
         var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
         String base = "a".repeat(40);
         String head = "b".repeat(40);
         String target = "c".repeat(40);

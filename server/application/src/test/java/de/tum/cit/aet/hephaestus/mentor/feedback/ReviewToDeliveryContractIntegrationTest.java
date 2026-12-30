@@ -1115,7 +1115,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 WHERE workspace_id = ? AND id = ?
                 """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS), workspace.getId(), monitor.getId());
         var parent = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 connection.getId());
         return claimPull(
                 scenario, repository, parent.itemId(), author, authorNativeId, provider, 17, alsoCopied, withCheckout);
@@ -1162,7 +1162,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
         var item = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId));
         var pullItem =
                 items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow();
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);

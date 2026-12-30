@@ -135,24 +135,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .isEqualTo(2);
     }
 
-    @Test
-    void shouldEndOnlyTheFileAssignmentsWhenScanSettlementFails() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
-        var service = settling(job, ReviewKind.SCAN);
-        when(assignments.hasSavedResults(job)).thenThrow(new IllegalStateException("unavailable"));
-        service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
-        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
-        verify(members)
-                .fail(
-                        eq(1L),
-                        eq(job.getInput().assignments().getFirst()),
-                        eq(job.getId()),
-                        eq(ReviewStopReason.EXECUTION_FAILED),
-                        any());
-        verifyNoInteractions(reviews);
-    }
-
     /** A full batch of jobs that cannot settle, all older than the healthy one, must not keep its review open. */
     @Test
     void shouldSettleAJobBehindABatchOfJobsThatCannotSettle() {
@@ -207,35 +189,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
         service.tick();
         verify(jobs, times(2)).findByIdAndWorkspaceIdForUpdate(broken.getFirst().getId(), 1);
-    }
-
-    @Test
-    void aCancelledUnstartedScanDoesNotClaimItsItemsWereReviewed() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
-        service(job, ReviewKind.SCAN).tick();
-        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
-        verifyNoInteractions(members, reviews);
-    }
-
-    @Test
-    void anActualFailedScanInvocationWithholdsItsReadyMembership() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-        job.setStartedAt(Instant.now());
-        job.setExecutionStartedAt(Instant.now());
-        var service = service(job, ReviewKind.SCAN);
-        var assignment = RuntimeReviewTestData.assignment(null, null);
-        service.tick();
-        verify(members)
-                .fail(
-                        1,
-                        assignment.id(),
-                        job.getId(),
-                        ReviewStopReason.EXECUTION_FAILED,
-                        "The execution ended without an admitted result (EXECUTION_FAILED).");
-        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
-        verifyNoInteractions(reviews);
     }
 
     /** A run that timed out before it measured anything owes its practices: they are carried, never lost. */

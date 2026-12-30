@@ -124,9 +124,9 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             }
 
             Path first = temporary.resolve("first-copy");
-            assertThat(snapshots.copyCheckout(KEY, head, tree, null, first)).isTrue();
+            assertThat(snapshots.copyCheckout(KEY, head, tree, first)).isTrue();
             Path second = temporary.resolve("second-copy");
-            assertThat(snapshots.copyCheckout(KEY, head, tree, null, second))
+            assertThat(snapshots.copyCheckout(KEY, head, tree, second))
                     .as("the second copy comes from the cache")
                     .isFalse();
 
@@ -149,7 +149,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             assertThat(retention.deleteUnretainedRepository(KEY, Duration.ofSeconds(1), () -> false))
                     .isTrue();
             prepare();
-            assertThat(snapshots.copyCheckout(KEY, head, tree, null, temporary.resolve("third-copy")))
+            assertThat(snapshots.copyCheckout(KEY, head, tree, temporary.resolve("third-copy")))
                     .as("the cache went with the mirror")
                     .isTrue();
         }
@@ -157,8 +157,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
 
     @Test
     void shouldNameAMissingMirrorSoThatTheCallerCanFetchItAgain() {
-        assertThatThrownBy(
-                        () -> snapshots.copyCheckout(KEY, "a".repeat(40), "b".repeat(40), null, temporary.resolve("c")))
+        assertThatThrownBy(() -> snapshots.copyCheckout(KEY, "a".repeat(40), "b".repeat(40), temporary.resolve("c")))
                 .isInstanceOf(GitRepositoryManager.MirrorUnavailableException.class);
     }
 
@@ -176,8 +175,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                 return invocation.callRealMethod();
             });
             try (unavailable) {
-                assertThatThrownBy(
-                                () -> snapshots.copyCheckout(KEY, head, tree, null, temporary.resolve("failed-copy")))
+                assertThatThrownBy(() -> snapshots.copyCheckout(KEY, head, tree, temporary.resolve("failed-copy")))
                         .isInstanceOf(GitRepositoryManager.GitOperationException.class)
                         .hasCauseInstanceOf(JGitInternalException.class);
             }
@@ -195,7 +193,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             prepare();
             Path target = temporary.resolve("copy");
 
-            assertThatThrownBy(() -> snapshots.copyCheckout(KEY, head, "b".repeat(40), null, target))
+            assertThatThrownBy(() -> snapshots.copyCheckout(KEY, head, "b".repeat(40), target))
                     .isInstanceOf(GitRepositoryManager.TreeMismatchException.class);
             assertThat(target).doesNotExist();
             assertThat(cachedCheckouts()).isEmpty();
@@ -418,41 +416,6 @@ class GitRepositoryManagerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCaptureScanFilesWithoutHistoryOrAuthorMetadata() throws Exception {
-        try (Git git = repository()) {
-            Files.writeString(source.resolve("scan.txt"), "first\n");
-            String pinned = commit(git, "Pinned scan");
-            Files.writeString(source.resolve("scan.txt"), "later\n");
-            commit(git, "Later changes");
-            prepare();
-            Path staged;
-            try (var snapshot = snapshots.readScanSnapshot(KEY, pinned, Set.of("scan.txt"))) {
-                staged = snapshot.stagingDir();
-                assertThat(Files.readString(staged.resolve("scan.txt"))).isEqualTo("first\n");
-                assertThat(staged.resolve(".git")).doesNotExist();
-                assertThat(staged.resolve("README.md")).doesNotExist();
-                assertThat(snapshot.visitedFiles()).isEqualTo(1);
-                assertThat(snapshot.commitSha()).isEqualTo(pinned);
-                assertThat(snapshot.complete()).isTrue();
-            }
-            assertThat(staged).doesNotExist();
-        }
-    }
-
-    @Test
-    void shouldReportAnUnavailablePermittedScanPathAsPartial() throws Exception {
-        try (Git git = repository()) {
-            String pinned = head(git);
-            prepare();
-            try (var snapshot = snapshots.readScanSnapshot(KEY, pinned, Set.of("README.md", "missing.txt"))) {
-                assertThat(snapshot.complete()).isFalse();
-                assertThat(snapshot.limitations()).containsExactly("SCAN_PATH_UNAVAILABLE");
-                assertThat(snapshot.visitedFiles()).isEqualTo(1);
-            }
-        }
-    }
-
-    @Test
     void shouldStageFullSourceHistoryAndBinariesWhenReadingASnapshot() throws Exception {
         try (Git git = repository()) {
             Files.writeString(source.resolve("large.txt"), "source\n".repeat(300_000));
@@ -659,29 +622,6 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                 assertThat(snapshot.limitations()).containsExactly(GitTreeSnapshots.TREE_LIMITATION_SUBMODULE);
                 assertThat(snapshot.stagingDir().resolve("README.md")).isRegularFile();
             }
-        }
-    }
-
-    @Test
-    void shouldKeepASingleNewlinePathDistinctFromTwoSeparateScanPaths() throws Exception {
-        try (Git git = repository()) {
-            Files.writeString(source.resolve("a\nb"), "single path");
-            Files.writeString(source.resolve("a"), "first path");
-            Files.writeString(source.resolve("b"), "second path");
-            String commit = commit(git, "Paths with a newline");
-            prepare();
-            String tree;
-            try (var snapshot = snapshots.readTreeSnapshot(KEY, commit, commit)) {
-                tree = snapshot.treeSha();
-            }
-            Path single = temporary.resolve("single");
-            Path separate = temporary.resolve("separate");
-            snapshots.copyCheckout(KEY, commit, tree, List.of("a\nb"), single);
-            snapshots.copyCheckout(KEY, commit, tree, List.of("a", "b"), separate);
-            assertThat(single.resolve("a\nb")).hasContent("single path");
-            assertThat(separate.resolve("a")).hasContent("first path");
-            assertThat(separate.resolve("b")).hasContent("second path");
-            assertThat(separate.resolve("a\nb")).doesNotExist();
         }
     }
 

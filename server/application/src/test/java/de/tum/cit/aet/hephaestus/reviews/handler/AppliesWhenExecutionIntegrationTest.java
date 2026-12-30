@@ -381,7 +381,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 files,
                 members,
                 descriptors,
-                List.of(),
                 mapper,
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
@@ -518,12 +517,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         long sourceId = Objects.requireNonNull(pullRequest.getId());
         if (whole != null) mirroredPullRequests.recordDiscussionRead(sourceId, whole);
         long workspace = scenario.workspace().getId();
-        var root = new ItemRegistration(workspace, new ItemKind("scm.repository"), repository.getId(), null, null);
+        var root = new ItemRegistration(workspace, new ItemKind("scm.repository"), repository.getId(), null);
         var parent = monitored
                 ? itemIndex.importRoot(root, monitorScm(scenario.workspace(), provider, repository))
                 : itemIndex.upsert(root);
-        var child = itemIndex.upsert(
-                new ItemRegistration(workspace, scenario.item().getKind(), sourceId, parent.itemId(), null));
+        var child =
+                itemIndex.upsert(new ItemRegistration(workspace, scenario.item().getKind(), sourceId, parent.itemId()));
         var item = items.findByIdAndWorkspaceId(child.itemId(), workspace).orElseThrow();
         return pending(new ReviewIntegrationData.Scenario(
                 scenario.workspace(), scenario.account(), scenario.practice(), item));

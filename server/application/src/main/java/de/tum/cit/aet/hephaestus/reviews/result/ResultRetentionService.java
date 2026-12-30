@@ -75,8 +75,7 @@ public class ResultRetentionService {
             erased = transaction.execute(status -> {
                 var ids = results.expiredUnreferencedIds(workspaceId, cutoff, RESULT_BATCH);
                 if (ids.isEmpty()) return 0;
-                // Every review that the batch writes, before its results and in id order, as a workspace purge takes
-                // them: the reviews that recorded the results, and those that cite them, whose reports change below.
+                // Lock the reviews that recorded the results in ID order before the results.
                 var touched = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
                 for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) touched.add(result.getReviewId());
                 for (var review : touched)

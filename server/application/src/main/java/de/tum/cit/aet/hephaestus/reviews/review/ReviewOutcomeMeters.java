@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import io.micrometer.core.instrument.Counter;
@@ -34,13 +33,10 @@ class ReviewOutcomeMeters {
     ReviewOutcomeMeters(MeterRegistry registry, ReviewItemRepository memberships) {
         this.registry = registry;
         this.memberships = memberships;
-        for (ReviewKind kind : ReviewKind.values()) {
-            if (kind == ReviewKind.TRIAL) continue;
-            ended(kind, ReviewStatus.COMPLETE, null);
-            for (ReviewStatus status : ReviewStatus.values()) {
-                if (!status.isTerminal() || status == ReviewStatus.COMPLETE) continue;
-                for (ReviewStopReason reason : ReviewStopReason.values()) ended(kind, status, reason);
-            }
+        ended(ReviewStatus.COMPLETE, null);
+        for (ReviewStatus status : ReviewStatus.values()) {
+            if (!status.isTerminal() || status == ReviewStatus.COMPLETE) continue;
+            for (ReviewStopReason reason : ReviewStopReason.values()) ended(status, reason);
         }
         for (ReviewStatus status : ReviewStatus.values()) if (status.isTerminal()) trialEnded(status);
     }
@@ -70,15 +66,13 @@ class ReviewOutcomeMeters {
 
     /** Call in the transaction that gives the review its terminal status, after its items are final. */
     void ended(Review review) {
-        String kind = label(review.getKind().name());
-        Counter ended = ended(review.getKind(), review.getStatus(), review.getStopReason());
+        Counter ended = ended(review.getStatus(), review.getStopReason());
         var items = memberships.endStates(review.getWorkspaceId(), review.getId());
         afterCommit(() -> {
             log.atInfo()
                     .addKeyValue("event.name", "practice_review.ended")
                     .addKeyValue(StructuredLogKeys.WORKSPACE_ID, review.getWorkspaceId())
                     .addKeyValue("review.id", review.getId())
-                    .addKeyValue("review.kind", kind)
                     .addKeyValue("review.status", label(review.getStatus().name()))
                     .addKeyValue(
                             "review.reason",
@@ -89,8 +83,6 @@ class ReviewOutcomeMeters {
             ended.increment();
             items.forEach(item -> registry.counter(
                             PracticeMetrics.REVIEW_ITEMS_ENDED,
-                            "kind",
-                            kind,
                             "state",
                             label(item.getState()),
                             "reason",
@@ -99,11 +91,9 @@ class ReviewOutcomeMeters {
         });
     }
 
-    private Counter ended(ReviewKind kind, ReviewStatus status, @Nullable ReviewStopReason reason) {
+    private Counter ended(ReviewStatus status, @Nullable ReviewStopReason reason) {
         return registry.counter(
                 PracticeMetrics.REVIEW_ENDED,
-                "kind",
-                label(kind.name()),
                 "status",
                 label(status.name()),
                 "reason",

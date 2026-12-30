@@ -76,7 +76,7 @@ class BoardSessionTest {
     @BeforeEach
     void allow() {
         when(workspaces.holdActive(7)).thenReturn(true);
-        var item = new ItemRef(7, 9, new ItemKind(ItemKind.CAPTURED_BOARD), 13L, null, null);
+        var item = new ItemRef(7, 9, new ItemKind(ItemKind.CAPTURED_BOARD), 13L, null);
         when(reviews.audienceFacts(7, review))
                 .thenReturn(Optional.of(
                         new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, ReviewOrigin.REQUEST, item)));

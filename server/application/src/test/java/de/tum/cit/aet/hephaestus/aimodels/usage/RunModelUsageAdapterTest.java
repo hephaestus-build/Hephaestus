@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -112,18 +111,6 @@ class RunModelUsageAdapterTest extends BaseUnitTest {
         when(events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
                         7L, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt))
                 .thenReturn(Optional.of(call));
-    }
-
-    @Test
-    void shouldReadTheWorkOfTheReviewAttemptThatItIsAskedFor() {
-        UUID jobId = UUID.randomUUID();
-        var calls = mock(LlmUsageEventRepository.ReviewCalls.class);
-        when(calls.getCalls()).thenReturn(4L);
-        when(calls.getInputTokens()).thenReturn(900L);
-        when(calls.getOutputTokens()).thenReturn(70L);
-        when(events.countReviewCalls(7L, jobId, 2)).thenReturn(calls);
-
-        assertThat(usage.reviewAttemptWork(7L, jobId, 2)).isEqualTo(new AttemptWork(4, 900, 70));
     }
 
     @Test

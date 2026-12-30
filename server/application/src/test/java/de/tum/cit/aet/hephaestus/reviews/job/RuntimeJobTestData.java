@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
@@ -169,7 +168,7 @@ public final class RuntimeJobTestData {
 
     /**
      * As {@link #persistParent(JdbcTemplate, ReviewJob)}, with a review of {@code kind}. A review keeps the kind of
-     * version and the audience it was created with, so a scan is created as one, with the budget that a scan needs.
+     * version and the audience it was created with.
      */
     public static ReviewJob persistParent(JdbcTemplate jdbc, ReviewJob job, ReviewKind kind) {
         return persistParent(jdbc, job, kind, 0);
@@ -212,16 +211,16 @@ public final class RuntimeJobTestData {
                 "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
         for (var practice : practices) {
             jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
-                            + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,method)"
+                            + " VALUES (?,?,?,?,'READY',CAST(? AS jsonb))",
                     job.getReviewId(),
                     job.getWorkspaceId(),
                     practice.getId(),
                     practice.getCurrentVersion().getId(),
                     mapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail)"
-                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1',NULL FROM item"
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail)"
+                            + " SELECT ?,workspace_id,?,id,kind,'test:1',NULL FROM item"
                             + " WHERE id=? AND workspace_id=?",
                     job.getReviewId(),
                     practice.getId(),
@@ -246,18 +245,16 @@ public final class RuntimeJobTestData {
                 itemKind,
                 sourceId);
         if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
-        boolean scan = kind == ReviewKind.SCAN;
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,"
-                        + "budget_usd) VALUES (?, ?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience"
+                        + " ) VALUES (?, ?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?)",
                 job.getReviewId(),
                 job.getWorkspaceId(),
                 itemId,
                 itemKind,
                 kind.name(),
-                ReviewVersionKind.of(kind).name(),
-                DefaultAudience.of(kind).name(),
-                scan ? BigDecimal.TEN : null);
+                ReviewVersionKind.ITEM_REVISION.name(),
+                DefaultAudience.of(kind).name());
         return itemId;
     }
 

@@ -793,7 +793,7 @@ The size limit of one snapshot in bytes. See server.gitCache.snapshotLimit.
 {{- mul (include "hephaestus.memoryMi" (dict "value" .Values.server.gitCache.snapshotLimit "name" "server.gitCache.snapshotLimit") | int64) 1048576 -}}
 {{- end -}}
 
-{{/* A scan can hold a snapshot that mirror eviction cannot remove. */}}
+{{/* A repository snapshot in use is one that mirror eviction cannot remove. */}}
 {{- define "hephaestus.gitCacheBytes" -}}
 {{- $volume := mul (include "hephaestus.memoryMi" (dict "value" .Values.server.gitCache.sizeLimit "name" "server.gitCache.sizeLimit") | int64) 1048576 -}}
 {{- $snapshot := include "hephaestus.gitSnapshotBytes" . | int64 -}}

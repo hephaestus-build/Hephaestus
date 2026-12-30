@@ -35,7 +35,6 @@
 	"include": [
 		"server/application/src/main/resources/agent/**/*.ts",
 		"server/application/src/test/resources/agent/**/*.ts",
-		"server/application/src/test/resources/integration/scm/sarif/**/*.ts",
 		"server/application/src/main/resources/workflows/**/*.ts",
 		"docker/agents/practice-scripts/**/*.ts",
 		"docker/agents/pi/**/*.ts"

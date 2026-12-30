@@ -157,12 +157,12 @@
 			"required": ["sizeLimit", "snapshotLimit"],
 			"properties": {
 				"sizeLimit": {
-					"description": "Size of the Git cache volume in whole Mi or Gi. The chart reserves space for a scan snapshot and requires at least 1 GiB for the Git mirrors.",
+					"description": "Size of the Git cache volume in whole Mi or Gi. The chart reserves space for one snapshot and requires at least 1 GiB for the Git mirrors.",
 					"type": "string",
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				},
 				"snapshotLimit": {
-					"description": "Maximum size of a scan snapshot in whole Mi or Gi.",
+					"description": "Maximum size of a repository snapshot in whole Mi or Gi.",
 					"type": "string",
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				}

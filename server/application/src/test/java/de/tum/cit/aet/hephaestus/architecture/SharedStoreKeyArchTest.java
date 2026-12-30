@@ -38,7 +38,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
             "The key names one row, folder, installation or owner, and the value is about it";
     private static final String INSTANCE =
             "The value is about the instance, a provider host or credential, a network peer, or a model pool";
-    private static final String INSIDE_ONE_VALUE = "The map is part of one value that its holder keeps by workspace";
 
     private static final Map<String, List<String>> EXPLAINED = Map.of(
             WORKSPACE,
@@ -84,9 +83,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "SandboxGatewaySourceLimitFilter.buckets",
                     "ThrownTypeFirstExceptionResolver.controllers",
                     "WebhookPayloadSizeFilter.rejectionCounters",
-                    "WorkspaceStatementInspector.decisionCache"),
-            INSIDE_ONE_VALUE,
-            List.of("ScmGitTree$Inventory.composed", "ScmGitTree$Inventory.contexts", "ScmGitTree$Inventory.paths"));
+                    "WorkspaceStatementInspector.decisionCache"));
 
     @Test
     void shouldNameTheWorkspaceInTheKeyOfEachSharedStore() {

@@ -71,7 +71,7 @@ class AdmittedSourceOperationsTest {
     private static final IntegrationKind TOOL =
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
     private static final DocumentItemDescriptor DOCUMENT = new DocumentItemDescriptor();
-    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
     private static final Entry PAGE = new Entry(
             "occurrence",
             "v2",
@@ -100,7 +100,7 @@ class AdmittedSourceOperationsTest {
     @Test
     void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
         var access = new Access(1, 7, "review", "review-id", 1, "BOARD");
-        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null, null);
+        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null);
         var version = UUID.randomUUID();
         var fact = new CapturedVersionFacts.Fact(101, board.kind().value(), 7, version, 1, true);
         var facts = mock(CapturedVersionFacts.class);
@@ -188,10 +188,10 @@ class AdmittedSourceOperationsTest {
     void shouldBindAReviewToItsChangeAndRepositoryOnTheSameImport() {
         var tool = IntegrationKind.GITHUB;
         var descriptor = new PullRequestReviewItemDescriptor();
-        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, null, 31L, tool.name());
-        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, null, 31L, tool.name());
-        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 31L, tool.name());
-        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 32L, tool.name());
+        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, 31L, tool.name());
+        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, 31L, tool.name());
+        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 31L, tool.name());
+        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 32L, tool.name());
         var snapshot = new ItemSnapshot(
                 review,
                 new ItemVersion("v2", null),
@@ -254,9 +254,9 @@ class AdmittedSourceOperationsTest {
     void shouldNeverRedirectAnUnboundOrRemovedDocumentToASiblingTool() {
         var operations = documents();
         var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
-        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 32L, IntegrationKind.OUTLINE.name());
-        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null);
-        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 32L, IntegrationKind.OUTLINE.name());
+        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null);
+        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
         when(items.find(1, 9))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L)))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null)))

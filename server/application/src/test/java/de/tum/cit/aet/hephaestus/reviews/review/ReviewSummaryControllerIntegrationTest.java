@@ -6,15 +6,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -24,9 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
@@ -50,8 +43,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -79,13 +70,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
-    ScanReportTestData scans;
-
-    @Autowired
     PracticeModelTestFixtures fixtures;
-
-    @Autowired
-    ItemRepository items;
 
     Scenario scenario;
 
@@ -111,10 +96,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadAPageOfReviewsAndTheirWorksTraceInAFixedNumberOfStatementsWhateverTheirPracticesAndRuns() {
-        // The scan scenario's practice also scans files, so the page can hold a scan beside the reviews of the work.
-        var scanned = scans.scenario();
-        scenario = scanned.owner();
-        scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
         var alongside = List.of(practice(), practice());
         List<Result> recorded = new ArrayList<>();
         Map<UUID, UUID> eventOfReview = new HashMap<>();
@@ -138,28 +119,15 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         long itemId = Objects.requireNonNull(scenario.item().getId());
         var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
 
-        var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
-        scans.result(scanned, scan);
         reviews.accept(2);
         var fewList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
         var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
         reviews.accept(8);
-        var onOtherFile = otherFile(scanned);
-        var laterScan = scans.scan(onOtherFile, ReviewStatus.COMPLETE, Instant.now());
-        scans.result(onOtherFile, laterScan);
         var manyList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
         var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
 
-        assertThat(fewList.value().getContent()).hasSize(3);
-        assertThat(manyList.value().getContent()).hasSize(12);
-        for (var eachScan : List.of(scan, laterScan)) {
-            var scanSummary = manyList.value().getContent().stream()
-                    .filter(s -> s.id().equals(eachScan.getId()))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(Objects.requireNonNull(scanSummary.results()).notMet()).isOne();
-            assertThat(scanSummary.jobCount()).isOne();
-        }
+        assertThat(fewList.value().getContent()).hasSize(2);
+        assertThat(manyList.value().getContent()).hasSize(10);
         for (int review = 0; review < recorded.size(); review++) {
             var result = recorded.get(review);
             var summary = manyList.value().getContent().stream()
@@ -184,50 +152,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                             practice.practiceSlug().equals(scenario.practice().getSlug()))
                     .findFirst()
                     .orElseThrow();
-            assertThat(reviewed.itemCounts().listed()).isOne();
-            assertThat(reviewed.itemCounts().reviewed()).isOne();
+            assertThat(reviewed.results()).isEqualTo(outcomes);
         }
         assertThat(manyTrace.value().reviews()).hasSize(10);
         assertThat(manyList.cost().statements()).isEqualTo(fewList.cost().statements());
         assertThat(manyTrace.cost().statements()).isEqualTo(fewTrace.cost().statements());
-    }
-
-    @Test
-    void shouldKeepTheSetupAfterAGuidanceEditWhenTheEarlierScanIsOnAnotherPage(@Autowired JsonMapper json) {
-        var scanned = scans.scenario();
-        var ws = scanned.owner().workspace().getId();
-        var earlier = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var before = scans.result(scanned, earlier);
-        // The baseline froze before the upgrade changed the digest of each stored version.
-        jdbc.sql("""
-                UPDATE review SET report = jsonb_set(report, '{practices,0,reviewDigest}', '"v6:old"')
-                WHERE workspace_id = :ws AND id = :id
-                """).param("ws", ws).param("id", earlier.getId()).update();
-
-        var practice = scanned.owner().practice();
-        var edited = practice.getCurrentVersion().getDefinition();
-        ((ObjectNode) edited.path("guidance")).put("goingWell", "You name the issue.");
-        versions.append(practice, json.treeToValue(edited, PracticeDefinition.class), null);
-        var later = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
-        var after = scans.result(scanned, later);
-        assertThat(after.getPracticeVersionId()).isNotEqualTo(before.getPracticeVersionId());
-
-        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
-        var page = summaries.list(ws, everything, PageRequest.of(0, 1));
-        assertThat(jdbc.sql("""
-                        SELECT report #>> '{practices,0,reviewDigest}' FROM review
-                        WHERE workspace_id = :ws AND id = :id
-                        """)
-                        .param("ws", ws)
-                        .param("id", earlier.getId())
-                        .query(String.class)
-                        .single())
-                .isEqualTo("v6:old");
-        assertThat(page.getContent()).singleElement().satisfies(summary -> {
-            assertThat(summary.id()).isEqualTo(later.getId());
-            assertThat(summary.change())
-                    .isEqualTo(new ReviewChangeDTO(earlier.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
-        });
     }
 
     private Practice practice() {
@@ -251,25 +180,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .reviewId(result.getReviewId())
                 .practiceId(Objects.requireNonNull(practice.getId()))
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(first.getLevel())
                 .status(first.getStatus())
-                .itemsListed(1)
-                .listingComplete(true)
                 .captureDecision(first.getCaptureDecision())
                 .method(first.getMethod())
                 .build()));
-    }
-
-    /** The scan scenario on another file of its repository, so a second scan holds a member of its own. */
-    private ScanReportTestData.Scenario otherFile(ScanReportTestData.Scenario scanned) {
-        var file = new Item();
-        file.setWorkspaceId(scanned.repository().getWorkspaceId());
-        file.setKind(new ItemKind("scm.file"));
-        file.setParentId(scanned.repository().getId());
-        file.setPath("src/Other.java");
-        file.setCreatedAt(Instant.now().minusSeconds(7200));
-        items.saveAndFlush(file);
-        return new ScanReportTestData.Scenario(scanned.owner(), scanned.repository(), file);
     }
 
     /** The result's review starts from an opened event of its work instead of a request. */

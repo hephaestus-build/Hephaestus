@@ -171,8 +171,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == IntegrationKind.class) return IntegrationKind.GITHUB;
         if (type == ScmReferences.Page.class)
             return context.getBean(ScmReferences.class).page(1L);
-        if (type == ItemRegistration.class)
-            return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null, null);
+        if (type == ItemRegistration.class) return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null);
         if (type == ItemKind.class) return new ItemKind("source.kind");
         if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.

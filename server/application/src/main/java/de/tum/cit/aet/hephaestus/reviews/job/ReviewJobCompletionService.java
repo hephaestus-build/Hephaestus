@@ -160,10 +160,10 @@ public class ReviewJobCompletionService {
                                 job.getSubmittedAt()));
             return;
         }
-        settle(job, kind);
+        settle(job);
     }
 
-    private void settle(ReviewJob job, ReviewKind kind) {
+    private void settle(ReviewJob job) {
         var outcome = job.getOutcome();
         boolean authorityStopped =
                 outcome == RefusalOutcome.AUTHORITY_CHANGED || outcome == RefusalOutcome.PRACTICES_DISABLED;
@@ -175,7 +175,7 @@ public class ReviewJobCompletionService {
         boolean executionStarted = admitted || job.getExecutionStartedAt() != null;
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED || savedBeforeRefusal;
         // A review that the board review switch stopped ends with its reason, taken only from what a stage recorded:
-        // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
+        // the cancel of its claim, the proxy, a recheck's refusal, or a withhold that a seal or
         // composition claim recorded.
         // Settlement never reads the rule, which can change after the feedback was delivered (#5527).
         boolean boardRefused = job.getStatus() == ReviewJobStatus.CANCELLED
@@ -224,9 +224,7 @@ public class ReviewJobCompletionService {
                 ? PreparationFailure.carriedReason(job.getCapture())
                 : null;
         var openReason = boardRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
-        // A cancel for room or for the board review switch ends the practices whether or not a server claimed the job,
-        // so a
-        // scan stops binding them and each practice says why it has no result.
+        // A cancellation for room or the board switch ends the practices even if no server claimed the job.
         if (!admitted
                 && (job.getStatus() != ReviewJobStatus.CANCELLED
                         || job.getStartedAt() != null
@@ -277,7 +275,6 @@ public class ReviewJobCompletionService {
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
         clearIfCancelled(job);
-        if (kind == ReviewKind.SCAN) return;
         boolean refused = reason == ReviewStopReason.AUTHORITY_CHANGED || reason == ReviewStopReason.PRACTICES_DISABLED;
         // A review that a recheck stopped before it admitted anything says so, never that it failed. A review that the
         // board review switch stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
@@ -323,7 +320,7 @@ public class ReviewJobCompletionService {
      * still writes.
      */
     private void clearIfCancelled(ReviewJob job) {
-        // Also a claim, a scan or the proxy cancels a job, for a reason that the review does not record as a request.
+        // A claim or the proxy also cancels a job, for a reason that the review does not record as a request.
         if (job.getStatus() == ReviewJobStatus.CANCELLED)
             jobs.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -29,7 +28,6 @@ public record ReviewRequest(
         @Nullable UUID eventId,
         @Nullable Long requestedById,
         @Nullable UUID batchId,
-        @Nullable BigDecimal budgetUsd,
         @Nullable UUID requestKey,
         @Nullable String requestDigest,
         List<Long> practiceIds,

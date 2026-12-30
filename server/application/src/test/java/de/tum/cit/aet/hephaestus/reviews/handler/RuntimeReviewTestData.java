@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 public final class RuntimeReviewTestData {
     public static final UUID REVIEW = UUID.fromString("10000000-0000-4000-8000-000000000001");
-    public static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
+    public static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null);
 
     private RuntimeReviewTestData() {}
 
@@ -70,7 +70,6 @@ public final class RuntimeReviewTestData {
                 "clear-names",
                 practice);
     }
-
 
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(

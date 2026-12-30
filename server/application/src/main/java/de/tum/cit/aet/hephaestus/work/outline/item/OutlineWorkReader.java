@@ -55,7 +55,6 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                     DocumentEvents.DOCUMENT,
                     row.documentId(),
                     null,
-                    null,
                     server.connectionId(),
                     IntegrationKind.OUTLINE.name());
         }

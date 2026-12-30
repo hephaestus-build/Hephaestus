@@ -139,12 +139,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
-    /**
-     * A scan's next file whose source no owner attributes fails with that cause, so the scan does not record an
-     * unavailable model. A file that names a restricted person still binds no model, as before.
-     */
     @Test
-    void shouldNameAnUnattributedSourceOfTheNextScanFile() {
+    void shouldBindNoModelForAssignmentsWhoseSourceIsSuppressed() {
         var routing = mock(RunModelRoutes.class);
         var assignments = mock(ReviewJobAssignments.class);
         var removals = mock(Removals.class);
@@ -164,8 +160,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(BoardReviewRequesters.class));
 
         when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
-                .isInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
+        assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
         when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
         verifyNoInteractions(routing);
@@ -194,7 +189,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         verifyNoInteractions(assignments);
     }
 
-    /** #5527 row 3: no binding, at a claim or for a scan's next file, serves board work that the board switch refuses. */
     @Test
     void shouldBindNoModelForBoardWorkThatTheBoardSwitchRefuses() {
         var routing = mock(RunModelRoutes.class);
@@ -212,8 +206,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(BoardReviewRequesters.class));
 
         assertThat(policy.route(job)).isEmpty();
-        assertThat(policy.route(
-                        job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
+        assertThat(policy.route(job, List.of(RuntimeReviewTestData.assignment(null, null))))
                 .isEmpty();
         verifyNoInteractions(routing);
     }
@@ -248,7 +241,6 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         assertThat(policy.permitsReview(own)).isFalse();
     }
 
-    /** #5527 row 12: a rule that cannot be read inside a binding is no answer, so a scan can wait for it. */
     @Test
     void shouldNameARuleThatCannotBeReadInsideABinding() {
         var job = RuntimeReviewTestData.job();
@@ -264,8 +256,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 },
                 mock(BoardReviewRequesters.class));
 
-        assertThatThrownBy(() -> policy.route(
-                        job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
+        assertThatThrownBy(() -> policy.route(job, List.of(RuntimeReviewTestData.assignment(null, null))))
                 .isInstanceOf(ReviewMemberAiPolicy.BoardSwitchUnreadable.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
     }

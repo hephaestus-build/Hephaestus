@@ -93,7 +93,6 @@ class LiveWorkRecordsTest {
         assertThat(staged.path("budget").isNull()).isTrue();
         assertThat(staged.path("people").isArray()).isTrue();
         assertThat(staged.path("practices").path(0).path("people").isArray()).isTrue();
-        assertThat(staged.path("scope").asString()).isEqualTo("ITEM");
         assertThat(staged.path("practices").path(0).path("key").asString()).isEqualTo("live-practice");
         assertThat(staged.path("practices").path(0).path("workflow").asString()).isEqualTo("default");
     }

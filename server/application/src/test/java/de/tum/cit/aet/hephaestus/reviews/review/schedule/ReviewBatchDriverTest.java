@@ -104,8 +104,10 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(batch.getFinishedAt()).isNull();
     }
 
-    @Test
-    void exhaustedBudgetPausesWithoutAdvancingCursor() {
+    @ParameterizedTest
+    @EnumSource(ReviewBatchOrigin.class)
+    void shouldPauseWithoutAdvancingTheCursorWhenTheWorkspaceBudgetIsExhausted(ReviewBatchOrigin origin) {
+        batch.setOrigin(origin);
         batch.setUpdatedAt(now.minusSeconds(3600));
         when(budget.canRequest(1)).thenReturn(false);
         driver.advance(batch);
@@ -116,8 +118,10 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         verifyNoInteractions(submitter);
     }
 
-    @Test
-    void resumedBudgetContinuesFromTheStoredCursor() {
+    @ParameterizedTest
+    @EnumSource(ReviewBatchOrigin.class)
+    void resumedBudgetContinuesFromTheStoredCursor(ReviewBatchOrigin origin) {
+        batch.setOrigin(origin);
         batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
         batch.setCursorItemId(5L);
         when(scope.next(1, batch.getId(), 5L, 2)).thenReturn(List.of(6L));

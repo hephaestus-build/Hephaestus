@@ -63,7 +63,7 @@ class DatabaseReaderDatabaseTest {
 
     private static int daysOfAccess = 7;
 
-    /** A migrated database with the roles of the chart and one item, which the reader may partly read. */
+    /** A migrated database with the roles of the chart and a review job, which the reader may partly read. */
     private static final TestDatabase INSTALLED = install();
 
     private static TestDatabase install() {
@@ -347,11 +347,10 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT path FROM public.item",
                 "SELECT output FROM public.review_job",
                 "SELECT config_snapshot FROM public.review_job",
                 "SELECT diagnosis.code('\"text\"'::jsonb)",
-                "SELECT * FROM public.item",
+                "SELECT * FROM public.review_item",
                 "SELECT error_message FROM public.review_job",
                 "SELECT input FROM public.review_job",
                 "SELECT checks FROM public.review",
@@ -482,13 +481,13 @@ class DatabaseReaderDatabaseTest {
     void shouldStopWhenPublicWidensTheReaderBeyondItsAllowlist() throws SQLException {
         try (Connection connection = connect(INSTALLED)) {
             var asSuperuser = jdbc(connection);
-            asSuperuser.execute("GRANT SELECT ON public.item TO PUBLIC");
+            asSuperuser.execute("GRANT SELECT ON public.review_item TO PUBLIC");
             try {
                 ExecResult refused = runReader(lastDay(7), "reader-" + UUID.randomUUID());
                 assertThat(refused.getExitCode()).isNotZero();
-                assertThat(refused.getStderr()).contains("SELECT on item.path");
+                assertThat(refused.getStderr()).contains("SELECT on review_item.detail");
             } finally {
-                asSuperuser.execute("REVOKE SELECT ON public.item FROM PUBLIC");
+                asSuperuser.execute("REVOKE SELECT ON public.review_item FROM PUBLIC");
             }
         }
         assertReaderUnchanged();

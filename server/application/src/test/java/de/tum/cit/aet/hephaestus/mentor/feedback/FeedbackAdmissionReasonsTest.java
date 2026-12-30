@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
@@ -53,7 +52,7 @@ class FeedbackAdmissionReasonsTest {
     private final ReviewSnapshot snapshot = new ReviewSnapshot(
             reviewId,
             1,
-            new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null, null),
+            new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null),
             ReviewKind.ITEM,
             null,
             ReviewOrigin.EVENT,
@@ -63,8 +62,7 @@ class FeedbackAdmissionReasonsTest {
                     8,
                     DefinitionTestFixtures.definition(),
                     "v6:" + "a".repeat(64),
-                    new ReviewMethod(6, "a".repeat(64), List.of()),
-                    PracticeLevel.ITEM)));
+                    new ReviewMethod(6, "a".repeat(64), List.of()))));
     private final Result current = Result.builder()
             .id(UUID.randomUUID())
             .workspaceId(1)

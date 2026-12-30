@@ -86,7 +86,6 @@ class ReviewRecorder {
                 .batchId(request.batchId())
                 .savedCaseId(savedCaseId)
                 .requestedById(request.requestedById())
-                .budgetUsd(request.budgetUsd())
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
                 .rolloutRevision(sending.of(request.workspaceId()).pauses())
@@ -117,7 +116,6 @@ class ReviewRecorder {
                     .practiceId(practice.id())
                     .itemId(request.itemId())
                     .itemKind(pinned.item().kind().value())
-                    .itemPath(pinned.item().path())
                     .itemVersion(pinned.version().value())
                     .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                     .reason(reason)
@@ -131,10 +129,9 @@ class ReviewRecorder {
                     people.stream().map(holder -> holder.role().name()).toArray(String[]::new),
                     people.stream().map(Holder::account).toArray(Long[]::new));
         if (memberships
-                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                                request.workspaceId(), review.getId())
-                        .stream()
-                        .allMatch(m -> m.getState() == ReviewItemState.WITHHELD)) {
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(request.workspaceId(), review.getId())
+                .stream()
+                .allMatch(m -> m.getState() == ReviewItemState.WITHHELD)) {
             closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, now);
         } else events.publishEvent(new ReviewRequested(review.getId(), request.workspaceId()));
         return review.getId();

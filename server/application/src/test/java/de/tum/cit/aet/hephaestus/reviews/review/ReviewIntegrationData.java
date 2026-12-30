@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -479,10 +478,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.DONE)
-                .itemsListed(1)
-                .listingComplete(true)
                 .captureDecision(declaredSources == null ? capturedSources(s) : capturedSources(s, declaredSources))
                 .method(method())
                 .build());
@@ -511,7 +507,6 @@ public class ReviewIntegrationData {
                 .practiceId(s.practice().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
-                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
                 .detail(custody == null ? null : json.createObjectNode().set("custody", json.valueToTree(custody)))
@@ -525,7 +520,6 @@ public class ReviewIntegrationData {
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
-                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .developerId(person)
                 .outcome(outcome)
@@ -599,10 +593,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.QUEUED)
-                .itemsListed(1)
-                .listingComplete(true)
                 .captureDecision(json.createObjectNode())
                 .method(method())
                 .build());
@@ -612,7 +603,6 @@ public class ReviewIntegrationData {
                 .practiceId(s.practice().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
-                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
                 .build());
@@ -649,10 +639,7 @@ public class ReviewIntegrationData {
                     .reviewId(review.getId())
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
-                    .level(PracticeLevel.ITEM)
                     .status(ReviewPracticeStatus.QUEUED)
-                    .itemsListed(1)
-                    .listingComplete(true)
                     .captureDecision(json.createObjectNode())
                     .method(method())
                     .build());
@@ -662,7 +649,6 @@ public class ReviewIntegrationData {
                     .practiceId(practice.getId())
                     .itemId(s.item().getId())
                     .itemKind(s.item().getKind().value())
-                    .itemPath(s.item().getPath())
                     .itemVersion(review.getItemVersion())
                     .state(ReviewItemState.LISTED)
                     .build());
@@ -749,10 +735,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.QUEUED)
-                .itemsListed(1)
-                .listingComplete(true)
                 .captureDecision(json.createObjectNode())
                 .method(method())
                 .build());
@@ -762,7 +745,6 @@ public class ReviewIntegrationData {
                 .practiceId(practice.getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
-                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.WITHHELD)
                 .reason("OCCASION_EVIDENCE_UNAVAILABLE")

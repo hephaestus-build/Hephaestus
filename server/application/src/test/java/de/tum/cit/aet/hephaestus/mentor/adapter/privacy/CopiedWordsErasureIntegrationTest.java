@@ -577,33 +577,22 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheFileIdentitySeparateFromTheWordsOfTheResult() {
+    void shouldKeepTheItemKindSeparateFromTheWordsOfTheResult() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);
         var other = anotherDevelopersResult();
         named(other);
-        // Model the item columns of two file results in this fixture of stored history.
-        asOwnerOfHistory(() -> {
-            for (var row : List.of(result, other)) {
-                jdbc.update(
-                        "UPDATE result SET item_kind='scm.file', item_path='docs/guide.md' WHERE id=?", row.getId());
-                jdbc.update(
-                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                        row.getId());
-            }
-            jdbc.update("UPDATE result SET summary='Read the guide before merging.' WHERE id=?", other.getId());
-        });
+        asOwnerOfHistory(() ->
+                jdbc.update("UPDATE result SET summary='Ask pull_request before merging.' WHERE id=?", other.getId()));
         var own = export(account());
         for (String store : List.of("result", "review_item")) {
             assertThat(own.get(store))
                     .filteredOn(row -> row.has("item_kind"))
                     .singleElement()
-                    .satisfies(row -> {
-                        assertThat(row.path("item_kind").asString()).isEqualTo("scm.file");
-                        assertThat(row.path("item_path").asString()).isEqualTo("docs/guide.md");
-                    });
+                    .satisfies(
+                            row -> assertThat(row.path("item_kind").asString()).isEqualTo("scm.pull_request"));
         }
-        var person = mirrored("guide", "Erika Muster");
+        var person = mirrored("pull_request", "Erika Muster");
         assertThat(export(person).get("result")).singleElement().satisfies(row -> {
             assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id");
             assertThat(row.path("id").asString()).isEqualTo(other.getId().toString());

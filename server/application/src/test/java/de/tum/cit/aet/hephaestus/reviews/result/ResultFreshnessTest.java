@@ -63,11 +63,11 @@ class ResultFreshnessTest {
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ResultFreshness freshness = new ResultFreshness(practices, items);
-    private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null, null);
+    private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null);
 
     @Test
     void shouldReadEachSubmittedVersionWhenResultsOfTheSameBoardShareARead() {
-        var board = new ItemRef(1, 7, new ItemKind("design.board"), 70L, null, null);
+        var board = new ItemRef(1, 7, new ItemKind("design.board"), 70L, null);
         var elements = new SourceKind("design.work.elements");
         var first = result();
         var second = result();

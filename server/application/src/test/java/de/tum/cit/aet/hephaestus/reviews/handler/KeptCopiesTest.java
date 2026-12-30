@@ -216,7 +216,6 @@ class KeptCopiesTest extends BaseUnitTest {
     static CapturedInputs captured(String... practiceSlugs) {
         return new CapturedInputs(
                 null,
-                Map.of(),
                 NOW,
                 new AutomatedReviewReadinessReport(
                         new SourceContractVersion("3.4.0"),

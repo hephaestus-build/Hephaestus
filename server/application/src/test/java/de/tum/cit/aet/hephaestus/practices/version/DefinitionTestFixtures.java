@@ -110,14 +110,13 @@ public final class DefinitionTestFixtures {
             case "scm.issue" -> "scm.issue.core";
             case "chat.thread" -> "slack.conversation.thread";
             case "docs.document" -> "docs.document.core";
-            case "scm.file", "scm.repository" -> "scm.repository.tree";
             default -> throw new IllegalArgumentException("Unsupported fixture kind");
         };
         return new PracticeDefinition(
                 name,
                 new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
                 null,
-                kind.value().equals("scm.file") || kind.value().equals("scm.repository") ? null : AboutRole.AUTHOR,
+                AboutRole.AUTHOR,
                 new PracticeReads(List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,

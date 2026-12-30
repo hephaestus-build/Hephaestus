@@ -95,7 +95,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     }
 
     private static Candidate row(long id, @Nullable Long parent) {
-        return new Candidate(4, id, KIND.value(), id + 1000, parent, null, 7L, TOOL.name(), null, null, null);
+        return new Candidate(4, id, KIND.value(), id + 1000, parent, 7L, TOOL.name(), null, null, null);
     }
 
     private static Preview preview(long connection) {
@@ -287,10 +287,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdASubmissionReplacedBetweenAdmissionAndTheResponse() {
         var kind = ItemKind.CAPTURED_BOARD;
-        var original =
-                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
-        var changed =
-                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
+        var original = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
+        var changed = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
         when(words.submission(kind))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));

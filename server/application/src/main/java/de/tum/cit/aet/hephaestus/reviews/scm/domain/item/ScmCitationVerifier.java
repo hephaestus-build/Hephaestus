@@ -45,8 +45,7 @@ public class ScmCitationVerifier implements CitationVerifier {
                 ScmItemEvents.ISSUE,
                 ScmItemEvents.PULL_REQUEST,
                 ScmItemEvents.PULL_REQUEST_REVIEW,
-                ScmItemEvents.REPOSITORY,
-                ScmItemEvents.FILE);
+                ScmItemEvents.REPOSITORY);
     }
 
     @Override

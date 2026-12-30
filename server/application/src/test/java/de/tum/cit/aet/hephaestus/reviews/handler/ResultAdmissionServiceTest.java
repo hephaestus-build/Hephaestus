@@ -269,8 +269,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 finished.version(),
                 finished.people(),
                 "links",
-                new PinnedPractice(
-                        41, 42, pinned.definition(), pinned.reviewDigest(), pinned.method(), pinned.level()));
+                new PinnedPractice(41, 42, pinned.definition(), pinned.reviewDigest(), pinned.method()));
         when(assignments.load(job)).thenReturn(List.of(finished, open));
         when(assignments.open(job)).thenReturn(List.of(open)).thenReturn(List.of());
         var judged = ReviewItem.builder()

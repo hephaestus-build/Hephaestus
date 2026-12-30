@@ -41,8 +41,7 @@ final class NotReadLine {
             Map.entry("CHECK_RUNS_INCOMPLETE", "some check results"),
             Map.entry("CHANGED_FILE_NOT_CAPTURED", "some changed files"),
             Map.entry("SUBMODULE_EXCLUDED", "submodules"),
-            Map.entry("UNSAFE_PATH_EXCLUDED", FILES),
-            Map.entry("SCAN_PATH_UNAVAILABLE", FILES));
+            Map.entry("UNSAFE_PATH_EXCLUDED", FILES));
 
     /** The capture could not prove that it read everything, which does not show that something is missing. */
     private static final Map<String, String> NOT_PROVEN = Map.of(

@@ -237,7 +237,7 @@ When that network is not private to the cluster, use a network plugin that encry
 | --- | --- | --- |
 | PostgreSQL | Volume size, 20 GiB by default | `postgresql.persistence.size` |
 | Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for failed events | Fixed in the chart. [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) |
-| Server Git mirrors and scan snapshots | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
+| Server Git mirrors and repository snapshots | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
 | Conversations, feedback and practice results | Retention | `config.feedbackRetention` |
 | Temporary files | `emptyDir` size limit | Fixed in the templates |
@@ -248,7 +248,7 @@ The Git mirrors are a cache.
 A restarted server clones them again, so they use node storage and no volume claim.
 The node needs that much free ephemeral storage, and the container limits include it.
 
-The chart reserves `server.gitCache.snapshotLimit` for one scan snapshot.
+The chart reserves `server.gitCache.snapshotLimit` for one repository snapshot.
 It refuses a volume that leaves less than 1 GiB for Git mirrors.
 
 Everything on the volume counts against the budget: mirrors, snapshots and archives.

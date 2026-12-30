@@ -83,11 +83,6 @@ class ReviewItemCoverage {
         }
     }
 
-    /** Whether the review scope covers the repository, for a scan of it. */
-    boolean admitsRepository(ReviewWorkspace workspace, long itemId) {
-        return scopes.admitsRepositoryItem(workspace, itemId);
-    }
-
     /** Reads the review scope, the eligible members, the item's repository and its people, once for every practice. */
     Covered of(ReviewWorkspace workspace, ItemSnapshot pinned) {
         var admission = scopes.admission(workspace);

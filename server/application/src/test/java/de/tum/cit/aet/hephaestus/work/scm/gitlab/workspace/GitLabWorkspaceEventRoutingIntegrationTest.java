@@ -1833,7 +1833,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
         long repositoryItemId = itemWriter
                 .importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
                         WorkspaceTestFixtures.sourceId(workspaceId))
                 .itemId();
         assertThat(practiceReviewCoverageService

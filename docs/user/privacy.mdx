@@ -103,7 +103,7 @@ Current workspace members who open the plugin on the same board can read its fee
 
 ### What can workspace admins and owners see?
 
-**Observations** and **Problems** show results from operational reviews, such as repository reviews.
+**Observations** and **Problems** show results from operational reviews.
 These tabs and the review trace leave out personal reviews.
 Admins can see that a personal review ran in **All reviews** and in the details of the work.
 Neither shows its observation outcomes. The **Overview** figures also leave them out.
@@ -115,7 +115,7 @@ Admins cannot filter by person, but a link to the work can identify you.
 - **Feedback for the work.** Admins can see your name and the text, even if Hephaestus did not post it.
 - **Feedback in conversation.** The review screens omit it, including whether and when you received it.
 - **Review requests.** The details of a review name the person who asked for it.
-- **Board reviews.** Admins see who requested the review, its status, cost, coverage and day. Admin pages omit the board, its title and its observations.
+- **Board reviews.** Admins see who requested the review, its status, cost and day. Admin pages omit the board, its title and its observations.
 
 If you leave the workspace, the feedback details no longer show your name as the recipient.
 
@@ -161,7 +161,7 @@ The trial gives you no feedback and adds no observation about you.
 
 If you choose **No AI**, an admin cannot run a trial about you.
 An admin can still try a practice on a Slack thread with other people. Hephaestus leaves out your messages.
-A repository trial can read files you wrote. Hephaestus does not filter files by author.
+A trial on someone else’s pull request can read files you wrote. Hephaestus does not filter files by author.
 
 ### What can instance admins see and export?
 
@@ -172,9 +172,6 @@ They can see who requested a review, including a board review.
 The results, problems, feedback and work traces require a workspace admin or owner role in that workspace.
 
 - **Security log.** Instance admins can read and export security events, including sign-ins. An event can include your name, email address, IP address and browser.
-- **Repository reviews.** Workspace admins and owners can [export reports](./repository-reviews#export-sarif) for public and private repositories. Instance admins can do this when they open the workspace as an admin.
-  Hephaestus must confirm that the admin may read the repository on GitHub or GitLab.
-  A report can quote files that contain names.
 - **Erasure requests.** Instance admins see a count for each store when they prepare an erasure. They see no record contents there.
 - **Product feedback.** Instance admins see reports with your name and email address. With GitHub filing on, even a private report can reach an AI provider and a private GitHub repository.
 

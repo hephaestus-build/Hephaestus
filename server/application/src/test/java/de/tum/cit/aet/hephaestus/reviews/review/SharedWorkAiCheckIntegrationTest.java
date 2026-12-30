@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,10 +77,9 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotAskTheRuleAboutPersonalOrOperationalReviews() {
         UUID personal = running(course).getId();
-        UUID operational = review(item("scm.repository"), "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL");
-        UUID trial = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
+        UUID operational = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
 
-        for (UUID review : List.of(personal, operational, trial)) {
+        for (UUID review : List.of(personal, operational)) {
             assertThat(listing().permits(workspace, review)).isTrue();
         }
         assertThat(asked).isEmpty();
@@ -146,8 +144,8 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                        + " audience, budget_usd)"
-                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?)",
+                        + " audience)"
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?)",
                 id,
                 workspace,
                 item,
@@ -155,9 +153,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 kind,
                 versionKind,
-                audience,
-                // The database requires a budget of every scan, and a workspace has one open scan at a time.
-                "SCAN".equals(kind) ? BigDecimal.TEN : null);
+                audience);
         return id;
     }
 }

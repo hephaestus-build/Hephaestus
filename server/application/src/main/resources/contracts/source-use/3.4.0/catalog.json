@@ -168,8 +168,6 @@
 			"selectionScope": "Full reachable Git history and a working copy of each permitted repository, copied from the worker's bare mirrors. The reviewed repository is pinned to the job's commit. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
 				"scm.pull_request",
-				"scm.file",
-				"scm.repository",
 				"scm.pull_request_review"
 			],
 			"defaultRequirement": false,

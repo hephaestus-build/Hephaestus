@@ -85,7 +85,7 @@ describe("traceVerdict on a review", () => {
 	});
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
-		expect(verdictOf("scan-many-jobs").sentence).toMatch(
+		expect(verdictOf("many-jobs").sentence).toMatch(
 			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
 		);
 	});

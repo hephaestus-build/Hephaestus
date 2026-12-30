@@ -52,13 +52,14 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
         lenient().when(options.require(new ItemKind("scm.pull_request"))).thenReturn(descriptor);
+        lenient().when(descriptor.reviewable()).thenReturn(true);
         lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         lenient().when(descriptor.events()).thenReturn(List.of(event));
         lenient().when(event.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -212,7 +213,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         var readsCheckout = withReads(
                 DefinitionTestFixtures.definition(),
                 new PracticeReads(List.of(

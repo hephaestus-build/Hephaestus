@@ -56,7 +56,6 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(registered)
                 .containsExactlyInAnyOrder(
                         ScmItemEvents.REPOSITORY,
-                        ScmItemEvents.FILE,
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.PULL_REQUEST,
                         ScmItemEvents.PULL_REQUEST_REVIEW,
@@ -71,9 +70,7 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(workspace.getId());
         for (var reader : readers()) {
             for (var kind : reader.kinds()) {
-                var item = kind.equals(ScmItemEvents.FILE)
-                        ? new ItemRef(id, 1, kind, null, 2L, "a.txt")
-                        : new ItemRef(id, 1, kind, 3L, null, null);
+                var item = new ItemRef(id, 1, kind, 3L, null);
                 var read = reads.measure(() -> reader.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW));
                 assertThat(read.value()).as(kind.value()).isFalse();
                 assertThat(read.cost().statements())

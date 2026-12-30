@@ -23,7 +23,6 @@ export const realPracticeDefinition = {
 	reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 	criteria: definition.criteria,
 	script: null,
-	scan: null,
 	lineNotes: definition.lineNotes,
 	guidance: {
 		whyItMatters,

@@ -44,7 +44,7 @@ export const workflows = [
 				[
 					["Reviews", "reviews-admin-practice-reviews-reviewspage--status-filter"],
 					["Failure details", "reviews-admin-practice-reviews-reviewlevel--processing-failed"],
-					["Retry history", "reviews-admin-practice-reviews-tracelevel--scan-jobs-with-a-retry"],
+					["Retry history", "reviews-admin-practice-reviews-tracelevel--jobs-with-a-retry"],
 				],
 			],
 			[

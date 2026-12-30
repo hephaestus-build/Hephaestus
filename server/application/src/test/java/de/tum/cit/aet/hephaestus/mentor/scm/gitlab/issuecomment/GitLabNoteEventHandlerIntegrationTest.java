@@ -1145,10 +1145,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         private long registerMergeRequest() {
             var repository = items.importRoot(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, savedRepo.getId(), null, null),
-                    connectionId);
+                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, savedRepo.getId(), null), connectionId);
             return items.upsert(new ItemRegistration(
-                            workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), repository.itemId(), null))
+                            workspaceId, ScmItemEvents.PULL_REQUEST, savedPr.getId(), repository.itemId()))
                     .itemId();
         }
 

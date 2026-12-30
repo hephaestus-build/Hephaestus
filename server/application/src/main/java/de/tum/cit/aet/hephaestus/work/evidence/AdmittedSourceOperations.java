@@ -267,7 +267,6 @@ class AdmittedSourceOperations implements SourceOperations {
                 .add(Objects.toString(item.connectionId()))
                 .add(Objects.toString(item.sourceId()))
                 .add(Objects.toString(item.parentId()))
-                .addNullable(item.path())
                 .add(revision)
                 .add(Long.toString(access.accountId()))
                 .add(Long.toString(access.generation()))

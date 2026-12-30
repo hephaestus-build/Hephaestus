@@ -96,9 +96,6 @@ public record ReviewDetailDTO(
         ReviewUsageDTO usage,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        GeneratedPathReviewDTO generatedPaths,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,

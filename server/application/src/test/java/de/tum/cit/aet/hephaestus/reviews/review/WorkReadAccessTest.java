@@ -51,8 +51,10 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldRequireTheGrantOnTheConnectionThatImportedTheWork() {
-        var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, null, 23L, "github");
-        var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 23L, "github");
+        var request = new ItemRef(
+                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, 23L, "github");
+        var repository = new ItemRef(
+                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 23L, "github");
         when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
@@ -71,7 +73,8 @@ class WorkReadAccessTest extends BaseUnitTest {
         when(repositories.proof(WORKSPACE, 22L, REPOSITORY, READER))
                 .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "monitor")));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 22L, "github")));
+                .thenReturn(Optional.of(new ItemRef(
+                        WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 22L, "github")));
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
 
         item(REPOSITORY_ITEM, "scm.pull_request_review", 10, PULL_REQUEST);
@@ -95,6 +98,6 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, null, 23L, "github")));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, 23L, "github")));
     }
 }

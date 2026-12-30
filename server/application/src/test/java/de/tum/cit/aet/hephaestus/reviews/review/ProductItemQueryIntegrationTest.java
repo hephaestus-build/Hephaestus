@@ -83,11 +83,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
             for (int n = 0; n < 12; n++) {
                 index.upsert(new ItemRegistration(
-                        target.workspaceId(),
-                        kind,
-                        ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                        null,
-                        null));
+                        target.workspaceId(), kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
             }
         }
         var after = reads.measure(() -> items.atUrl(target.workspaceId(), url));
@@ -192,12 +188,12 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
         long foreignWorkspace = data.scenario().workspace().getId();
         var foreignRepository = index.upsert(new ItemRegistration(
-                foreignWorkspace, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.sourceId()), null, null));
-        var foreign = index.upsert(new ItemRegistration(
-                foreignWorkspace, ScmItemEvents.PULL_REQUEST, source, foreignRepository.itemId(), null));
+                foreignWorkspace, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.sourceId()), null));
+        var foreign = index.upsert(
+                new ItemRegistration(foreignWorkspace, ScmItemEvents.PULL_REQUEST, source, foreignRepository.itemId()));
         assertThat(sourceAccess.permits(foreign, purpose)).isFalse();
         var forged = index.upsert(
-                new ItemRegistration(target.workspaceId(), ScmItemEvents.ISSUE, source, repository.itemId(), null));
+                new ItemRegistration(target.workspaceId(), ScmItemEvents.ISSUE, source, repository.itemId()));
         assertThat(sourceAccess.permits(forged, purpose)).isFalse();
 
         index.remove(target.workspaceId(), target.itemId(), Instant.now());

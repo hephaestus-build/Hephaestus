@@ -462,10 +462,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         pull = pullRequests.saveAndFlush(pull);
         gitlab.mergeRequestId(iid, pull.getNativeId());
         var parent = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 connection.getId());
-        var item = itemIndex.upsert(new ItemRegistration(
-                workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+        var item = itemIndex.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
         var pullItem =
                 items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow();
         return new Work(

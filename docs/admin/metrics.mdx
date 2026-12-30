@@ -95,8 +95,8 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_run_age_seconds` | Gauge | None | Maximum age of an active run since its last progress or scheduled wake, whichever is later. Zero if no run is overdue. |
 | `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
-| `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
-| `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
+| `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
@@ -109,7 +109,6 @@ Check `integration_gauge_read_timestamp_seconds{gauge="practice_review_run_age_s
 The feedback counter advances after the first commit that records a failure to write feedback.
 It also counts a review with saved results whose final attempt ended before it could store feedback.
 
-For `practice_review_ended_total`, `kind` is `item` or `scan`.
 A review can end with `status="partial"` and `reason="execution_incomplete"` when a target has no result or an item was withheld.
 This pair does not identify the cause.
 `status` is `complete`, `partial`, `failed` or `cancelled`.

@@ -175,7 +175,7 @@ public final class MentorModelProxy {
                 mapper,
                 new ProxyAccounting(budgets, ledger, meters, mapper),
                 requestPolicy,
-                new AttemptCallGuard(owners, mapper),
+                new AttemptCallGuard(owners),
                 new ProxyRoutingService(
                         owners,
                         mapper,

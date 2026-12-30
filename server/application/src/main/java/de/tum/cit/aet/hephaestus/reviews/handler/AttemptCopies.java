@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -57,12 +56,7 @@ class AttemptCopies {
                             .map(ReviewAssignmentSnapshot::practiceSlug)
                             .collect(Collectors.toSet()));
             return files.reuse(
-                    job,
-                    kept.copy(),
-                    attemptFiles(open, kept.inputs(), report),
-                    kept.inputs().unreadIssues(),
-                    report,
-                    expiresAt);
+                    job, kept.copy(), attemptFiles(open, report), kept.inputs().unreadIssues(), report, expiresAt);
         });
     }
 
@@ -78,7 +72,7 @@ class AttemptCopies {
             PreparedEvidence evidence,
             CapturedInputs inputs,
             @Nullable Instant expiresAt) {
-        var attemptFiles = attemptFiles(open, inputs, inputs.readiness());
+        var attemptFiles = attemptFiles(open, inputs.readiness());
         var staged = new LinkedHashMap<>(evidence.files());
         staged.putAll(attemptFiles);
         return files.prepare(
@@ -94,18 +88,13 @@ class AttemptCopies {
      * follow from the pinned practices and from what the copy holds, and read nothing else.
      */
     private Map<String, byte[]> attemptFiles(
-            List<ReviewAssignmentSnapshot> open, CapturedInputs inputs, AutomatedReviewReadinessReport report) {
+            List<ReviewAssignmentSnapshot> open, AutomatedReviewReadinessReport report) {
         var ready = open.stream()
                 .filter(a -> report.decisions().stream()
                         .anyMatch(d -> d.practiceSlug().equals(a.practiceSlug()) && report.runs(d)))
                 .toList();
-        var grantedContext = new LinkedHashMap<ReviewAssignmentId, List<String>>();
-        for (var assignment : open) {
-            var paths = inputs.contextPaths().get(assignment.practice().practiceId());
-            if (paths != null) grantedContext.put(assignment.id(), paths);
-        }
         var staged = new LinkedHashMap<String, byte[]>();
-        readyInputs.stage(staged, ready, grantedContext);
+        readyInputs.stage(staged, ready);
         return staged;
     }
 }

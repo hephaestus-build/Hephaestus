@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -173,11 +172,8 @@ public class ReviewAdmissionData {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .captureDecision(resultData.capturedSources(scenario))
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(resultData.method())
                 .build());
         var job = UUID.randomUUID();
@@ -209,7 +205,6 @@ public class ReviewAdmissionData {
                 .practiceId(scenario.practice().getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(job)
                 .detail(detail)
@@ -274,11 +269,8 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.WITHHELD)
                 .reason(reason)
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(pinned.getMethod())
                 .build());
         items.saveAndFlush(ReviewItem.builder()
@@ -287,7 +279,6 @@ public class ReviewAdmissionData {
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .state(ReviewItemState.WITHHELD)
                 .reason(reason)
@@ -336,10 +327,7 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
-                .itemsListed(1)
-                .listingComplete(true)
                 .method(pinned.getMethod())
                 .build());
         jdbc.sql(
@@ -362,7 +350,6 @@ public class ReviewAdmissionData {
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .jobId(pending.jobId())
                 .detail(detail)

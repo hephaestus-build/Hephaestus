@@ -4,7 +4,6 @@ import type {
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
 	ReadSourceOption,
-	ScanDefinition,
 	WorkOption,
 } from "@/api/types.gen";
 import { definitionOf } from "@/mocks/fixtures/practice";
@@ -85,9 +84,7 @@ export const mockPullRequestItemType = {
 	],
 	applicabilityClauses: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"],
 	applicabilitySources,
-	scanSupported: true,
 	feedbackOnWork: true,
-	scanItemKinds: ["scm.file"],
 } satisfies PracticeItemTypeOption;
 
 export const mockPullRequestReviewItemType = {
@@ -99,9 +96,7 @@ export const mockPullRequestReviewItemType = {
 	reviewOnStateDimensions: [],
 	applicabilityClauses: ["HAS_ITEMS"],
 	applicabilitySources,
-	scanSupported: false,
 	feedbackOnWork: false,
-	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 
 export const mergeRequestOption = {
@@ -146,9 +141,7 @@ export const mockIssueItemType = {
 	],
 	applicabilityClauses: [],
 	applicabilitySources: [],
-	scanSupported: false,
 	feedbackOnWork: false,
-	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 
 export const mockThreadItemType = {
@@ -160,9 +153,7 @@ export const mockThreadItemType = {
 	reviewOnStateDimensions: [],
 	applicabilityClauses: [],
 	applicabilitySources: [],
-	scanSupported: false,
 	feedbackOnWork: false,
-	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 
 export const mockDocumentItemType = {
@@ -178,23 +169,7 @@ export const mockDocumentItemType = {
 	reviewOnStateDimensions: [],
 	applicabilityClauses: [],
 	applicabilitySources: [],
-	scanSupported: false,
 	feedbackOnWork: false,
-	scanItemKinds: [],
-} satisfies PracticeItemTypeOption;
-
-export const mockFileItemType = {
-	kind: "scm.file",
-	label: "File",
-	events: [],
-	aboutRoles: [],
-	readSources: [repositoryTree],
-	reviewOnStateDimensions: [],
-	applicabilityClauses: [],
-	applicabilitySources: [],
-	scanSupported: false,
-	feedbackOnWork: false,
-	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 
 export const mockDefinitionOptions = {
@@ -204,19 +179,8 @@ export const mockDefinitionOptions = {
 		mockIssueItemType,
 		mockThreadItemType,
 		mockDocumentItemType,
-		mockFileItemType,
 	],
 } satisfies PracticeDefinitionOptions;
-
-export const mockScan = {
-	itemKind: "scm.file",
-	include: ["**/*.ts", "**/*.tsx"],
-	exclude: ["**/*.gen.ts"],
-	context: ["**/*"],
-	reads: {
-		sources: [{ source: "scm.repository.tree", need: "COMPLETE" }],
-	},
-} satisfies ScanDefinition;
 
 export function practiceValueOf(
 	overrides: Partial<PracticeDefinition> = {},

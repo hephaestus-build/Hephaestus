@@ -19,7 +19,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -28,7 +27,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
 import de.tum.cit.aet.hephaestus.reviews.context.AppliesWhenEvaluator;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
@@ -55,7 +53,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.context.CaptureConsentRefusedException;
@@ -82,7 +79,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedApplicability;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
@@ -131,12 +127,11 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             new DocumentItemDescriptor(),
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
-            new FileItemDescriptor(),
             new RepositoryItemDescriptor()));
     private final JsonMapper mapper = new JsonMapper();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper);
-    private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null);
     private final DefaultReviewExecutionHandler handler = new DefaultReviewExecutionHandler(
             assignments,
             new AttemptItems(List.of(source), writers, memberAi),
@@ -144,7 +139,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             files,
             members,
             items,
-            List.of(),
             mapper,
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
@@ -253,7 +247,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared.folderIndex()).isNotNull();
         }
         verify(files).beginPersonCapture(job);
-        verify(catalog).inject(any(), any(), eq(Map.of()));
+        verify(catalog).inject(any(), any());
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -319,7 +313,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
         var open = documentPractice(ReadNeed.REQUIRED);
         var stopped = practice(
-                open, open.item(), 99L, "stopped", open.practice().definition().reads(PracticeLevel.ITEM));
+                open, open.item(), 99L, "stopped", open.practice().definition().reads());
         when(assignments.load(job)).thenReturn(List.of(open, stopped));
         when(assignments.stopped(job)).thenReturn(Set.of(99L));
         when(keptCopies.holdsAnswer(job)).thenReturn(true);
@@ -355,7 +349,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
                         job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
         verify(context).prepare(any(), any());
-        verify(catalog).inject(any(), eq(List.of(open)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(open)));
     }
 
     @Test
@@ -380,7 +374,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var job = RuntimeJobTestData.attempt(prepare(true), 1);
         var open = documentPractice(ReadNeed.REQUIRED);
         var judged = practice(
-                open, open.item(), 99L, "judged", open.practice().definition().reads(PracticeLevel.ITEM));
+                open, open.item(), 99L, "judged", open.practice().definition().reads());
         job.setCapture(mapper.createObjectNode().put("answerAttempt", 0));
         when(assignments.load(job)).thenReturn(List.of(judged, open));
         when(members.endedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(99L));
@@ -421,7 +415,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(prepared).isSameAs(rebuilt);
         }
 
-        verify(catalog).inject(any(), eq(List.of(assignment)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(assignment)));
         verify(context, never()).prepare(any(), any());
         verify(source, never()).record(any(), any());
         verify(files, never()).beginPersonCapture(any());
@@ -454,7 +448,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 open.item(),
                 99L,
                 "swift-only",
-                open.practice().definition().reads(PracticeLevel.ITEM));
+                open.practice().definition().reads());
         when(assignments.load(job)).thenReturn(List.of(absent, open));
         var capture = mapper.createObjectNode();
         capture.withObject("readiness")
@@ -480,8 +474,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Set.of(assignment.practice().practiceId()));
         var readiness = KeptCopiesTest.captured(assignment.practiceSlug()).readiness();
         when(keptCopies.usable(job, List.of(assignment)))
-                .thenReturn(Optional.of(
-                        new KeptCopies.Kept(copy, new CapturedInputs(item, Map.of(), NOW, readiness, null))));
+                .thenReturn(Optional.of(new KeptCopies.Kept(copy, new CapturedInputs(item, NOW, readiness, null))));
         return copy;
     }
 
@@ -590,7 +583,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 });
         verify(files, times(2)).beginPersonCapture(job);
         verify(files, times(1)).abortPersonCapture(job);
-        verify(catalog).inject(any(), eq(List.of(comments)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(comments)));
     }
 
     /** A practice that reads several sources is withheld whole when any one is refused. */
@@ -621,7 +614,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verify(catalog, never()).inject(any(), any(), any());
+        verify(catalog, never()).inject(any(), any());
     }
 
     /** A named refusal that reaches the handler inside another exception still withholds the practice that reads it. */
@@ -735,108 +728,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(files).abortPersonCapture(job);
     }
 
-    /**
-     * A scan's practice of the item itself is judged as the item: its capture is whole, with no file grant and no
-     * version composer, and the runner gets the item's scope.
-     */
-    @Test
-    void shouldCaptureTheItemWholeWhenAScanJudgesAPracticeOfTheItemItself() {
-        var job = prepare(true);
-        var assignment = RuntimeReviewTestData.assignment(null, null);
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
-        var itemHandler = new DefaultReviewExecutionHandler(
-                assignments,
-                new AttemptItems(List.of(source), writers, memberAi),
-                context,
-                files,
-                members,
-                items,
-                List.of(),
-                mapper,
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
-                sourceCatalog,
-                new AttemptCopies(
-                        files,
-                        keptCopies,
-                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
-                        mock(ResultAdmissionService.class)));
-
-        try (var prepared = itemHandler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-        }
-
-        ArgumentCaptor<CaptureRequest> request = ArgumentCaptor.captor();
-        verify(context).prepare(any(), request.capture());
-        assertThat(request.getValue().scanPaths())
-                .as("the whole item, not a file's grant")
-                .isNull();
-        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
-        verify(files).prepare(eq(job), captured.capture(), any(), any(), any());
-        var staged = captured.getValue().files();
-        assertThat(mapper.readTree(staged.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
-                        .get(0)
-                        .has("contextPaths"))
-                .isFalse();
-        assertDecision(job, ReviewPracticeStatus.READY);
-    }
-
-    @Test
-    void scanStagesTheVersionBoundGrantInsteadOfExpandingCapturedFiles() {
-        var job = prepare(true);
-        var assignment = PracticeCatalogInjectorTest.scanAssignment();
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
-        var composer = mock(ScanItemVersions.class);
-        when(composer.kinds()).thenReturn(Set.of(assignment.item().kind()));
-        when(composer.contextPaths(assignment.item(), assignment.version(), List.of("docs/*.md")))
-                .thenReturn(List.of("docs/rules.md"));
-        var scanHandler = new DefaultReviewExecutionHandler(
-                assignments,
-                new AttemptItems(List.of(source), writers, memberAi),
-                context,
-                files,
-                members,
-                items,
-                List.of(composer),
-                mapper,
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
-                sourceCatalog,
-                new AttemptCopies(
-                        files,
-                        keptCopies,
-                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
-                        mock(ResultAdmissionService.class)));
-        try (var prepared = scanHandler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-        }
-        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
-        verify(files).prepare(eq(job), captured.capture(), any(), any(), any());
-        var staged = captured.getValue().files();
-        var index = mapper.readTree(staged.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
-                .get(0);
-        assertThat(index.path("contextPaths")).isEqualTo(mapper.valueToTree(List.of("docs/rules.md")));
-        ArgumentCaptor<CaptureRequest> request = ArgumentCaptor.captor();
-        verify(context).prepare(any(), request.capture());
-        assertThat(request.getValue().scanPaths()).containsExactly("docs/rules.md");
-    }
-
-    @Test
-    void shouldRefuseAScanWithoutItsDomainVersionComposer() {
-        var job = RuntimeReviewTestData.job();
-        var assignment = PracticeCatalogInjectorTest.scanAssignment();
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
-        when(source.supports(assignment.item())).thenReturn(true);
-        when(source.pin(assignment.item(), assignment.version())).thenReturn(mock(ItemSnapshot.class));
-        assertThatThrownBy(() -> handler.prepareInputs(job))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The scan item needs exactly one version composer");
-        verifyNoInteractions(context, files);
-    }
-
     @Test
     void captureRefusalRecordsWithheldAndNeverInventsAResult() {
         var job = prepare(false);
@@ -855,7 +746,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                 report != null && report.decisions().stream().noneMatch(report::runs)),
                         any(),
                         any());
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()));
         verify(source, never()).record(any(), any());
         verify(files, never()).abortPersonCapture(job);
     }
@@ -868,8 +759,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var d = DefinitionTestFixtures.definition(
                 kind, old.definition().name(), old.definition().criteria(), null);
         var oldItem = oldAssignment.item();
-        var item = new ItemRef(
-                oldItem.workspaceId(), oldItem.itemId(), kind, oldItem.sourceId(), oldItem.parentId(), oldItem.path());
+        var item = new ItemRef(oldItem.workspaceId(), oldItem.itemId(), kind, oldItem.sourceId(), oldItem.parentId());
         var definition = new PracticeDefinition(
                 d.name(),
                 d.reviewOn(),
@@ -891,12 +781,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 oldAssignment.people(),
                 oldAssignment.practiceSlug(),
                 new PinnedPractice(
-                        old.practiceId(),
-                        old.practiceVersionId(),
-                        definition,
-                        old.reviewDigest(),
-                        old.method(),
-                        old.level()));
+                        old.practiceId(), old.practiceVersionId(), definition, old.reviewDigest(), old.method()));
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         when(source.supports(item)).thenReturn(true);
@@ -957,7 +842,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             .otherwise())
                     .isEqualTo("The change touches no Swift file.");
         }
-        verify(catalog).inject(any(), eq(List.of()), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of()));
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -972,7 +857,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     .isFalse();
         }
         ArgumentCaptor<List<ReviewAssignmentSnapshot>> staged = ArgumentCaptor.captor();
-        verify(catalog).inject(any(), staged.capture(), eq(Map.of()));
+        verify(catalog).inject(any(), staged.capture());
         assertThat(staged.getValue())
                 .singleElement()
                 .satisfies(assignment -> assertThat(assignment.practiceSlug()).isEqualTo("clear-names"));
@@ -1084,7 +969,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                     .isEqualTo(mapper.valueToTree(
                                             List.of(SourceReadinessReason.SOURCE_NOT_AVAILABLE.name(), reason.name())));
                         });
-        verify(catalog).inject(any(), eq(List.of(available)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(available)));
     }
 
     /**
@@ -1421,7 +1306,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 files,
                 members,
                 items,
-                List.of(),
                 mapper,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
@@ -1466,8 +1350,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.version(),
                 original.people(),
                 slug,
-                new PinnedPractice(
-                        practiceId, practiceId + 1, definition, old.reviewDigest(), old.method(), old.level()));
+                new PinnedPractice(practiceId, practiceId + 1, definition, old.reviewDigest(), old.method()));
     }
 
     private static PracticeReadSource read(String source, ReadNeed need) {
@@ -1509,7 +1392,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 files,
                 members,
                 items,
-                List.of(),
                 mapper,
                 clock,
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
@@ -1636,7 +1518,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("itemKind").asString())
                                     .isEqualTo("scm.pull_request");
                         });
-        verify(catalog).inject(any(), eq(List.of(valid)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(valid)));
     }
 
     @Test
@@ -1701,51 +1583,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(files, never()).beginPersonCapture(job);
     }
 
-    @Test
-    void shouldAssessAScanAgainstItsScanReads() {
-        var job = RuntimeReviewTestData.job();
-        var original = PracticeCatalogInjectorTest.scanAssignment();
-        var d = original.practice().definition();
-        var scan = Objects.requireNonNull(d.scan());
-        var definition = new PracticeDefinition(
-                d.name(),
-                d.reviewOn(),
-                d.appliesWhen(),
-                d.about(),
-                d.reads(),
-                d.reviewedBy(),
-                d.criteria(),
-                d.script(),
-                d.lineNotes(),
-                d.guidance());
-        var p = original.practice();
-        var assignment = new ReviewAssignmentSnapshot(
-                original.id(),
-                original.item(),
-                original.version(),
-                original.people(),
-                original.practiceSlug(),
-                new PinnedPractice(
-                        p.practiceId(),
-                        p.practiceVersionId(),
-                        definition,
-                        p.reviewDigest(),
-                        p.method(),
-                        PracticeLevel.MEMBER));
-        when(assignments.load(job)).thenReturn(List.of(assignment));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
-        var strict = strictHandler(job, assignment.item());
-
-        strict.prepareInputs(job).close();
-        assertThat(recordedDecisions(job))
-                .singleElement()
-                .satisfies(decision ->
-                        assertThat(decision.reason()).isEqualTo(ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED));
-        verify(source, never()).pin(any(), any());
-    }
-
     private static final ItemRef PULL_REQUEST_REVIEW =
-            new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 21L, 20L, null);
+            new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 21L, 20L);
 
     /** A practice on the item that reads its core record and declares these review events and About role. */
     private static ReviewAssignmentSnapshot declaring(
@@ -1768,8 +1607,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.version(),
                 original.people(),
                 slug,
-                new PinnedPractice(
-                        p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));
+                new PinnedPractice(p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method()));
     }
 
     /** A stored pull request practice about the author that only a submitted review could select automatically. */
@@ -1816,7 +1654,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     assertThat(decision.facts().hasNonNull("unofferedAbout")).isFalse();
                 });
         // The withheld practice is not staged for the model.
-        verify(catalog).inject(any(), eq(List.of(opened, author)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(opened, author)));
     }
 
     @Test
@@ -1843,7 +1681,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.READY);
             assertThat(decision.reason()).isNull();
         });
-        verify(catalog).inject(any(), eq(List.of(linked)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(linked)));
     }
 
     @Test
@@ -1885,7 +1723,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                             assertThat(decision.facts().path("unofferedAbout").asString())
                                     .isEqualTo("AUTHOR");
                         });
-        verify(catalog).inject(any(), eq(List.of(reviewer)), eq(Map.of()));
+        verify(catalog).inject(any(), eq(List.of(reviewer)));
     }
 
     @Test
@@ -1906,6 +1744,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         });
         verify(source, never()).pin(any(), any());
         verify(files, never()).beginPersonCapture(job);
-        verify(catalog, never()).inject(any(), any(), any());
+        verify(catalog, never()).inject(any(), any());
     }
 }

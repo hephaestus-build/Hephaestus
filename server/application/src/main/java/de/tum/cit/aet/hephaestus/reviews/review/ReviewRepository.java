@@ -430,11 +430,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND\s""" + IN_REVIEW_HISTORY + " AND NOT " + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
 
-    Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
-            long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
-
-    boolean existsByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
-
     /** The review held against a delete, or nothing when it is gone or a delete holds it. It never waits. */
     @Query(value = """
             SELECT id FROM review WHERE workspace_id = :workspaceId AND id = :reviewId

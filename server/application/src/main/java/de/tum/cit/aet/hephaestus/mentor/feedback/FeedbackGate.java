@@ -386,7 +386,6 @@ public class FeedbackGate {
                 new ItemKind(row.kind()),
                 row.sourceId(),
                 row.parentId(),
-                row.path(),
                 row.connectionId(),
                 row.sourceTool());
     }

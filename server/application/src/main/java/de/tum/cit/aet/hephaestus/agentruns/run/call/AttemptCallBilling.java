@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.call;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import java.io.Serial;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,11 +34,11 @@ public interface AttemptCallBilling extends CallOwner {
      * @param reviewId the review that the call works for; null for a turn
      * @param admission the model and price that the attempt froze, as AI Models wrote them; null when it froze none
      * @param session the journal call verified against the job
-     * @param limit the work available to the agent in this attempt
+     * @param modelCallLimit the maximum number of model calls the agent can make in this attempt
      */
     record Bill(
             @Nullable UUID reviewId,
             @Nullable JsonNode admission,
             @Nullable PracticeSession session,
-            @Nullable AttemptWork limit) {}
+            @Nullable Integer modelCallLimit) {}
 }

@@ -15,7 +15,6 @@ function firstPractice(): ReviewPractice {
 
 const first = firstPractice();
 
-const none = resultCounts([]);
 const RUNNING = { ...reviewDetailCompleted, status: "RUNNING" } as const;
 
 function planned(
@@ -46,19 +45,7 @@ describe("why a practice stands where it does", () => {
 		for (const status of ["QUEUED", "READY", "RUNNING"] as const) {
 			expect(planned({ status }).reason).toBe(NO_RECORD_OF_ITS_RUN);
 		}
-		// The end of a scan marks it as done.
-		const itemCounts = { listed: 3, reviewed: 0, withheld: 1, notReviewed: 2 };
-		expect(planned({ status: "DONE", results: none, itemCounts }).reason).toBe(
-			NO_RECORD_OF_ITS_RUN,
-		);
 		expect(planned({ status: "RUNNING" }, RUNNING).reason).toBe("Being reviewed now.");
-	});
-
-	it.each([
-		["had no file to read", { listed: 0, reviewed: 0, withheld: 0, notReviewed: 0 }],
-		["had every file withheld", { listed: 2, reviewed: 0, withheld: 2, notReviewed: 0 }],
-	])("misses no record where a practice %s", (_case, itemCounts) => {
-		expect(planned({ status: "DONE", results: none, itemCounts }).reason).toBeNull();
 	});
 });
 

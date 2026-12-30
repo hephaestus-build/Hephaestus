@@ -7,8 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -147,9 +147,7 @@ class ReviewToolsContentStateTest {
                 null,
                 null,
                 ReviewVersionKind.SUBMITTED_VERSION,
-                ReviewAudience.BOARD,
-                List.of(),
-                null);
+                ReviewAudience.BOARD);
     }
 
     private static ReviewDetailDTO detail(ReviewSummaryDTO s) {
@@ -179,12 +177,9 @@ class ReviewToolsContentStateTest {
                 null,
                 new ReviewCostDTO(null, false, false),
                 new ReviewUsageDTO(0, 0, 0, List.of()),
-                null,
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                s.coverage(),
-                s.change(),
                 new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
                 List.of(),
                 List.of(),

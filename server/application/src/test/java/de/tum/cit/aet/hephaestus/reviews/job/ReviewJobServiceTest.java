@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -29,21 +28,21 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ReviewJobServiceTest extends BaseUnitTest {
     @ParameterizedTest
-    @CsvSource({"ITEM,true", "ITEM,false", "SCAN,false"})
-    void shouldKeepProgramsModelFreeAndPinAnAvailableModelOnlyForItemFeedback(ReviewKind kind, boolean available) {
+    @ValueSource(booleans = {true, false})
+    void shouldKeepProgramsModelFreeAndPinAnAvailableModelOnlyForItemFeedback(boolean available) {
         var jobs = mock(ReviewJobRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var policy = mock(ReviewMemberAiPolicy.class);
         var models = mock(RunModelAdmission.class);
         var runs = mock(AgentRuns.class);
         var assigned = RuntimeReviewTestData.assignment(null, null, new ReviewMethod(1, "b".repeat(64), List.of()));
-        var review = RuntimeReviewTestData.review(kind, assigned);
+        var review = RuntimeReviewTestData.review(ReviewKind.ITEM, assigned);
         when(runs.enqueue(anyLong(), any(), any(), any(), any())).thenReturn(new AgentRunRef(UUID.randomUUID(), 1));
         when(assignments.load(any())).thenReturn(List.of(assigned));
         when(policy.permitsReview(any(), eq(List.of(assigned)))).thenReturn(true);
@@ -51,16 +50,14 @@ class ReviewJobServiceTest extends BaseUnitTest {
         var methods = mock(ReviewMethodVerifier.class);
         var feedbackConfig = JsonNodeFactory.instance.objectNode();
         feedbackConfig.putObject("model").put("upstreamModelId", "frozen-feedback-model");
-        if (kind == ReviewKind.ITEM) {
-            var route = mock(ModelRoute.class);
-            when(policy.route(any(ReviewJob.class), eq(List.of(assigned)))).thenReturn(Optional.of(route));
-            if (available) {
-                var frozen = mock(FrozenRunModel.class);
-                when(models.freeze(route)).thenReturn(Optional.of(frozen));
-                when(frozen.json()).thenReturn(feedbackConfig);
-            } else {
-                when(models.freeze(route)).thenReturn(Optional.empty());
-            }
+        var route = mock(ModelRoute.class);
+        when(policy.route(any(ReviewJob.class), eq(List.of(assigned)))).thenReturn(Optional.of(route));
+        if (available) {
+            var frozen = mock(FrozenRunModel.class);
+            when(models.freeze(route)).thenReturn(Optional.of(frozen));
+            when(frozen.json()).thenReturn(feedbackConfig);
+        } else {
+            when(models.freeze(route)).thenReturn(Optional.empty());
         }
         var service = new ReviewJobService(
                 jobs,
@@ -78,10 +75,6 @@ class ReviewJobServiceTest extends BaseUnitTest {
         assertThat(ReviewJob.withoutModel(snapshot)).isTrue();
         assertThat(snapshot.path(ReviewPoolAdmission.SESSION_LIMIT).asInt()).isZero();
         assertThat(ReviewJob.feedbackModelConfig(snapshot)).isEqualTo(available ? feedbackConfig : null);
-        if (kind == ReviewKind.SCAN) {
-            verifyNoInteractions(models);
-            verify(policy, never()).route(any(ReviewJob.class), any());
-        }
     }
 
     @Test

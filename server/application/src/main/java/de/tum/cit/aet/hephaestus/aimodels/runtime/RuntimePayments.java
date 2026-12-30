@@ -81,7 +81,6 @@ public class RuntimePayments {
             String version,
             String role,
             int input,
-            @Nullable BigDecimal cap,
             boolean deciding,
             boolean needsDecision) {
         var prior = existing(attempt, attempt.attempt());
@@ -122,12 +121,6 @@ public class RuntimePayments {
         var bound = price.upperBound(input, modelOutput);
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
         var allowance = needsDecision && !deciding ? price.upperBound(MAX_REQUEST, modelOutput) : BigDecimal.ZERO;
-        if (cap != null) {
-            var spent = ledger.reviewSpend(attempt.workspace(), Objects.requireNonNull(attempt.review()));
-            check(
-                    spent.priced() && allowance != null && fits(cap.subtract(spent.cost()), bound, allowance, deciding),
-                    "budget");
-        }
         var required = bound == null || allowance == null ? null : bound.add(allowance);
         var hold = budgets.hold(
                 attempt.workspace(), attempt.source(), price.fundingSource(), price.pricingState(), required);
@@ -342,10 +335,6 @@ public class RuntimePayments {
 
     static boolean send(Instant now, @Nullable Instant dispatched, Instant expires) {
         return dispatched == null && now.isBefore(expires);
-    }
-
-    static boolean fits(BigDecimal remaining, @Nullable BigDecimal cost, BigDecimal decision, boolean deciding) {
-        return cost != null && remaining.compareTo(deciding ? cost : cost.add(decision)) >= 0;
     }
 
     static LlmUsageRecorder.CallUsage measure(JsonNode value, int input, int output) {

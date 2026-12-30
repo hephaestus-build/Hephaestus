@@ -503,8 +503,8 @@ class CascadeTableTest extends BaseUnitTest {
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
-                            + " delete the results about their work, with the feedback based on them and the"
-                            + " scan-report members that name them (DerivedResultEraser). An Outline collection removal"
+                            + " delete the results about their work and the feedback based on them (DerivedResultEraser)."
+                            + " An Outline collection removal"
                             + " does this for the documents whose rows it deletes. A document that Outline deleted and"
                             + " a repository removal keep the results about the work, which follow the feedback"
                             + " retention (personal-data map, practice proof)."),
@@ -512,13 +512,10 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.PRACTICE_RESULT,
                     Action.ERASE,
-                    List.of(
-                            "accounts.privacy.AccountErasureIntegrationTest"
-                                    + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult",
-                            "reviews.scan.ScanReportIntegrationTest"
-                                    + "#erasureRemovesProofReferencesAndKeepsLabelledCloseCounts"),
-                    "The person's own results go, with their problems, their feedback and the scan-report"
-                            + " references to them. Another person's result loses the proof that names the person."),
+                    List.of("accounts.privacy.AccountErasureIntegrationTest"
+                            + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult"),
+                    "The person's own results go with their problems and their feedback."
+                            + " Another person's result loses the proof that names the person."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.PRACTICE_RESULT,

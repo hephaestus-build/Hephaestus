@@ -60,7 +60,8 @@ class PracticeDefinitionTest extends BaseUnitTest {
         var mapper = JsonMapper.builder().build();
         var json = mapper.valueToTree(DefinitionTestFixtures.definition());
         if (!(json instanceof ObjectNode object)) throw new IllegalStateException();
-        for (String field : List.of("signals", "subject", "practiceScript", "groupSlug", "automatedReviewPolicy")) {
+        for (String field :
+                List.of("signals", "subject", "practiceScript", "groupSlug", "automatedReviewPolicy", "scan")) {
             var invalid = object.deepCopy();
             invalid.put(field, "removed");
             assertThatThrownBy(() -> mapper.treeToValue(invalid, PracticeDefinition.class))

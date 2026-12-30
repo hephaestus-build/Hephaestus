@@ -1,6 +1,6 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, use, type ReactNode, Suspense } from "react";
+import { Fragment, type ReactNode } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
@@ -19,19 +19,13 @@ import {
 	FOUND_BY_DESCRIPTIONS,
 	FOUND_BY_LABELS,
 } from "@/areas/reviews/practice-trace/trace-format";
-import type {
-	FileCoverageState,
-	FileCoverageTreeProps,
-} from "@/areas/reviews/review-coverage/FileCoverageTree";
 import {
 	PERSONAL_OUTCOMES,
 	PERSONAL_CALLS,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackAnchors } from "@/components/patterns/details/drawer/DetailStackAnchors";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -53,7 +47,6 @@ import {
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { buttonVariants } from "@/components/ui/button";
 import {
 	CodeBlock,
 	CodeBlockActions,
@@ -69,7 +62,6 @@ import { useNow } from "@/hooks/use-now";
 import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { refText } from "@/integrations/items/sentence";
 import { durationBetween, durationText } from "@/lib/dates";
-import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -92,7 +84,7 @@ import {
 	type TechnicalFact,
 } from "./RecordSheet";
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
-import { itemLevel, resultLevel } from "./review-levels";
+import { itemLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
@@ -138,8 +130,6 @@ export interface ReviewLevelProps {
 	/** The calls that the review recorded. */
 	calls?: PanelState<{ journal: CallJournal }>;
 	callDetail?: ReviewCallsProps["detail"];
-	/** Which files each practice covered; each observation opens over this review. */
-	coverage?: FileCoverageState;
 }
 
 function kindLabel(review: ReviewDetail): string {
@@ -207,7 +197,6 @@ export function ReviewLevel({
 	trace,
 	calls,
 	callDetail,
-	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
 	const Body = path === undefined ? "div" : DrawerBody;
@@ -340,7 +329,6 @@ export function ReviewLevel({
 							/>
 						)
 					)}
-					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
 					<SheetTechnical
 						facts={technicalFacts(workspaceSlug, review)}
@@ -349,7 +337,6 @@ export function ReviewLevel({
 						{review.audience !== "PERSONAL" && (
 							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
 						)}
-						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
 			</Body>
@@ -573,13 +560,11 @@ function ReviewWhat({
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
-			{review.kind !== "SCAN" && (
-				<DescriptionListRow label="Reviewed work">
-					<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
-						See every review of this work
-					</InlineLink>
-				</DescriptionListRow>
-			)}
+			<DescriptionListRow label="Reviewed work">
+				<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
+					See every review of this work
+				</InlineLink>
+			</DescriptionListRow>
 			<DescriptionListRow label="Started by">
 				<span className="space-y-0.5">
 					<span className="block" title={origin.description}>
@@ -615,29 +600,16 @@ function ReviewWhat({
 					)}
 				</DescriptionListRow>
 			)}
-			{review.kind !== "SCAN" && (
-				<DescriptionListRow label="Feedback">
-					<span className="space-y-0.5">
-						<span className="block">
-							<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
-						</span>
-						{workFeedback !== undefined && (
-							<span className="block text-muted-foreground">{workFeedback}</span>
-						)}
+			<DescriptionListRow label="Feedback">
+				<span className="space-y-0.5">
+					<span className="block">
+						<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
 					</span>
-				</DescriptionListRow>
-			)}
-			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
-				<DescriptionListRow label="Report">
-					<Link
-						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
-						params={{ workspaceSlug, reviewId: review.id }}
-						className={buttonVariants({ variant: "link", size: "inline" })}
-					>
-						Open the report
-					</Link>
-				</DescriptionListRow>
-			)}
+					{workFeedback !== undefined && (
+						<span className="block text-muted-foreground">{workFeedback}</span>
+					)}
+				</span>
+			</DescriptionListRow>
 		</DescriptionList>
 	);
 }
@@ -905,100 +877,6 @@ function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
 		},
 		{ label: "Input from cache", value: inputFromCacheText(cache) },
 	].map((fact) => (pending ? { ...fact, value: "Not recorded yet" } : fact));
-}
-
-function GeneratedPaths({ review }: { review: ReviewDetail }) {
-	const { generatedPaths } = review;
-	if (generatedPaths === null) {
-		return null;
-	}
-	return (
-		<Section
-			level={4}
-			size="sm"
-			title="Generated paths"
-			description="Kept as generated output, not judged as hand-written work."
-			className="space-y-2 text-sm"
-		>
-			{generatedPaths.withheld ? (
-				<p className="text-muted-foreground">
-					{hasText(generatedPaths.reason)
-						? generatedPaths.reason
-						: "Generated paths were not checked for this review."}
-				</p>
-			) : (
-				<>
-					<p className="break-all">
-						Patterns:{" "}
-						{generatedPaths.patterns.length > 0
-							? generatedPaths.patterns.join(", ")
-							: "None configured"}
-					</p>
-					{generatedPaths.excludedPaths.length > 0 ? (
-						<ul className="list-inside list-disc">
-							{generatedPaths.excludedPaths.map((excluded) => (
-								<li key={excluded}>
-									<code className="break-all">{excluded}</code>
-								</li>
-							))}
-						</ul>
-					) : (
-						<p className="text-muted-foreground">No changed paths matched.</p>
-					)}
-				</>
-			)}
-		</Section>
-	);
-}
-
-// The tree's code loads with the first review sheet, not with every Practice reviews tab.
-const fileCoverageTree = lazyComponent<FileCoverageTreeProps>(async () => {
-	const tree = await import("@/areas/reviews/review-coverage/FileCoverageTree");
-	return tree.FileCoverageTree;
-});
-
-/** Loads the files tree ahead of its first use, so it then renders in the same pass. */
-export const loadFileCoverageTree = fileCoverageTree.preload;
-
-/** Folds while it has files to show; a saved fold never hides a failed read or its retry. */
-function ReviewFiles({ state }: { state: FileCoverageState }) {
-	const FileCoverageTree = useLazyComponent(fileCoverageTree);
-	const workspaceSlug = use(ReviewPageWorkspace);
-	const router = useRouter();
-	return (
-		<Section
-			level={3}
-			size="lg"
-			title="Files"
-			description="Practice outcomes by file."
-			foldKey={state.status === "error" ? undefined : levelFoldKey("review", "files")}
-			className="min-w-0"
-		>
-			<Suspense fallback={<LevelBodySkeleton />}>
-				{workspaceSlug === undefined ? (
-					<DetailStackAnchors>
-						{(href) => (
-							<FileCoverageTree
-								state={state}
-								observationHref={(resultId) => href(resultLevel(resultId))}
-							/>
-						)}
-					</DetailStackAnchors>
-				) : (
-					<FileCoverageTree
-						state={state}
-						observationHref={(resultId) =>
-							router.buildLocation({
-								to: "/w/$workspaceSlug/admin/practices/reviews/results",
-								params: { workspaceSlug },
-								search: detailSearch(resultLevel(resultId)),
-							}).publicHref
-						}
-					/>
-				)}
-			</Suspense>
-		</Section>
-	);
 }
 
 function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackCheck[] }> }) {

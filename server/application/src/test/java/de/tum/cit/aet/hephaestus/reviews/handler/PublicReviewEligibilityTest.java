@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -42,7 +41,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class PublicReviewEligibilityTest {
     private static final UUID REVIEW_ID = UUID.randomUUID();
-    private static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null, null);
+    private static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null);
 
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
@@ -180,12 +179,7 @@ class PublicReviewEligibilityTest {
         var definition = mock(PracticeDefinition.class);
         when(definition.about()).thenReturn(about);
         return new PinnedPractice(
-                practiceId,
-                versionId,
-                definition,
-                "practice-" + practiceId,
-                mock(ReviewMethod.class),
-                PracticeLevel.ITEM);
+                practiceId, versionId, definition, "practice-" + practiceId, mock(ReviewMethod.class));
     }
 
     private static ReviewJob job() {

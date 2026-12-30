@@ -36,7 +36,7 @@ class AttemptCallOwners {
     private static final Set<CallSource> DECIDED_AT_SEND = EnumSet.of(CallSource.REVIEW);
 
     /** A turn's calls are bounded by its turn's ceiling instead. */
-    private static final Set<CallSource> LIMITED = EnumSet.of(CallSource.REVIEW, CallSource.MENTOR);
+    private static final Set<CallSource> LIMITED = EnumSet.of(CallSource.MENTOR);
 
     private final Map<CallSource, GatewayAttempts> gateway;
     private final Map<CallSource, AttemptCallScope> scopes;

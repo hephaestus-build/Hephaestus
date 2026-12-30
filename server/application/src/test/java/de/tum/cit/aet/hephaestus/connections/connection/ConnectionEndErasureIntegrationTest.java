@@ -139,7 +139,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, peer.getId(), "group/project", 9001L));
-        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null, null);
+        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
         long firstRoot = items.importRoot(root, first.getId()).itemId();
         long peerRoot = items.importRoot(root, peer.getId()).itemId();
         var other = importedWork(peer);

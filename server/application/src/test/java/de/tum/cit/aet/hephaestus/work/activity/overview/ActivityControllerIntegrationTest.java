@@ -2515,11 +2515,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     Objects.requireNonNull(pull.getMergedAt()));
             long id = workspace.getId();
             var root = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null), github);
-            var pullItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
-            var issueItem =
-                    items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null), github);
+            var pullItem =
+                    items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
+            var issueItem = items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
             jdbc.update(
                     "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
                     pull.getId(),
@@ -2573,7 +2572,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     work.setUpdatedAt(at);
                     return work;
                 });
-                items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, open.getId(), root.itemId(), null));
+                items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, open.getId(), root.itemId()));
                 expected.add(open.getId());
                 record(
                         caller,
@@ -2600,10 +2599,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     now.minus(Duration.ofDays(6)),
                     "/-/merge_requests/");
 
-            var projectItem = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null, null), gitlab);
+            var projectItem =
+                    items.importRoot(new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null), gitlab);
             var mergeItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId(), null));
+                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
             Function<UriBuilder, UriBuilder> allSources =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
             var both = new ArrayList<>(expected);
@@ -3029,10 +3028,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var imported = new HashMap<Long, String>();
             for (var connection : List.of(first, second)) {
                 var root = items.importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection);
                 var item = items.upsert(new ItemRegistration(
-                        workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId(), null));
+                        workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId()));
                 imported.put(connection, Long.toString(item.itemId()));
             }
             var hidden = pullRequest(other, project, work -> work);
@@ -5368,10 +5367,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             long id = workspace.getId();
             var pull = pullRequest(zoe, monitored, work -> work);
             var root = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null),
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null),
                     WorkspaceTestFixtures.sourceId(id));
-            var item = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+            var item = items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
             record(
                     zoe,
                     ActivityEventType.PULL_REQUEST_OPENED,

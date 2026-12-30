@@ -642,8 +642,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheSameNumberOnOutline() {
         var wiki = document("Plan");
-        index.importRoot(
-                new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null, null), connection.getId());
+        index.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null), connection.getId());
         var peer = answerReadingArchive(List.of(wiki), readCall(FILE), "Published.");
         var mixed = answerReadingArchive(List.of(wiki), readCall(FILE), "Published and draft.");
 

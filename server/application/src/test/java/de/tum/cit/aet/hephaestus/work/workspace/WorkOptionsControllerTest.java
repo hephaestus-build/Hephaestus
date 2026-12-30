@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
 import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -123,7 +122,6 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                         new PullRequestItemDescriptor(),
                         new PullRequestReviewItemDescriptor(),
                         new RepositoryItemDescriptor(),
-                        new FileItemDescriptor(),
                         new IssueItemDescriptor())));
         var rows = controller
                 .options(Map.of(IntegrationKind.SLACK, List.of(), IntegrationKind.GITLAB, List.of()))

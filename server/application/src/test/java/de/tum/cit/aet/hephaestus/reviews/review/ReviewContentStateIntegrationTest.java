@@ -81,9 +81,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var page = body("/practices/reviews?size=100");
         var hidden = row(page, ofBoard.getReviewId());
         assertHidden(hidden);
-        assertThat(hidden.get("coverage"))
-                .as("a hidden review keeps its coverage")
-                .isNotEmpty();
         assertShown(row(page, shown.getReviewId()));
 
         var byPractice = body(

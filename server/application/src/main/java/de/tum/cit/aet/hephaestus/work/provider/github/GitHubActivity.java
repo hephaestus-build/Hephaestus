@@ -11,12 +11,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
@@ -93,10 +91,7 @@ public class GitHubActivity {
 
     public record ClosingCheck(ConnectionFencingToken token, String url, Instant updatedAt) {}
 
-    public sealed interface Detail permits Tree, Ticket, Pull, Decision {}
-
-    public record Tree(
-            String commit, @Nullable String path, @Nullable String blob) implements Detail {}
+    public sealed interface Detail permits Ticket, Pull, Decision {}
 
     public record Ticket(
             long nativeId,
@@ -189,16 +184,7 @@ public class GitHubActivity {
         ClosingCheck closingCheck = null;
         Detail detail;
         var id = item.sourceId();
-        if (item.kind().equals(ScmItemEvents.FILE) || item.kind().equals(ScmItemEvents.REPOSITORY)) {
-            if (!catalog.isSourceUsePermitted(RepositoryTreeContentSource.KIND, purpose)) return Optional.empty();
-            var blob = ScmFileVersions.parse(pin.version());
-            detail = new Tree(
-                    Objects.requireNonNullElse(
-                            pin.version().baseVersion(), pin.version().value()),
-                    item.path(),
-                    blob.map(ScmFileVersions.Parsed::blobId).orElse(null));
-        } else if (id == null) return Optional.empty();
-        else if (item.kind().equals(ScmItemEvents.ISSUE)) {
+        if (item.kind().equals(ScmItemEvents.ISSUE)) {
             var issue = issues.findByIdWithRepository(id).orElse(null);
             if (issue == null
                     || !catalog.isSourceUsePermitted(IssueContentSource.CORE, purpose)

@@ -33,7 +33,6 @@ class ScmItemDescriptorSchemaTest extends BaseUnitTest {
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
                 new IssueItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new FileItemDescriptor());
+                new RepositoryItemDescriptor());
     }
 }

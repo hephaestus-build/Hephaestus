@@ -525,7 +525,6 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		<div className="max-w-3xl space-y-8">
 			{reviewSettings}
 			<WorkspacePracticeReviewSchedule
-				workspaceSlug={workspaceSlug}
 				schedules={schedulesQuery.data ?? []}
 				recentBatches={scheduledBatchesQuery.data?.content ?? []}
 				scheduleLoad={queryLoadState(schedulesQuery)}

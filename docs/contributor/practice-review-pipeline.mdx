@@ -21,7 +21,6 @@ Withheld feedback is never reported as missing evidence.
 The root workflow groups practices that share a custom workflow.
 It runs each practice with the default workflow separately so its results can be saved as soon as they are ready.
 The [workflow guide](./write-a-workflow.mdx) gives the author contract.
-Admitted observations also feed [scan reports](#scans).
 
 The gateway accepts requests only from the current attempt.
 Each save commits under that fence.
@@ -129,7 +128,6 @@ A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED`
 Before a person erasure removes a review job, it settles the job if its processing status is `NONE` or `PENDING`.
 The first attempt uses the same rules as a scheduled pass.
 After a non-transient failure, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
-For a scan, it ends only the assignments of that job. The scan driver decides when the scan ends.
 
 The server counts and logs each failed attempt.
 A transient failure on either attempt stops the pass before removal.
@@ -247,14 +245,13 @@ A request can bypass event selection, but cannot bypass scope, consent or eviden
 Feedback mode Off does not refuse an otherwise eligible review.
 Reviewed by People or Nobody prevents automated execution.
 
-A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for an event, a request, a schedule and a scan, as it refuses a practice that people review.
+A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for an event, a request or a schedule, as it refuses a practice that people review.
 
 An admin can stop a practice after a review was asked for and before it starts.
 The review then starts without that practice, and its membership is withheld with the reason `PRACTICE_STOPPED`.
 If no other practice is left, the review ends without a model call.
 A review that already runs finishes its first attempt and records its observations.
 A retry withholds the practices that are still open.
-A scan runs one job for each file, so the files that have not started leave the practice out, also after a resume.
 
 A resume starts nothing by itself.
 `practice.stopped_at` keeps the time of the last stop, also after the resume.
@@ -272,7 +269,6 @@ When only confirmed bots hold the author or reviewer role, selection can record 
 A confirmed bot is an account that the provider identifies as a bot.
 
 Explicit `about=null` permits a developerless result.
-All scan assignments are developerless.
 Backfills record evidence without delivering feedback.
 The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
@@ -283,7 +279,7 @@ A practice names the purposes for which it needs a model, zero or more.
 The manifest of a workflow package lists the purposes of each of its practices.
 For a practice without a package, the server uses `review-agent`.
 
-Item reviews, scans and trials use the package that the practice version names.
+Item reviews and trials use the package that the practice version names.
 The runner opens no session for a practice whose package does not list `review-agent`.
 
 The frozen method of a practice holds only the models that its purposes need.
@@ -292,12 +288,6 @@ If all assigned practices name no purpose, the measurement uses no model and tak
 A spent AI budget prevents an item review only if at least one selected practice needs a model.
 The gateway checks the budget for each feedback model call.
 A trial checks the model and budget requirements of the version that it tries, even for a draft.
-
-A repository scan of programs that name no model purpose needs no model or monthly AI budget.
-The request still specifies a cost limit. The scan reserves nothing against it.
-If any selected practice needs a model, the scan requires a ready model and a monthly budget.
-The estimate and call limit for each file count only the practices that need a model.
-If the model becomes unavailable between files, the scan stops with a partial report.
 
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
@@ -311,7 +301,6 @@ The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
 
 A name that the server does not know withholds only that practice, with `MODEL_PURPOSE_UNKNOWN`.
-In a scan, each file of that practice is withheld with the same reason. If the practice has files, the scan ends as `PARTIAL`.
 If this reason withholds every selected practice, no review starts. The request is refused, and an event is withheld with `NO_ACTIVE_PRACTICE`.
 
 ### Scheduled reviews and backfills
@@ -404,7 +393,6 @@ An event review's practice start reads its sources again under the occasion's ow
 An assignee added after the work opened changes no version, so it changes no source.
 
 Submitted reviews use the same source comparison and retain normal claim ordering.
-Repository and file scans keep the evidence that the server captured for the scan.
 
 Git freshness is the pull request's own commit pair.
 A pull request's checkout holds the reviewed commit, the review base and their history, and no branch or tag.
@@ -442,7 +430,6 @@ The workspace has no ready review model:
 - If every practice in use needs a model, admission refuses the item review before the pin with `MODEL_UNAVAILABLE`.
 - Otherwise, the planner selects the practices for the item review.
   If one can run without a model, the planner withholds only those that need the missing model.
-- For a repository scan, the planner refuses the request if any selected practice needs the missing model.
 - If all eligible practices need a model, a request answers 503, a batch pauses, and an event waits.
 - A retry can pass when an admin fixes the binding.
 
@@ -544,7 +531,7 @@ Detail that occurs only with some of these reasons is left out: the checks, the 
 `ReviewTraceService` reads the stored rows and stores nothing.
 
 - For a personal review, staff read only the audience, the state and the UTC day.
-  For a board review, the shared pages show only the status, the cost, the coverage and the UTC day.
+  For a board review, the shared pages show only the status, the cost and the UTC day.
   This applies to every reader, admins too.
   The same holds for a board version that is not available.
 - A result whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
@@ -580,7 +567,7 @@ Then the request answers 503, but the preview and the submission still accept th
 
 The rule is the board rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
 The port permits the board reviews of a workspace that has board reviews on (`board_reviews_enabled`), uses practices and takes requested reviews.
-It reads the settings at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
+It reads the settings at each question and keeps no cache, so a change applies to the next claim, seal and model call.
 This rule reads no member choice.
 [The model route](#a-model-for-the-people-of-a-review) applies the choices of the people that a review is about.
 
@@ -590,7 +577,7 @@ Nothing runs it again by itself.
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
 - The claim, after erasure and before every other refusal. A refused job is cancelled.
-- Both model bindings and the scan driver. A refused scan closes before budget.
+- Both model bindings.
 - The model proxy, before each call. If the check refuses the call, the runner receives the answer of an ended attempt. The board rule records why a refused review ended.
 - Result admission checks the board rule before a save.
   It records the reason for any open practice that it withholds.
@@ -602,10 +589,6 @@ The mentor also checks the sources of stored results when it reads it.
 
 One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
-
-If a scan job's claim records `PERSON_ATTRIBUTION_UNKNOWN`, the scan closes with that reason after the job settles.
-The scan ends partial if it already has a judged result.
-Otherwise, it ends cancelled.
 
 ## Capture evidence
 
@@ -716,8 +699,6 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The review may still read the work, and no writer in the copy chose No AI for reviews.
 - The sources of every practice that the capture decided on are current. The check syncs them first.
   This includes a practice that already ended, because the copy holds its sources too.
-  A scan compares no source: it checks its item as the capture read it.
-  A trial of a repository also compares none, because the commit that it reads never changes.
   A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
 
 If one is false, all open practices start again on a new copy.
@@ -770,7 +751,6 @@ Its page in practice administration says that Hephaestus does not run it.
 
 Capture checks the pinned version again, for a version pinned before the check.
 Such a practice records `item_capability_unsupported` and is withheld in the same way.
-Scans review files and repositories, not the practice's item kind, so this check does not apply to them.
 
 `source_contract_unsupported` and `item_capability_unsupported` mean that the stored practice does not fit the work.
 An example is a practice version from an older catalog.
@@ -1039,13 +1019,11 @@ Words that an earlier release stored stay as they are.
 
 The stored quote stays exact, because the server compares it with the work.
 The result pages, a trial and a conversation show the quote with the mask.
-A scan report and its SARIF file do too.
 The same applies to the pattern of a search on the result pages and in a conversation.
 `ExactQuoteReadersArchitectureTest` names the classes that read the exact quote.
 
 `CitationProofDTO` leaves out the digest of the quote, because a short value could be guessed from it.
 The digest stays in the evidence that a conversation or an agent reads.
-The identity of a scan problem can also be a digest over the exact quote, and later scans compare it, so it does not change.
 
 ## Write feedback [#compose-feedback]
 
@@ -1103,7 +1081,7 @@ The feedback of a board review also reads the previous review of the board (`Boa
 
 The feedback workflow can write on the work and on a person's practice page.
 The server decides which readers each review has.
-A scan, a trial or a backfill can finish with its observations alone.
+A backfill can finish with its observations alone. A trial gives no feedback.
 The conversation reads observations and delivered feedback when the developer asks.
 
 ### Board review at review end [#board-review-at-seal]
@@ -1233,7 +1211,7 @@ Each write runs in the transaction of the fact that it records:
 - For a board, the stored board feedback or the decision to write none ends the open record.
 
 Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
-A trial and a repository review write no row, because neither gives anybody feedback.
+A trial writes no row because it gives no feedback.
 
 A reason never says more than its reader may know.
 Two codes of the row of the work are easy to confuse:
@@ -1629,7 +1607,7 @@ If the provider did not confirm the removal, the same request again queues it ag
 
 ### Draft practices
 
-A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
+A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, member view or MCP tool that reads practices in use.
 A query that names the state leaves out `DRAFT` and does not ask for `ACTIVE`, so a stopped practice stays visible.
 
 The queries with `WithDrafts` in their name include drafts. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
@@ -1648,7 +1626,7 @@ Without a filter it can keep the plan of a query, but not of a query with a list
 - a native read of `practice` that does not say `state <> 'DRAFT'`.
 
 Of the native reads, it exempts only those in the classes that it names.
-They read practices only through results or scan memberships, or delete a purged workspace's practices.
+They read practices for results, review filters and usage counts, or delete a purged workspace's practices.
 
 A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It becomes current only through `PracticeChanges.use`, after its publication. Until then, the version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
 Activation starts a draft in feedback mode Off. Deleting a draft deletes its trials first: they are all that refer to it.
@@ -1656,8 +1634,7 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 ### Trial runs
 
 A trial checks one practice on one item.
-The item can have any kind except captured work, such as a board, and a file.
-`ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
+A trial cannot review captured work, such as a board.
 `PracticeTrialService` requests it for a workspace admin.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
@@ -1687,68 +1664,6 @@ The developer's practice page never shows a trial.
 `ResultRetentionService` clears a trial's report `hephaestus.practices.trials.retention` after it ends.
 Person erasure clears the report of each trial that read the person's work or evidence copied from it.
 The review row stays, as every review's does, and job retention removes the trial's jobs and runs.
-
-## Scans
-
-A scan pins the monitored default branch and complete inventory before practice filters.
-Each selected practice/file pair has durable membership before execution.
-The driver runs bounded file jobs serially.
-It records the full model-slot method and pins the practice version.
-
-When the driver loads a scan whose repository is removed, it lists or queues no further file and cancels the active job.
-After that job settles, a later tick closes the scan `CANCELLED`, if the repository is still removed.
-If the workspace monitors the repository again before that, the scan can continue.
-The event `practice_review.item_removed` names the cause of a scan that the removal ended `CANCELLED`.
-Its stop reason is that of a person's cancellation.
-
-Each tick reads the identities of the active scans once, and nothing else about them.
-The driver then loads each scan separately under its review lock.
-A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
-A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
-A scan that fails later in the tick does not stop the other scans either.
-
-Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
-After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
-It matches them only when the listing of the earlier review was complete and has not expired.
-A scan does not check that the quoted text is gone, so a model that finds less proves no repair.
-
-If you change only the delivery settings, the digest and the key stay the same.
-Hephaestus keeps the problem history.
-The result keeps its original practice version.
-
-The practices module gives the keys (`Practices.meanings`).
-The reviews module compares them and does not read `practice_version`.
-
-The SCM adapter shares a pinned tree index across file versions and context grants.
-
-Each file job captures only its assigned files and the union of its practices' frozen context paths.
-The capture contains no repository inventory record.
-The COMPLETE flag applies to that permitted set.
-Broad context grants still capture every permitted file.
-Captures above 2,000 files or 8 MiB are unavailable with `CONTENT_EVICTED` before the runner starts.
-The capture log records the measured file count and byte count.
-
-The SCM adapter classifies files before the driver selects practice/file pairs.
-Binary files and files above 2 MiB remain in the removal inventory with explicit exclusion reasons.
-They have no eligible membership, result or Withheld attempt.
-Pending pairs put files without a current result first, then oldest results, then paths.
-
-A complete assigned-file read is required for a Met scan result.
-A scan session has no search, so its result rests on the files that it read.
-A listing, quotation or search alone cannot prove a complete file read.
-Runtime failure records Withheld membership. Untouched listed work becomes Not reviewed after closure.
-A partial scan never proves that its unreached work met a practice.
-
-The removal guard uses the full repository inventory, not a practice selector.
-Incomplete listing removes nothing.
-A complete listing that would remove 20 percent or more of the earlier files is suspect and removes nothing.
-Removing a file does not establish repair or absence of its problems.
-
-Comparison requires equal standard, selectors and frozen method, plus complete new proof at a changed version.
-Marks, withholding and missing reads do not prove absence.
-Completed files in a partial scan can support comparison. The unreached remainder cannot.
-
-The [repository review guide](/user/repository-reviews) owns user procedures, report counts and export availability.
 
 ## Temporary copy custody
 

@@ -1797,7 +1797,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .orElseThrow()
                 .itemId();
         long kept = items.importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null), peer)
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), peer)
                 .itemId();
         UUID receipt = UUID.randomUUID();
 

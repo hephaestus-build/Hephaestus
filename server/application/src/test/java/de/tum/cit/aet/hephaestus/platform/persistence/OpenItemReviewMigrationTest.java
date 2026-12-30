@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import liquibase.Contexts;
@@ -150,11 +149,10 @@ class OpenItemReviewMigrationTest {
             assertThat(ended.getCompletedAt()).isNotNull();
             assertThat(Objects.requireNonNull(session.find(Review.class, trial)).getStatus())
                     .isEqualTo(ReviewStatus.CANCELLED);
-            for (var id : List.of(scan, withJob)) {
-                var stopped = Objects.requireNonNull(session.find(Review.class, id));
-                assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
-                assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);
-            }
+            assertThat(session.find(Review.class, scan)).isNull();
+            var stopped = Objects.requireNonNull(session.find(Review.class, withJob));
+            assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
+            assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);
         }
         assertThat(jdbc.queryForList("""
                 SELECT p.status || '/' || coalesce(p.reason, '-') || '/' || i.state || '/' || i.reason

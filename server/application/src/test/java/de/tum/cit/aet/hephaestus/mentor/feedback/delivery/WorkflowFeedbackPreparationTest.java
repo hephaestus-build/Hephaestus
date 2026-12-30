@@ -79,7 +79,7 @@ class WorkflowFeedbackPreparationTest {
     @BeforeEach
     void setup() {
         var snapshot = mock(ReviewSnapshot.class);
-        var item = new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null, null);
+        var item = new ItemRef(1, 3, new ItemKind("scm.pull_request"), 42L, null);
         when(snapshot.item()).thenReturn(item);
         when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
         var descriptor = mock(ItemDescriptor.class);

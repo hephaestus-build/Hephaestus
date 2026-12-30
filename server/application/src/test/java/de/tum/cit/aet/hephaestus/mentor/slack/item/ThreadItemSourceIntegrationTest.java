@@ -254,7 +254,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 original.sourceId(),
                 null,
-                null,
                 Long.MAX_VALUE,
                 "SLACK");
         assertThat(source.permits(original, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -286,7 +285,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         fixture.item().itemId(),
                         ThreadEvents.THREAD,
                         fixture.item().sourceId(),
-                        null,
                         null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
@@ -1013,7 +1011,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
         var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null), connection.getId());
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null), connection.getId());
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -134,7 +133,6 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .method(new ReviewMethod(1, digest, models))
                 .build());
@@ -191,7 +189,6 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(work.practice().getId())
                 .practiceVersionId(original.getPracticeVersionId())
-                .level(original.getLevel())
                 .status(ReviewPracticeStatus.READY)
                 .method(original.getMethod())
                 .build());
@@ -257,7 +254,6 @@ public class PracticeModelTestFixtures {
                     .practiceId(work.practice().getId())
                     .itemId(Objects.requireNonNull(work.item().getId()))
                     .itemKind(work.item().getKind().value())
-                    .itemPath(work.item().getPath())
                     .itemVersion(work.review().getItemVersion())
                     .state(ReviewItemState.LISTED)
                     .jobId(work.job().getId())
@@ -284,7 +280,6 @@ public class PracticeModelTestFixtures {
                 .practiceVersionId(assignment.getPracticeVersionId())
                 .itemId(Objects.requireNonNull(work.item().getId()))
                 .itemKind(work.item().getKind().value())
-                .itemPath(work.item().getPath())
                 .itemVersion(Objects.requireNonNull(frozen.getItemVersion()))
                 .developerId(developerId)
                 .outcome(problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET)

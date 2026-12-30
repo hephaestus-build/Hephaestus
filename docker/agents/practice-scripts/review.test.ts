@@ -121,7 +121,6 @@ async function setup(
 		kind: "docs.document",
 		name: "Checklist",
 		item: {},
-		scope: "ITEM",
 		trial: false,
 		people: [],
 		budget: 100,
@@ -642,20 +641,6 @@ void test("parts use the capture of every supported kind and split long files by
 			extra: [],
 		},
 		{
-			kind: "scm.file",
-			source: "scm.repository.tree",
-			path: "src/a.ts",
-			stagedPath: "repos/reviewed/src/a.ts",
-			text: "export const title = 'scan';",
-			heading: "src/a.ts",
-			// The server captures these two files of a checkout with the tree.
-			extra: ["HEAD", "hephaestus-captured-refs"].map((file) => ({
-				path: `repos/reviewed/.git/${file}`,
-				text: "0000000000000000000000000000000000000000",
-				quotable: false,
-			})),
-		},
-		{
 			kind: "docs.document",
 			source: SOURCE,
 			path: CAPTURED_PATH,
@@ -1052,23 +1037,6 @@ void test("workflows can ask for catalog sources only", () => {
 		workflowMessageSchema.safeParse({ ...message, request: { op: "paths", sources } });
 	assert.ok(paths([...SOURCES]).success);
 	assert.equal(paths(["docs.document.unknown"]).success, false);
-});
-
-void test("the repository record is separate from the files in the checkout", async (t) => {
-	const source = "scm.repository.tree";
-	const text = JSON.stringify({ repositoryId: "8", providerId: "15", commitId: "a".repeat(40) });
-	const capture = await openCapture(
-		await folder(t, [
-			{ source, path: "context/item.json", text },
-			{ source, path: "item.json", stagedPath: "repos/reviewed/item.json", text: "checked in" },
-		]),
-	);
-	const scope = capture.scope([source], "scm.repository", {}, contextSize(14_000).part, {});
-	const { primary } = await scope.initial();
-	assert.deepEqual(primary, { path: "context/item.json", text });
-	assert.equal(await scope.file("context/item.json"), null);
-	const checkedIn = await scope.file("item.json");
-	assert.equal(checkedIn?.lines[0]?.text, "checked in");
 });
 
 void test("a chapter and a document use the same record reader and quote the same line", async (t) => {

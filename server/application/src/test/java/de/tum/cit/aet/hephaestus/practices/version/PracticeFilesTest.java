@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -41,7 +40,6 @@ class PracticeFilesTest extends BaseUnitTest {
                     new PullRequestItemDescriptor(),
                     new PullRequestReviewItemDescriptor(),
                     new IssueItemDescriptor(),
-                    new FileItemDescriptor(),
                     new RepositoryItemDescriptor(),
                     new ThreadItemDescriptor(),
                     new DocumentItemDescriptor())));
@@ -202,11 +200,11 @@ class PracticeFilesTest extends BaseUnitTest {
         var folder = bundled();
         folder.put(
                 PracticeFiles.PRACTICE,
-                file(folder, PracticeFiles.PRACTICE).replaceFirst("\nname: ", "\nseverity: high\nname: "));
+                file(folder, PracticeFiles.PRACTICE).replaceFirst("\nname: ", "\nscan: null\nname: "));
 
         assertThat(problems(folder))
                 .containsExactly(new PracticeFileProblemDTO(
-                        PracticeFiles.PRACTICE, 3, 1, "UNKNOWN_KEY", "Remove the key severity."));
+                        PracticeFiles.PRACTICE, 3, 1, "UNKNOWN_KEY", "Remove the key scan."));
     }
 
     @Test

@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-A SARIF export now stops with an error when it takes longer than five minutes to read the scan.
+This change applied only to repository reviews. The release removes them.

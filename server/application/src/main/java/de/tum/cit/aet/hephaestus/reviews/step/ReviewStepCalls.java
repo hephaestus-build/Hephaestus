@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.Bill;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -45,7 +44,7 @@ public class ReviewStepCalls {
         var config = ReviewSandboxBinding.activeModelConfig(job.configSnapshot());
         if (config == null || call.getFeedbackCall() != ReviewSandboxBinding.feedback(job.configSnapshot()))
             throw new StepRefused();
-        var limit = new AttemptWork(0, 0, 0, ReviewCallLimits.STANDARD.modelCallsOfAgent());
+        var limit = ReviewCallLimits.STANDARD.modelCallsOfAgent();
         if (call.getFeedbackCall())
             return Optional.of(new Bill(job.reviewId(), config, new PracticeSession(call.getId(), null), limit));
         var planned = review.practices().stream()

@@ -501,7 +501,7 @@ hephaestus:
             model-check:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_PERIOD:10m}
-            # Operations that queue background work, such as a scan or a trial — keyed by account
+            # Operations that queue background work, such as a trial — keyed by account
             start-work:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_START_WORK_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_START_WORK_PERIOD:10m}
@@ -616,9 +616,6 @@ hephaestus:
         # own default. A review classifies work against fixed criteria, so a low value keeps the same
         # work landing in the same cell run after run.
         sampling-temperature: ${PRACTICE_REVIEW_SAMPLING_TEMPERATURE:}
-        # The model calls that each practice of a scan may use, and those of one composition. A review of one item
-        # has no such share: its agents, the workspace's budget and its deadline limit it.
-        practice-model-calls: ${PRACTICE_REVIEW_PRACTICE_MODEL_CALLS:36}
         # Recorded with the method of a review. No call is refused for it.
         practice-output-tokens: ${PRACTICE_REVIEW_PRACTICE_OUTPUT_TOKENS:48000}
         # Fleet-wide limits on review batches (ReviewBatchProperties). max-window and

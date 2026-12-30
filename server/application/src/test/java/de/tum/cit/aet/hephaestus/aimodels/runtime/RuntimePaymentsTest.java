@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -62,16 +61,6 @@ class RuntimePaymentsTest {
         assertThat(RuntimePayments.send(now, null, now.plusSeconds(5))).isTrue();
         assertThat(RuntimePayments.send(now, now, now.plusSeconds(5))).isFalse();
         assertThat(RuntimePayments.send(now, null, now)).isFalse();
-    }
-
-    @Test
-    void shouldKeepTheDecisionAllowanceAndRejectUnknownPricesUnderACap() {
-        assertThat(RuntimePayments.fits(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ONE, false))
-                .isFalse();
-        assertThat(RuntimePayments.fits(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ONE, true))
-                .isTrue();
-        assertThat(RuntimePayments.fits(BigDecimal.TEN, null, BigDecimal.ONE, true))
-                .isFalse();
     }
 
     @Test
@@ -182,7 +171,7 @@ class RuntimePaymentsTest {
             row.setCallState(UsageCallState.ENDED);
             var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
             // The order check passed. This test binds no model.
-            assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, null, true, true))
+            assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                     .hasMessage("unbound");
         }
 
@@ -232,9 +221,9 @@ class RuntimePaymentsTest {
     @Test
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
-        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, null, true, true);
+        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, true, true);
         assertThat(duplicate.path("lease").asString()).isEqualTo(row.getId().toString());
-        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, null, true, true))
+        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, true, true))
                 .hasMessage("conflict");
         verifyNoInteractions(usage, models);
     }
@@ -279,7 +268,7 @@ class RuntimePaymentsTest {
         payments.settle(attempt, body, "failed");
         verifyNoInteractions(usage);
         var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, null, true, true))
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);
     }

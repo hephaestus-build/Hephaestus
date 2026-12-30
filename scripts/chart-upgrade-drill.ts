@@ -335,7 +335,7 @@ async function previousReleaseClaims(release: string, previousRevision: number) 
 		WITH slots AS (SELECT jsonb_build_array(jsonb_build_object('slot', 'review', 'kind', 'CHAT', 'model',
 				jsonb_build_object('modelId', 'instance:' || m.id, 'providerProtocol', '${PROTOCOL}',
 					'providerModelId', m.upstream_model_id, 'reasoningEffort', lower(m.reasoning_effort),
-					'options', jsonb_build_object('practiceModelCalls', 36, 'practiceOutputTokens', 48000)))) AS models
+					'options', jsonb_build_object('practiceOutputTokens', 48000)))) AS models
 			${bound})
 		UPDATE review_practice SET method = jsonb_build_object('epoch', 1, 'modelDigest', review_model_digest(slots.models),
 			'models', slots.models)

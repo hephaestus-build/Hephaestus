@@ -109,8 +109,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         threads.upsertOnMessage(ws, team, "C1", root, reply, reader);
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
-        var item =
-                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), connection);
+        var item = items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), connection);
         String id = Long.toString(item.itemId());
 
         get(reader, ITEMS)

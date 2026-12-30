@@ -48,7 +48,6 @@ public class ItemEvidenceCapture {
                             Set.of(kind),
                             request.sourceContractVersion(),
                             request.scriptContractVersion(),
-                            request.scanPaths(),
                             permitted,
                             request.eventId()));
         } catch (RuntimeException failure) {

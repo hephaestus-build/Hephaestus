@@ -283,7 +283,7 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
         String target = "repos/reviewed/";
         var checkout = Files.createDirectories(folder.resolve(target));
         var code = Files.writeString(checkout.resolve("App.java"), "class App {}");
-        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null, null);
+        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null);
         capture.withArray("directories").add(target);
         capture.putObject(JobEvidenceFiles.CHECKOUT_KEYS).set(target, mapper.valueToTree(key));
         assertThatThrownBy(() -> files.resume(job, () -> {}))

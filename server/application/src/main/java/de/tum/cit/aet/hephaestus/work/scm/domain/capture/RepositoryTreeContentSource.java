@@ -90,7 +90,6 @@ public class RepositoryTreeContentSource {
                                     snapshot.commitSha(),
                                     snapshot.treeSha(),
                                     request.work().number(),
-                                    null,
                                     Objects.requireNonNull(
                                             request.pinned().item().connectionId())))),
                     List.of(),

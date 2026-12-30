@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -24,24 +21,17 @@ public class PracticeCatalogInjector {
         this.mapper = mapper;
     }
 
-    public void inject(
-            Map<String, byte[]> files,
-            List<ReviewAssignmentSnapshot> assignments,
-            Map<ReviewAssignmentId, List<String>> contextPaths) {
+    public void inject(Map<String, byte[]> files, List<ReviewAssignmentSnapshot> assignments) {
         var index = new ArrayList<PracticeIndexEntry>();
         for (var assignment : assignments) {
             var practice = assignment.practice();
             var definition = practice.definition();
-            var paths = practice.level() == PracticeLevel.MEMBER
-                    ? Objects.requireNonNull(contextPaths.get(assignment.id()), "Missing frozen scan context grant")
-                    : null;
             var reads = practice.reads();
             index.add(new PracticeIndexEntry(
                     assignment.practiceSlug(),
                     definition.name(),
                     Long.toString(practice.practiceId()),
                     Long.toString(practice.practiceVersionId()),
-                    paths,
                     reads.stream().map(read -> read.source().value()).toList(),
                     reads.stream()
                             .filter(read -> read.need() == ReadNeed.COMPLETE)
@@ -62,7 +52,6 @@ public class PracticeCatalogInjector {
             String name,
             String practiceId,
             String versionId,
-            @Nullable List<String> contextPaths,
             List<String> readsSources,
             List<String> exhaustiveSources,
             List<String> knownLimitations,

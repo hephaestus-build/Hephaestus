@@ -110,7 +110,6 @@ export function stageSecurityReview(
 			budget: null,
 			name: "Add login",
 			item: { title: "Add login" },
-			scope: "ITEM",
 			trial: false,
 			practices: [
 				{

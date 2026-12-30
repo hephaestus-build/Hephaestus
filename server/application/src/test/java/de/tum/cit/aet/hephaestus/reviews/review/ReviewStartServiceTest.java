@@ -141,7 +141,7 @@ class ReviewStartServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameThePauseOfTheToolBeforeARefusalOfTheWork() {
-        var item = new ItemRef(WORKSPACE, 3, new ItemKind("scm.pull_request"), 5L, null, null);
+        var item = new ItemRef(WORKSPACE, 3, new ItemKind("scm.pull_request"), 5L, null);
         assertThat(starts().sourceWait(WORKSPACE, 3)).as("no item").isNull();
 
         when(items.find(WORKSPACE, 3)).thenReturn(Optional.of(item));

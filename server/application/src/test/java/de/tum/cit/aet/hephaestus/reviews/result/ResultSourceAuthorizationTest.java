@@ -83,7 +83,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final WorkItems itemRows = mock(WorkItems.class);
     final JsonMapper json = new JsonMapper();
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-    final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null, null);
+    final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null);
     final UUID job = UUID.randomUUID();
     private static final UUID REVIEW = UUID.randomUUID();
     final Result result =
@@ -254,7 +254,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var copy = quotedPerson(7).withMadeChange(true);
         var pinned = resultBuilder(result).practiceVersionId(42L).build();
         var facts = withSourceKinds(pinned.facts(), List.of());
-        var old = new ReviewPracticeQueries.PracticeVersionFacts(1, 42, 2, "p", 1, null, "digest", 1, json.readTree("{}"));
+        var old = new ReviewPracticeQueries.PracticeVersionFacts(
+                1, 42, 2, "p", 1, null, "digest", 1, json.readTree("{}"));
         when(practices.versions(1, Set.of(42L))).thenReturn(Map.of(42L, old));
         account(7, Account.Status.ACTIVE, AiChoice.NO_AI);
 
@@ -962,7 +963,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     void shouldAskOnceForAllItemsOfAReadWhichOfThemArePartlyWithheld() {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var other = new ItemRef(1, 3, item.kind(), 4L, null, null);
+        var other = new ItemRef(1, 3, item.kind(), 4L, null);
         var open =
                 resultBuilder(result).evidenceVersion((short) 0).reviewId(job).build();
         // It names no practice version, so it counts as a result that could read every part.
@@ -1058,7 +1059,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         final Result foreign = row(2, 2, custody(List.of(), List.of()));
 
         Batch() {
-            var refusedItem = new ItemRef(1, 20, item.kind(), 4L, null, null);
+            var refusedItem = new ItemRef(1, 20, item.kind(), 4L, null);
             Map<Long, ItemRef> workItems = Map.of(2L, item, 20L, refusedItem);
             Mockito.lenient()
                     .when(items.find(eq(1L), anyLong()))

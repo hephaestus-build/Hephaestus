@@ -42,7 +42,6 @@ async function folder(t: TestContext, deadline = Date.now() + 30_000) {
 			kind: "scm.issue",
 			name: "Test issue",
 			item: {},
-			scope: "ITEM",
 			trial: false,
 			practices: [],
 			people: [],

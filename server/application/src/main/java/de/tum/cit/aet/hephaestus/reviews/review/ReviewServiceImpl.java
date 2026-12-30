@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashSet;
@@ -351,12 +350,6 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return snapshots.audienceFacts(workspaceId, reviewId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId) {
-        return snapshots.budgetUsd(workspaceId, reviewId);
     }
 
     @Override

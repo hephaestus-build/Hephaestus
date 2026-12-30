@@ -50,8 +50,7 @@ public class BoardStorageData {
 
     /** The Practice Review item of a captured board: the board's id is its source. */
     public long item(Workspace workspace, long boardId) {
-        return index.upsert(
-                        new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null, null))
+        return index.upsert(new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null))
                 .itemId();
     }
 

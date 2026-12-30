@@ -60,8 +60,8 @@ class UpdatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "update_practice",
                         "Change a practice",
-                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
-                                + " scans or reviewedBy save the whole edit beside the current version."
+                        "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution"
+                                + " or reviewedBy save the whole edit beside the current version."
                                 + " Pass proposedVersionId as practiceVersionId to try_practice. It is null when the edit"
                                 + " applied directly; an earlier saved edit then stays, and"
                                 + " list_practice_proposals lists it."

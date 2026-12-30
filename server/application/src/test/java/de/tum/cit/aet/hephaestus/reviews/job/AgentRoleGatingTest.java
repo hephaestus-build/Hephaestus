@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +28,7 @@ class AgentRoleGatingTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(classes = {ReviewJobEventListener.class, ScanDriver.class})
+    @ValueSource(classes = {ReviewJobEventListener.class})
     void shouldSubmitJobsOnlyWhenAgentJobsAreOn(Class<?> submitter) {
         assertThat(registers(submitter)).isFalse();
         assertThat(registers(submitter, AGENT_ON)).isTrue();

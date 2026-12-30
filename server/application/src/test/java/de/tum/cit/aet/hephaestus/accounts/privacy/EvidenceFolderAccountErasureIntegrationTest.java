@@ -1764,7 +1764,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "expired-file-" + UUID.randomUUID().toString().substring(0, 8)));
         var work = modelFixtures.work(
-                workspace, "file-proof-" + UUID.randomUUID().toString().substring(0, 8), "scm.file", 1L);
+                workspace, "file-proof-" + UUID.randomUUID().toString().substring(0, 8), "scm.pull_request", 1L);
         ReviewJobFixtures.withStatus(work.job(), ReviewJobStatus.RUNNING);
         var job = RuntimeJobTestData.save(new TransactionTemplate(transactions), jdbc, jobs, work.job());
         var recorder = new ExactPersonDataCopyRecorder();

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -190,7 +189,7 @@ public final class SlackThreadTestSupport {
             {"name":"Test practice","reviewOn":{"events":["chat.thread.settled"],"state":{}},
              "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
              "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
-             "script":null,"scan":null,"lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
+             "script":null,"lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
             """), PracticeDefinition.class);
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
@@ -213,7 +212,7 @@ public final class SlackThreadTestSupport {
             ItemKind kind,
             long sourceId,
             long developerId) {
-        var item = items.upsert(new ItemRegistration(workspaceId, kind, sourceId, null, null));
+        var item = items.upsert(new ItemRegistration(workspaceId, kind, sourceId, null));
         return seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
     }
 
@@ -248,10 +247,7 @@ public final class SlackThreadTestSupport {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.DONE)
-                .itemsListed(1)
-                .listingComplete(true)
                 .build());
         var assignment = reviewItems.saveAndFlush(ReviewItem.builder()
                 .workspaceId(workspaceId)
@@ -259,7 +255,6 @@ public final class SlackThreadTestSupport {
                 .practiceId(practice.getId())
                 .itemId(item.itemId())
                 .itemKind(item.kind().value())
-                .itemPath(item.path())
                 .itemVersion("test-version")
                 .state(ReviewItemState.LISTED)
                 .build());
@@ -271,7 +266,6 @@ public final class SlackThreadTestSupport {
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .itemId(item.itemId())
                 .itemKind(item.kind().value())
-                .itemPath(item.path())
                 .itemVersion("test-version")
                 .developerId(developerId)
                 .outcome(ResultOutcome.MET)
@@ -295,7 +289,7 @@ public final class SlackThreadTestSupport {
             Practice practice,
             long threadId,
             long developerId) {
-        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null));
+        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null));
         return seedBoundConversation(
                 reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, developerId);
     }

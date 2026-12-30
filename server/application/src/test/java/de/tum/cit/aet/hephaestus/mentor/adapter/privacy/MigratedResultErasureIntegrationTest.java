@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -75,7 +76,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The facts that the erasure keeps on a migrated result. */
     private static final String FACTS =
             "SELECT jsonb_build_object('practice',practice_id,'version',practice_version_id,"
-                    + "'itemKind',item_kind,'itemPath',item_path,"
+                    + "'itemKind',item_kind,"
                     + "'item',item_id,'itemVersion',item_version,'developer',person_account_id,'outcome',outcome,"
                     + "'severity',severity,'recordedAt',recorded_at,'endedAt',ended_at,'endReason',end_reason,"
                     + "'evidenceVersion',evidence_version,'review',review_id)::text FROM result WHERE id=?";
@@ -140,8 +141,6 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearTheTextOfMigratedResultsInTheWorkspacesOfTheErasedPerson() {
         var migrated = migrated(otherDeveloper);
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE result SET item_kind='scm.file',item_path='docs/guide.md' WHERE id=?", migrated.getId()));
         UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
@@ -152,7 +151,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         List<@Nullable String> citationKinds = citationKinds(migrated);
         assertThat(citationKinds).isNotEmpty();
 
-        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("guide")));
+        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("pull_request")));
 
         assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
@@ -507,6 +506,28 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
         assertThat(summary(unrelated)).isEqualTo(MIGRATED_SUMMARY);
+    }
+
+    @Test
+    void shouldFindMigratedFeedbackUsingOnlyTheIdentityKeptByTheUpgrade() {
+        var provider = identityProviders.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://former-reader.example"));
+        var marked = migratedFeedback(migrated(otherDeveloper));
+        var cited = feedbackOnMigratedResult(migrated(data.onOtherWork(otherDeveloper)));
+        var unrelated = migratedFeedback(migrated(data.scenario()));
+        jdbc.update("""
+            INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_origin,provider_type,subject,only_named)
+            SELECT workspace_id,id,?,'GITLAB','former-reader',true FROM feedback WHERE id IN (?,?)
+            """, provider.getServerUrl(), marked, cited);
+
+        erase(new PersonScope(
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "former-reader", null)),
+                List.of()));
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", marked)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", cited)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", unrelated)).isOne();
     }
 
     @Test

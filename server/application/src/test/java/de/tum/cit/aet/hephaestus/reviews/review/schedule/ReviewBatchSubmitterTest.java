@@ -35,13 +35,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class ReviewBatchSubmitterTest extends BaseUnitTest {
-    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
 
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
     final ReviewRepository ledger = mock(ReviewRepository.class);
-    final ReviewBatchSubmitter submitter =
-            new ReviewBatchSubmitter(items, reviews, ledger);
+    final ReviewBatchSubmitter submitter = new ReviewBatchSubmitter(items, reviews, ledger);
 
     @Test
     void missingItemIsSkipped() {
@@ -69,8 +68,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         when(items.find(1, 7)).thenReturn(Optional.of(ref));
         var id = UUID.randomUUID();
         when(reviews.request(ArgumentMatchers.any())).thenReturn(id);
-        assertThat(submitter.offer(batch, 7))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        assertThat(submitter.offer(batch, 7)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
         var capture = ArgumentCaptor.forClass(ReviewRequest.class);
         verify(reviews).request(capture.capture());
         var request = capture.getValue();
@@ -92,10 +90,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "REQUEST_CONFLICT,REQUEST_CONFLICT",
-        "ITEM_INELIGIBLE,ITEM_INELIGIBLE"
-    })
+    @CsvSource({"REQUEST_CONFLICT,REQUEST_CONFLICT", "ITEM_INELIGIBLE,ITEM_INELIGIBLE"})
     void shouldRecordTheReasonWhenTheRefusalHasNoEventReason(
             ReviewRequestRejected.Reason reason, ReviewBatchSkipReason expected) {
         assertThat(refusal(reason)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(expected));
@@ -163,8 +158,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         return offerRefusedWith(
                 switch (reason) {
                     // A refusal of the request (422) names its ReviewRefusal.
-                    case ITEM_INELIGIBLE ->
-                        new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
+                    case ITEM_INELIGIBLE -> new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
                     default -> new ReviewRequestRejected(reason, "Unavailable");
                 });
     }

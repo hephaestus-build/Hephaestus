@@ -261,10 +261,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 Arguments.of("{reviewedBy,limits}", "[{\"code\":\"no-runtime\",\"description\":\"Nothing is run.\"}]"),
                 Arguments.of("{criteria}", "\"Name the risk.\""),
                 Arguments.of("{script}", "\"export default {}\""),
-                Arguments.of(
-                        "{scan}",
-                        "{\"itemKind\":\"scm.file\",\"include\":[\"src/**\"],\"exclude\":[],\"context\":[],\"reads\":"
-                                + reads + "}"),
                 Arguments.of("{questions}", "[{\"key\":\"names-risk\",\"text\":\"Does it name the risk?\"}]"));
     }
 
@@ -468,7 +464,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/trace", "/coverage", "/feedback-checks"})
+    @ValueSource(strings = {"", "/trace", "/feedback-checks"})
     void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)

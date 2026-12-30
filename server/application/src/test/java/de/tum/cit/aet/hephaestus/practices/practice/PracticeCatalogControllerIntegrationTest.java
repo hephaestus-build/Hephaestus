@@ -85,7 +85,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
-                        "scans",
+                        "reviews",
                         "scm.pull_request",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
@@ -96,13 +96,13 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectBody()
                 .jsonPath("$.errors.slug")
                 .exists();
-        assertThat(practices.findByWorkspaceIdAndSlug(workspace.getId(), "scans"))
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace.getId(), "reviews"))
                 .isEmpty();
         client.post()
                 .uri("/workspaces/{workspace}/practice-groups", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreatePracticeGroupRequestDTO("scans", "Scan work", null, null, null, null, true))
+                .bodyValue(new CreatePracticeGroupRequestDTO("reviews", "Reviews", null, null, null, null, true))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -110,7 +110,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .valueEquals(
                         "Location",
                         authProperties.apiBaseUrl() + "/workspaces/" + workspace.getWorkspaceSlug()
-                                + "/practice-groups/scans")
+                                + "/practice-groups/reviews")
                 .expectBody(Void.class);
         assertThat(groups.findByWorkspaceIdAndSlug(workspace.getId(), "scans")).isPresent();
     }
@@ -121,7 +121,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var owner = persistUser("admin");
         var workspace = createWorkspace("wire-change", "Change", "wire-change-org", AccountType.ORG, owner);
         var reads = new PracticeReads(
-                List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE)), List.of(".ts"));
+                List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE)),
+                List.of(".ts"));
         var definition = new PracticeDefinition(
                 "Keep repository code clear",
                 new ReviewOn(List.of(), Map.of()),

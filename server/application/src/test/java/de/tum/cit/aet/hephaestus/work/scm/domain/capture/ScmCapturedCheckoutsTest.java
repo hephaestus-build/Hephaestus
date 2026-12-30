@@ -95,7 +95,7 @@ class ScmCapturedCheckoutsTest {
     void shouldCopyTheCheckoutFromThisServersMirrorAndThenFromItsCache() {
         git.ensureRepository(KEY, upstream.toUri().toString(), null);
         var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, credentials, meters);
-        var key = new CheckoutKey(KEY.repositoryId(), head, tree, null, null);
+        var key = new CheckoutKey(KEY.repositoryId(), head, tree, null);
 
         checkouts.copy(WORKSPACE, key, temporary.resolve("first"), copy -> true);
         checkouts.copy(WORKSPACE, key, temporary.resolve("second"), copy -> true);
@@ -112,7 +112,7 @@ class ScmCapturedCheckoutsTest {
         Path target = temporary.resolve("copy");
 
         assertThatThrownBy(() -> checkouts.copy(
-                        WORKSPACE, new CheckoutKey(KEY.repositoryId(), head, tree, null, null), target, copy -> false))
+                        WORKSPACE, new CheckoutKey(KEY.repositoryId(), head, tree, null), target, copy -> false))
                 .isInstanceOfSatisfying(
                         CheckoutUnverifiedException.class,
                         unverified ->
@@ -128,7 +128,7 @@ class ScmCapturedCheckoutsTest {
 
         assertThatThrownBy(() -> checkouts.copy(
                         WORKSPACE,
-                        new CheckoutKey(KEY.repositoryId(), head, "c".repeat(40), null, null),
+                        new CheckoutKey(KEY.repositoryId(), head, "c".repeat(40), null),
                         temporary.resolve("copy"),
                         copy -> true))
                 .isInstanceOfSatisfying(
@@ -163,7 +163,7 @@ class ScmCapturedCheckoutsTest {
 
         assertThatThrownBy(() -> checkouts.copy(
                         WORKSPACE,
-                        new CheckoutKey(KEY.repositoryId(), head, tree, null, null, 77L),
+                        new CheckoutKey(KEY.repositoryId(), head, tree, null, 77L),
                         temporary.resolve("copy"),
                         copy -> true))
                 .isInstanceOfSatisfying(
@@ -205,7 +205,7 @@ class ScmCapturedCheckoutsTest {
     }
 
     private void assertUnavailable(String message) {
-        assertUnavailable(new CheckoutKey(KEY.repositoryId(), head, tree, null, null, 77L), message);
+        assertUnavailable(new CheckoutKey(KEY.repositoryId(), head, tree, null, 77L), message);
     }
 
     private void assertUnavailable(CheckoutKey key, String message) {
@@ -228,7 +228,7 @@ class ScmCapturedCheckoutsTest {
         doThrow(new GitRepositoryManager.MirrorUnavailableException())
                 .doCallRealMethod()
                 .when(evicting)
-                .copyCheckout(any(), any(), any(), any(), any());
+                .copyCheckout(any(), any(), any(), any());
         when(preparer.permittedRepositories(WORKSPACE))
                 .thenReturn(List.of(project(KEY.repositoryId(), 78L), project(KEY.repositoryId(), 77L)));
         GitCredential nothing = GitCredentialFixtures.NOTHING;
@@ -238,7 +238,7 @@ class ScmCapturedCheckoutsTest {
 
         checkouts.copy(
                 WORKSPACE,
-                new CheckoutKey(KEY.repositoryId(), head, tree, null, null, 77L),
+                new CheckoutKey(KEY.repositoryId(), head, tree, null, 77L),
                 temporary.resolve("copy"),
                 copy -> true);
 

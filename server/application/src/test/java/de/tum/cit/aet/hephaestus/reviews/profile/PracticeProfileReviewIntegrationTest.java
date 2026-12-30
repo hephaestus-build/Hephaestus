@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -26,10 +25,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -122,7 +118,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var anotherDeveloper =
                 historyItem(data.member(scenario.workspace().getId()), "scm.pull_request_review", scenario.item());
         data.result(anotherDeveloper, ResultOutcome.NOT_MET, at.plusSeconds(3));
-        data.result(historyItem(scenario.account(), "scm.file", scenario.item()), ResultOutcome.MET, at.plusSeconds(4));
         var otherParent = historyItem(scenario.account(), "scm.pull_request", scenario.item());
         data.result(
                 historyItem(scenario.account(), "scm.pull_request_review", otherParent.item()),
@@ -192,8 +187,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                             definition,
                             new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())),
                     AboutRole.REVIEWER);
-        } else if (kind.equals("scm.file")) {
-            definition = DefinitionTestFixtures.withReviewOn(definition, new ReviewOn(List.of(), Map.of()));
         }
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
@@ -437,33 +430,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         review.setOrigin(ReviewOrigin.EVENT);
         review.setRequestedById(null);
         reviews.saveAndFlush(review);
-        get("/practice-profile/reviews/" + review.getId())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-    }
-
-    @Test
-    void shouldNotGrantARepositoryScanThroughAnOwnItemRequestReceipt() {
-        var repository = index.upsert(new ItemRegistration(
-                scenario.workspace().getId(), new ItemKind("scm.repository"), 987_654_321L, null, null));
-        var at = Instant.now();
-        var review = reviews.saveAndFlush(Review.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(scenario.workspace().getId())
-                .itemId(repository.itemId())
-                .itemKind(repository.kind().value())
-                .kind(ReviewKind.SCAN)
-                .origin(ReviewOrigin.REQUEST)
-                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
-                .audience(ReviewAudience.OPERATIONAL)
-                .requestedById(Objects.requireNonNull(scenario.account().getId()))
-                .status(ReviewStatus.QUEUED)
-                .budgetUsd(new BigDecimal("1.0000"))
-                .orderedAt(at)
-                .createdAt(at)
-                .build());
-
         get("/practice-profile/reviews/" + review.getId())
                 .expectStatus()
                 .isNotFound()

@@ -36,11 +36,7 @@ public enum ReviewRefusal {
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     CASE_REPOSITORY_UNCONFIRMED,
-    CASE_SOURCE_MISSING,
-    REPOSITORY_OUT_OF_SCOPE,
-    SCAN_NEEDS_REPOSITORY,
-    SCAN_NEEDS_FILE_PRACTICE,
-    DEFAULT_BRANCH_ONLY;
+    CASE_SOURCE_MISSING;
 
     public LabelDTO label() {
         return MentoringCopy.label(MentoringCopy.code("review.refused.", this));

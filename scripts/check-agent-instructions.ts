@@ -178,7 +178,7 @@ const INTENTIONALLY_MISSING_PATHS = [
 	{
 		document: "docs/contributor/agent/agent-workspace-abi.mdx",
 		value: "context/item.json",
-		reason: "the pinned scan item record, written into the agent workspace",
+		reason: "the pinned item record, written into the agent workspace",
 	},
 	{
 		document: "docs/contributor/practice-catalog.mdx",

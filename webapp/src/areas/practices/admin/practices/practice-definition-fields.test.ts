@@ -7,14 +7,12 @@ import { definitionOf, mockPracticeDefinitionOptions } from "@/mocks/fixtures/pr
 import { definitionFieldText, definitionDifferences } from "./practice-definition-fields";
 
 const { reads } = catalogPracticeDefinition();
-const scan = { include: ["**/*.ts"], exclude: [], context: [], itemKind: "scm.file", reads };
 const appliesWhen = { anyOf: [{ changedPath: ["**/*.ts"] }], otherwise: "No code changed" };
-const base = catalogPracticeDefinition({ scan, appliesWhen });
+const base = catalogPracticeDefinition({ appliesWhen });
 const changes = {
 	merged: { appliesWhen: { ...appliesWhen, anyOf: [...appliesWhen.anyOf, { merged: true }] } },
 	sources: { reads: { sources: [] } },
-	scanSources: { scan: { ...scan, reads: { ...reads, sources: [] } } },
-	scanKind: { scan: { ...scan, itemKind: "scm.repository" } },
+	extensions: { reads: { ...reads, extensions: [".java", ".ts"] } },
 } satisfies Record<string, Partial<PracticeDefinition>>;
 const preview = (definition: PracticeDefinition) =>
 	practiceVersionFields(definition, "scm.pull_request", mockPracticeDefinitionOptions);
@@ -26,20 +24,19 @@ it.each(Object.entries(changes))("shows a change to %s in both comparisons", (_n
 	expect(preview(offered)).not.toStrictEqual(preview(base));
 });
 
-it("names known scan sources in the instance default and keeps unknown identifiers", () => {
+it("names known read sources in the instance default and keeps unknown identifiers", () => {
 	const sources = [
 		{ source: "scm.repository.tree", need: "COMPLETE" },
 		{ source: "other.source", need: "OPTIONAL" },
 	] satisfies PracticeDefinition["reads"]["sources"];
-	const fields = preview({ ...base, scan: { ...scan, reads: { ...reads, sources } } });
-	const value = fields.find((field) => field.label === "Repository reviews")?.value;
+	const fields = preview({ ...base, reads: { ...reads, sources } });
+	const value = fields.find((field) => field.label === "Reads")?.value;
 	expect(value).toContain("Repository files and history (required in full)");
 	expect(value).toContain("other.source (optional)");
 });
 
 it("uses the practice labels for draft events, states and sources and keeps unknown codes", () => {
 	const definition = definitionOf({
-		scan,
 		appliesWhen: {
 			anyOf: [{ hasItems: "scm.review-threads" }, { hasItems: "unknown.source" }],
 			otherwise: "No threads.",
@@ -52,9 +49,6 @@ it("uses the practice labels for draft events, states and sources and keeps unkn
 			],
 		},
 	});
-	expect(definitionFieldText(definition, "SCAN", mockPullRequestItemType)).toContain(
-		"Item kind: File",
-	);
 	expect(definitionFieldText(definition, "APPLIES_WHEN", mockPullRequestItemType)).toBe(
 		"Has items in “Review threads”\nHas items in “unknown.source”\nOtherwise: No threads.",
 	);

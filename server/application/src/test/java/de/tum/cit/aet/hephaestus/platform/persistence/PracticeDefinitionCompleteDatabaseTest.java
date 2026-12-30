@@ -21,7 +21,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("database")
 class PracticeDefinitionCompleteDatabaseTest {
     private static final String MERGE_GATED = "merged-past-unresolved-review-threads";
-    private static final String SCANNED = "keeps-functions-small-and-single-purpose";
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private static TestDatabase database;
@@ -47,14 +46,11 @@ class PracticeDefinitionCompleteDatabaseTest {
                 .isFalse();
     }
 
-    /** The scan stays unused, so that choosing Hephaestus as the reviewer again restores it. */
     @Test
-    void shouldKeepTheScanOfAPracticeThatNobodyReviews() {
-        var definition = definition(SCANNED);
-        assertThat(definition.path("scan").isObject()).isTrue();
-        ((ObjectNode) definition.path("reviewedBy")).put("by", "NOBODY");
-
-        assertThat(complete(definition)).isTrue();
+    void shouldRefuseARepositoryScanDeclarationEvenWhenEmpty() {
+        var definition = definition(MERGE_GATED);
+        definition.putNull("scan");
+        assertThat(complete(definition)).isFalse();
     }
 
     private static ObjectNode definition(String slug) {

@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * It is not a result: an attempt keeps what it ended private until the last attempt admits it (ADR 0063).
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(description = "How far an item review got; absent for a scan, which lists its items in pages")
+@Schema(description = "How far an item review got")
 public record ReviewProgressDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,

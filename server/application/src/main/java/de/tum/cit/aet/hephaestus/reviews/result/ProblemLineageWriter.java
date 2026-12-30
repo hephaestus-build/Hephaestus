@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.SubmittedBaseline;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanEvidencePolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -34,7 +33,7 @@ import tools.jackson.core.JacksonException;
 
 /**
  * Records how the problems of a newly written item review result compare with the previous comparable result (ADR 0069
- * L12). Identity, comparability and the proof of absence are the scan comparison's: a problem matches by its key or its
+ * L12). Identity, comparability and the proof of absence are based on the captured evidence: a problem matches by its key or its
  * first citation, and No longer present needs a judged result of a changed version, unmarked and with
  * trusted coverage. An item review adds one condition, because its problems can cite any path and the model chooses
  * their keys: every text that an earlier problem with that identity quoted must be gone from the newer capture. A renamed key, or a
@@ -48,7 +47,7 @@ class ProblemLineageWriter {
     private final ResultRepository results;
     private final ResultProofMapper proof;
     private final ProblemComparison comparison;
-    private final ScanEvidencePolicy evidence;
+    private final ResultMarkRepository marks;
     private final ProblemLineageRepository lineage;
     private final ProblemRepository problems;
     private final ApplicationEventPublisher events;
@@ -63,7 +62,7 @@ class ProblemLineageWriter {
             List<Problem> problems,
             CapturedTextProbe captured,
             Instant at) {
-        // A trial writes no result. A scan compares its files in its own report. A result that ended at once is no
+        // A trial writes no result. A result that ended at once is no
         // current decision: a newer result compares instead.
         var version = result.getPracticeVersionId();
         if (review.getKind() != ReviewKind.ITEM || result.getEndedAt() != null || version == null) return;
@@ -71,7 +70,6 @@ class ProblemLineageWriter {
         var prior = results.findPreviousComparable(ws, result.getId(), alike).orElse(null);
         if (prior == null || prior.isMigratedHistory() || !prior.isAdmissibleProof()) return;
         if (!baseline.admits(review, result.getPracticeId(), prior.getItemVersion())) return;
-        var rows = List.of(result, prior);
         AdmittedResultSnapshot before;
         try {
             before = proof.snapshot(prior);
@@ -97,8 +95,10 @@ class ProblemLineageWriter {
                     .recordedAt(at)
                     .build());
         }
-        boolean unmarked = evidence.unmarked(review, rows).containsAll(List.of(result.getId(), prior.getId()));
-        if (ProblemComparison.provesAbsence(before.candidate(), written, true, true, !unmarked, true))
+        boolean unmarked = marks.findByWorkspaceIdAndResultIdInAndRemovedAtIsNull(
+                        ws, List.of(result.getId(), prior.getId()))
+                .isEmpty();
+        if (unmarked && ProblemComparison.provesAbsence(before.candidate(), written))
             for (var entry : previousKeys.entrySet()) {
                 if (currentKeys.containsKey(entry.getKey())) continue;
                 if (gone(entry.getValue().candidate().citations(), captured)

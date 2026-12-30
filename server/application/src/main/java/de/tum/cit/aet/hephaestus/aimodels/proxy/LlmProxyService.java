@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -385,7 +384,7 @@ class LlmProxyService {
         }
     }
 
-    /** Sent by {@link #forwardWithinScanBudget} when the call must wait in line again. */
+    /** Sent by {@link #sendWithCapacity} when the call must wait in line again. */
     private static final class AskAgain extends ResponseEntity<Void> {
         AskAgain() {
             super(HttpStatus.TOO_MANY_REQUESTS);
@@ -424,7 +423,6 @@ class LlmProxyService {
             Span span,
             ProxyCallsInFlight.Call call) {
         if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
-        // Before the scan lock, so a call past the cap holds no thread while the attempt's previous call runs.
         if (call.isOverCap()) {
             log.debug(
                     "Model call refused, its attempt has its most calls in flight: principal={}",
@@ -447,11 +445,10 @@ class LlmProxyService {
                 return refusals.fenceCheckFailed(routing, failure);
             }
         }
-        // A scan call may wait for its attempt's previous call, at most until the work deadline.
         var session = routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB
                 ? ProxyCallLedger.namedSession(incomingHeaders)
                 : null;
-        var lease = attemptCalls.acquire(routing, body);
+        attemptCalls.check(routing);
         CallRow row = null;
         try {
             Long outputBound;
@@ -475,7 +472,7 @@ class LlmProxyService {
             Instant absorbUntil = now().plus(routing.conversationTurn() ? TURN_ABSORB_WINDOW : REVIEW_ABSORB_WINDOW);
             ResponseEntity<?> answer;
             do {
-                answer = forwardWithinScanBudget(
+                answer = sendWithCapacity(
                         routing, protocol, response, incomingHeaders, body, capture, span, call, row, absorbUntil);
             } while (answer instanceof AskAgain);
             classifyFailure(answer, response, call);
@@ -484,13 +481,11 @@ class LlmProxyService {
             call.failed(new ModelCallFailure(GATEWAY_ERROR, null));
             throw failure;
         } finally {
-            // Before the scan lease: the attempt's next scan call reads this call's spend.
             if (row != null) row.end();
-            lease.ifPresent(AttemptCallLimits.Hold::close);
         }
     }
 
-    private @Nullable ResponseEntity<?> forwardWithinScanBudget(
+    private @Nullable ResponseEntity<?> sendWithCapacity(
             ProxyRouting routing,
             LlmApiProtocol protocol,
             @Nullable HttpServletResponse response,

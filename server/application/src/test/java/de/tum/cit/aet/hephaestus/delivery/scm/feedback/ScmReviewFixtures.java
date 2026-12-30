@@ -72,11 +72,10 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     ScmItemEvents.REPOSITORY,
                     Objects.requireNonNull(issue.getRepository()).getId(),
-                    null,
                     null);
             var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
             var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId(), null));
+                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId()));
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -97,7 +96,6 @@ public final class ScmReviewFixtures {
             reviewedBy.putArray("limits");
             definition.put("criteria", "Break work into trackable steps.");
             definition.putNull("script");
-            definition.putNull("scan");
             definition.put("lineNotes", false);
             var guidance = definition.putObject("guidance");
             for (String key : new String[] {"whyItMatters", "whatGoodLooksLike", "goingWell", "visual", "guide"})
@@ -140,21 +138,19 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'DONE','ITEM')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status)"
+                            + " VALUES (?,?,?,?,'DONE')",
                     review,
                     practiceId,
                     workspaceId,
                     versionId);
             jdbc.update(
-                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state) VALUES"
-                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
+                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state) VALUES"
+                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
                     workspaceId,
                     review,
                     practiceId,
                     item.itemId(),
-                    item.itemId(),
-                    workspaceId,
                     item.itemId(),
                     workspaceId,
                     version);
@@ -171,8 +167,8 @@ public final class ScmReviewFixtures {
             var evidence = mapper.createObjectNode().set("citations", citations);
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
-                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
+                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
+                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
                             + " contains no trackable steps.',?::jsonb,1,?)",
                     result,
                     workspaceId,
@@ -180,8 +176,6 @@ public final class ScmReviewFixtures {
                     practiceId,
                     versionId,
                     item.itemId(),
-                    item.itemId(),
-                    workspaceId,
                     item.itemId(),
                     workspaceId,
                     version,

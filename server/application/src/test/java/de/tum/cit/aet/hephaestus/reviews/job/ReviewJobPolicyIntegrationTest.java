@@ -1688,8 +1688,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     var practice = versions.create(new PracticeVersionService.NewPractice(
                             job.getWorkspaceId(), "pool-fixture-" + index, kind, definition, null, 0, null));
                     jdbc.update(
-                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,about,method)"
-                                    + " VALUES (?,?,?,?,'READY','ITEM','AUTHOR',CAST(? AS jsonb))",
+                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,about,method)"
+                                    + " VALUES (?,?,?,?,'READY','AUTHOR',CAST(? AS jsonb))",
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),
@@ -1697,16 +1697,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                             method);
                     jdbc.update(
                             """
-                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id)
-                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?
+                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,job_id)
+                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),item_version,?
                             FROM review WHERE workspace_id=? AND id=?
                             """,
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),
                             item,
-                            item,
-                            job.getWorkspaceId(),
                             item,
                             job.getWorkspaceId(),
                             job.getId(),

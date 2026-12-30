@@ -62,8 +62,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {"scm.repository", "scm.file", "scm.pull_request_review", "slack.thread", "outline.document"})
+    @ValueSource(strings = {"scm.repository", "scm.pull_request_review", "slack.thread", "outline.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 
@@ -100,7 +99,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
-        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), 3L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), 3L, null);
         when(source.refusedForNow(item)).thenReturn(true);
         assertThat(query.refusedForNow(item)).isFalse();
 
@@ -128,7 +127,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldSayThatTheWorkIsGoneWhenASubmittedVersionEndsBetweenItsPinAndItsCapture() {
-        var item = new ItemRef(1, 2, new ItemKind("design.board"), 3L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind("design.board"), 3L, null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);
         var pinned = new ItemSnapshot(
                 item,
@@ -148,9 +147,9 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     /** Item 2 of workspace 1, stored with {@code kind}; the source supports it when it is read. */
     private ItemRef stored(String kind, @Nullable Instant removedAt) {
-        var row = new WorkItems.Stored(2, kind, 3L, null, null, removedAt);
+        var row = new WorkItems.Stored(2, kind, 3L, null, removedAt);
         when(rows.items(1, Set.of(2L))).thenReturn(List.of(row));
         lenient().when(source.supports(any())).thenReturn(true);
-        return new ItemRef(1, 2, new ItemKind(kind), 3L, null, null);
+        return new ItemRef(1, 2, new ItemKind(kind), 3L, null);
     }
 }

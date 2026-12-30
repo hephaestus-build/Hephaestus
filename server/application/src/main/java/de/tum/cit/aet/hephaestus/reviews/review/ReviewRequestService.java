@@ -114,8 +114,7 @@ public class ReviewRequestService {
             ReviewRequest.@Nullable CommentAnswer answer,
             List<Long> practices) {
         var item = items.require(workspaceId, itemId);
-        // An item review is about a role holder. A kind without roles, such as a repository, has nobody to review, and
-        // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
+        // A kind without roles has nobody to review. Refuse it before the access check (422).
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
             throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
         // What stops everybody comes first, then who may ask, then the choice of the person who asks, and then the

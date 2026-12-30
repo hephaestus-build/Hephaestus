@@ -235,7 +235,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("WRITTEN");
     }
 
-    /** The head of a review, its practices, its live state, its coverage and the MCP tools follow one rule. */
+    /** The head of a review, its practices, its live state and the MCP tools follow one rule. */
     @Test
     void shouldShowAPracticeAsEndedWhileTheReviewStillRuns() {
         change(practiceOfFirst, "RUNNING");
@@ -250,10 +250,6 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
         end(practiceOfSecond, "WITHHELD", "SOURCES_MOVED");
         saysBothEnded(read(staffPath(), admin));
-
-        assertThat(read(staffPath() + "/coverage", admin).path("practices"))
-                .extracting(practice -> practice.path("item").path("status").asString())
-                .containsExactlyInAnyOrder("JUDGED", "WITHHELD");
 
         WorkspaceContextHolder.setContext(
                 WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));

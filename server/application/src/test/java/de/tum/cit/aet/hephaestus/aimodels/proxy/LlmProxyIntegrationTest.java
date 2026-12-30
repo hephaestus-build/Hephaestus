@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -100,7 +99,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -1770,8 +1768,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var headers = stepHeaders(session);
             upstream.enqueue(json(ONE_DOLLAR_ANSWER));
             var service = proxyService();
-            var before = usageEvents.reviewSpend(workspace.getId(), job.getReviewId());
-            assertThat(before.cost()).isZero();
             assertThat(callChat(service, job, headers)).isEqualTo(200);
             var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
             assertThat(sent.getHeaders().get(ProxyCallLedger.STEP_HEADER)).isNull();
@@ -1781,14 +1777,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .containsEntry("review_step_id", session.stepId())
                     .containsEntry("practice_id", null)
                     .containsEntry("total_calls", 1);
-            assertThat(usageEvents
-                            .reviewSpend(workspace.getId(), job.getReviewId())
-                            .cost())
-                    .isEqualByComparingTo("1");
-            assertThat(usageEvents
-                            .reviewSpend(workspace.getId() + 1, job.getReviewId())
-                            .cost())
-                    .isZero();
             assertThat(usageEvents
                             .aggregateSpend(
                                     workspace.getId(),
@@ -1830,7 +1818,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(race.secondWaited()).isTrue();
         assertThat(race.second()).isEqualTo("AGENT_LIMIT");
         assertThat(calls(job)).hasSize(previous + 1);
-        assertThat(usageEvents.reviewSpend(workspace.getId(), job.getReviewId()).cost())
+        assertThat(usageEvents.meanReviewCost(workspace.getId(), new UUID[] {job.getReviewId()}))
                 .isEqualByComparingTo("0.000200");
         // Cancel the review with the reservation still open. A late measurement replaces the bound only once.
         beans.getBean(ReviewJobLifecycleService.class).cancel(job.getWorkspaceId(), job.getId());
@@ -1839,7 +1827,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var usage = new LlmUsageRecorder.CallUsage(40, 10, 0, 0, 0, 0);
         ledger.complete(route, race.first(), usage, null);
         ledger.complete(route, race.first(), usage, null);
-        assertThat(usageEvents.reviewSpend(workspace.getId(), job.getReviewId()).cost())
+        assertThat(usageEvents.meanReviewCost(workspace.getId(), new UUID[] {job.getReviewId()}))
                 .isEqualByComparingTo("0.000050");
         assertThat(calls(job)).hasSize(previous + 1);
     }
@@ -1916,7 +1904,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .recordPaused(routingOf(authenticate(tokenFor(job))), "chat-upstream", session);
         assertThat(usage.latestOutage(fence.workspaceId(), fence.runId(), fence.epoch()))
                 .isNotNull();
-        var work = usage.reviewAttemptWork(fence.workspaceId(), job.getId(), job.getAttempt());
         var balance = instanceBalance();
 
         ReviewStepFixtures.closeAgent(job);
@@ -1932,8 +1919,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(usage.latestFailure(fence.workspaceId(), fence.runId(), fence.epoch()))
                 .isEqualTo(new ModelCallFailure("refused_step_refused", 403));
-        assertThat(usage.reviewAttemptWork(fence.workspaceId(), job.getId(), job.getAttempt()))
-                .isEqualTo(work);
         assertThat(instanceBalance()).isEqualTo(balance);
         assertThat((Timestamp) second.get("failed_at")).isAfter((Timestamp) first.get("failed_at"));
         assertThat(second)
@@ -2065,18 +2050,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
                             health,
-                            new AttemptCallGuard(
-                                    CallOwnerFixtures.owners(
-                                            beans,
-                                            ReviewCallFixtures.limits(
-                                                    jobRepository,
-                                                    agentRuns,
-                                                    reviewSnapshots,
-                                                    beans.getBean(ScanBudget.class),
-                                                    beans.getBean(GatewayLimits.class),
-                                                    beans.getBean(RunModelUsage.class),
-                                                    new AtomicReference<>())),
-                                    objectMapper)),
+                            new AttemptCallGuard(CallOwnerFixtures.owners(beans))),
                     mock(MentorCallSources.class),
                     mock(MentorDispatchFence.class));
             var fence = RuntimeJobTestData.fence(jdbc, job);

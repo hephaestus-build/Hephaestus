@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -52,12 +51,10 @@ import tools.jackson.databind.ObjectMapper;
     ScriptedGitHubTransport.class,
     ScriptedGitLabTransport.class,
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
-    // ScanReportTestData needs the server role, which every subclass keeps.
     ReviewIntegrationData.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
-    ScanReportTestData.class,
     BoardStorageData.class,
     ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,

@@ -27,6 +27,8 @@ public class PracticeDefinitionValidator {
     public void validate(ItemKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
         var descriptor = items.require(kind);
+        if (!descriptor.reviewable())
+            throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
         text(definition.criteria(), 1, 50_000, "criteria");

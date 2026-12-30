@@ -12,8 +12,7 @@ public final class ScmItemEvents {
     public static final ItemKind PULL_REQUEST_REVIEW = new ItemKind("scm.pull_request_review");
     public static final ItemKind ISSUE = new ItemKind("scm.issue");
     public static final ItemKind REPOSITORY = new ItemKind("scm.repository");
-    public static final ItemKind FILE = new ItemKind("scm.file");
-    public static final Set<ItemKind> ALL = Set.of(ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW, REPOSITORY, FILE);
+    public static final Set<ItemKind> ALL = Set.of(ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW, REPOSITORY);
     /** The kinds that are a change, so a problem can have an introduced or worsened basis. */
     public static final Set<ItemKind> CHANGES = Set.of(PULL_REQUEST, PULL_REQUEST_REVIEW);
 

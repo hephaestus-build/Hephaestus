@@ -10,11 +10,9 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -29,8 +27,6 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new IssueItemDescriptor(),
-            new FileItemDescriptor(),
-            new RepositoryItemDescriptor(),
             new ThreadItemDescriptor(),
             new DocumentItemDescriptor()));
     private final BundledPracticeCatalogLoader loader =
@@ -86,7 +82,9 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                 .toList();
         assertThat(filters).hasSize(10);
         assertThat(filters).filteredOn(List.of(".swift")::equals).hasSize(5);
-        assertThat(filters).filteredOn(list -> list.size() > 1).hasSize(5).allSatisfy(list ->
-                assertThat(list).hasSize(26).contains(".swift", ".java", ".ts"));
+        assertThat(filters)
+                .filteredOn(list -> list.size() > 1)
+                .hasSize(5)
+                .allSatisfy(list -> assertThat(list).hasSize(26).contains(".swift", ".java", ".ts"));
     }
 }

@@ -72,7 +72,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Building one turn's context reads a fixed number of statements, whatever the length of the developer's history. The
  * workspace is shaped like a staging workspace: a developer with several monitored repositories, 45 authored pull
- * requests with commits and changed files, 120 file items, reviews whose results fill the result history, marks, and
+ * requests with commits and changed files, reviews whose results fill the result history, marks, and
  * delivered feedback. Every result carries complete custody that names the developer's identity, a
  * repository and its producing job, so each custody, source and suppression fence does its real work.
  *
@@ -164,7 +164,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private final List<Seeded> work = new ArrayList<>();
     private final List<Result> resultList = new ArrayList<>();
     private final Map<String, Result> current = new LinkedHashMap<>();
-    private int files;
     private int delivered;
     private @Nullable TurnAttempt turn;
 
@@ -201,10 +200,10 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldNotGrowAContextBuildWithItsResultsAndFeedback() {
         // N: 45 results and 15 delivered pieces. 2N is the staging shape: 90 results fill the history. Both sizes have
         // 45 pull requests: the 2N results and feedback rest on the same work under a second practice.
-        grow(4, 45, 120, 45, 15);
+        grow(4, 45, 45, 15);
         var attempt = attempt();
         var small = build(attempt, 45, 15);
-        grow(4, 45, 120, 90, 30);
+        grow(4, 45, 90, 30);
         var large = build(attempt, 90, 30);
 
         assertThat(large.statements() - small.statements())
@@ -215,10 +214,9 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Adds rows until the workspace holds the given numbers of each. */
-    private void grow(int repositoryCount, int pullRequestCount, int fileCount, int resultCount, int deliveredCount) {
+    private void grow(int repositoryCount, int pullRequestCount, int resultCount, int deliveredCount) {
         while (repositoryList.size() < repositoryCount) repository();
         while (work.size() < pullRequestCount) pullRequest();
-        while (files < fileCount) file();
         while (resultList.size() < resultCount) result();
         for (; delivered < deliveredCount; delivered++)
             feedback(support(delivered, DELIVERED_WORK, false), delivered % 3 == 0 ? "ON_WORK" : "PRACTICE_PAGE", true);
@@ -256,7 +254,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var item = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryList.add(repository);
         repositoryItems.put(repository.getId(), item.itemId());
@@ -298,11 +296,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         commit.getFileChanges().add(fileChange(commit, "README.md", 3, 0));
         commits.saveAndFlush(commit);
         var item = itemIndex.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.PULL_REQUEST,
-                pr.getId(),
-                repositoryItems.get(repository.getId()),
-                null));
+                workspace.getId(), ScmItemEvents.PULL_REQUEST, pr.getId(), repositoryItems.get(repository.getId())));
         work.add(new Seeded(
                 pr,
                 repository,
@@ -318,17 +312,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         change.setDeletions(deletions);
         change.setChanges(additions + deletions);
         return change;
-    }
-
-    private void file() {
-        Repository repository = repositoryList.get(files % repositoryList.size());
-        itemIndex.upsert(new ItemRegistration(
-                workspace.getId(),
-                ScmItemEvents.FILE,
-                null,
-                repositoryItems.get(repository.getId()),
-                "src/main/File" + files + ".java"));
-        files++;
     }
 
     /**

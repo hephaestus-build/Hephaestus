@@ -68,14 +68,7 @@ class SessionOperations {
             fields(body, "owner call attempt inputDigest role maxInput");
             require(kind.equals(text(body, "role")), "denied");
             return payments.reserve(
-                    attempt,
-                    route,
-                    kind,
-                    kind,
-                    positive(body, "maxInput"),
-                    null,
-                    false,
-                    false);
+                    attempt, route, kind, kind, positive(body, "maxInput"), false, false);
         });
     }
 

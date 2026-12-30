@@ -67,7 +67,7 @@ class ListReviewsTool implements McpTool {
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$", "description": "Only the reviews of one item: the item.id of an earlier result"},
                "practiceSlug": {"type": "string", "description": "With a signal, match the assigned practice. Otherwise match a result of this practice"},
                "groupSlug": {"type": "string", "description": "With a signal, match assigned practices of this group. Otherwise match results of the group"},
-               "kind": {"type": "string", "enum": ["ITEM", "SCAN", "TRIAL"]},
+               "kind": {"type": "string", "enum": ["ITEM", "TRIAL"]},
                "from": {"type": "string", "format": "date-time", "description": "Only reviews created at or after this time"},
                "to": {"type": "string", "format": "date-time", "description": "Only reviews created before this time"},
                "sort": {"type": "string", "enum": ["NEWEST", "OLDEST"], "description": "By creation time; NEWEST by default"}}}

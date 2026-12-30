@@ -292,7 +292,6 @@ final class LiveRunnerWorkspace {
         var input = MAPPER.createObjectNode()
                 .put("kind", kind)
                 .put("name", record.path("title").asString(kind))
-                .put("scope", "ITEM")
                 .put("trial", false)
                 .put("deadline", Instant.now().plusSeconds(TIMEOUT_SECONDS).toEpochMilli());
         input.set("item", record);

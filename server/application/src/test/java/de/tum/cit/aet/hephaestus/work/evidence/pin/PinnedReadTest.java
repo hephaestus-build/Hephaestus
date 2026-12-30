@@ -37,7 +37,7 @@ class PinnedReadTest {
                         null,
                         "head",
                         List.of("repeat"),
-                        new SourceKind("scm.file"),
+                        new SourceKind("scm.repository.tree"),
                         null))
                 .toList();
         return new PinnedRead(
@@ -248,7 +248,16 @@ class PinnedReadTest {
     @Test
     void shouldKeepListingDiffAndHistorySeparateWhenPathsCoincide() {
         var entry = new SourceOperations.Entry(
-                "c", "rev", "src/Q", "change", null, "base", null, List.of(), new SourceKind("scm.file"), null);
+                "c",
+                "rev",
+                "src/Q",
+                "change",
+                null,
+                "base",
+                null,
+                List.of(),
+                new SourceKind("scm.repository.tree"),
+                null);
         var commit = new SourceOperations.Entry(
                 "h", "older", "src/Q", "history", null, null, null, List.of(), new SourceKind("scm.commit"), null);
         var work = new PinnedRead(

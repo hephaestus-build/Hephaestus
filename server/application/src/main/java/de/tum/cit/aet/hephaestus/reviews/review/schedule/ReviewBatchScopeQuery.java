@@ -18,7 +18,7 @@ public class ReviewBatchScopeQuery {
     private final WorkItems items;
     private final ReviewBatchTargetRepository targets;
 
-    public List<Long> select(long ws, String kind, @Nullable Instant from, @Nullable Instant to, int limit) {
+    public List<Long> select(long ws, String kind, Instant from, Instant to, int limit) {
         // A board is reviewed only when a member asks (ADR 0167 decision 1).
         var requested = new ItemKind(kind);
         if (requested.isCapturedWork() || requested.isRepository()) return List.of();

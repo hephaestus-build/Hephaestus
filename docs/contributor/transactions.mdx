@@ -496,14 +496,14 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A purge and an erasure date first lock the workspace with `FOR NO KEY UPDATE`, which does not conflict with that.
   Under this lock, a purge refuses while a job runs or waits, before it locks a job. So the two locks close no cycle.
 - A writer that can end more than one result first locks all of them in ID order in one statement.
-  A review and a scan lock the items before that (`ResultRepository.lockOpenInIdOrder`).
+  A review locks the item before that (`ResultRepository.lockOpenInIdOrder`).
   An item review locks every result of its item, also the ended ones, before it writes a result (`ResultRepository.lockOfItemInIdOrder`).
   It can give an identity to a problem of an ended result, and the trigger function `touch_problem_parent` then changes that result.
   The absorption of an account locks the reviews before that (`PracticesPrivacyRepository.lockAccountResults`).
   An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
   The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
   Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
-- The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
+- The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ReviewItemPersonDataStore`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.
   The marks of a deleted result go in the commit that deletes the result, so no writer finds the result without its mark.

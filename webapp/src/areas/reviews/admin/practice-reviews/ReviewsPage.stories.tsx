@@ -68,7 +68,6 @@ const meta = preview.meta({
 		reviews: loadedList(reviews),
 		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
-		onReviewRepository: fn(),
 	},
 	render: (args) => (
 		<StatefulPatch initial={args.search}>
@@ -107,14 +106,6 @@ export const Default = meta.story({
 			"href",
 			`/w/demo/reviews/11111111-1111-1111-1111-111111111111?view=workspace`,
 		);
-	},
-});
-
-export const ReviewARepository = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Review repository" }));
-		await expect(args.onReviewRepository).toHaveBeenCalledOnce();
 	},
 });
 

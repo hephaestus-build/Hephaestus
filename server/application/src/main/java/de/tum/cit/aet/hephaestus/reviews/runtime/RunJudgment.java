@@ -50,7 +50,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
             case "scm.review-threads", "scm.review-decision-bodies" -> "decisions";
             case "scm.linked-work-items" -> "issues";
             case "scm.pull-request.commits" -> "commits";
-            case "scm.repository.tree", "scm.file" -> "repository";
+            case "scm.repository.tree" -> "repository";
             case "scm.pull-request.checks" -> "tests";
             case "outline.document" -> "document";
             default -> "record";

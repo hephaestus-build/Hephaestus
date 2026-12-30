@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -65,7 +64,6 @@ final class PracticeCriteriaCaseFixtures {
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
                 new IssueItemDescriptor(),
-                new FileItemDescriptor(),
                 new RepositoryItemDescriptor(),
                 new ThreadItemDescriptor(),
                 new DocumentItemDescriptor()));

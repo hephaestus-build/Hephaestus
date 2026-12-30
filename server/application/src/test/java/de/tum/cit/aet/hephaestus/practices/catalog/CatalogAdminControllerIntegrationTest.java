@@ -369,7 +369,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var definition = DefinitionTestFixtures.definition();
         return Stream.of(
                 new CatalogPracticeInputDTO(
-                        "scans",
+                        "reviews",
                         new CatalogPracticeUpdateDTO(
                                 "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), null)),
                 new CatalogPracticeInputDTO(

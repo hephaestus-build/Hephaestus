@@ -46,12 +46,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of(
-                ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.ISSUE);
-    }
-
-    @Override
     public ItemEvidence evidence() {
         // The pinned tree holds the repository contents.
         return ItemEvidence.record("contracts/items/scm/repository.schema.json", RepositoryTreeContentSource.KIND);
@@ -64,7 +58,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
                         "RUNTIME_BEHAVIOR_NOT_OBSERVED",
                         "Repository evidence does not establish behavior in a deployed runtime.")),
                 List.of(),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

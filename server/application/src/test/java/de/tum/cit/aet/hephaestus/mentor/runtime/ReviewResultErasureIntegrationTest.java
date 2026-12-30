@@ -453,7 +453,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
         var parent = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 connection.getId());
         return pulled(origin, scenario, provider, author, authorNativeId, repository, parent.itemId(), 17);
     }
@@ -489,7 +489,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
         var item = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId));
         var pullItem =
                 items.findByIdAndWorkspaceId(item.itemId(), workspace.getId()).orElseThrow();
         return running(

@@ -42,7 +42,7 @@ public enum CascadeDependent {
     EXPORT(Home.STORE),
 
     /**
-     * A practice result about a source's work, with the feedback based on it and the scan-report members that name it.
+     * A practice result about a source's work, with the feedback based on it.
      */
     PRACTICE_RESULT(Home.STORE);
 

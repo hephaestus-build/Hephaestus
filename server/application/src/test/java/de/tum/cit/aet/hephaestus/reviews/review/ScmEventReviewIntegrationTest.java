@@ -1575,7 +1575,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         Set.of(core),
                         "3.4.0",
                         3,
-                        null,
                         Set.of(core),
                         occasion.getId()));
 
@@ -1598,7 +1597,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.capture(
                         pinned,
                         new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.4.0", 3, null, Set.of(core))))
+                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.4.0", 3, Set.of(core), null)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1670,15 +1669,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pinned.state()).containsEntry("reviewState", "COMMENTED");
         var threads = ReviewThreadContentSource.KIND;
         var request = new CaptureRequest(
-                admitted.getId(),
-                UUID.randomUUID(),
-                1,
-                Set.of(threads),
-                "3.4.0",
-                3,
-                null,
-                Set.of(threads),
-                occasion.getId());
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.4.0", 3, Set.of(threads), occasion.getId());
         var captured = source.capture(pinned, request);
 
         var staged = new JsonMapper()
@@ -1696,7 +1687,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(staged.toString()).doesNotContain("An edited later decision.");
         // The same request without its occasion reads the edited review, which no longer has the pinned version.
         var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.4.0", 3, null, Set.of(threads));
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.4.0", 3, Set.of(threads), null);
         assertThatThrownBy(() -> source.capture(pinned, current))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1919,7 +1910,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 Set.of(kind),
                                 "3.4.0",
                                 3,
-                                null,
                                 Set.of(kind),
                                 occasion.getId()))
                 .files();
@@ -2891,8 +2881,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
 
         // A second attempt would find the budget open and start a review. The decided occasion makes none.
-        when(budget.canRequest(prepared.item().workspaceId()))
-                .thenReturn(true);
+        when(budget.canRequest(prepared.item().workspaceId())).thenReturn(true);
         offerAgain(prepared, occasion);
         var repeated =
                 events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
@@ -4226,8 +4215,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     first.item().workspaceId(),
                     ScmItemEvents.PULL_REQUEST,
                     pull.getId(),
-                    first.item().parentId(),
-                    null));
+                    first.item().parentId()));
             return new Prepared(ref, first.version(), first.name(), first.event());
         }));
     }
@@ -4698,7 +4686,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
         var core = PullRequestContentSource.CORE;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.4.0", 3, null, Set.of(core), occasion);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.4.0", 3, Set.of(core), occasion);
         UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
         try {
             assertThatThrownBy(() -> source.capture(pinned, request))
@@ -4945,11 +4933,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 other.workspace(), repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var holder = writer.importRoot(
-                new ItemRegistration(
-                        other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(other.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 monitor.getConnectionId());
         var otherItem = writer.upsert(new ItemRegistration(
-                other.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+                other.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         publish(prepared);
         var pending = onlyEvent(prepared);
         var otherPending = itemEvents
@@ -5067,34 +5054,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(event.getRetryAt()).isNull();
         assertThat(reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), event.getId()))
                 .isEmpty();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = ReviewOrigin.class,
-            names = {"REQUEST", "BACKFILL", "SCHEDULE"})
-    void shouldStopRequestedScansBeforeCaptureWhenRequestsAreOff(ReviewOrigin origin) {
-        var prepared = prepare(IdentityProviderType.GITLAB, false);
-        var workspace = workspaces.findById(prepared.item().workspaceId()).orElseThrow();
-        workspace.getFeatures().setPracticeReviewRequestEnabled(false);
-        workspaces.saveAndFlush(workspace);
-        long account = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT account_id FROM membership WHERE workspace_id=?", Long.class, workspace.getId()));
-        var request = ReviewRequest.builder()
-                .workspaceId(workspace.getId())
-                .itemId(Objects.requireNonNull(prepared.item().parentId()))
-                .kind(ReviewKind.SCAN)
-                .origin(origin)
-                .requestedById(origin == ReviewOrigin.REQUEST ? account : null)
-                .batchId(origin == ReviewOrigin.REQUEST ? null : UUID.randomUUID())
-                .requestKey(UUID.randomUUID())
-                .requestDigest("c".repeat(64))
-                .practiceIds(List.of())
-                .build();
-        assertThatThrownBy(() -> service.request(request))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        refusal -> assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.GATE_WITHHELD));
     }
 
     @Test
@@ -6496,8 +6455,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         var holder = repositoryItem(fixture);
-        var ref = writer.upsert(new ItemRegistration(
-                workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        var ref = writer.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         var context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),
@@ -6522,7 +6481,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             review.setHtmlUrl(pull.getHtmlUrl() + "#review");
             review = providerReviews.saveAndFlush(review);
             ref = writer.upsert(new ItemRegistration(
-                    workspace.getId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), ref.itemId(), null));
+                    workspace.getId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), ref.itemId()));
             event = new ScmDomainEvent.ReviewSubmitted(
                     ScmEventPayload.ReviewData.from(review).orElseThrow(), context);
         } else {
@@ -6598,8 +6557,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
         var holder = repositoryItem(fixture);
-        var ref = writer.upsert(new ItemRegistration(
-                workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
+        var ref = writer.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId()));
         var context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),
@@ -6705,9 +6664,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var practice = practices.findByWorkspaceId(workspace).getFirst();
         jdbc.update(
                 """
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
                     outcome,evidence,facts,recorded_at)
-                VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
+                VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """,
                 UUID.randomUUID(),
                 workspace,
@@ -6715,8 +6674,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 practice.getId(),
                 practice.getCurrentVersion().getId(),
                 prepared.item().itemId(),
-                prepared.item().itemId(),
-                workspace,
                 prepared.item().itemId(),
                 workspace,
                 prepared.version().value());
@@ -8648,7 +8605,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         fixture.workspace().getId(),
                         ScmItemEvents.REPOSITORY,
                         fixture.repository().getId(),
-                        null,
                         null),
                 fixture.connectionId());
     }

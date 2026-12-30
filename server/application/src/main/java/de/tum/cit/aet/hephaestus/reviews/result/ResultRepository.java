@@ -116,14 +116,12 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     }
 
     /**
-     * Results recorded before {@code cutoff} that no feedback cites and no running review reads, directly or through a
-     * problem that a running scan compares. A completed review's references go with the result.
+     * Results recorded before {@code cutoff} that no feedback cites and no running review reads.
      */
     @Query(value = """
         SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
         AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.review_id=r.review_id AND i.practice_id=r.practice_id AND i.item_id=r.item_id AND v.completed_at IS NULL)
-        AND NOT EXISTS(SELECT 1 FROM review_item member JOIN review scan ON scan.id=member.review_id AND scan.workspace_id=member.workspace_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(member.detail->'problemComparison','[]'::jsonb)) comparison JOIN problem prior ON (prior.id=(comparison->>'problemId')::uuid OR prior.id=(comparison->>'previousProblemId')::uuid) AND prior.workspace_id=member.workspace_id WHERE prior.result_id=r.id AND prior.workspace_id=r.workspace_id AND scan.kind='SCAN' AND scan.completed_at IS NULL)
         ORDER BY r.id::text LIMIT :limit
         """, nativeQuery = true)
     List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
@@ -468,6 +466,4 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("workspaceId") long workspaceId,
             @Param("resultId") UUID resultId,
             @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
-
-    List<Result> findByWorkspaceIdAndReviewIdAndItemIdIn(long workspaceId, UUID reviewId, Collection<Long> itemIds);
 }
