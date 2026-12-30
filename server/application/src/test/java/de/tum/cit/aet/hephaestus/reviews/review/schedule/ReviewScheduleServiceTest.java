@@ -27,12 +27,7 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     final AuditLog audit = mock(AuditLog.class);
     final ReviewScheduleService service = new ReviewScheduleService(
-            schedules,
-            batches,
-            references,
-            audit,
-            Clock.systemUTC(),
-            mock(ReviewBatchRepository.class));
+            schedules, batches, references, audit, Clock.systemUTC(), mock(ReviewBatchRepository.class));
     final WorkspaceContext context = new WorkspaceContext(1L, "ws", "Workspace", AccountType.ORG, null, Set.of());
 
     @Test
@@ -43,8 +38,8 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.create(
                         context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 3, true)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.issue", ReviewCadence.WEEKLY, 8, true)))
+        assertThatThrownBy(() ->
+                        service.create(context, new ReviewScheduleInputDTO("scm.issue", ReviewCadence.WEEKLY, 8, true)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

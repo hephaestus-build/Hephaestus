@@ -58,8 +58,7 @@ public class ReviewBatchSubmitter {
                 case BUDGET_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
                 case WORKSPACE_INACTIVE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE);
                 case MODEL_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
-                case VERSION_CHANGED, PRACTICES_CHANGED, ERASURE_RUNNING ->
-                    new SubmissionOutcome.Deferred();
+                case VERSION_CHANGED, PRACTICES_CHANGED, ERASURE_RUNNING -> new SubmissionOutcome.Deferred();
                 case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
                 // The pause can start after the check above, and then the commits are unread and not unreadable.
                 case ITEM_INELIGIBLE ->

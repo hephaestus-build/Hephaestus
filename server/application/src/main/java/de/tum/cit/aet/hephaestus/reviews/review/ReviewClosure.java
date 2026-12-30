@@ -172,7 +172,8 @@ public class ReviewClosure {
         var reason = ReviewWithholdings.unmeasured(
                         Objects.requireNonNullElse(review.getStopReason(), ReviewStopReason.EXECUTION_INCOMPLETE))
                 .name();
-        var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId());
+        var members =
+                memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, review.getId());
         for (var member : members) {
             if (member.getState() != ReviewItemState.LISTED) continue;
             member.withhold(

@@ -21,10 +21,20 @@ class PracticeReadsTest extends BaseUnitTest {
 
     @Test
     void shouldRejectInvalidFileExtensions() {
-        for (String invalid : List.of("[]", "[null]", "[\"ts\"]", "[\".ts\",\".ts\"]",
-                "[\".ts\",\"*.java\"]", "{}", "[1]", "[\".a/b\"]", "[\"." + "a".repeat(508) + "\"]")) {
-            assertThatThrownBy(() -> json.readValue("{\"sources\":[],\"extensions\":" + invalid + "}", PracticeReads.class))
-                    .as(invalid).isInstanceOf(RuntimeException.class);
+        for (String invalid : List.of(
+                "[]",
+                "[null]",
+                "[\"ts\"]",
+                "[\".ts\",\".ts\"]",
+                "[\".ts\",\"*.java\"]",
+                "{}",
+                "[1]",
+                "[\".a/b\"]",
+                "[\"." + "a".repeat(508) + "\"]")) {
+            assertThatThrownBy(() ->
+                            json.readValue("{\"sources\":[],\"extensions\":" + invalid + "}", PracticeReads.class))
+                    .as(invalid)
+                    .isInstanceOf(RuntimeException.class);
         }
     }
 }

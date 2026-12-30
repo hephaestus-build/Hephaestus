@@ -132,8 +132,12 @@ class ItemReadersAdapterTest extends BaseUnitTest {
         lenient()
                 .when(providers.requireByIds(anySet()))
                 .thenReturn(Map.of(
-                        GITHUB, new IdentityProviderLookup.Provider(GITHUB, IdentityProviderType.GITHUB, "https://github.com"),
-                        GITLAB, new IdentityProviderLookup.Provider(GITLAB, IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+                        GITHUB,
+                                new IdentityProviderLookup.Provider(
+                                        GITHUB, IdentityProviderType.GITHUB, "https://github.com"),
+                        GITLAB,
+                                new IdentityProviderLookup.Provider(
+                                        GITLAB, IdentityProviderType.GITLAB, "https://gitlab.example.com")));
     }
 
     @Test

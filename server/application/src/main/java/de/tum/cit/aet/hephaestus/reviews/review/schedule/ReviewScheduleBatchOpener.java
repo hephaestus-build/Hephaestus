@@ -39,7 +39,8 @@ public class ReviewScheduleBatchOpener {
                 schedule.getWorkspaceId(), List.of(ReviewBatchStatus.RUNNING, ReviewBatchStatus.PAUSED)))
             return ReviewScheduleOutcome.SKIPPED_BATCH_UNDER_WAY;
         var from = now.minus(Duration.ofDays(schedule.getLookbackDays()));
-        var selected = scope.select(schedule.getWorkspaceId(), schedule.getKind(), from, now, properties.maxItems() + 1);
+        var selected =
+                scope.select(schedule.getWorkspaceId(), schedule.getKind(), from, now, properties.maxItems() + 1);
         if (selected.isEmpty()) return ReviewScheduleOutcome.SKIPPED_EMPTY_SCOPE;
         if (selected.size() > properties.maxItems()) return ReviewScheduleOutcome.SKIPPED_SCOPE_TOO_LARGE;
         var batch = ReviewBatch.builder()

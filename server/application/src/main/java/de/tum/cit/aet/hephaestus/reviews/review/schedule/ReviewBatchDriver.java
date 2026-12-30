@@ -65,8 +65,7 @@ public class ReviewBatchDriver {
                 && batch.getPauseReason() != ReviewBatchPauseReason.PAUSED_BY_ADMIN;
         if (batch.getStatus() != ReviewBatchStatus.RUNNING && !automaticallyPaused) return;
         var workspace = workspaces.findById(batch.getWorkspaceId()).orElse(null);
-        var ids = scope.next(
-                batch.getWorkspaceId(), batch.getId(), batch.getCursorItemId(), properties.batchSize());
+        var ids = scope.next(batch.getWorkspaceId(), batch.getId(), batch.getCursorItemId(), properties.batchSize());
         if (ids.isEmpty()) {
             batch.complete(clock.instant());
             batch.setUpdatedAt(clock.instant());
@@ -77,9 +76,7 @@ public class ReviewBatchDriver {
                 ? ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE
                 : !models.hasReadyModel(batch.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW)
                         ? ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND
-                        : !budget.canRequest(batch.getWorkspaceId())
-                                ? ReviewBatchPauseReason.BUDGET_EXHAUSTED
-                                : null;
+                        : !budget.canRequest(batch.getWorkspaceId()) ? ReviewBatchPauseReason.BUDGET_EXHAUSTED : null;
         if (reason != null) {
             batch.pause(reason);
             batch.setUpdatedAt(clock.instant());

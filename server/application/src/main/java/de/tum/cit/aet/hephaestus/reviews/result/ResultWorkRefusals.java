@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
-import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -30,6 +29,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The refusals of the people of a result's work: the developer whom the result is about, and anyone who keeps a part of
@@ -240,9 +240,11 @@ class ResultWorkRefusals {
         practices.versions(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
             var definition = PracticeDefinition.readable(json, version.definition());
             if (definition != null) {
-                declared.put(id, Optional.of(definition.reads().sources().stream()
-                        .map(PracticeReadSource::source)
-                        .collect(Collectors.toSet())));
+                declared.put(
+                        id,
+                        Optional.of(definition.reads().sources().stream()
+                                .map(PracticeReadSource::source)
+                                .collect(Collectors.toSet())));
             }
         });
         return declared;

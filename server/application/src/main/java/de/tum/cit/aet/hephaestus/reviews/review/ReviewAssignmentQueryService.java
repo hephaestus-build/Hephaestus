@@ -128,7 +128,11 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             List<Long> people) {
         var method = pinned.getMethod();
         String itemVersion = member.getItemVersion();
-        if (method == null || itemVersion == null || parent.getItemId() != id.itemId() || ref.workspaceId() != parent.getWorkspaceId() || ref.itemId() != id.itemId()) return Optional.empty();
+        if (method == null
+                || itemVersion == null
+                || parent.getItemId() != id.itemId()
+                || ref.workspaceId() != parent.getWorkspaceId()
+                || ref.itemId() != id.itemId()) return Optional.empty();
         var raw = version.definition();
         if (!raw.has("about")) return Optional.empty();
         var definition = PracticeDefinition.readable(json, raw);
@@ -140,8 +144,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 new ItemVersion(itemVersion, parent.getBaseVersion()),
                 people,
                 version.practiceSlug(),
-                new PinnedPractice(
-                        id.practiceId(), version.id(), definition, version.reviewDigest(), method)));
+                new PinnedPractice(id.practiceId(), version.id(), definition, version.reviewDigest(), method)));
     }
 
     /**

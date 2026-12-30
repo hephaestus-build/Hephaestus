@@ -142,8 +142,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         long itemId = scenario.item().getId();
         targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId));
         when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
-        when(submitter.offer(any(), eq(itemId)))
-                .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(any(), eq(itemId))).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
         driver(submitter, properties).tick();
 

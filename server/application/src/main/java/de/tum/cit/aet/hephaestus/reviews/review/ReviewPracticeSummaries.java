@@ -98,8 +98,7 @@ class ReviewPracticeSummaries {
     }
 
     static ReviewPracticeStage stage(ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        if (stored == null || !stored.getEnded())
-            return ReviewPracticeStage.of(practice.getStatus(), false, false);
+        if (stored == null || !stored.getEnded()) return ReviewPracticeStage.of(practice.getStatus(), false, false);
         return ReviewPracticeStage.of(practice.getStatus(), true, stored.getReviewed() > 0);
     }
 

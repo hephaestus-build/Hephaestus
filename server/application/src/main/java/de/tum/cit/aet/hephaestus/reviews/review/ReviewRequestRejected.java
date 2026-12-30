@@ -153,11 +153,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
 
     private static HttpStatus status(Reason reason) {
         return switch (reason) {
-            case REQUEST_CONFLICT,
-                    VERSION_CHANGED,
-                    WORKSPACE_INACTIVE,
-                    PRACTICES_CHANGED,
-                    ERASURE_RUNNING -> HttpStatus.CONFLICT;
+            case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, PRACTICES_CHANGED, ERASURE_RUNNING ->
+                HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
             case ITEM_INELIGIBLE, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;

@@ -29,7 +29,10 @@ class CandidateAssignments {
         var assignment = assignments
                 .find(workspaceId, id)
                 .orElseThrow(() -> conflict("The assignment has no verifiable pinned facts."));
-        if (review.getItemId() != c.itemId() || assignment.item().workspaceId() != workspaceId || assignment.item().itemId() != c.itemId() || !jobId.equals(member.getJobId())
+        if (review.getItemId() != c.itemId()
+                || assignment.item().workspaceId() != workspaceId
+                || assignment.item().itemId() != c.itemId()
+                || !jobId.equals(member.getJobId())
                 || c.practiceVersionId() != assignment.practice().practiceVersionId()
                 || !c.itemVersion().equals(assignment.version().value())
                 || (c.developerId() == null

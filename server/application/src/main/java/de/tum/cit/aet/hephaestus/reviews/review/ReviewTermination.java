@@ -47,7 +47,7 @@ public class ReviewTermination {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The active invocation must settle before closure.");
         boolean incomplete = memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
+                workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
                 ? ReviewStatus.CANCELLED

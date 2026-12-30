@@ -159,8 +159,9 @@ public class ResultAdmissionWriter {
     private static final int SUMMARY = 255;
 
     static @Nullable CandidateRefusal refusal(ResultCandidate c) {
-        if (c.summary().isBlank() || c.summary().length() > SUMMARY || c.explanation().isBlank())
-            return CandidateRefusal.MALFORMED_CANDIDATE;
+        if (c.summary().isBlank()
+                || c.summary().length() > SUMMARY
+                || c.explanation().isBlank()) return CandidateRefusal.MALFORMED_CANDIDATE;
         if ((c.outcome() == ResultOutcome.NOT_MET) != !c.problems().isEmpty())
             return CandidateRefusal.OUTCOME_PROBLEM_MISMATCH;
         var keys = new HashSet<String>();

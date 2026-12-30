@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -116,7 +115,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                         null));
             }
         }
-var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
+        var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
                 ? List.of(new OpenQuestion(
                         readerText(judgment, "question"), readerText(judgment, "settledBy"), citations.getFirst()))
                 : List.<OpenQuestion>of();

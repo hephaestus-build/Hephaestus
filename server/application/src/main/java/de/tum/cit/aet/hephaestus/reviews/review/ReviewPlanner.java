@@ -238,8 +238,8 @@ class ReviewPlanner {
                 throw requesterRefusal(refused);
             });
         var models = requester != null
-                        ? bindings.modelsForRequester(request.workspaceId(), requester)
-                        : bindings.models(request.workspaceId(), developers);
+                ? bindings.modelsForRequester(request.workspaceId(), requester)
+                : bindings.models(request.workspaceId(), developers);
         if (models.size() != 1 || !models.getFirst().slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,

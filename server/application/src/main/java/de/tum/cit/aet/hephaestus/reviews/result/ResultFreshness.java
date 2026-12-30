@@ -166,7 +166,8 @@ public class ResultFreshness implements FreshnessRead {
                     result.id(), decision.map(ResultFreshness::fingerprints).orElse(Map.of()));
             decision.map(ResultFreshness::decidedAt).ifPresent(at -> capturedAt.put(result.id(), at));
         }
-        // Only a live result of work that still exists compares its sources. An ended result is stale. Read all the kinds that share an item, occasion and submitted version together. Each
+        // Only a live result of work that still exists compares its sources. An ended result is stale. Read all the
+        // kinds that share an item, occasion and submitted version together. Each
         // kind's fingerprint is independent. If the combined read leaves a result's kind unanswered, read just that
         // result's kinds so a source failure affects only the results that compare it.
         var kindsByRead = new LinkedHashMap<WorkRead, Set<SourceKind>>();

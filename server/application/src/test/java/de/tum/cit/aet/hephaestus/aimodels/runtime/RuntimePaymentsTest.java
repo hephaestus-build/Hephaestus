@@ -126,8 +126,7 @@ class RuntimePaymentsTest {
         when(pool.getLearnedLimit()).thenReturn(10);
         when(pool.getMaxConcurrentCalls()).thenReturn(null);
         when(pool.getThrottleMark()).thenReturn(null);
-        when(usage.complete(any(), eq(4L), eq(LlmUsageRecorder.CallUsage.NONE)))
-                .thenReturn(true);
+        when(usage.complete(any(), eq(4L), eq(LlmUsageRecorder.CallUsage.NONE))).thenReturn(true);
         var refused = mapper.createObjectNode()
                 .put("lease", row.getId().toString())
                 .put("end", "failed")
@@ -138,7 +137,8 @@ class RuntimePaymentsTest {
         verify(pools).throttled(8L, 7);
         verify(pools).coolDown(8L, 300000L);
         verify(usage).complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE);
-        assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).path("end").asString()).isEqualTo("failed");
+        assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).path("end").asString())
+                .isEqualTo("failed");
         var sibling = grant();
         sibling.setRuntimePoolId(8L);
         sibling.setDispatchedAt(Instant.EPOCH);
@@ -155,38 +155,38 @@ class RuntimePaymentsTest {
         verifyNoMoreInteractions(pools);
         verify(usage, times(3)).complete(any(), eq(4L), eq(LlmUsageRecorder.CallUsage.NONE));
         verifyNoMoreInteractions(usage);
-        }
+    }
 
-        @Test
-        void shouldAuthorizeTheNextAttemptAfterARateRefusal() {
-            var row = grant();
-            row.setRuntimePoolId(8L);
-            row.setDispatchedAt(Instant.EPOCH);
-            when(usage.complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE)).thenReturn(true);
-            var refused = mapper.createObjectNode()
-                    .put("lease", row.getId().toString())
-                    .put("end", "failed")
-                    .put("reason", "PROVIDER_FAILED")
-                    .put("cooldownMs", 100);
-            payments.settle(attempt, refused, "refused");
-            row.setCallState(UsageCallState.ENDED);
-            var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
-            // The order check passed. This test binds no model.
-            assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
-                    .hasMessage("unbound");
-        }
+    @Test
+    void shouldAuthorizeTheNextAttemptAfterARateRefusal() {
+        var row = grant();
+        row.setRuntimePoolId(8L);
+        row.setDispatchedAt(Instant.EPOCH);
+        when(usage.complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE)).thenReturn(true);
+        var refused = mapper.createObjectNode()
+                .put("lease", row.getId().toString())
+                .put("end", "failed")
+                .put("reason", "PROVIDER_FAILED")
+                .put("cooldownMs", 100);
+        payments.settle(attempt, refused, "refused");
+        row.setCallState(UsageCallState.ENDED);
+        var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
+        // The order check passed. This test binds no model.
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
+                .hasMessage("unbound");
+    }
 
-        @Test
-        void shouldShortenAnAnswerOnlyToTheAdminLimitsOfThePool() {
-            var pool = mock(LlmCallPoolRepository.Admission.class);
-            assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(32000);
-            when(pool.getTokensPerCall()).thenReturn(20000L);
-            assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(19000);
-            when(pool.getOutputTokensPerMinute()).thenReturn(8000L);
-            assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(8000);
-            when(pool.getTokensPerMinute()).thenReturn(900L);
-            assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isZero();
-        }
+    @Test
+    void shouldShortenAnAnswerOnlyToTheAdminLimitsOfThePool() {
+        var pool = mock(LlmCallPoolRepository.Admission.class);
+        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(32000);
+        when(pool.getTokensPerCall()).thenReturn(20000L);
+        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(19000);
+        when(pool.getOutputTokensPerMinute()).thenReturn(8000L);
+        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(8000);
+        when(pool.getTokensPerMinute()).thenReturn(900L);
+        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isZero();
+    }
 
     @Test
     void shouldLearnFromASaturatedGrantOnlyOnce() {

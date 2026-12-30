@@ -32,7 +32,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     private static final Instant FAR = Instant.parse("9999-01-01T00:00:00Z");
 
-
     private static final String BOARD_KIND = "design.board";
 
     @Autowired

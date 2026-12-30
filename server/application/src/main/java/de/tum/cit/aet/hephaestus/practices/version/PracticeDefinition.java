@@ -71,16 +71,7 @@ public record PracticeDefinition(
 
     private PracticeDefinition with(String newCriteria, @Nullable String newScript) {
         return new PracticeDefinition(
-                name,
-                reviewOn,
-                appliesWhen,
-                about,
-                reads,
-                reviewedBy,
-                newCriteria,
-                newScript,
-                lineNotes,
-                guidance);
+                name, reviewOn, appliesWhen, about, reads, reviewedBy, newCriteria, newScript, lineNotes, guidance);
     }
 
     /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */

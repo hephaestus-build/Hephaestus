@@ -11,8 +11,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
@@ -37,7 +37,8 @@ public class WorkReadAccess {
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
             var parents = level.stream()
-                    .filter(item -> item.kind().isRepositoryWork() && !item.kind().isRepository())
+                    .filter(item ->
+                            item.kind().isRepositoryWork() && !item.kind().isRepository())
                     .map(ItemRef::parentId)
                     .filter(Objects::nonNull)
                     .filter(id -> !found.containsKey(id))
@@ -63,7 +64,8 @@ public class WorkReadAccess {
             byItem.forEach((id, owner) -> {
                 var connection = owner.connectionId();
                 var source = owner.sourceId();
-                if (connection != null && source != null
+                if (connection != null
+                        && source != null
                         && confirmed.getOrDefault(connection, Set.of()).contains(source)) allowed.add(id);
             });
         }
@@ -80,12 +82,16 @@ public class WorkReadAccess {
     public boolean permits(long workspaceId, long itemId, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, itemId).orElse(null);
         if (item == null) return false;
-        var owner = repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
+        var owner =
+                repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
         if (owner == null) return false;
         var connection = owner.connectionId();
         var source = owner.sourceId();
-        return connection != null && source != null
-                && repositories.proof(workspaceId, connection, source, accountId).isPresent();
+        return connection != null
+                && source != null
+                && repositories
+                        .proof(workspaceId, connection, source, accountId)
+                        .isPresent();
     }
 
     private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup) {

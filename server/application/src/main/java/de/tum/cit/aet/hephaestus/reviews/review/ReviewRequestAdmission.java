@@ -120,9 +120,8 @@ class ReviewRequestAdmission {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
         boolean available = budget.canRequest(request.workspaceId());
-        if (!available
-                && request.kind() == ReviewKind.ITEM
-                && !planner.hasProgramPractice(request.workspaceId())) throw ReviewRequestRejected.budgetUnavailable();
+        if (!available && request.kind() == ReviewKind.ITEM && !planner.hasProgramPractice(request.workspaceId()))
+            throw ReviewRequestRejected.budgetUnavailable();
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
     }
 

@@ -15,6 +15,7 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "version", propagate = false)
 public record PracticeReads(
         @JsonProperty(required = true) List<PracticeReadSource> sources,
+
         @JsonInclude(JsonInclude.Include.NON_NULL) @JsonSetter(contentNulls = Nulls.FAIL) @Nullable
         List<String> extensions)
         implements ClosedPracticeInput {

@@ -86,7 +86,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
         assertThat(reads.directory(workspace, "scm.issue", 1, 1))
                 .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
-        assertThat(reads.scopeItems(workspace, "scm.issue", Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2)).containsExactly(kept.itemId());
+        assertThat(reads.scopeItems(workspace, "scm.issue", Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
+                .containsExactly(kept.itemId());
         assertThat(writer.findAll(workspace, List.of(kept.itemId(), removed.itemId(), other.itemId())))
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);

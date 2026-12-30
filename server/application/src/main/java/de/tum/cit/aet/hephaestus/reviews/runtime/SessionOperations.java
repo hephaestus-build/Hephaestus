@@ -67,16 +67,14 @@ class SessionOperations {
             }
             fields(body, "owner call attempt inputDigest role maxInput");
             require(kind.equals(text(body, "role")), "denied");
-            return payments.reserve(
-                    attempt, route, kind, kind, positive(body, "maxInput"), false, false);
+            return payments.reserve(attempt, route, kind, kind, positive(body, "maxInput"), false, false);
         });
     }
 
     static RuntimePayments.Attempt attempt(Binding binding, JsonNode body) {
         String call = text(body, "call");
         String input = text(body, "inputDigest");
-        require(
-                call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}"), "invalid");
+        require(call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}"), "invalid");
         var key = new CanonicalDigest()
                 .add(binding.owner())
                 .add(Long.toString(binding.account()))

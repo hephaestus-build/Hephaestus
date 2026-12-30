@@ -93,8 +93,9 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "sources", document.kind(), document.definition(), null, 0, null));
         var original = document.definition();
-        var fewer =
-                new PracticeReads(original.reads().sources().stream().limit(1).toList(), original.reads().extensions());
+        var fewer = new PracticeReads(
+                original.reads().sources().stream().limit(1).toList(),
+                original.reads().extensions());
         assertThat(fewer).isNotEqualTo(original.reads());
 
         var edited = versions.definitionOf(versions.append(practice, withReads(original, fewer), null));
@@ -157,7 +158,8 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     private CatalogPracticeDocument withExtensions() {
         return bundled.catalog().practices().stream()
                 .map(BundledPracticeCatalog.BundledEntry::definition)
-                .filter(document -> document.definition().reads().extensions() != null && document.definition().reads().sources().size() > 1)
+                .filter(document -> document.definition().reads().extensions() != null
+                        && document.definition().reads().sources().size() > 1)
                 .findFirst()
                 .orElseThrow();
     }
