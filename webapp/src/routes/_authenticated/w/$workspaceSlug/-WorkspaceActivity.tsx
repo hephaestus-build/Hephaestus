@@ -100,7 +100,7 @@ export function WorkspaceActivity() {
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const { detailStack, view, peopleEnabled, allowAll } = workspaceList(search);
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
-		workspace?.sites,
+		workspace?.activitySources,
 		search.source,
 		search.repo,
 		allowAll,

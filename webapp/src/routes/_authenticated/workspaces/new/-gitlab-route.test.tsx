@@ -42,6 +42,7 @@ function created(body: CreateWorkspaceRequest) {
 		displayName: body.displayName,
 		accountLogin: body.accountLogin,
 		sites: [],
+		activitySources: [],
 		createdAt: "2026-09-26T10:00:00Z",
 		practicesEnabled: false,
 	};

@@ -18,6 +18,7 @@ export function workspaceListItem(
 		displayName: workspaceSlug,
 		accountLogin: workspaceSlug,
 		sites: [],
+		activitySources: [],
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		status: "ACTIVE",
 		practicesEnabled: false,

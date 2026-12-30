@@ -316,6 +316,7 @@ export const accountHandlers = [
 				id: 2,
 				displayName: "LRZ",
 				sites: [],
+				activitySources: [],
 				practicesEnabled: true,
 			}),
 		]),

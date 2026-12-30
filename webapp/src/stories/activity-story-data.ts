@@ -1038,6 +1038,22 @@ function work(
 		actions,
 		lastOccurredAt,
 		people,
+		hasLinkedWork: false,
+		occurrences: actions
+			.flatMap(({ kind, count }) => Array.from({ length: count }, () => kind))
+			.slice(0, 20)
+			.flatMap((kind, index) => {
+				const actor = people[index % people.length];
+				return actor
+					? [
+							{
+								kind,
+								actorId: actor.id,
+								occurredAt: new Date(lastOccurredAt.getTime() - index * 60_000),
+							},
+						]
+					: [];
+			}),
 	};
 }
 

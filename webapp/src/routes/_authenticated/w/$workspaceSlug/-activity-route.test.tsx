@@ -256,6 +256,8 @@ function workItem(id: number): Wire<ActivityWork> {
 		},
 		actions: [{ kind: "PULL_REQUEST_MERGED", count: 1 }],
 		lastOccurredAt: "2026-09-27T09:00:00Z",
+		occurrences: [],
+		hasLinkedWork: false,
 		people: [],
 	};
 }
@@ -384,7 +386,7 @@ describe("Your activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", {
-						sites: [
+						activitySources: [
 							exampleReference({
 								provider: "GITHUB",
 								kind: "site",
@@ -407,6 +409,9 @@ describe("Your activity", () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours&list=trends&source=18");
 		await screen.findByRole("link", { name: /^Merge requests/u }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
+		await waitFor(() =>
+			expect(readsOf("/activity/me/open-work").at(-1)?.searchParams.get("source")).toBe("18"),
+		);
 		for (const path of ["/activity/me", "/activity/me/work"]) {
 			expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:18"]);
 		}
@@ -711,7 +716,7 @@ describe("Your activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", {
-						sites: [
+						activitySources: [
 							exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" }),
 						],
 					}),
@@ -732,7 +737,9 @@ describe("Your activity", () => {
 
 	it("offers no account link when there is no code source", async () => {
 		server.use(
-			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme", { sites: [] })])),
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { activitySources: [] })]),
+			),
 			http.get("*/workspaces/:workspaceSlug", () =>
 				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
 			),
@@ -1535,7 +1542,7 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", {
-						sites: [
+						activitySources: [
 							exampleReference({
 								provider: "GITHUB",
 								kind: "site",

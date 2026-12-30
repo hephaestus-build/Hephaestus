@@ -32,6 +32,7 @@ const workspace: WorkspaceListItem = {
 	onlyOwner: false,
 	linkHosts: [],
 	sites: [],
+	activitySources: [],
 	status: "ACTIVE",
 	workspaceSlug: "acme",
 	workspaceAddress: "https://hephaestus.build/w/acme",
