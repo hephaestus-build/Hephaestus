@@ -85,8 +85,8 @@ A sync can restore a removed member if the provider still lists that person.
 The migration clears all repository reader lists and resets sync progress.
 Work stays hidden until the provider confirms access again.
 
-The upgrade does not import historical pipeline jobs.
-Hephaestus reads the jobs of the current GitLab pipeline when it syncs a merge request or processes a pipeline event.
+The upgrade does not import historical pipeline jobs or test reports.
+Hephaestus reads the jobs and test summary of the current GitLab pipeline when it syncs a merge request or processes a pipeline event.
 A GitLab token without access to the jobs can still receive the pipeline status.
 A file comparison needs both commits in the local repository mirror.
 
