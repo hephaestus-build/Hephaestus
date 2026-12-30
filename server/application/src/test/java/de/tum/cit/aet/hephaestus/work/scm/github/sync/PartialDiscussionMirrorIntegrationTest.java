@@ -113,7 +113,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -331,7 +330,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 repositories,
                 SourceWritesFixture.over(transactions),
-                context.getBean("monitoringExecutor", Executor.class),
+                Runnable::run,
                 context.getBean(ActivityLedgerRepair.class),
                 context.getBean(GitHubBackfillRepair.class));
     }
