@@ -30,6 +30,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * request from the editor. A board's item id reads as an unknown id does.
  */
 class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
+    private static final Instant FAR = Instant.parse("9999-01-01T00:00:00Z");
+
 
     private static final String BOARD_KIND = "design.board";
 
@@ -113,10 +115,10 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSelectNoBoardForABatchOrARecurringCheck() {
-        assertThat(scope.select(scm.workspace().getId(), BOARD_KIND, null, null, 100))
+        assertThat(scope.select(scm.workspace().getId(), BOARD_KIND, Instant.EPOCH, FAR, 100))
                 .as("a recurring check of boards opens nothing")
                 .isEmpty();
-        assertThat(scope.select(scm.workspace().getId(), scm.item().getKind().value(), null, null, 100))
+        assertThat(scope.select(scm.workspace().getId(), scm.item().getKind().value(), Instant.EPOCH, FAR, 100))
                 .contains(scm.item().getId());
         assertThatThrownBy(() -> batches.requireKind(BOARD_KIND))
                 .isInstanceOf(InvalidInputException.class)
