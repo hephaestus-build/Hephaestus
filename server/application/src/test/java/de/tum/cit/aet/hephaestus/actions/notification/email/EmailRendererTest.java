@@ -31,12 +31,12 @@ class EmailRendererTest extends BaseUnitTest {
                         "alert",
                         "CREDENTIAL_REFUSED",
                         "path",
-                        "/admin/integrations/scm",
+                        "/admin/integrations?detail=connection:3",
                         "providerUrl",
                         "",
                         "unsubscribeUrl",
                         "https://hephaestus.example/unsubscribe"));
-        String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/integrations/scm";
+        String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/integrations?detail=connection:3";
         assertThat(email.text()).contains(link);
         assertThat(email.html()).contains(link);
     }

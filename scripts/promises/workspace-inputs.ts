@@ -208,7 +208,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/{itemId}/comparison from",
 		"GET /work/outline/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId"],
+	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],

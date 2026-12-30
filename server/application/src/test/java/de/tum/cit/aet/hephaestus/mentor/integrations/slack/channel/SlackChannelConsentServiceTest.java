@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelCo
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -492,7 +494,14 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(state, null);
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventSteps.untracked());
+        service()
+                .pauseForPlatformEvent(
+                        WS,
+                        CHANNEL,
+                        LEFT_AT,
+                        PauseReason.APP_REMOVED,
+                        "bot removed from channel",
+                        EventSteps.untracked());
 
         verify(monitoredChannelRepository, never()).save(any());
         verify(consentEventRepository, never()).save(any());
@@ -503,8 +512,12 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(ConsentState.ACTIVE, Instant.parse("2026-07-01T00:00:00Z"));
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "channel archived", EventSteps.untracked());
+        service()
+                .pauseForPlatformEvent(
+                        WS, CHANNEL, LEFT_AT, PauseReason.ARCHIVED, "channel archived", EventSteps.untracked());
 
+        assertThat(c.getPauseReason()).isEqualTo(PauseReason.ARCHIVED);
+        assertThat(c.getArchivedAt()).isEqualTo(LEFT_AT);
         assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
         verify(monitoredChannelRepository).save(c);
         ArgumentCaptor<SlackChannelConsentEvent> captor = ArgumentCaptor.forClass(SlackChannelConsentEvent.class);
@@ -527,6 +540,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                         WS,
                         CHANNEL,
                         LEFT_AT.plusSeconds(secondsAfter),
+                        PauseReason.APP_REMOVED,
                         "bot removed from channel",
                         EventSteps.untracked());
 
@@ -537,17 +551,65 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void channelRemovalDuringActivationFailsItAndCancelsPendingAnnouncement() {
         var c = channel(ConsentState.ACTIVATING, null);
         stubChannel(c);
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed", EventSteps.untracked());
+        service()
+                .pauseForPlatformEvent(
+                        WS, CHANNEL, LEFT_AT, PauseReason.APP_REMOVED, "bot removed", EventSteps.untracked());
         assertThat(c.getConsentState()).isEqualTo(ConsentState.FAILED);
         verify(announcements).cancel(WS, CHANNEL);
         verify(eventPublisher, never()).publishEvent(any(SlackChannelConsentService.SlackChannelActivatedEvent.class));
+    }
+
+    /** Restored in Slack: no longer archived, and still paused until an admin resumes it. An older pause has no reason. */
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(PauseReason.class)
+    void shouldLeaveARestoredChannelPausedUntilAnAdminResumesIt(@Nullable PauseReason reason) {
+        SlackMonitoredChannel c = channel(ConsentState.PAUSED, null);
+        c.setPauseReason(reason);
+        c.setArchivedAt(LEFT_AT);
+        stubChannel(c);
+
+        stubActor(5L);
+
+        service().recordArchived(WS, CHANNEL, null);
+
+        assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
+        assertThat(c.getArchivedAt()).isNull();
+        assertThat(c.getPauseReason()).isEqualTo(reason);
+
+        service().transition(WS, CHANNEL, ConsentState.ACTIVE, null);
+
+        assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(c.getPauseReason()).isNull();
+    }
+
+    @Test
+    void shouldKeepThePauseOfAnAdminWhenThePausedChannelIsArchived() {
+        SlackMonitoredChannel c = channel(ConsentState.PAUSED, null);
+        c.setPauseReason(PauseReason.ADMIN);
+        stubChannel(c);
+
+        service()
+                .pauseForPlatformEvent(
+                        WS, CHANNEL, LEFT_AT, PauseReason.ARCHIVED, "channel archived", EventSteps.untracked());
+
+        assertThat(c.getArchivedAt()).isEqualTo(LEFT_AT);
+        assertThat(c.getPauseReason()).isEqualTo(PauseReason.ADMIN);
+        verify(consentEventRepository, never()).save(any());
     }
 
     @Test
     void pauseForPlatformEvent_absentChannel_isANoOp() {
         when(monitoredChannelRepository.findForUpdate(WS, CHANNEL)).thenReturn(Optional.empty());
 
-        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel", EventSteps.untracked());
+        service()
+                .pauseForPlatformEvent(
+                        WS,
+                        CHANNEL,
+                        LEFT_AT,
+                        PauseReason.APP_REMOVED,
+                        "bot removed from channel",
+                        EventSteps.untracked());
 
         verify(consentEventRepository, never()).save(any());
     }

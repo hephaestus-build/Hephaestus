@@ -323,7 +323,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 ActionKind.SLACK_CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WORKSPACE, 5L),
                 CONSENT_KEY,
-                new SlackConsentAnnouncement(CHANNEL, TEAM, 11L, 5L, UUID.randomUUID(), SOURCE_TS, false),
+                new SlackConsentAnnouncement(CHANNEL, TEAM, 11L, 5L, UUID.randomUUID(), SOURCE_TS, false, null),
                 null);
     }
 

@@ -520,6 +520,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var seed = reviewData.scenario();
         var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
         var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace.getId());
         return Objects.requireNonNull(work.item().getId());
     }
 
@@ -584,7 +588,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var draft =
                 structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())));
         boolean running = TRY.equals(tool);
-        UUID trial = insertTrial(draft.path("versionId").asString(), running);
+        UUID trial = insertTrial(draft.path("versionId").asString(), running, accountId, monitoredPullRequest());
         if (!running) storeFinding(trial);
         MethodInterceptor duringRead = invocation -> {
             if (invocation.getMethod().getName().equals("start")

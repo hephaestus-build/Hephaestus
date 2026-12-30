@@ -14,10 +14,8 @@ import { arrivalOf, openCategory, type WorkStackKind } from "@/areas/work/activi
 import { timelineItemIds } from "@/areas/work/activity/activity-timeline";
 import { ActivityCategoryLevel } from "@/areas/work/activity/ActivityCategoryLevel";
 import type { ActivityAbsence } from "@/areas/work/activity/ActivityEmpty";
-import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import { PersonActivityLevel } from "@/areas/work/activity/PersonActivityLevel";
-import { memberRepositoryState } from "@/areas/work/activity/PersonActivitySections";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useNow } from "@/hooks/use-now";
@@ -188,8 +186,7 @@ export function WorkLevels({
 						userId={owner.user?.id}
 						absent={owner.absent}
 						period={period}
-						summary={<ActivityTiles state={owner.overview} />}
-						repositories={memberRepositoryState(owner.overview)}
+						overview={owner.overview}
 						workLog={owner.workLog}
 						automationAction={owner.automationAction}
 						hideAction={owner.hideAction}

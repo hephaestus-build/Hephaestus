@@ -32,15 +32,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -62,6 +66,8 @@ public class PracticeTrialService {
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
     private final SavedCases cases;
+    private final OpenWork work;
+    private final TransactionOperations transactions;
 
     /** Capture the requested work under the same authority as a trial, without running a check. */
     public SavedCaseDTO saveCase(long workspaceId, SaveCaseRequestDTO body) {
@@ -113,6 +119,11 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
+        // The trial shows the admin lines of this work, so to an admin who cannot open it, the work is not there.
+        if (!work.opens(workspaceId, PersonAct.fromPrincipal(), item.itemId())) {
+            if (request.itemUrl() == null) throw new EntityNotFoundException("Item", String.valueOf(request.itemId()));
+            throw unknownAddress();
+        }
         if (item.kind().isCapturedWork() || isReviewedOnlyByScans(item.kind()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
@@ -129,16 +140,41 @@ public class PracticeTrialService {
 
     private ItemRef item(long workspaceId, StartTrialRequestDTO request) {
         var url = request.itemUrl();
-        if (url != null)
-            return items.atUrl(workspaceId, url)
-                    .orElseThrow(() -> new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.ADDRESS_UNKNOWN));
+        if (url != null) return items.atUrl(workspaceId, url).orElseThrow(PracticeTrialService::unknownAddress);
         return items.require(workspaceId, Long.parseLong(Objects.requireNonNull(request.itemId())));
     }
 
-    @Transactional(readOnly = true)
+    private static ReviewRequestRejected unknownAddress() {
+        return new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.ADDRESS_UNKNOWN);
+    }
+
+    /** Who cannot open the work now, also the admin who started the trial, reads the outcome without its words. */
+    @Transactional(propagation = Propagation.NEVER)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
-        return dto(workspaceId, requireTrial(workspaceId, trialId, accountId));
+        return read(workspaceId, trialId, accountId).trial();
+    }
+
+    /** The tool of the work is asked between two transactions, and the second one reads what is shown. */
+    private ClientTrial read(long workspaceId, UUID trialId, long accountId) {
+        var found = inTransaction(() -> {
+            var trial = requireTrial(workspaceId, trialId, accountId);
+            return new Found(trial, trial.report() == null ? client(workspaceId, trial, true) : null);
+        });
+        // A client asks again and again while the trial runs. There is nothing to withhold yet, so no tool is asked.
+        if (found.withoutReport() != null) return found.withoutReport();
+        boolean opens =
+                work.opens(workspaceId, PersonAct.fromPrincipal(), found.trial().itemId());
+        return inTransaction(() -> client(workspaceId, requireTrial(workspaceId, trialId, accountId), opens));
+    }
+
+    private record Found(TrialReviews.Trial trial, @Nullable ClientTrial withoutReport) {}
+
+    private ClientTrial client(long workspaceId, TrialReviews.Trial trial, boolean opens) {
+        return new ClientTrial(dto(workspaceId, trial, opens), opens && mayReadDetail(workspaceId, trial));
+    }
+
+    private <T> T inTransaction(Supplier<T> unit) {
+        return Objects.requireNonNull(transactions.execute(status -> unit.get()));
     }
 
     private TrialReviews.Trial requireTrial(long workspaceId, UUID trialId, long accountId) {
@@ -146,7 +182,7 @@ public class PracticeTrialService {
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
     }
 
-    private TrialDTO dto(long workspaceId, TrialReviews.Trial review) {
+    private TrialDTO dto(long workspaceId, TrialReviews.Trial review, boolean opens) {
         var trialId = review.id();
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
@@ -179,7 +215,9 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate, assignment.captureDecision(), review.detailWithheld()),
+                candidate == null
+                        ? null
+                        : outcome(candidate, assignment.captureDecision(), !opens || review.detailWithheld()),
                 outcomeRemoved);
     }
 
@@ -187,10 +225,9 @@ public class PracticeTrialService {
     public record ClientTrial(TrialDTO trial, boolean mayReadDetail) {}
 
     /** Checks a loaded trial again as the response is built, because an erasure can start after the load. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NEVER)
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
-        var current = requireTrial(workspaceId, loaded.id(), accountId);
-        return new ClientTrial(dto(workspaceId, current), mayReadDetail(workspaceId, current));
+        return read(workspaceId, loaded.id(), accountId);
     }
 
     /**

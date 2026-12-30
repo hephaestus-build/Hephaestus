@@ -1,11 +1,11 @@
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { periodLabel, type ActivityPeriod } from "./activity-period";
 import type { ActivityList } from "./activity-search";
 import { ActivityPeriodPicker, type ActivityPeriodPickerProps } from "./ActivityPeriodPicker";
-import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
-import { workLogCopy } from "./PersonActivitySections";
+import { ActivityPeriodSection } from "./ActivityPeriodSection";
+import type { ActivityWorkLogState, WorkLogSubject } from "./ActivityWorkLog";
+import { LazyWorkLog, LazyWorkLogCopy } from "./LazyActivityLists";
 
 interface ActivityViewsProps<View extends ActivityList> extends ActivityPeriodPickerProps {
 	view: View;
@@ -30,7 +30,7 @@ export function ActivityViews<View extends ActivityList>({
 	const personal = subject.people !== "several";
 	const items = (
 		<ActivityPeriodSection period={range.period}>
-			<ActivityWorkLog state={timeline} subject={subject} />
+			<LazyWorkLog state={timeline} subject={subject} />
 		</ActivityPeriodSection>
 	);
 	return (
@@ -50,31 +50,13 @@ export function ActivityViews<View extends ActivityList>({
 				{view !== "open" && (
 					<div className="flex min-w-0 flex-wrap items-center gap-2">
 						<ActivityPeriodPicker {...range} />
-						{view === "timeline" && workLogCopy(timeline)}
+						{view === "timeline" && <LazyWorkLogCopy state={timeline} />}
 					</div>
 				)}
 			</div>
 			<TabsContent value="timeline">{items}</TabsContent>
 			{children}
 		</Tabs>
-	);
-}
-
-export function ActivityPeriodSection({
-	period,
-	children,
-}: {
-	period: ActivityPeriod;
-	children: ReactNode;
-}) {
-	const id = useId();
-	return (
-		<section aria-labelledby={id}>
-			<h2 id={id} className="sr-only">
-				{periodLabel(period)}
-			</h2>
-			{children}
-		</section>
 	);
 }
 

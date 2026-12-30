@@ -749,6 +749,9 @@ import type {
 	GetReviewTraceData,
 	GetReviewTraceErrors,
 	GetReviewTraceResponses,
+	GetSlackReadersNoticeData,
+	GetSlackReadersNoticeErrors,
+	GetSlackReadersNoticeResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -1058,6 +1061,9 @@ import type {
 	PlanPracticeComparisonData,
 	PlanPracticeComparisonErrors,
 	PlanPracticeComparisonResponses,
+	PostSlackReadersNoticeData,
+	PostSlackReadersNoticeErrors,
+	PostSlackReadersNoticeResponses,
 	PreviewCatalogPracticeUpdateData,
 	PreviewCatalogPracticeUpdateErrors,
 	PreviewCatalogPracticeUpdateResponses,
@@ -12190,6 +12196,56 @@ export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs",
 		...options,
+	});
+
+/**
+ * The exact text of the notice that tells a channel who can read it in Hephaestus
+ */
+export const getSlackReadersNotice = <ThrowOnError extends boolean = false>(
+	options: Options<GetSlackReadersNoticeData, ThrowOnError>,
+): RequestResult<GetSlackReadersNoticeResponses, GetSlackReadersNoticeErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetSlackReadersNoticeResponses,
+		GetSlackReadersNoticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice",
+		...options,
+	});
+
+/**
+ * Post the notice about who can read a channel, in one channel or in several
+ *
+ * Safe to repeat: a channel that has the notice, waits for its post, or is not active stays as it is. A channel whose post failed gets a new attempt.
+ */
+export const postSlackReadersNotice = <ThrowOnError extends boolean = false>(
+	options: Options<PostSlackReadersNoticeData, ThrowOnError>,
+): RequestResult<PostSlackReadersNoticeResponses, PostSlackReadersNoticeErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PostSlackReadersNoticeResponses,
+		PostSlackReadersNoticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
