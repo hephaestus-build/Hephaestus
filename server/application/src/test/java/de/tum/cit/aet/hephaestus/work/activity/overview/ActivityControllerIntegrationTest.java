@@ -35,6 +35,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -68,12 +72,14 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -2362,7 +2368,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldSeparatePersonalAndWorkspaceActivityWhenSourcesShareAPathAndNumber() {
+        void shouldSeparatePersonalAndWorkspaceActivityWhenSourcesShareAPathAndNumber(
+                @Autowired ReviewIntegrationData reviews,
+                @Autowired PracticeVersionService versions,
+                @Autowired ItemRepository storedItems) {
+            workspace.getFeatures().setPracticesEnabled(true);
+            workspaceRepository.saveAndFlush(workspace);
+            caller.setName("Sam Rivera");
+            userRepository.saveAndFlush(caller);
             long github = WorkspaceTestFixtures.sourceId(workspace.getId());
             var now = Instant.ofEpochSecond(Instant.now().getEpochSecond());
             var hidden = repository("activity-org/vault", true);
@@ -2378,6 +2391,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     hidden);
 
             var admin = persistUser("activity-admin");
+            admin.setName("Morgan Lee");
+            userRepository.saveAndFlush(admin);
             ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
             var pull = mergedChange(
                     monitored,
@@ -2385,6 +2400,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     ada,
                     admin,
                     "Keep the chart scale when filters change",
+                    "Preserve the visible date range and keep the labels aligned with the data.",
                     now.minus(Duration.ofDays(4)),
                     "/pull/");
             var issue = issue(monitored, Issue.State.CLOSED, caller);
@@ -2409,13 +2425,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             long id = workspace.getId();
             var root = items.importRoot(
                     new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null), github);
-            items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
-            items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+            var pullItem = items.upsert(
+                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+            var issueItem =
+                    items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
             jdbc.update(
                     "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
                     pull.getId(),
                     issue.getId());
 
+            var account = accountRepository.findById(accountId(caller)).orElseThrow();
+            var practice = versions.create(new PracticeVersionService.NewPractice(
+                    id,
+                    "describe-the-change",
+                    ScmItemEvents.PULL_REQUEST,
+                    DefinitionTestFixtures.definition(),
+                    null,
+                    0,
+                    accountId(owner)));
+            var scenario = new ReviewIntegrationData.Scenario(
+                    workspace,
+                    account,
+                    practice,
+                    storedItems.findByIdAndWorkspaceId(pullItem.itemId(), id).orElseThrow());
+            var revision = ScmVersion.pullRequest("b".repeat(40), "a".repeat(40), pull.getTitle(), pull.getBody());
+            var result = reviews.result(
+                    scenario, ResultOutcome.MET, now.minusSeconds(600), now.minusSeconds(540), revision.value());
             var expected = new ArrayList<Long>(List.of(pull.getId(), issue.getId()));
             for (String title : List.of(
                     "Label the time axis",
@@ -2425,10 +2460,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 var at = now.minus(Duration.ofDays(expected.size() + 4L));
                 var open = pullRequest(caller, monitored, work -> {
                     work.setTitle(title);
+                    work.setHeadRefOid("c".repeat(40));
+                    work.setBaseRefOid("b".repeat(40));
                     work.setCreatedAt(at);
                     work.setUpdatedAt(at);
                     return work;
                 });
+                items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, open.getId(), root.itemId(), null));
                 expected.add(open.getId());
                 record(
                         caller,
@@ -2451,9 +2489,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     reviewer,
                     on(provider, admin),
                     "Skip duplicate samples during import",
+                    "Use the sample ID to skip duplicates when a file is imported twice.",
                     now.minus(Duration.ofDays(6)),
                     "/-/merge_requests/");
 
+            var projectItem = items.importRoot(
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null, null), gitlab);
+            var mergeItem = items.upsert(
+                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId(), null));
             Function<UriBuilder, UriBuilder> allSources =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
             var both = new ArrayList<>(expected);
@@ -2464,6 +2507,23 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .extracting(ActivityWorkDTO::id)
                         .containsExactlyInAnyOrderElementsOf(
                                 both.stream().map(value -> "work:" + value).toList());
+                assertThat(complete.content())
+                        .extracting(ActivityWorkDTO::itemId)
+                        .doesNotContainNull()
+                        .doesNotHaveDuplicates()
+                        .contains(
+                                Long.toString(pullItem.itemId()),
+                                Long.toString(issueItem.itemId()),
+                                Long.toString(mergeItem.itemId()));
+                var reviewed = complete.content().stream()
+                        .filter(row -> Long.toString(pullItem.itemId()).equals(row.itemId()))
+                        .findFirst()
+                        .orElseThrow();
+                assertThat(Objects.requireNonNull(reviewed.outcome()).resultIds())
+                        .containsExactly(result.getId());
+                assertThat(complete.content())
+                        .filteredOn(row -> !row.equals(reviewed))
+                        .allSatisfy(row -> assertThat(row.outcome()).isNull());
                 var page = status(endpoint, allSources)
                         .isOk()
                         .expectBody(WORK_PAGE)
@@ -2492,6 +2552,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 status(endpoint, allSources).isNotFound();
             }
 
+            for (var reader : List.of(zoe, admin)) {
+                var response = webTestClient
+                        .get()
+                        .uri(uri -> allSources
+                                .apply(uri.path("/workspaces/{slug}/activity/work/list"))
+                                .build(workspace.getWorkspaceSlug()))
+                        .headers(asMember(reader))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(ActivityWorkListDTO.class)
+                        .returnResult();
+                var rows = Objects.requireNonNull(response.getResponseBody()).content();
+                assertThat(rows).extracting(ActivityWorkDTO::itemId).contains(Long.toString(pullItem.itemId()));
+                assertThat(rows).allSatisfy(row -> assertThat(row.outcome()).isNull());
+            }
             var facets = recent("/facets", uri -> uri, ActivityFacetsDTO.class);
             assertThat(facets.repositories())
                     .extracting(repo -> repo.id())
@@ -2500,15 +2576,30 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertSelected(gitlab, author, reviewer, merge, List.of(merge.getId()), 2, 0);
         }
 
+        private Consumer<HttpHeaders> asMember(User user) {
+            long account = accountId(user);
+            jdbc.update("UPDATE account SET status='ACTIVE' WHERE status='UNCLAIMED' AND id=?", account);
+            return headers -> headers.setBearerAuth("mock-jwt-member-" + account);
+        }
+
         private PullRequest mergedChange(
-                Repository repo, User author, User reviewer, User merger, String title, Instant opened, String path) {
+                Repository repo,
+                User author,
+                User reviewer,
+                User merger,
+                String title,
+                String body,
+                Instant opened,
+                String path) {
             var reviewed = opened.plus(Duration.ofDays(1));
             var merged = opened.plus(Duration.ofDays(2));
             var change = pullRequest(author, repo, work -> {
                 work.setNumber(42);
                 work.setTitle(title);
                 work.setHtmlUrl(repo.getHtmlUrl() + path + 42);
+                work.setBaseRefOid("b".repeat(40));
                 work.setHeadRefOid("a".repeat(40));
+                work.setBody(body);
                 work.setCreatedAt(opened);
                 work.setUpdatedAt(merged);
                 work.setClosedAt(merged);
