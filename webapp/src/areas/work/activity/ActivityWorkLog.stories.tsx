@@ -701,7 +701,9 @@ export const SameDocumentName = meta.story({
 		subject: { people: "several" },
 	},
 	play: async ({ canvas, userEvent }) => {
-		const paper = within(canvas.getByRole("list", { name: /Quillroom.*seminar.example.org/u }));
+		const group = canvas.getByRole("list", { name: /Quillroom/u });
+		await expect(group).not.toHaveAccessibleName(/seminar.example.org/u);
+		const paper = within(group);
 		const document = within(canvas.getByRole("list", { name: /Outline/u }));
 		await expect(paper.getByRole("link", { name: /Whose names/u })).toHaveAttribute(
 			"href",
