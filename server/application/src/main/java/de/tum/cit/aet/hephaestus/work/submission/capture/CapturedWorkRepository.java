@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -168,8 +169,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             WHERE workspace_id=:workspaceId AND account_id=:accountId AND id IN (:versions)
               AND normalizer_id || '/' || normalizer_version=:normalizer AND expires_at > clock_timestamp()
             """)
-    java.util.stream.Stream<Selection> selections(
-            long workspaceId, long accountId, List<UUID> versions, String normalizer);
+    Stream<Selection> selections(long workspaceId, long accountId, List<UUID> versions, String normalizer);
 
     /** The bytes of the version, and what reads them. */
     interface Document {

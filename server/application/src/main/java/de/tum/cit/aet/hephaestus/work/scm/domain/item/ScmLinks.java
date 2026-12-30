@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.util.UriUtils;
@@ -54,9 +55,7 @@ public final class ScmLinks {
     public static @Nullable String pipeline(Visible work, @Nullable String path) {
         if (!"GITLAB".equals(work.origin().provider()) || path == null || !path.startsWith("/")) return null;
         String base = repository(work);
-        return base == null
-                ? null
-                : check(work, java.net.URI.create(base).resolve(path).toString());
+        return base == null ? null : check(work, URI.create(base).resolve(path).toString());
     }
 
     public static @Nullable String check(ProviderReference source, @Nullable String url) {

@@ -51,7 +51,7 @@ public class ScmWorkDetail {
         var admitted = roots.keySet().stream()
                 .filter(item -> {
                     var preview = current.get(item.itemId());
-                    var work = roots.get(item);
+                    var work = Objects.requireNonNull(roots.get(item));
                     return preview != null
                             && item.connectionId() != null
                             && work.id().equals(item.sourceId())
@@ -72,7 +72,7 @@ public class ScmWorkDetail {
         var result = new HashMap<Long, Summary>();
         var page = references.page(workspaceId);
         for (var item : admitted) {
-            var work = roots.get(item);
+            var work = Objects.requireNonNull(roots.get(item));
             var tags = labels.getOrDefault(item.itemId(), List.of()).stream()
                     .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository(), false))
                     .toList();

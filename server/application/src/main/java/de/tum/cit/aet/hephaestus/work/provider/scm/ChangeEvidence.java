@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -215,7 +216,8 @@ class ChangeEvidence implements EvidenceReader.Local {
         if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;
         if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind())) {
             var runs = checks(work.checks());
-            if (runs == null || !runs.sha().equals(sha)) omissions.add("Checks for this commit aren’t available.");
+            if (sha == null || runs == null || !runs.sha().equals(sha))
+                omissions.add("Checks for this commit aren’t available.");
             else {
                 for (var run : runs.runs()) {
                     if (checks.size() == 8) break;
@@ -295,6 +297,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 || ScmDiscussionSource.limitation(
                                 kind, work.whole(), notes == null ? null : Issue.UnstoredNotes.valueOf(notes))
                         != null
+                || request.item().connectionId() == null
                 || !store.boundedComments(
                         ws, request.item().connectionId(), work.id(), ScmItemEvents.PULL_REQUEST.value()))
             return UNAVAILABLE;
@@ -350,8 +353,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         boolean single = thread.startLine() == null || thread.startLine() == 0 || thread.startLine() == line;
         if (direct
                 && (!single
-                        || (side == CitationSide.OLD
-                                && !java.util.Objects.equals(citation.commit(), thread.originalCommit()))))
+                        || (side == CitationSide.OLD && !Objects.equals(citation.commit(), thread.originalCommit()))))
             return UNAVAILABLE;
         var turns = new ArrayList<EvidencePiece.Turn>();
         int selected = -1;

@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -78,7 +79,7 @@ public class OutlineReaders {
         if (provider.isEmpty()) return Set.of();
         return identities.resolveActiveAccountIds(provider.get(), subjects, server.providerTeamId()).entrySet().stream()
                 .filter(row -> accounts.contains(row.getValue()))
-                .map(java.util.Map.Entry::getKey)
+                .map(Entry::getKey)
                 .collect(Collectors.toSet());
     }
 

@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -83,7 +84,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                         query.daily()));
         var boards = rows.stream()
                 .collect(Collectors.groupingBy(Submission::itemId, LinkedHashMap::new, Collectors.toList()));
-        var stickyCounts = new HashMap<java.util.UUID, Integer>();
+        var stickyCounts = new HashMap<UUID, Integer>();
         if (!query.daily() && !boards.isEmpty()) {
             var versions = boards.values().stream()
                     .map(board -> board.getFirst().latestVersion())

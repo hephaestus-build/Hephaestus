@@ -23,8 +23,10 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -103,8 +105,7 @@ public class ReviewedDiff {
             while (trees.next()) {
                 if (files.size() == 100) return new WorkChangesDTO(base.name(), head.name(), files, true);
                 var path = trees.getPathString();
-                if (path.length() > 1024
-                        || !java.util.Arrays.equals(trees.getRawPath(), path.getBytes(StandardCharsets.UTF_8)))
+                if (path.length() > 1024 || !Arrays.equals(trees.getRawPath(), path.getBytes(StandardCharsets.UTF_8)))
                     return null;
                 boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
                 String status =
@@ -293,7 +294,7 @@ public class ReviewedDiff {
                     .newDecoder()
                     .decode(ByteBuffer.wrap(output.toByteArray()))
                     .toString();
-        } catch (java.nio.charset.CharacterCodingException invalid) {
+        } catch (CharacterCodingException invalid) {
             return null;
         }
         int additions = 0, deletions = 0;

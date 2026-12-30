@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,7 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
                 || value.codePoints()
                         .anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT))
             return null;
-        return de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain(value);
+        return EvidenceReader.plain(value);
     }
 
     public SlackMessageDetails {

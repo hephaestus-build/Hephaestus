@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -147,7 +148,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
     }
 
     private static ProviderReference.Visible message(
-            ProviderReference.Visible source, String stamp, @org.jspecify.annotations.Nullable String url) {
+            ProviderReference.Visible source, String stamp, @Nullable String url) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
                 source.id() + "/" + stamp,

@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -59,7 +60,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
                         var rows = exportMatchingScope(selection, scope);
                         for (var entry : rows) {
-                            if (entry instanceof tools.jackson.databind.node.ObjectNode row) {
+                            if (entry instanceof ObjectNode row) {
                                 var details = row.remove("current_details");
                                 if (details == null) continue;
                                 for (var metadata : details.path("files")) {
