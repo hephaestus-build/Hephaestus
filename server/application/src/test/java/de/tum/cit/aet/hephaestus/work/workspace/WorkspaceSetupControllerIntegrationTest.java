@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -196,6 +197,9 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         monitors.saveAndFlush(monitor);
         reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), monitor.getId(), List.of("main")));
 
+        // A second source with no monitors cannot hide the first source's completed read.
+        activate(new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 81L, null)));
         readSetup(workspace)
                 .expectStatus()
                 .isOk()

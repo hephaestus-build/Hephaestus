@@ -70,18 +70,7 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
     /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
     @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
             + " can claim it")
-    // A clock alone cannot prove that the active connection owns the organization of this team.
-    @Query(value = """
-            SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since) OR EXISTS (
-                SELECT FROM unnest(CAST(:workspaceIds AS bigint[])) asked(id)
-                WHERE NOT EXISTS (
-                    SELECT FROM workspace_source_provider src
-                    JOIN workspace_organization link USING (workspace_id, connection_id)
-                    JOIN organization org ON org.id = link.organization_id
-                    WHERE src.workspace_id = asked.id AND src.provider_id = :providerId AND org.provider_id = :providerId
-                      AND NOT EXISTS (SELECT FROM workspace_source_provider peer
-                          WHERE peer.workspace_id = asked.id AND peer.connection_id <> src.connection_id)))
-            """, nativeQuery = true)
+    @Query(value = "SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since, :providerId)", nativeQuery = true)
     boolean anyAwaitsTeamSync(
             @Param("workspaceIds") Long[] workspaceIds,
             @Param("providerId") long providerId,

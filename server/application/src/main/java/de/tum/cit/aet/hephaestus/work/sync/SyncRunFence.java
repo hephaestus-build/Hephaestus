@@ -60,6 +60,11 @@ public class SyncRunFence {
 
     /** The connection of the job that this thread runs, if any. */
     public Optional<RunConnection> heldConnection() {
+        return current();
+    }
+
+    /** Source selection for sync adapters that also serve reads outside a job. */
+    public static Optional<RunConnection> current() {
         return HOLD.isBound() ? Optional.of(HOLD.get().connection()) : Optional.empty();
     }
 
@@ -77,7 +82,7 @@ public class SyncRunFence {
     private void checkHold(Hold hold) {
         var run = hold.connection();
         if (run.kind().family() == IntegrationFamily.SCM) {
-            var active = sources.findActive(run.workspaceId())
+            var active = sources.findActive(run.workspaceId(), run.connectionId())
                     .orElseThrow(() -> new ConnectionEndedException(run.workspaceId()));
             requireSource(run.workspaceId(), active.fencingToken());
         }
