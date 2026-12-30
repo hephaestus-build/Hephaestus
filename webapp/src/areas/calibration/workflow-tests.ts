@@ -4,6 +4,9 @@ import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 
 import type { TestReading } from "./test-reading-defs";
 
+/** The kind of the drawer level that a row opens. It is here, not beside the table, because a route's search schema reads it. */
+export const TEST_LEVEL_KIND = "test";
+
 /** One test of one workflow version on one test case. */
 export interface TestSide {
 	running: boolean;

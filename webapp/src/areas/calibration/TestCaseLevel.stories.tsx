@@ -8,7 +8,7 @@ import { settledDrawerPanel } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 
 import { TestCaseLevel } from "./TestCaseLevel";
-import { TEST_LEVEL_KIND } from "./WorkflowTests";
+import { TEST_LEVEL_KIND } from "./workflow-tests";
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
 const meta = preview.meta({

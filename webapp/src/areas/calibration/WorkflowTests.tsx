@@ -21,10 +21,7 @@ import {
 
 import { TEST_READING_DEFS } from "./test-reading-defs";
 import { TestOutcome } from "./TestOutcome";
-import type { WorkflowTestRow } from "./workflow-tests";
-
-/** The kind of the drawer level that a row opens. */
-export const TEST_LEVEL_KIND = "test";
+import { TEST_LEVEL_KIND, type WorkflowTestRow } from "./workflow-tests";
 
 export interface WorkflowTestsProps {
 	state: "loading" | "ready";
