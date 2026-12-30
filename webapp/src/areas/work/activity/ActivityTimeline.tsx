@@ -5,6 +5,7 @@ import { type ReactNode, useId } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -18,6 +19,7 @@ import { count } from "@/integrations/items/phrasing";
 import { formatDate, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
+import { hasText } from "@/lib/text";
 import { ActionChips } from "./ActionChip";
 import { cellEvents, type TimelineColumn } from "./activity-timeline";
 import { WorkRowContent } from "./WorkRowContent";
@@ -33,6 +35,8 @@ export interface ActivityTimelineFrameProps extends TimelineProps {
 	title: ReactNode;
 	/** Text for the disclosure, independent of any links in the title cell. */
 	name: string;
+	/** When the item has no linked-work action, the history can still open its details. */
+	detailsId?: string;
 	lastOccurredAt: Date;
 	/** Newest first. A review is separate from the provider's limit. */
 	events: readonly TimelineEvent[];
@@ -252,6 +256,8 @@ function PeriodTotals({ item }: { item: TimelineRow["item"] }) {
 }
 
 function History({
+	name,
+	detailsId,
 	events,
 	totals,
 	cutoff,
@@ -260,7 +266,7 @@ function History({
 	subjectId,
 }: Pick<
 	ActivityTimelineFrameProps,
-	"today" | "workspaceSlug" | "subjectId" | "events" | "totals" | "cutoff"
+	"name" | "detailsId" | "today" | "workspaceSlug" | "subjectId" | "events" | "totals" | "cutoff"
 >) {
 	return (
 		<div className="space-y-3 border-t bg-muted/50 px-4 py-3 text-sm">
@@ -279,6 +285,15 @@ function History({
 					</li>
 				))}
 			</ol>
+			{hasText(detailsId) && (
+				<InlineLink
+					render={<DetailStackLink entry={{ kind: "item", id: detailsId }} />}
+					tone="action"
+					size="sm"
+				>
+					Item details<span className="sr-only"> for {name}</span>
+				</InlineLink>
+			)}
 		</div>
 	);
 }
@@ -300,6 +315,9 @@ export function ActivityTimelineRow({
 	return (
 		<ActivityTimelineFrame
 			{...props}
+			detailsId={
+				isVisibleReference(work?.reference) && !item.hasLinkedWork ? item.itemId : undefined
+			}
 			lastOccurredAt={item.lastOccurredAt}
 			name={work ? refText(work.reference, "named") : "unavailable work"}
 			events={events}
@@ -330,6 +348,7 @@ export function ActivityTimelineRow({
 export function ActivityTimelineFrame({
 	title,
 	name,
+	detailsId,
 	lastOccurredAt,
 	events,
 	omitted,
@@ -411,6 +430,8 @@ export function ActivityTimelineFrame({
 				</div>
 				<CollapsibleContent>
 					<History
+						name={name}
+						detailsId={detailsId}
 						events={events}
 						totals={totals}
 						cutoff={cutoff}

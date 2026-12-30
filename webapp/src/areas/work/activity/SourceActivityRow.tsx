@@ -44,6 +44,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 		<ActivityTimelineFrame
 			{...frame}
 			name={refText(reference, "named")}
+			detailsId={item.hasLinkedWork ? undefined : item.itemId}
 			lastOccurredAt={lastOccurredAt}
 			events={withReview(events, item.outcome)}
 			omitted={omitted}

@@ -73,6 +73,9 @@ export const Document = meta.story({
 		await expect(await canvas.findByText("Published")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /Linked work for/u })).toBeNull();
 		await expect(canvas.queryByText("by")).toBeNull();
+		await expect(
+			canvas.getByRole("link", { name: /Item details for Crossing the river/u }),
+		).toHaveAttribute("href", expect.stringContaining("461"));
 	},
 });
 export const SubmittedVersion = meta.story({
