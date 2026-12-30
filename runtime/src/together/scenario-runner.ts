@@ -64,6 +64,7 @@ export function overTools(): RunTurn {
 					covers: act.covers,
 					dependsOn: [`thread:${act.thread}`],
 					seen,
+					text: act.say,
 					action: { name: "comment", input: { text: act.say } },
 				});
 				assert.equal(answer.ok, act.stopped !== true, JSON.stringify(answer));

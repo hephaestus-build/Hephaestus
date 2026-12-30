@@ -158,6 +158,7 @@ function start(scenario: Scenario): World {
 			problem: `P${index + 1}`,
 			people: [people[index % people.length] ?? ""],
 			state: "open" as const,
+			names: [`P${index + 1}`],
 			...(scenario.serious === true && index === 0 ? { serious: true as const } : {}),
 		})),
 	);
@@ -459,6 +460,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 					covers: [],
 					dependsOn: [`thread:${thread}`],
 					seen: next.work.seen,
+					text: "",
 				});
 				if (answer.ok) {
 					next.work.checked = true;
@@ -511,7 +513,7 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 						next.db,
 						mentor,
 						token,
-						mine(next).spoke.includes(token) ? "said" : "free",
+						mine(next).spoke.includes(token) ? sayAll(next.db) : undefined,
 					);
 				}
 			}
@@ -558,7 +560,7 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 	}
 	if (guide.spoke.includes(token)) {
 		add(`the Mentor of ${person} confirms what it said`, true, (next) => {
-			protocol.spoken(next.db, mentor, token, "said");
+			protocol.spoken(next.db, mentor, token, sayAll(next.db));
 			delete mine(next).holding;
 		});
 		return;
@@ -572,10 +574,13 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 		}
 	});
 	spend("fail", `the answer of the Mentor of ${person} never comes`, (next) => {
-		protocol.spoken(next.db, mentor, token, "free");
+		protocol.spoken(next.db, mentor, token);
 		delete mine(next).holding;
 	});
 }
+
+/** The model takes and tells all at once. What a text leaves out is a test of its own. */
+const sayAll = (db: protocol.Item) => Object.keys(db.problems).join(" ");
 
 /** Kept apart from the protocol: a text went out to somebody who wants quiet, and it is not serious. */
 function disturbs(world: World, entries: readonly string[]) {
@@ -605,6 +610,7 @@ function sendNow(world: World, fault: Fault | undefined, thread: string) {
 		covers,
 		dependsOn: [`thread:${thread}`],
 		seen: unchecked ? db.n : work.seen,
+		text: covers.map(problemOf).join(" "),
 	} as const;
 	work.last = request;
 	const answer = protocol.send(db, request);

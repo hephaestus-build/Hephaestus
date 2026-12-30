@@ -162,6 +162,7 @@ await test("what is for one person only has no entry on the work", () => {
 		covers: ["P9|jonas|private"],
 		dependsOn: [],
 		seen: item.n,
+		text: "",
 	});
 	assert.partialDeepStrictEqual(answer, { ok: false, reason: "notYours" });
 });
@@ -179,6 +180,8 @@ await test("news elsewhere on the item stops nothing, and a refusal carries all 
 		covers: ["P1|maya|work"],
 		dependsOn: ["thread:t1"],
 		seen,
+		text: "It has no test.",
+		words: { "P1|maya|work": "no test" },
 	} as const;
 	assert.equal(protocol.send(structuredClone(item), { ...request, key: "w0" }).ok, true);
 	protocol.reply(item, "reply-here", "t1");
@@ -189,4 +192,123 @@ await test("news elsewhere on the item stops nothing, and a refusal carries all 
 		news: [{ id: "reply-other" }, { id: "reply-here" }],
 	});
 	assert.equal(protocol.send(item, { ...request, key: "w2", seen: item.n }).ok, true);
+});
+
+const late = (five: string, six: string) => ({
+	anchor: { path: "src/late.ts", line: 7 },
+	words: { "P5|maya|work": five, "P6|maya|work": six },
+});
+const words = (text: string) => ({ words: { "P4|maya|work": text } });
+await test("a point is told only by a text that is about it", () => {
+	const item = protocol.newItem("team", "work:pr-7", "A");
+	const open = { people: ["maya"], state: "open" as const };
+	protocol.reviewCompleted(item, "review-1", "A", [
+		{
+			...open,
+			problem: "P1",
+			where: [{ path: "src/export.ts", line: 11, end: 15 }],
+			names: ["nightly"],
+		},
+		{ ...open, problem: "P2", where: [{ path: "src/csv.ts", line: 5 }], names: ["toCsv", "km"] },
+		{ ...open, problem: "P3", where: [{ path: "src/csv.ts", line: 40, end: 42 }] },
+		{ ...open, problem: "P4", where: [{ path: "src/csv.ts" }] },
+	]);
+	const tell = (
+		problems: string[],
+		text: string,
+		more: { anchor?: protocol.Where; words?: Record<string, string> } = {},
+	) => {
+		const answer = protocol.send(structuredClone(item), {
+			key: "w0",
+			by: "work:pr-7",
+			kind: "tell",
+			covers: problems.map((problem) => `${problem}|maya|work`),
+			dependsOn: [],
+			seen: item.n,
+			text,
+			...more,
+		});
+		return answer.ok ? "told" : answer.reason;
+	};
+	assert.equal(tell(["P1"], "What does `nightly()` do if the upload fails?"), "told");
+	assert.equal(tell(["P2"], "What does `nightly()` do if the upload fails?"), "notInText");
+	assert.equal(tell(["P1", "P2"], "What does `nightly()` do?"), "notInText");
+	assert.equal(tell(["P1", "P2"], "What do `nightly()` and the `km` column do?"), "told");
+	// A part of a word is not the name.
+	assert.equal(tell(["P2"], "It took 12kmh and 12km."), "notInText");
+	// The place of the comment, or its line in the text.
+	assert.equal(
+		tell(["P1"], "What if it fails?", { anchor: { path: "src/export.ts", line: 13 } }),
+		"told",
+	);
+	assert.equal(
+		tell(["P2"], "What if it fails?", { anchor: { path: "src/csv.ts", line: 6 } }),
+		"notInText",
+	);
+	assert.equal(tell(["P3"], "In src/csv.ts line 40, what if it fails?"), "told");
+	assert.equal(tell(["P1"], "In src/export.ts line 15, what if it fails?"), "told");
+	assert.equal(tell(["P1"], "In src/csv.ts line 13, what if it fails?"), "notInText");
+	assert.equal(tell(["P3"], "In src/csv.ts line 39, what if it fails?"), "notInText");
+	assert.equal(tell(["P3"], "In src/csv.ts line 42, what if it fails?"), "told");
+	// Three problems share the file, so its name shows none of them.
+	assert.equal(tell(["P3"], "Look at csv.ts again."), "notInText");
+	// Nothing of P4 is its own: the sender names the words, and they are in the text.
+	assert.equal(tell(["P4"], "The file has no tests."), "notInText");
+	assert.equal(tell(["P4"], "The file has no tests.", words("has no tests")), "told");
+	assert.equal(tell(["P4"], "The file has no tests.", words("no header")), "notInText");
+	assert.equal(tell(["P4"], "The file has no tests.", words(" ")), "notInText");
+	// Two problems on one line: each needs words of its own.
+	protocol.reviewCompleted(item, "review-2", "A", [
+		{ ...open, problem: "P5", where: [{ path: "src/late.ts", line: 7 }] },
+		{ ...open, problem: "P6", where: [{ path: "src/late.ts", line: 7 }] },
+	]);
+
+	const text = "It has no limit and no name.";
+	assert.equal(tell(["P5", "P6"], text, { anchor: late("", "").anchor }), "notInText");
+	assert.equal(tell(["P5", "P6"], text, late("no limit", "no limit")), "notInText");
+	assert.equal(tell(["P5", "P6"], text, late("no limit", "no name")), "told");
+	// The next review says that P3 moved.
+	protocol.reviewCompleted(item, "review-3", "B", [
+		{ ...open, problem: "P3", where: [{ path: "src/csv.ts", line: 60 }] },
+	]);
+	assert.equal(tell(["P3"], "In src/csv.ts line 60, what if it fails?"), "told");
+	// Words of the sender do not help where the problem itself can show it.
+	const claimed = { words: { "P2|maya|work": "upload" } };
+	assert.equal(tell(["P2"], "What if the upload fails?", claimed), "notInText");
+	assert.equal(item.entries["P2|maya|work"]?.state, "planned");
+});
+
+await test("a private point that the answer is not about stays open in both places", () => {
+	const item = protocol.newItem("team", "work:pr-7", "A");
+	protocol.reviewCompleted(item, "review-1", "A", [
+		{ problem: "P1", people: ["maya"], state: "open", names: ["nightly"] },
+		{ problem: "P2", people: ["maya"], state: "open", names: ["toCsv"] },
+	]);
+	const mentor = "mentor:team/maya";
+	const both = ["P1|maya|private", "P2|maya|private"];
+	assert.equal(protocol.take(item, mentor, "m1", both).ok, true);
+	protocol.spoken(item, mentor, "m1", "What does `nightly` do if the upload fails?");
+	assert.equal(item.entries["P1|maya|private"]?.state, "said");
+	assert.partialDeepStrictEqual(item.entries["P2|maya|private"], {
+		state: "planned",
+		reason: "the answer was not about it",
+	});
+	assert.equal(item.entries["P2|maya|work"]?.state, "planned");
+	assert.deepEqual(protocol.held(item, mentor), []);
+	// A correction is owed in words that no name can prove, and it is not said again.
+	protocol.resultChanged(item, "change-1", "P1", "withdrawn");
+	assert.equal(protocol.take(item, mentor, "m2", ["P1|maya|private"]).ok, true);
+	protocol.spoken(item, mentor, "m2", "I was wrong about that.");
+	const corrected = item.entries["P1|maya|private"];
+	assert.equal(corrected.state, "said");
+	assert.equal(corrected.owes, undefined);
+
+	// A problem without a name or a place: the answer counts.
+	const other = protocol.newItem("team", "work:pr-8", "A");
+	protocol.reviewCompleted(other, "review-1", "A", [
+		{ problem: "P1", people: ["maya"], state: "open" },
+	]);
+	assert.equal(protocol.take(other, mentor, "m1", ["P1|maya|private"]).ok, true);
+	protocol.spoken(other, mentor, "m1", "Who would have to know about it?");
+	assert.equal(other.entries["P1|maya|private"]?.state, "said");
 });

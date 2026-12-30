@@ -21,6 +21,7 @@ const facts = (): Facts => ({
 			place: "repo",
 			readers: ["maya", "jonas", "lea", "ada"],
 			people: ["maya", "jonas"],
+			author: "maya",
 			revision: "A",
 		},
 		"pr-9": {
@@ -171,6 +172,8 @@ await test("words from a private conversation reach the work only with the perso
 			covers: ["P1|maya|work"],
 			dependsOn: [],
 			seen,
+			text: "The retry has no test.",
+			words: { "P1|maya|work": "The retry has no test." },
 			action: { name: "comment", input: { text: "The retry has no test." } },
 		});
 	const refused = say("comment-1", before);
@@ -508,7 +511,13 @@ await test("the review of an item: what each session gets, and what stays with o
 		.item?.entries.find((one) => one.key === "P2|jonas|private");
 	assert.equal(holds?.state, "saying");
 	assert.equal(holds.held, "t1");
-	db.call("spoken", { item: "pr-7", mentor: jonas, token: "t1", outcome: "said" });
+	db.call("spoken", {
+		item: "pr-7",
+		mentor: jonas,
+		token: "t1",
+		outcome: "said",
+		text: "Reasons.",
+	});
 	// What was said in private is not in the picture of Jonas that the work session gets.
 	assert.deepEqual(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).said, []);
 	// A text that rests on it reaches Jonas only.
@@ -530,6 +539,8 @@ await test("the review of an item: what each session gets, and what stays with o
 		covers: ["P1|maya|work"],
 		dependsOn: [],
 		seen: n,
+		text: "The retry has no test.",
+		words: { "P1|maya|work": "The retry has no test." },
 		action: { name: "comment", input: { text: "The retry has no test." } },
 	});
 	assert.equal(said.ok, true);
@@ -748,6 +759,8 @@ await test("a briefing about the item stops every text on it that was decided be
 			covers: ["P1|maya|work"],
 			dependsOn: [],
 			seen: at,
+			text: "The retry has no test.",
+			words: { "P1|maya|work": "The retry has no test." },
 			action: { name: "comment", input: { text: "The retry has no test." } },
 		});
 	const answer = db.call("brief", {
@@ -800,6 +813,8 @@ await test("an erased person's words are in no row", () => {
 		covers: ["P1|maya|work"],
 		dependsOn: [],
 		seen: db.items.get("pr-7")?.n ?? 0,
+		text: "No test.",
+		words: { "P1|maya|work": "No test." },
 		action: { name: "comment", input: { text: "No test." } },
 	});
 	db.reply("pr-7", "reply-1", "t1", "P1|maya|work", "SECRET reaction");
@@ -844,6 +859,8 @@ await test("a comment that the tool refused, or that nobody can prove, is shown 
 			covers: ["P1|maya|work"],
 			dependsOn: [],
 			seen: db.items.get("pr-7")?.n ?? 0,
+			text: "The retry has no test.",
+			words: { "P1|maya|work": "The retry has no test." },
 			action: { name: "comment", input: { text: "The retry has no test." } },
 		});
 	const entry = () => db.items.get("pr-7")?.entries["P1|maya|work"];
@@ -866,7 +883,15 @@ await test("a comment that the tool refused, or that nobody can prove, is shown 
 	const settle = (person: string) =>
 		db.call("settle", { item: "pr-7", key: "w2", person, sent: false });
 	assert.partialDeepStrictEqual(settle("tom"), { ok: false, reason: "notYours" });
-	assert.equal(settle("maya").ok, true);
+	// Jonas has feedback on the item and is not its author. Ada is an admin.
+	assert.partialDeepStrictEqual(settle("jonas"), { ok: false, reason: "notYours" });
+	assert.equal(settle("ada").ok, true);
+	assert.equal(say("w5").ok, true);
+	assert.equal(
+		db.call("settle", { item: "pr-7", key: "w5", person: "maya", sent: false }).ok,
+		true,
+	);
+	assert.equal(entry()?.state, "planned");
 	db.tool = "takes";
 	assert.equal(say("w4").ok, true);
 	db.call("settle", { item: "pr-7", key: "w4", person: "maya", sent: false });
@@ -884,6 +909,8 @@ const tell = (db: Database, key: string, covers: string[], item = "pr-7") =>
 		covers,
 		dependsOn: [],
 		seen: db.items.get(item)?.n ?? 0,
+		text: `About ${covers.join(" ")}`,
+		words: Object.fromEntries(covers.map((entry) => [entry, entry])),
 		action: { name: "comment", input: { text: `About ${covers.join(" ")}` } },
 	});
 

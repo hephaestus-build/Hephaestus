@@ -29,7 +29,7 @@ export interface Facts {
 	members: Id[];
 	admins: Id[];
 	places: Record<Id, { readers: Id[] }>;
-	items: Record<Id, { place: Id; readers: Id[]; people: Id[]; revision: string }>;
+	items: Record<Id, { place: Id; readers: Id[]; people: Id[]; author?: Id; revision: string }>;
 	/** A person's earlier work in the open. */
 	history: Record<Id, { text: string; sources: Ref[] }[]>;
 }
@@ -266,6 +266,8 @@ export class Database {
 			text: string;
 			personal?: true;
 			serious?: true;
+			where?: protocol.Where[];
+			names?: string[];
 		}[],
 	) {
 		for (const result of results) {
@@ -1201,7 +1203,7 @@ export class Database {
 			this.item(request.item),
 			request.mentor,
 			request.token,
-			request.outcome,
+			request.outcome === "said" ? request.text : undefined,
 		);
 		this.news(request.item, before + 1);
 		return { n };
@@ -1232,7 +1234,8 @@ export class Database {
 
 	private settleIntent({ item: id, key, person, sent }: Request<"settle">): Response<"settle"> {
 		const item = this.item(id);
-		if (!this.people({ item: id }).includes(person)) {
+		const decides = person === this.facts.items[id]?.author || this.facts.admins.includes(person);
+		if (!decides || !this.people({ item: id }).includes(person)) {
 			return { ok: false, reason: "notYours", n: item.n, news: [] };
 		}
 		const before = item.n;
