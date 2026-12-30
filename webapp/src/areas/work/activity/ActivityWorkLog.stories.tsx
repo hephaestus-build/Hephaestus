@@ -14,9 +14,11 @@ import {
 	hephaestusRepo,
 } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { board, thread, notes } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import type { SourceActivity } from "./SourceActivityRow";
 
 import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -552,5 +554,66 @@ export const Unplaced = meta.story({
 		await userEvent.click(expand);
 		await expect(await canvas.findByText("Period totals")).toBeVisible();
 		await expect(canvas.queryByText(/aet\/pipelines/u)).toBeNull();
+	},
+});
+
+const channel = exampleReference({
+	provider: thread.origin.provider,
+	sourceKey: thread.origin.sourceKey,
+	kind: "chat.channel",
+	id: "51",
+	nativeLabel: "#maps",
+});
+function eventItem(
+	reference: SourceActivity["reference"],
+	kind: string,
+	hour: number,
+): SourceActivity {
+	const occurredAt = new Date(2026, 8, 24, hour);
+	return {
+		reference,
+		itemId: reference.id,
+		lastOccurredAt: occurredAt,
+		hasLinkedWork: false,
+		omitted: 0,
+		occurrences: [{ kind, occurredAt }],
+	};
+}
+const sourceItems = [
+	eventItem(notes, "PUBLISHED", 13),
+	eventItem({ ...thread, place: channel }, "REPLIED", 18),
+	eventItem(board, "SUBMITTED", 15),
+];
+
+export const ConnectedWork = meta.story({
+	args: { state: { ...memberState, sourceItems }, subject: { people: "several" } },
+	play: async ({ canvas }) => {
+		const groups = canvas.getAllByRole("list");
+		await expect(groups).toHaveLength(5);
+		await expect(groups[0]).toHaveAccessibleName(/#maps/u);
+		await expect(groups[1]).toHaveAccessibleName(/hephaestus-build/u);
+		await expect(groups[2]).toHaveAccessibleName(/Figma/u);
+		await expect(groups[3]).toHaveAccessibleName(/aet\/pipelines/u);
+		await expect(groups[4]).toHaveAccessibleName(/Outline/u);
+		await expect(
+			await canvas.findByRole("button", { name: /Where did the stops go.*Replied/u }),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show all 6" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+export const NoCodeAccount = meta.story({
+	args: { state: { ...memberState, items: [], sourceItems }, subject: { people: "one" } },
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("button", { name: /Journey maps.*Submitted/u }),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("button", { name: /Crossing the river.*Published/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expectNoPageOverflow();
 	},
 });

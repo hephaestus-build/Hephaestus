@@ -4,11 +4,14 @@ import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { groupCount } from "@/integrations/items/phrasing";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { byProvider } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
 import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
 import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
+import { SourceActivityRow, type SourceActivity } from "./SourceActivityRow";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
@@ -49,7 +52,12 @@ export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOcc
  */
 export type ActivityWorkLogState = PanelState<
 	(
-		| { period: ActivityPeriod; workspaceSlug: string; items: ActivityWork[] }
+		| {
+				period: ActivityPeriod;
+				workspaceSlug: string;
+				items: ActivityWork[];
+				sourceItems?: readonly SourceActivity[];
+		  }
 		| { period?: undefined; items: ActivityWorkLogItem[] }
 	) & {
 		stale: boolean;
@@ -105,7 +113,8 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 				onRetry={state.refreshFailure.onRetry}
 			/>
 		);
-	if (state.items.length === 0) {
+	const sourceItems = state.period ? (state.sourceItems ?? []) : [];
+	if (state.items.length === 0 && sourceItems.length === 0) {
 		return (
 			<div className="space-y-6">
 				{refreshAlert}
@@ -117,7 +126,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const timeline =
 		state.period && !state.stale
 			? {
-					...memberActivity(state.items, state.period, today),
+					...memberActivity(state.items, state.period, today, sourceItems),
 					workspaceSlug: state.workspaceSlug,
 				}
 			: undefined;
@@ -131,6 +140,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 			<ItemScope
 				items={[
 					...workLogReferences(state.items),
+					...sourceItems.map((item) => item.reference),
 					...(timeline?.places.flatMap((group) => (group.place ? [group.place] : [])) ?? []),
 				]}
 			>
@@ -230,7 +240,7 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 const INITIAL_ITEMS = 5;
 
 function PlaceGroup({
-	group: { items, place },
+	group: { items, place, origin },
 	workspaceSlug,
 	columns,
 	partial,
@@ -251,11 +261,28 @@ function PlaceGroup({
 		<div className="flex min-w-0 flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<SectionLabel id={labelId} className="min-w-0 basis-80 text-foreground">
-					{place ? <ItemReference to={place} level="placed" /> : "Other activity"}
+					{place ? (
+						<ItemReference to={place} level="placed" />
+					) : origin ? (
+						<SourceLabel
+							source={{
+								...origin,
+								mark: byProvider.get(origin.provider)?.mark,
+								server: origin.host,
+								connectionId: undefined,
+							}}
+						/>
+					) : (
+						"Other activity"
+					)}
 				</SectionLabel>
-				{place && (
+				{(place || origin) && (
 					<span className="text-sm text-muted-foreground">
-						{groupCount(items.flatMap(({ work }) => (work ? [work.reference] : [])))}
+						{groupCount(
+							items.flatMap((item) =>
+								"reference" in item ? [item.reference] : item.work ? [item.work.reference] : [],
+							),
+						)}
 						{partial && " loaded"}
 					</span>
 				)}
@@ -267,7 +294,16 @@ function PlaceGroup({
 			</div>
 			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
 				{shown.map((item) =>
-					isVisibleReference(item.work?.reference) ? (
+					"reference" in item ? (
+						<SourceActivityRow
+							key={item.itemId}
+							item={item}
+							columns={columns}
+							today={today}
+							workspaceSlug={workspaceSlug}
+							inPlace={place !== undefined}
+						/>
+					) : isVisibleReference(item.work?.reference) ? (
 						<ActivityTimelineRow
 							inPlace={place !== undefined}
 							key={item.id}

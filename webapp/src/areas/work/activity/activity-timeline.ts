@@ -11,41 +11,51 @@ import {
 	startOfDay,
 	subDays,
 } from "date-fns";
-import type { ActivityWork } from "@/api/types.gen";
+import type { ActivityWork, ProviderOrigin } from "@/api/types.gen";
 import { refKey } from "@/integrations/items/ladder";
 import { formatDayRange } from "@/lib/dates";
 import { isVisibleReference, type Visible } from "@/lib/item-reference";
 import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
+import type { SourceActivity } from "./SourceActivityRow";
+
+type TimelineItem = ActivityWork | SourceActivity;
 
 export interface PlaceActivity {
 	key: string;
 	place?: Visible;
-	items: ActivityWork[];
+	origin?: ProviderOrigin;
+	items: TimelineItem[];
 }
 
 /** An explicit unavailable place rules out a fallback to the repository. */
-function placeOf({ work }: ActivityWork) {
-	const ref = work?.reference;
+function placeOf(item: TimelineItem) {
+	const ref = "reference" in item ? item.reference : item.work?.reference;
 	if (!isVisibleReference(ref)) {
 		return;
 	}
-	const place = ref.place ?? work?.repository?.reference;
+	const place = ref.place ?? ("reference" in item ? undefined : item.work?.repository?.reference);
 	return isVisibleReference(place) && place.origin.sourceKey === ref.origin.sourceKey
 		? place
 		: undefined;
 }
 
-function latest(item: ActivityWork) {
+function latest(item: TimelineItem) {
+	if ("reference" in item) return item.lastOccurredAt.getTime();
 	return Math.max(item.lastOccurredAt.getTime(), item.outcome?.recordedAt.getTime() ?? -Infinity);
 }
 
-export function byLatestPlace(items: readonly ActivityWork[]) {
+export function byLatestPlace(items: readonly TimelineItem[]) {
 	const places = new Map<string, PlaceActivity>();
 	for (const item of [...items].sort((a, b) => latest(b) - latest(a))) {
 		const place = placeOf(item);
-		const key = place ? refKey(place) : "unplaced";
-		const group = places.get(key) ?? { key, place, items: [] };
+		const origin = !place && "reference" in item ? item.reference.origin : undefined;
+		const key = place
+			? refKey(place)
+			: origin
+				? JSON.stringify(["source", origin.provider, origin.sourceKey])
+				: "unplaced";
+		const group = places.get(key) ?? { key, place, origin, items: [] };
 		group.items.push(item);
 		places.set(key, group);
 	}
@@ -57,8 +67,12 @@ export function memberActivity(
 	source: readonly ActivityWork[],
 	period: ActivityPeriod,
 	today: Date,
+	sourceItems: readonly SourceActivity[] = [],
 ) {
-	const dates: Date[] = [];
+	const dates = sourceItems.flatMap((item) => [
+		item.lastOccurredAt,
+		...item.occurrences.map((event) => event.occurredAt),
+	]);
 	const items = source.map((item) => {
 		dates.push(item.lastOccurredAt);
 		if (isVisibleReference(item.work?.reference)) {
@@ -73,7 +87,10 @@ export function memberActivity(
 		}
 		return item.outcome ? { ...item, outcome: undefined } : item;
 	});
-	return { places: byLatestPlace(items), columns: timelineAxis(period, today, dates) };
+	return {
+		places: byLatestPlace([...items, ...sourceItems]),
+		columns: timelineAxis(period, today, dates),
+	};
 }
 
 function includesDate(period: ActivityPeriod, today: Date, date: Date) {
