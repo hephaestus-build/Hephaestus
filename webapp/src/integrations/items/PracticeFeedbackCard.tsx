@@ -334,8 +334,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	/** A `FeedbackPoint` in place of the explanation and the next step, for feedback stored as points. */
-	point?: ReactNode;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -598,7 +596,6 @@ function WordedCard({
 	onOpenGroup,
 	onOpenObservation,
 	copy,
-	point,
 	why,
 	discuss,
 	reviewAgain,
@@ -711,10 +708,7 @@ function WordedCard({
 				{/* What it is about. */}
 				<div className="flex flex-col gap-3 p-4">
 					{head}
-					<h3
-						id={headingId}
-						className={cn("text-lg font-semibold", point !== undefined && "sr-only")}
-					>
+					<h3 id={headingId} className="text-lg font-semibold">
 						{headline}
 					</h3>
 					<UnverifiedHistoryNotice unverified={unverifiedHistory} />
@@ -722,7 +716,7 @@ function WordedCard({
 					 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
 					 * reason behind a click.
 					 */}
-					<CardExplanation point={point} body={body} reviewedWork={reviewedWork} />
+					<CardExplanation body={body} reviewedWork={reviewedWork} />
 					{onLearnMore && (
 						// Muted at rest; while the card is hovered or this link focused it is a link as the app draws
 						// one everywhere (`InlineLink`): in the accent and underlined, one pixel thick at the
@@ -744,7 +738,7 @@ function WordedCard({
 					)}
 				</div>
 
-				{point === undefined && <NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />}
+				<NextStepBand tone={nextStepTone(state)} nextStep={nextStep} />
 
 				<CardLinks
 					why={why}
@@ -953,28 +947,18 @@ function reviewedMentions(items: readonly ReviewedWorkOutcome[]) {
 }
 
 function CardExplanation({
-	point,
 	body,
 	reviewedWork,
 }: {
-	point?: ReactNode;
 	body: string;
 	reviewedWork: ReviewedWorkOutcome[];
 }) {
 	return (
 		<div className="flex flex-col gap-1">
-			{point === undefined ? (
-				<>
-					<h4 className={ZONE_HEADING}>Why this was raised</h4>
-					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown renderText={reviewedMentions(reviewedWork)}>
-							{body}
-						</UntrustedMarkdown>
-					</div>
-				</>
-			) : (
-				point
-			)}
+			<h4 className={ZONE_HEADING}>Why this was raised</h4>
+			<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
+				<UntrustedMarkdown renderText={reviewedMentions(reviewedWork)}>{body}</UntrustedMarkdown>
+			</div>
 			<WrittenByHephaestusNote />
 		</div>
 	);

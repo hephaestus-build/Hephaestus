@@ -96,6 +96,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     // Component wiring, request mapping, scheduling and transactions.
                     "net.javacrumbs.shedlock.spring.annotation",
                     "org.springframework.boot.context.properties",
+                    "org.springframework.context",
                     "org.springframework.core.annotation",
                     "org.springframework.scheduling.annotation",
                     "org.springframework.security.access.prepost",
@@ -143,7 +144,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Cut",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$NoCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Refused",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$PersonalCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",

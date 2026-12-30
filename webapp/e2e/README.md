@@ -45,8 +45,8 @@ Set `E2E_MUTATE_LIVE_INTEGRATIONS=true` as well to run the provider-sync mutatio
 `conversation.spec.ts` drives the Hephaestus page against a runtime with a stand-in model, which `scripts/e2e-runtime.ts`
 starts. The stand-in answers one question and leaves each other one in progress
 ([End-to-end testing](../../docs/contributor/e2e-testing.mdx#conversation-turns)).
-`conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server with the agent runtime on
-(the `e2e` profile without `playwright`) and its sandboxes in a k3d cluster, as `vp run dev` starts them. It is skipped unless
+`conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server that is connected to a
+workflow runtime ([Local development](../../docs/contributor/local-development.mdx#port-map)). It is skipped unless
 `E2E_LLM_BASE_URL`, `E2E_LLM_KEY` and `E2E_MODEL` are set. It reads and provisions the model with the same
 code as `scripts/e2e-setup.ts` (`scripts/lib/e2e-llm.ts`), so `E2E_LLM_PROTOCOL` (default
 `openai-responses`) and `E2E_LLM_AUTH_MODE` (default `BEARER`) apply too:

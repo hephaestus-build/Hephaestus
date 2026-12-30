@@ -252,7 +252,7 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
 The `mentor` module owns the conversation, the feedback, the check-ins, the personal goal and the rules for contact.
-It hosts its own runs and owns their gateway routes and tools.
+It owns the door to the Mentor sessions on the workflow runtime (`mentor.runtime`).
 
 Only Operations may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
@@ -276,7 +276,6 @@ These tests apply the module rules:
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. | `MentorCoreArchTest` |
 | No new table sets its own lease expiry. Use `agent_run`, the outbox or `provider_event`. | `RunModelArchTest` |
-| Only `ReviewJobService` creates a review job. The save request admits the results of one practice. | `PipelineArchTest` |
 | The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
@@ -576,7 +575,6 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant X as Session in the runtime
     participant M as Model provider
-    A->>S: Subscribe (SSE)
     alt App
         A->>S: Question
     else Slack

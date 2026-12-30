@@ -32,6 +32,9 @@ const citation = {
 	verification: null,
 };
 
+/** The frame of the evidence and the tool's own view each load on demand. */
+const LOADED = { timeout: 3000 };
+
 const meta = preview.meta({
 	component: CitationEvidence,
 	args: {
@@ -48,7 +51,7 @@ const meta = preview.meta({
 
 export const GitHub = meta.story({
 	play: async ({ canvas }) => {
-		const selected = await canvas.findByText("Selected new line");
+		const selected = await canvas.findByText("Selected new line", undefined, LOADED);
 		await expect(selected.parentElement).toHaveTextContent("43");
 		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute("href", lineUrl);
 		await expect(canvas.getByRole("link", { name: /^src\/fares.ts:43/u })).toHaveAttribute(
@@ -120,7 +123,7 @@ export const Message = meta.story({
 		children: undefined,
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Cited message")).toBeVisible();
+		await expect(await canvas.findByText("Cited message", undefined, LOADED)).toBeVisible();
 	},
 });
 

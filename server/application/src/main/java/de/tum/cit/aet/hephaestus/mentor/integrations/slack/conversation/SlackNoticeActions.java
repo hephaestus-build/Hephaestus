@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -33,6 +34,7 @@ public class SlackNoticeActions {
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
+    private final ConversationSlackReplies replies;
 
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
@@ -47,16 +49,52 @@ public class SlackNoticeActions {
         return actions.subjectAccount(workspaceId, action).orElse(null);
     }
 
+    /** Whether the answer to this message, if there is one, still belongs to the account. */
     @Transactional
-    public @Nullable Long withdrawMentor(
-            long workspaceId, String team, String channel, String ts, @Nullable Long linked) {
-        String prefix = "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + ":mentor:";
-        var action = actions.newestWithKeyPrefix(workspaceId, prefix);
-        if (action.isEmpty()) return linked;
-        var subject = mentorSubject(workspaceId, action.orElseThrow().id());
-        if (subject == null || (linked != null && !linked.equals(subject))) return null;
+    public boolean mentorAnswers(long workspaceId, String team, String channel, String ts, long account) {
+        return actions.newestWithKeyPrefix(workspaceId, mentorPrefix(workspaceId, team, channel, ts))
+                .map(answer -> Objects.equals(mentorSubject(workspaceId, answer.id()), account))
+                .orElse(true);
+    }
+
+    /**
+     * The person deleted a message to their Mentor: an answer that waits is not sent, and one that Slack confirmed is
+     * taken out of the direct message.
+     *
+     * @param linked the account that is linked to the sender now, or null when Slack named no sender or none is linked
+     * @return the account whose Mentor holds the message, or null when none is known
+     */
+    @Transactional
+    public @Nullable Long takeBackMentor(
+            long workspaceId, String team, String channel, String ts, @Nullable Long linked, Instant deletedAt) {
+        String prefix = mentorPrefix(workspaceId, team, channel, ts);
+        var answer = actions.newestWithKeyPrefix(workspaceId, prefix).orElse(null);
+        // A direct message has one person, so an earlier notice in it names the account when the deletion does not.
+        if (answer == null)
+            return linked != null
+                    ? linked
+                    : actions.newestSubjectInLane(workspaceId, lane(workspaceId, channel))
+                            .orElse(null);
+        var subject = mentorSubject(workspaceId, answer.id());
+        if (subject == null) return null;
         actions.withdrawWithKeyPrefix(workspaceId, prefix);
+        if (answer.receipt() != null) {
+            var posted = SlackMessageContent.Receipt.from(mapper, answer.receipt());
+            replies.removeMentorAnswer(
+                    workspaceId,
+                    subject,
+                    answer.id(),
+                    new ConversationSlackReplies.Removal(team, posted.channelId(), null, ts, posted.ts(), deletedAt));
+        }
         return subject;
+    }
+
+    private static String mentorPrefix(long workspaceId, String team, String channel, String ts) {
+        return "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + ":mentor:";
+    }
+
+    private static String lane(long workspaceId, String channel) {
+        return "slack_dm:" + workspaceId + ":" + channel;
     }
 
     /**
@@ -90,7 +128,7 @@ public class SlackNoticeActions {
         return new ActionRequest(
                 SlackMessageAdapter.NOTICE,
                 workspaceId,
-                "slack_dm:" + workspaceId + ":" + notice.channelId(),
+                lane(workspaceId, notice.channelId()),
                 "slack_notice:" + workspaceId + ":" + source,
                 DeliveryKeys.key(DeliveryKeys.Kind.NOTIFY, workspaceId, "slack:" + source, notice.channelId()),
                 mapper.valueToTree(notice),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -39,11 +41,19 @@ class Together implements TogetherCalls {
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
+    private final Removals removals;
+    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
     public JsonNode call(long workspaceId, String session, String op, String key, JsonNode request) {
+        Long owner = personOf(workspaceId, session);
+        // Before any lock of an item: an erasure holds the person and then takes the items of their plan.
+        if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
+            throw new SecurityException("denied");
+        }
         return switch (op) {
             case "inbox" -> inbox(workspaceId, own(session, request, "session"));
             case "read" -> read(workspaceId, own(session, request, "session"), request);
@@ -75,7 +85,26 @@ class Together implements TogetherCalls {
     @Override
     @Transactional
     public void appears(long workspaceId, String session, List<String> subjects) {
-        appearances.add(workspaceId, session, subjects.toArray(String[]::new));
+        List<Long> ids = subjects.stream().map(People::anyAccount).toList();
+        removals.holdAccountsBeforeAdmission(ids);
+        Set<Long> removed = removals.removedAccounts(ids);
+        var known = accounts.findAll(ids);
+        List<String> kept = new ArrayList<>();
+        for (String subject : subjects) {
+            long id = People.anyAccount(subject);
+            var account = known.get(id);
+            if (account == null || removed.contains(id)) {
+                // The removal, or the claim that joined this account to another, has listed its sessions already.
+                events.publishEvent(SessionSubject.erased(workspaceId, session, subject));
+            } else if (account.active() && !subject.equals(People.person(id))) {
+                // The person signed in before this session noted them.
+                events.publishEvent(SessionSubject.claimed(workspaceId, session, subject, People.person(id)));
+                kept.add(People.person(id));
+            } else {
+                kept.add(subject);
+            }
+        }
+        appearances.add(workspaceId, session, kept.toArray(String[]::new));
     }
 
     private ObjectNode inbox(long workspaceId, String session) {
@@ -266,10 +295,11 @@ class Together implements TogetherCalls {
                 request.required("key").asString(),
                 mentor,
                 person(workspaceId, mentor),
-                Advice.Kind.valueOf(request.required("kind").asString().toUpperCase(Locale.ROOT)),
-                text(request, "text"),
-                text(request, "until"),
-                released));
+                new ItemPlans.Word(
+                        Advice.Kind.valueOf(request.required("kind").asString().toUpperCase(Locale.ROOT)),
+                        text(request, "text"),
+                        text(request, "until"),
+                        released)));
     }
 
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {

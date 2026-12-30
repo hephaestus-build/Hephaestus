@@ -13,9 +13,10 @@ import { useActivityGrammar } from "./activity-grammar";
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
-import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { WorkRow } from "@/integrations/items/WorkRow";
 import { formatDate, formatDateTime, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";

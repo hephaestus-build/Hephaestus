@@ -1,7 +1,8 @@
 import { Eye, EyeOff, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { ItemReference, RefGroup, useRefScope } from "@/integrations/items/ItemReference";
+import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeText } from "@/integrations/items/ladder";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";

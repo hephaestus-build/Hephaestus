@@ -22,23 +22,36 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class MentorSlackTest {
     private static final String TS = "1700000000.000001";
+    private static final MentorSlack.Message SAID = new MentorSlack.Message("T", "D", TS);
     private static final String KEY = "a".repeat(64);
+    private static final String PREFIX = "slack_notice:11:T:D:" + TS + ":mentor:";
+    private static final UUID ANSWER = UUID.fromString("b17d596a-2f85-4cfa-91f5-74caf77b94a7");
+
+    private static final Instant DELETED_AT = Instant.ofEpochSecond(1_700_000_100);
 
     private final JsonMapper json = new JsonMapper();
     private final AgentActions actions = mock(AgentActions.class);
@@ -46,15 +59,17 @@ class MentorSlackTest {
     private final MessageTeams teams = mock(MessageTeams.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
+    private final ConversationSlackReplies replies = mock(ConversationSlackReplies.class);
     private final MentorOperations operations = mock(MentorOperations.class);
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
     private final MentorSlack slack = new MentorSlack(
             teams,
             locks,
             identities,
-            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers),
+            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies),
             operations,
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class),
+            Clock.fixed(DELETED_AT, ZoneOffset.UTC));
 
     @BeforeEach
     void person() {
@@ -67,33 +82,101 @@ class MentorSlackTest {
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(7L));
     }
 
-    @Test
-    void shouldTakeBackTheAnswerAndPassAnEditOnOnlyForThePersonWhoHoldsIt() {
-        String prefix = "slack_notice:11:T:D:" + TS + ":mentor:";
-        var id = UUID.randomUUID();
+    private void answered(@Nullable Long subject, @Nullable String receipt) {
         var row = mock(LaneAction.class);
-        when(row.id()).thenReturn(id);
-        when(actions.newestWithKeyPrefix(11, prefix)).thenReturn(Optional.of(row));
-        when(actions.subjectAccount(11, id)).thenReturn(Optional.of(7L));
+        when(row.id()).thenReturn(ANSWER);
+        when(row.receipt()).thenReturn(receipt);
+        when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
+        when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.ofNullable(subject));
+    }
+
+    @Test
+    void shouldPassAnEditOnOnlyForThePersonWhoHoldsTheAnswerAndLetTheAnswerGoOut() {
+        answered(7L, null);
         when(identities.resolveActiveAccountId(11, "T", "U"))
                 .thenReturn(Optional.of(8L))
+                .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(7L));
 
-        slack.revise(11, new MentorSlack.Message("T", "D", TS), "U", "1700000001.000001", "Not mine");
-        verify(actions, never()).withdrawWithKeyPrefix(11, prefix);
+        slack.revise(11, SAID, "U", "1700000001.000001", "Not mine");
+        slack.revise(11, SAID, "U", "1700000001.000001", "Not linked");
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
-        slack.revise(11, new MentorSlack.Message("T", "D", TS), "U", "1700000001.000001", "Corrected");
-        slack.revise(11, new MentorSlack.Message("T", "D", TS), "", null, null);
+        slack.revise(11, SAID, "U", "1700000001.000001", "Corrected");
         var sent = ArgumentCaptor.forClass(ObjectNode.class);
-        var keys = ArgumentCaptor.forClass(String.class);
-        verify(operations, times(2)).submit(eq(11L), eq(7L), keys.capture(), any(), sent.capture());
-        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
-        assertThat(sent.getAllValues().getFirst()).isEqualTo(json.readTree("""
+        verify(operations).submit(eq(11L), eq(7L), eq("slack:T:D:" + TS + "/1700000001.000001"), any(), sent.capture());
+        assertThat(sent.getValue()).isEqualTo(json.readTree("""
                 {"kind":"edited","surface":{"kind":"tool","connection":"T","channel":"D"},
                  "nativeId":"1700000000.000001","revision":"1700000001.000001","text":"Corrected"}
                 """));
-        assertThat(sent.getAllValues().getLast().required("text").isNull()).isTrue();
+        verify(actions, never()).withdrawWithKeyPrefix(anyLong(), any());
+    }
+
+    /** Slack names no sender of a deletion. A sender can also have linked another account since. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "U"})
+    void shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem(String user) {
+        answered(7L, "{\"channelId\":\"D\",\"ts\":\"1700000050.000001\",\"recipient\":null}");
+        when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(8L));
+
+        slack.revise(11, SAID, user, null, null);
+
+        var sent = ArgumentCaptor.forClass(ObjectNode.class);
+        verify(operations).submit(eq(11L), eq(7L), eq("slack:T:D:" + TS + "/deleted"), any(), sent.capture());
+        assertThat(sent.getValue().required("text").isNull()).isTrue();
+        // Before the session hears of it, and again for an answer that it gave meanwhile.
+        verify(actions, times(2)).withdrawWithKeyPrefix(11, PREFIX);
+        verify(replies, times(2))
+                .removeMentorAnswer(
+                        11,
+                        7,
+                        ANSWER,
+                        new ConversationSlackReplies.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
+    }
+
+    @Test
+    void shouldFindTheMentorOfAnUnansweredMessageByTheDirectMessageWhenADeletionNamesNoSender() {
+        slack.revise(11, SAID, "", null, null);
+        verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
+
+        when(actions.newestSubjectInLane(11, "slack_dm:11:D")).thenReturn(Optional.of(7L));
+        slack.revise(11, SAID, "", null, null);
+        verify(operations).submit(eq(11L), eq(7L), any(), any(), any());
+    }
+
+    /** The first delivery reached the session, and the repeated one carries the words of a later edit. */
+    @Test
+    void shouldTakeARefusedRepetitionForDeliveredOnlyWhenTheSessionHoldsTheMessage() {
+        when(operations.said(anyLong(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> json.readTree("{\"message\":{}}"));
+        when(operations.submit(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+        when(operations.inspect(eq(11L), eq(7L), any()))
+                .thenReturn(json.readTree("{\"messages\":[]}"))
+                .thenReturn(json.readTree("{\"messages\":[{\"nativeId\":\"" + TS + "\"}]}"));
+
+        assertThatThrownBy(() -> slack.submit(11, 7, SAID, null, "Newer words", false))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(slack.submit(11, 7, SAID, null, "Newer words", false)).isTrue();
+    }
+
+    @Test
+    void shouldSayThatAFileIsUnreadAndNotRepeatAMessageThatTheSessionRefusesForGood() {
+        when(operations.said(anyLong(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> json.readTree("{\"message\":{}}"));
+        when(operations.submit(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new MentorOperations.MentorPositionDTO(1))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+
+        assertThat(slack.submit(11, 7, SAID, null, "With a file", true)).isTrue();
+        assertThat(slack.submit(11, 7, SAID, null, "Without", false)).isFalse();
+
+        var sent = ArgumentCaptor.forClass(ObjectNode.class);
+        verify(operations, times(2)).submit(eq(11L), eq(7L), any(), any(), sent.capture());
+        assertThat(sent.getAllValues())
+                .extracting(input -> input.at("/message/unreadFile").booleanValue(false))
+                .containsExactly(true, false);
+        assertThat(sent.getValue().at("/message").has("unreadFile")).isFalse();
     }
 
     @Test

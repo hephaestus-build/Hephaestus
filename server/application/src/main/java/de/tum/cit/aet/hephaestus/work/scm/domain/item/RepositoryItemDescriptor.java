@@ -15,7 +15,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class RepositoryItemDescriptor implements ItemDescriptor {
+public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork {
     @Override
     public ItemKind kind() {
         return ScmItemEvents.REPOSITORY;

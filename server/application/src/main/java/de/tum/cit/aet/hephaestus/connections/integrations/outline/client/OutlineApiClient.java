@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
@@ -13,8 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.O
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineNavigationNode;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineRevision;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineRevisionDetail;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineWebhookSubscription;
@@ -25,7 +21,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,13 +55,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     /** Three attempts that all time out, and the waits between them. */
     private static final Duration LONGEST_READ = Duration.ofSeconds(35);
 
-    private static final int PAGE_LIMIT = 100;
+    static final int PAGE_LIMIT = 100;
 
     static final int MAX_PAGES = 1000;
 
     // Envelope shapes, one per call. Explicit ParameterizedTypeReferences because the {data,pagination}
     // wrapper is generic — the generated models describe only the inner data payload.
-    private static final ParameterizedTypeReference<OutlineResponse<OutlineAuth>> AUTH_INFO =
+    static final ParameterizedTypeReference<OutlineResponse<OutlineAuth>> AUTH_INFO =
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<List<OutlineApiKey>>> API_KEY_LIST =
             new ParameterizedTypeReference<>() {};
@@ -255,17 +250,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         throw OutlineResponse.pageCapExhausted("documents.list", collectionId, all.size());
     }
 
-    List<OutlineComment> comments(String server, String token, String document, PageReader pages) {
-        return children(
-                server,
-                token,
-                document,
-                pages,
-                "comments.list",
-                OutlineComment::getId,
-                new ParameterizedTypeReference<>() {});
-    }
-
     /** Empty only when Outline itself answers that it has no such comment. */
     Optional<OutlineComment> comment(String serverUrl, String token, UUID id) {
         try {
@@ -290,84 +274,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     void write(String serverUrl, String token, String path, Map<String, Object> body) {
         var answer = once(resolveAndValidateServerUrl(serverUrl), token, path, body, WRITTEN, REQUEST_TIMEOUT);
         if (answer == null || answer.isEmpty()) throw new OutlineApiException("Outline did not confirm " + path);
-    }
-
-    Optional<Comparison> compare(Access access, String token, String reader, String document, UUID from, UUID to) {
-        String url = resolveAndValidateServerUrl(access.serverUrl());
-        var auth = post(url, token, "/api/auth.info", Map.of(), AUTH_INFO);
-        if (auth == null
-                || auth.data() == null
-                || auth.data().getTeam() == null
-                || !access.teamId().equals(auth.data().getTeam().getId())) return Optional.empty();
-        var user = auth.data().getUser();
-        if (user == null
-                || !reader.equals(user.getId())
-                || user.getDeletedAt() != null
-                || !Boolean.FALSE.equals(user.getIsSuspended())) return Optional.empty();
-        return switch (user.getRole()) {
-            case ADMIN, MEMBER, VIEWER ->
-                revisionText(url, token, document, from)
-                        .flatMap(before ->
-                                revisionText(url, token, document, to).map(after -> new Comparison(before, after)));
-            case null, default -> Optional.empty();
-        };
-    }
-
-    private Optional<String> revisionText(String url, String token, String document, UUID id) {
-        OutlineResponse<OutlineRevisionDetail> response = post(
-                url, token, "/api/revisions.info", Map.of("id", id.toString()), new ParameterizedTypeReference<>() {});
-        if (response == null || response.data() == null) return Optional.empty();
-        var row = response.data();
-        if (!id.toString().equals(row.getId()) || !document.equals(row.getDocumentId()) || row.getDeletedAt() != null)
-            return Optional.empty();
-        return Optional.ofNullable(row.getText()).filter(text -> text.length() <= 1_048_576 && text.indexOf(0) < 0);
-    }
-
-    List<OutlineRevision> revisions(String server, String token, String document, PageReader pages) {
-        return children(
-                server,
-                token,
-                document,
-                pages,
-                "revisions.list",
-                OutlineRevision::getId,
-                new ParameterizedTypeReference<>() {});
-    }
-
-    /** Overlap by one. A shifted boundary or duplicate makes the list unsuitable for a deletion sweep. */
-    private <T> List<T> children(
-            String server,
-            String token,
-            String document,
-            PageReader pages,
-            String method,
-            Function<T, @Nullable String> id,
-            ParameterizedTypeReference<OutlineResponse<List<T>>> response) {
-        var url = resolveAndValidateServerUrl(server);
-        var rows = new LinkedHashMap<String, T>();
-        for (int page = 0; page < 5; page++) {
-            var params = new HashMap<String, Object>();
-            params.put("documentId", document);
-            params.put("offset", page * (PAGE_LIMIT - 1));
-            params.put("limit", PAGE_LIMIT);
-            params.put("sort", "createdAt");
-            params.put("direction", "DESC");
-            if (method.equals("comments.list")) params.put("includeAnchorText", true);
-            var part = OutlineResponse.requirePage(
-                    pages.read(() -> post(url, token, "/api/" + method, params, response)), method);
-            if (part.size() > PAGE_LIMIT
-                    || (page > 0
-                            && (part.isEmpty() || !rows.lastEntry().getValue().equals(part.getFirst()))))
-                throw new OutlineApiException("The Outline activity page changed during the read");
-            for (int i = page == 0 ? 0 : 1; i < part.size(); i++) {
-                var row = part.get(i);
-                var key = row == null ? null : id.apply(row);
-                if (row == null || key == null || key.isBlank() || rows.putIfAbsent(key, row) != null)
-                    throw new OutlineApiException("Invalid Outline activity identifier");
-            }
-            if (part.size() < PAGE_LIMIT) return List.copyOf(rows.values());
-        }
-        throw new OutlineApiException("Outline activity exceeded the page limit");
     }
 
     /**
@@ -558,7 +464,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
 
     private record SubscriptionDeletion(@Nullable Boolean success) {}
 
-    private <T> T post(
+    /** A read, which can go out more than once. The caller resolves the address first. */
+    <T> T post(
             String resolvedUrl,
             String token,
             String path,
@@ -640,7 +547,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         }
     }
 
-    private String resolveAndValidateServerUrl(String serverUrl) {
+    String resolveAndValidateServerUrl(String serverUrl) {
         if (serverUrl == null || serverUrl.isBlank()) {
             throw new OutlineApiException("An Outline server URL is required", Reason.NO_ADDRESS);
         }

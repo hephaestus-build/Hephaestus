@@ -1,13 +1,16 @@
-import { lazy, Suspense, useState } from "react";
+import { CatchBoundary } from "@tanstack/react-router";
+import { Suspense, useRef, useState } from "react";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasEnded, type LiveReviewData } from "./live-review";
+import type { RepeatQuestionDialogProps } from "./RepeatQuestionDialog";
 
-/** A review opens without the form for a question: the reader loads it with the press that opens it. */
-const RepeatQuestionDialog = lazy(async () => {
-	const { RepeatQuestionDialog: Dialog } = await import("./RepeatQuestionDialog");
-	return { default: Dialog };
+/** A review opens without the form for a question: its code loads when the reader reaches for the button. */
+const questionForm = lazyComponent<RepeatQuestionDialogProps>(async () => {
+	const form = await import("./RepeatQuestionDialog");
+	return form.RepeatQuestionDialog;
 });
 
 /** One write of the page. Absent where the reader may not do it. */
@@ -79,18 +82,30 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 	);
 }
 
+/** A load that fails here is tried again by the press, which shows the failure. */
+function loadQuestionForm() {
+	void questionForm.preload().catch(() => undefined);
+}
+
 function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 	const [open, setOpen] = useState(false);
 	// The form stays mounted after its first use, so it also closes with its motion.
 	const [used, setUsed] = useState(false);
+	const [touch, setTouch] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
 	return (
 		<>
 			<Button
+				ref={button}
 				variant="ghost"
 				size="sm"
 				disabled={repeat.pending}
+				focusableWhenDisabled
 				aria-haspopup="dialog"
-				onClick={() => {
+				onPointerEnter={loadQuestionForm}
+				onFocus={loadQuestionForm}
+				onClick={(_, { source }) => {
+					setTouch(source === "touch");
 					setUsed(true);
 					setOpen(true);
 				}}
@@ -98,10 +113,32 @@ function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 				Run again with a question
 			</Button>
 			{used && (
-				<Suspense fallback={null}>
-					<RepeatQuestionDialog open={open} onOpenChange={setOpen} onAsk={repeat.run} />
-				</Suspense>
+				<CatchBoundary getResetKey={() => "question-form"} errorComponent={QuestionFormUnavailable}>
+					<Suspense fallback={null}>
+						<QuestionForm
+							open={open}
+							onOpenChange={setOpen}
+							onAsk={repeat.run}
+							touch={touch}
+							finalFocus={() => button.current}
+						/>
+					</Suspense>
+				</CatchBoundary>
 			)}
 		</>
+	);
+}
+
+function QuestionForm(props: RepeatQuestionDialogProps) {
+	const Form = useLazyComponent(questionForm);
+	return <Form {...props} />;
+}
+
+/** The code of the form did not load, for example because a deploy removed the file that this tab asks for. */
+function QuestionFormUnavailable() {
+	return (
+		<p role="alert" className="basis-full text-sm text-destructive">
+			We could not open the question form. Reload the page and try again.
+		</p>
 	);
 }

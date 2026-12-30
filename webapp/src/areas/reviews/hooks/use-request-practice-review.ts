@@ -106,9 +106,7 @@ export function useRequestPracticeReview(
 	const submission = (itemId: string, question?: string) => {
 		// A new ask replaces the answer to the last one, so an alert never outlives its refusal.
 		setRefusal(undefined);
-		// The server takes `question`. The generated type gets it with the next generation of the client.
-		const body: CreateReviewRequest & { question?: string } =
-			question === undefined ? { itemId } : { itemId, question };
+		const body: CreateReviewRequest = question === undefined ? { itemId } : { itemId, question };
 		const submitted = { path: { workspaceSlug }, body };
 		latestAsk.current = submitted;
 		return submitted;

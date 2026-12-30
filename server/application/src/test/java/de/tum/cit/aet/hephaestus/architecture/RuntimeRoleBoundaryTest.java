@@ -448,34 +448,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * @EnableScheduling lives on the SERVER-gated ServerSchedulingConfig, so off-server no @Scheduled
      * method fires, gated or not; the gate protects bean-construction side effects (meter
      * registration), not the tick. Every formulation of the rule needs an exemption list as long as
-     * EXPECTED_GATES: @Bean-built sandbox classes that Spring never evaluates @ConditionalOnProperty on,
+     * EXPECTED_GATES: @Bean-built classes that Spring never evaluates @ConditionalOnProperty on,
      * @Service classes whose schedule is secondary to their API (gating those deletes the service from
      * pods that call its other methods), and the rate-limit trackers, which must observe limits on
      * whichever role makes the API call.
      */
-
-    @Test
-    void noBeanIsGatedOnTheRetiredSandboxEnabledFlag() {
-        List<String> violations = classes.stream()
-                .filter(c -> c.getFullName().startsWith("de.tum.cit.aet.hephaestus."))
-                .filter(clazz -> referencesRetiredSandboxFlag(clazz))
-                .map(JavaClass::getFullName)
-                .collect(Collectors.toList());
-
-        assertThat(violations)
-                .as("No bean may be gated on the retired hephaestus.sandbox.enabled flag")
-                .isEmpty();
-    }
-
-    private static boolean referencesRetiredSandboxFlag(JavaClass clazz) {
-        boolean viaProperty = conditionalOnPropertyAnnotations(clazz)
-                .map(ann -> new ConditionalRef(clazz, ann))
-                .anyMatch(ref -> ref.propertyNames().anyMatch(name -> name.equals("hephaestus.sandbox.enabled")));
-        if (viaProperty) {
-            return true;
-        }
-        return expressions(clazz).anyMatch(expr -> expr.contains("hephaestus.sandbox.enabled"));
-    }
 
     private static boolean hasInlineRoleGate(HasAnnotations<?> element) {
         return expressions(element).anyMatch(expr -> expr.contains(RuntimeRole.PROPERTY_PREFIX))

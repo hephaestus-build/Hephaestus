@@ -90,10 +90,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            mapper,
-            pulls,
-            discussions,
-            catalog);
+            new GitLabChanges(pulls, discussions, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 
@@ -308,10 +305,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         pull.setHeadRefOid("b".repeat(40));
         pull.observeHeadChecks("a".repeat(40), CheckState.SUCCESS, true, NOW);
         pull.setHeadPipelineDetails(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
-        assertThat(GitLabActivity.checks(pull, HOST)).isNull();
+        assertThat(GitLabChanges.checks(pull, HOST)).isNull();
         pull.observeHeadChecks("b".repeat(40), CheckState.NO_PIPELINE, true, NOW.plusSeconds(1));
         pull.setHeadPipelineDetails(null);
-        var none = GitLabActivity.checks(pull, HOST);
+        var none = GitLabChanges.checks(pull, HOST);
         assertThat(none).isNotNull();
         assertThat(none.complete()).isTrue();
     }

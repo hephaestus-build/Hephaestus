@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ItemPlans {
     private static final String MENTOR_ENDED = "the Mentor ended";
+    private static final String COMPLETED_REVIEW = "completed review";
 
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
@@ -43,6 +46,7 @@ public class ItemPlans {
     private final EndedSessionRepository endedRows;
     private final PersonQuietRepository quietRows;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     /**
      * One result of a completed review. A problem that is not seen at this revision is repaired.
@@ -58,7 +62,29 @@ public class ItemPlans {
             boolean personal,
             boolean serious,
             @Nullable List<Where> where,
-            @Nullable List<String> names) {}
+            @Nullable List<String> names) {
+        /**
+         * A problem that a review saw for one person.
+         *
+         * @param statement the words of the review; null when they are gone
+         * @param quotes the places of its quotes from a file
+         */
+        public static Result found(
+                UUID problem,
+                String person,
+                boolean personal,
+                boolean serious,
+                @Nullable String statement,
+                List<Where> quotes) {
+            AboutText.Found found = AboutText.placeOf(statement == null ? "" : statement, quotes);
+            return new Result(problem, List.of(person), true, personal, serious, found.where(), found.names());
+        }
+
+        /** A problem that a review no longer saw. */
+        public static Result gone(UUID problem) {
+            return new Result(problem, List.of(), false, false, false, null, null);
+        }
+    }
 
     /** What another look at the same revision did to a result. */
     public enum Look {
@@ -164,7 +190,7 @@ public class ItemPlans {
                 step.changed(known);
             }
         }
-        return step.arrive(id, "completed review", touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
+        return step.arrive(id, COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
     /** Another look confirmed, changed or withdrew a result. Confirmed is known and stops nothing. */
@@ -213,9 +239,7 @@ public class ItemPlans {
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
         if (until == null) {
-            if (row != null) {
-                quietRows.delete(row);
-            }
+            quietRows.end(workspaceId, person);
         } else if (row == null) {
             quietRows.save(new PersonQuiet(workspaceId, person, until));
         } else {
@@ -273,25 +297,27 @@ public class ItemPlans {
     }
 
     /**
+     * What a Mentor wants to add.
+     *
+     * @param released the person released the words, or everybody on the work may open their sources
+     */
+    public record Word(
+            Advice.Kind kind,
+            @Nullable String text,
+            @Nullable String until,
+            boolean released) {}
+
+    /**
      * What a Mentor adds after a review. Everybody who reads the work session reads it, so it needs the person's
      * release or sources that everybody on the work may open.
      */
     @Transactional
-    public Answer<Advice> advise(
-            long workspaceId,
-            long itemId,
-            String id,
-            String mentor,
-            long person,
-            Advice.Kind kind,
-            @Nullable String text,
-            @Nullable String until,
-            boolean released) {
+    public Answer<Advice> advise(long workspaceId, long itemId, String id, String mentor, long person, Word word) {
         Step step = lock(workspaceId, itemId);
         if (!mentor.equals(Sessions.mentor(workspaceId, person))) {
             return step.refuse(Reason.NOT_YOURS);
         }
-        if (!released && kind != Advice.Kind.NOTHING) {
+        if (!word.released() && word.kind() != Advice.Kind.NOTHING) {
             return step.refuse(Reason.NOT_RELEASED);
         }
         PlanAdvice row = adviceRows.of(workspaceId, itemId).stream()
@@ -301,14 +327,14 @@ public class ItemPlans {
         if (step.arrived(id) == null) {
             long n = step.arrive(
                     id,
-                    "advice " + kind.name().toLowerCase(Locale.ROOT),
+                    "advice " + word.kind().name().toLowerCase(Locale.ROOT),
                     List.of(Touch.advice(People.person(person))),
-                    kind == Advice.Kind.NOTHING ? Stops.NEVER : Stops.ONCE,
+                    word.kind() == Advice.Kind.NOTHING ? Stops.NEVER : Stops.ONCE,
                     mentor);
             if (row == null) {
                 row = new PlanAdvice(workspaceId, itemId, person);
             }
-            row.replace(kind, text, until, n);
+            row.replace(word.kind(), word.text(), word.until(), n);
             row = adviceRows.save(row);
         }
         return new Done<>(step.n(), Objects.requireNonNull(row).advice());
@@ -410,7 +436,7 @@ public class ItemPlans {
             }
         }
         if (pass != null) {
-            passes.delete(pass);
+            passes.used(workspaceId, itemId, request.by());
         }
         SendIntent intent = intentRows.save(new SendIntent(
                 workspaceId,
@@ -688,7 +714,7 @@ public class ItemPlans {
         }
         for (PlanAdvice advice : adviceRows.of(workspaceId, itemId)) {
             if (Sessions.mentor(workspaceId, advice.person()).equals(session)) {
-                adviceRows.delete(advice);
+                adviceRows.forget(workspaceId, itemId, advice.person());
             }
         }
         return step.arrive("ended:" + session, "session ended", List.of(), Stops.NEVER, null);
@@ -789,6 +815,7 @@ public class ItemPlans {
         private final Map<UUID, PlanProblem> problems = new LinkedHashMap<>();
         private final Map<EntryKey, PlanEntry> entries = new LinkedHashMap<>();
         private final Set<String> gone;
+        private final Set<String> woken = new HashSet<>();
 
         Step(ItemNumber head) {
             this.head = head;
@@ -816,7 +843,33 @@ public class ItemPlans {
             }
             long n = head.raise();
             newsRows.save(new ItemNews(workspaceId, itemId, n, id, what, touches, stops, by));
+            if (stops != Stops.NEVER || what.equals(COMPLETED_REVIEW)) {
+                wake(what, touches, by);
+            }
             return n;
+        }
+
+        /**
+         * News that can stop a send, and a completed review, wake the sessions that they concern. Other news waits
+         * until a session looks. All of it concerns the work session.
+         */
+        private void wake(String what, List<String> touches, @Nullable String by) {
+            Set<String> sessions = new LinkedHashSet<>();
+            sessions.add(Sessions.work(itemId));
+            for (PlanEntry entry : entries.values()) {
+                String mentor = People.mentor(workspaceId, entry.person());
+                boolean concerned = what.equals(COMPLETED_REVIEW)
+                        ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
+                        : touches.contains(Touch.result(entry.problemId()));
+                if (mentor != null && concerned) {
+                    sessions.add(mentor);
+                }
+            }
+            for (String session : sessions) {
+                if (!session.equals(by) && !gone.contains(session) && woken.add(session)) {
+                    events.publishEvent(new SessionWoken(workspaceId, session));
+                }
+            }
         }
 
         <T> Answer<T> refuse(Reason reason) {

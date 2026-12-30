@@ -57,16 +57,14 @@ class ItemReadersAdapter implements ItemReaders {
                 .filter(found ->
                         sources.permits(ref(workspaceId, found.item()), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .toList();
-        var withOneCircle =
-                withOneCircle(candidates.stream().map(Located::repositoryId).collect(Collectors.toSet()));
+        var undivided = undivided(candidates.stream().map(Located::repositoryId).collect(Collectors.toSet()));
         // Without an account, only a public repository is confirmed.
-        Set<Long> open =
-                withOneCircle.isEmpty() ? Set.of() : access.confirmedForAll(workspaceId, withOneCircle, List::of);
+        Set<Long> open = undivided.isEmpty() ? Set.of() : access.confirmedForAll(workspaceId, undivided, List::of);
         return candidates.stream()
                 .filter(found -> found.repositoryId() == place.repositoryId()
-                        // Another repository can limit issues, change requests and files each to fewer people, and
-                        // nothing stored says whether it does.
-                        ? withOneCircle.contains(found.repositoryId())
+                        // Elsewhere the repository can limit each kind of work to fewer people, and nothing stored says
+                        // whether it does.
+                        ? undivided.contains(found.repositoryId())
                                 || found.item().kind().equals(place.item().kind())
                         : open.contains(found.repositoryId()))
                 .map(found -> found.item().id())
@@ -90,7 +88,8 @@ class ItemReadersAdapter implements ItemReaders {
         return located;
     }
 
-    private Set<Long> withOneCircle(Set<Long> repositoryIds) {
+    /** The repositories that show all their work to each reader. */
+    private Set<Long> undivided(Set<Long> repositoryIds) {
         if (repositoryIds.isEmpty()) return Set.of();
         var found = repositories.findMonitorCandidates(List.copyOf(repositoryIds));
         var known = providers.requireByIds(
@@ -98,7 +97,7 @@ class ItemReadersAdapter implements ItemReaders {
         return found.stream()
                 .filter(repository -> Objects.requireNonNull(known.get(repository.providerId()))
                         .type()
-                        .givesEachRepositoryOneCircleOfReaders())
+                        .showsAllWorkToEachReader())
                 .map(MonitorCandidate::id)
                 .collect(Collectors.toSet());
     }

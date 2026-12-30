@@ -149,12 +149,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         cancel(UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
-    /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14). */
+    /** A hidden review's run takes no place in the queue's head (ADR 0125 decision 14). */
     @Test
-    void shouldKeepABoardJobOutOfTheQueueHead() {
+    void shouldKeepABoardRunOutOfTheQueueHead() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.asBoardReview(queued.getId());
         var twin = data.queuedReviewOfOnePerson(scm, developer);
+        data.waitingRun(queued, Instant.now());
+        data.waitingRun(twin, Instant.now());
 
         assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
                 .contains(twin.getId().toString())

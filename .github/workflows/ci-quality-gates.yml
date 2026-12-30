@@ -168,15 +168,12 @@ jobs:
         if: env.QUALITY_LEG == 'tooling'
         uses: ./.github/actions/setup-helm
 
-      # test:agents compares the loop's search proof with the real rg, and fails in CI without it.
+      # The search of the practice toolkit runs rg, and its tests in test:agents use the real one.
       - name: Install ripgrep
         if: env.QUALITY_LEG == 'tooling'
         uses: ./.github/actions/setup-ci-tool
         with:
           tool: ripgrep
-      - name: Install verified ripgrep on the tools server PATH
-        if: env.QUALITY_LEG == 'tooling'
-        run: node scripts/setup-ripgrep.ts
 
       # The extension's story tests run in Chromium.
       - name: Setup Playwright browsers

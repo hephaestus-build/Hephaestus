@@ -9,7 +9,7 @@ import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
-import { ReviewedItem } from "@/integrations/citations/EvidenceFrame";
+import { ReviewedItem } from "@/integrations/citations/evidence-scope";
 import type { ItemLinks } from "@/integrations/define-integration";
 import { timeAgo, formatTime, formatDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";

@@ -181,7 +181,7 @@ Keep prompts, model replies, tool output, credentials and exception messages out
 
 `RedactionContractTest` loads the production encoder configuration and parses its actual bytes.
 `ShippedLogEncoder` gives other tests the same encoder. Use it to prove that an event of your own reaches
-the record with its fields, as `ReviewJobTelemetryTest` does for the review lifecycle events.
+the record with its fields.
 Its contract includes typed values, correlation fields, severity isolation, nested exception
 redaction, opaque sensitive fields, and exactly one JSON record despite control characters.
 

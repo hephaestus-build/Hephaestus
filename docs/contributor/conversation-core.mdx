@@ -25,7 +25,7 @@ Earlier versions of this page described the thread inbox of ADR 0120.
 ADR 0158 owns the records of the mentor runtime and the order of commitments.
 It also owns the event kinds, the check of each commit and the cutover from the current producer.
 [ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) owns how a sealed review reaches that runtime.
-The server holds part of the runtime, off unless an operator turns on the mentor's feedback on sealed reviews (`config.mentorReviewEnabled`).
+A review ends with a reason for the work (`ReviewFeedbackRecords`), and the Mentor owns what it says after that.
 
 ## Two rules
 
@@ -93,8 +93,7 @@ Look at the developer: the developer reaches the private conversation in the web
 </SystemDiagram>
 
 The [admin overview](/admin/overview#what-a-deployment-consists-of) shows the same system for an operator, with the email server.
-The design adds no container. The [container view](./system-design.mdx#containers-and-trust-boundaries) stays as it is: the server, PostgreSQL, the sandbox and the agent-sandbox controller.
-A composer runs in a sandbox of the same kind as the conversation agent, with a sandbox token for its own subject.
+The design adds no container. The [container view](./system-design.mdx#containers-and-trust-boundaries) stays as it is: the server, PostgreSQL and the workflow runtime.
 
 ## Two zones, one wall, one bridge
 

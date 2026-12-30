@@ -64,7 +64,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Cause**               | What started a review: an event, a batch, a person's request or another cause, such as a session. Its id never names a person. The root is the first cause of the chain.| `Review.cause()`                                    |
 | **Question**            | What a review is asked to look at again, in the words of the person who asks. The erasure of that person clears it.                                           | review.question                                     |
-| **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs. Terminal states do not reopen. | ReviewStatus                                        |
+| **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity or for a retry. It is Running from the moment that the server sends its first run to the runtime. Terminal states do not reopen. | ReviewStatus                                        |
 | **Continuing** | A queued review whose earlier attempts ended some practices. A reader with access can see results as each practice finishes. | ReviewProgressDTO |
 | **Review stage** | The one state a status display shows for an item review: Queued, Continuing, Checking, Observations ready, Ready, Partly checked, Withheld, Failed or Stopped. It follows from the review status and how its practices stand. It estimates no share of the work and no time, and it carries no observation. | ReviewStage |
 | **Practice stage** | The status of one practice in a review. | ReviewPracticeStage |
@@ -280,8 +280,7 @@ No newer review of the item measured it or can still measure it.
 The next readiness edge of the item selects it again.
 The last review of its version to end asks for one follow-up occasion of the item, at the same version.
 
-A practice with the withheld membership reason `NOT_RUN` is owed: no attempt measured it.
-Its attempt ended before it started or finished, by its deadline, a time-out, a watchdog, or a lost sandbox.
+A practice with the withheld membership reason `NOT_RUN` is owed: no attempt of an earlier release measured it.
 It says nothing about the work, and the run keeps its own stop reason.
 The next readiness edge of the item selects it again.
 The last review of its version to end asks for one follow-up occasion, as for `SOURCES_MOVED`.
@@ -410,13 +409,12 @@ The catalog grants no access to the underlying decision.
 | Term                           | Meaning                                                                                                   | Identifier                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | **Feedback reader** | One person at one place. A feedback call receives the eligible results and earlier feedback for that reader. | Reader |
-| **Job**                        | Execution of a review in a sandbox, with attempts and costs.                                              | review_job                     |
-| **Agent**                      | The sandboxed runtime that executes a review.                                                             | agent runtime                  |
-| **Attempt**                    | One claimed execution of a job, protected by its execution fence.                                         | attempt                        |
+| **Job** | Execution of a review by an earlier release, with attempts and costs. This release adds none. | review_job |
+| **Agent** | A model with its tools that a workflow runs in the runtime. | agent runtime |
+| **Attempt** | One claimed execution of a job by an earlier release. A model call also counts its attempts. | attempt |
 | **Browser fault**              | A failure that a reader met in the browser and that the browser reported, such as an error that no code caught. It is not an SCM issue, and "fault" here is not the blame in a no-fault attempt. | browser.fault, browser_faults_total |
-| **Attempt token**              | The signed credential of one attempt, of a review or of a conversation turn. It names the attempt and its workspace, and nothing else. | AttemptJwt |
-| **Lease**                      | A running attempt's own identity, valid until a time on the database clock. Each claim sets a new one. The sandbox driver renews the lease while it runs the review or turn. Every write of the attempt names it. When it expires, the server recovers the attempt. | agent_run.lease_epoch, agent_run.leased_until |
-| **Maintenance barrier** | The state while a database migration runs. No server starts new work. No claim takes a new lease on a run, an action, a provider event or a sync. No sandbox is requested. Work in flight keeps its lease and finishes. The barrier is the migration's advisory lock, on the session that runs the migration. | MaintenanceBarrier, refuse_lease_during_migration |
+| **Lease** | The right of one server to work on a row until a time on the database clock. Each claim sets a new one. An action and a provider event have one. | leased_until |
+| **Maintenance barrier** | The state while a database migration runs. No server starts new work. No claim takes a new lease on an action, a provider event or a sync. No review starts. Work in flight keeps its lease and finishes. The barrier is the migration's advisory lock, on the session that runs the migration. | MaintenanceBarrier, refuse_lease_during_migration |
 | **Restore barrier** | The state after a restore, until each action that waits for a check is checked or suppressed. While the barrier is up, the outbox takes no claims and the egress guard refuses delivery writes. | restore_barrier, agent_action.restore_outcome |
 | **Provider change** | A write that creates, replaces or removes a webhook, removes an app installation, or issues, replaces or revokes a stored access token at a provider. A request to GitHub to send an event again is also one. Feedback and messages are deliveries, not provider changes. A short-lived GitHub token for reads is not one either. Provider changes stop while the database belongs to another public address or an instance admin holds them. | InstanceWebhooks.providerChangesAllowed, connection_public_address.public_address, connection_public_address.provider_changes_held |
 | **Restore scope** | The source time or provider target that can require a check for a new action after a restore. See [The restore barrier](./outbox.mdx#the-restore-barrier). | RestoreScope |
@@ -430,21 +428,17 @@ The catalog grants no access to the underlying decision.
 | **Capture**                    | The authorized collection of material and its explicit source facts for a review.                         | capture stage                  |
 | **Writer** | A person who wrote the work or a comment that an attempt captured, or a committer of the work. Before each call to the AI, a review checks the AI choice of its writers. A person whom the capture only names is not a writer. | writers of the capture's receipt |
 | **Readiness**                  | Whether the captured sources meet the practice's declared requirements.                                   | review_practice                |
-| **Job folder**                 | The server's disposable files and repository copies for one execution attempt.                            | workspace ABI                  |
-| **Copy of the work** | The files, checkout keys and practice readiness facts of one capture. A later attempt can reuse it while it has access. | evidence_copy_id, person_evidence_copy, review_attempt_input |
-| **Checkout cache**             | The checkouts that a server built again from its own mirror for attempts that another server captured, kept inside the mirror. Each is verified against the recorded commit, tree and checkout digest. | checkoutKeys, review_attempt_input |
+| **Copy of the work** | The captured files of one review and the facts about them. Every run of the review reads this copy. | PinnedEvidence, person_evidence_copy |
 | **Review call** | One execution of a workflow or agent in a review. The [call journal](./practice-script-runner.mdx) records the call and its state. | `review_step`, `ReviewCallDTO` |
 | **Call key** | The identity of a call within one review. The host can use it to find a prior answer. | `call_key` |
 | **Runtime non-result** | A practice that stopped before it could return a result. Its reason describes the review process. | `Failure` |
-| **No-fault attempt**           | An attempt that ended for a reason that is not the review's. Examples are a server's drain, no sandbox room, a provider outage and a rate limit. It gets a new number but spends no retry. | drain_count, room_refusals, ProviderOutage, AgentRunFacts.spentAttempts |
-| **Progressed attempt**         | An attempt that ended a practice that no earlier attempt ended, and then ran out of time. It gets a new number but spends no retry.                                                                                                                            | progressed_attempts, AgentRunFacts.spentAttempts        |
 | **No sandbox room**            | History only: the stop reason of a review that an earlier version ended for lack of sandbox room. No code gives it now, and old reviews keep it. It describes capacity, never the work. "Hephaestus had no room to run this review in time." | NO_SANDBOX_ROOM |
 | **Provider unavailable** | The stop reason of a review whose model provider answered none of its calls, or limited their rate, for too long. The outage window from the review's submission sets that bound. Admitted results stay, and the review closes as Partial. A mentor request ends with the same reason when the provider failed the last call of its last claim. It describes the provider, not the work. | PROVIDER_UNAVAILABLE |
 | **Authority changed** | The stop reason of a review that a boundary refused because its work may no longer go on. For example, the reviewed person left, or the workspace is paused ([ADR 0134](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)). Admitted results stay, and its unmeasured practices are carried as Not run. It describes neither the work nor the cause, because the cause can be private. | AUTHORITY_CHANGED |
 | **Practices disabled** | The stop reason of a review that was running when an admin turned practices off in the workspace. Admitted results stay, and its unmeasured practices are carried as Not run. The request that started it does not count for the cooldown of the item. So once practices are on again, the next occasion or a request measures the work. | PRACTICES_DISABLED |
 | **Board reviews off** | The stop reason of a board review in a workspace that has board reviews off (`boardReviewsEnabled`). Nothing runs the review again by itself. It names no person and no member's choice. "Board reviews are off in this workspace." | BOARD_REVIEWS_OFF |
 | **Person attribution unknown** | The stop reason of a review whose claim found a source of a kind that no owner attributes to people. Nobody can prove that the source holds no restricted person's data, so no model reads it. The job is cancelled. A restricted person in the same job wins: the job then records the erasure. Nothing was erased, and it says nothing about the work. The server logs `person_data.source_owner_missing`. A release that ships an owner for the kind ends it. "Hephaestus could not confirm whose data this work holds, so it did not review it." | PERSON_ATTRIBUTION_UNKNOWN |
-| **Evidence too large** | A capture exceeded the size limit of a source or sandbox. Other practices can keep their results. | EVIDENCE_TOO_LARGE |
+| **Evidence too large** | A capture exceeded the size limit of a source. Other practices can keep their results. | EVIDENCE_TOO_LARGE |
 | **Copy state** | What happened to the copy on the work of one practice feedback, as its person's card reads it from rows. Examples are Staged, Posted, Withdrawn and Deadline passed. | FeedbackCardDTO.copyState |
 | **Not composed**               | A withholding for a destination that no composed decision reached, when no more specific reason applies.  | NOT_COMPOSED                   |
 | **Save** | One transaction that stores all the results of a practice and ends that practice. | result, review_item |
@@ -460,34 +454,18 @@ The catalog grants no access to the underlying decision.
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |
 | **Learned limit**              | The calls in flight that a call pool thinks its provider serves. It rises while served calls fill it, and falls when the provider refuses or queues. | llm_call_pool.learned_limit |
 | **Interactive reserve**        | The part of a call pool's limit that only interactive calls, such as a conversation turn's, may use: a quarter, rounded up. | LlmCallLimit.reserve |
-| **Call permit**                | One model call's share of its call pool, held as a lease by the server that makes the call. | llm_call_permit |
-| **Context folder**             | The read-only files that one agent may read for one person, in one workspace, for one purpose. | INDEX.md, inputs/context/, repos/ |
-| **Sandbox namespace**          | The Kubernetes namespace that an operator creates for the sandboxes of one release alone.   | sandbox.namespace              |
-| **Sandbox isolation gate** | A platform check of the installed sandbox templates against the required isolation boundary. Operators run it before enabling work. | scripts/sandbox-isolation.ts |
-| **Isolation tier** | The sandbox template's runtime class and enforced security settings. | sandbox.templates.runtimeClassName |
-| **Runtime attempt**            | One attempt of a review job or of a conversation turn, with a run lease and writes fenced on its epoch. A sandbox gateway connection wait stays inside this attempt. | agent_run.lease_epoch |
+| **Call permit** | The place in the queue of a call pool that a waiting review holds. | llm_call_permit |
+| **Sandbox isolation gate** | The checks that the runtime Pod keeps its isolation. Operators run them before enabling work. | [Workflow runtime](/admin/sandboxes#sandbox-isolation-gate) |
 | **Whole repository search** | A search whose full result reached the agent and which covered the captured repository without a path or file filter that reduced its scope. | `searched` |
-| **Subject**                    | The thing that one sandbox serves: a review or a conversation. Its key, such as `review:<id>`, is the concurrency key of its runs. It is not the item that a review covers. | agent_run.concurrency_key, agent_sandbox.subject_key |
-| **Run**                        | One leased unit of agent work for a subject, such as the measurement of a review or one turn. One run of a subject runs at a time, and its sandbox is its only writer. | agent_run |
-| **Run kind**                   | What a run drives. The `REVIEW` kind covers measurement and the feedback claim that can follow it. | AgentRunKind |
-| **`TURN`** | A conversation run. In the 1.0 design, a person's message starts an interactive turn and an inbox event can start a background turn. | AgentRunKind |
-| **`TASK`** | A planned run kind for a task that a turn commits. The task can return a result to the thread. | ADR 0120 |
-| **Lease epoch**                | The fencing number of a run. Each claim raises it, and the database refuses a write that names an older one. | agent_run.lease_epoch |
+| **Subject** | The thing that a run serves: a review or a conversation. It is not the item that a review covers. | RuntimeBinding |
+| **Run** | One execution of a workflow for a review. It judges one or more targets. | review_assignment, ReviewRun |
+| **Target** | One practice and one person, or the work itself, that a run must judge. | review_target, ReviewTarget |
+| **Pin** | The reference to the captured work of a review: its manifest, version and digest. | Review.runtimePin |
 | **Not started**                | The stop reason for a queued run whose start window elapsed. | NOT_STARTED |
-| **Band**                       | The priority of a run and of its model calls: interactive, batch or background. An interactive call gets a grant first, and a batch call yields at grant time. Work that waits rises one band at a time, but never into the interactive band. | agent_run.band, llm_call_permit.band |
-| **Sandbox**                    | The one agent-sandbox `Sandbox` of a subject: one container with the driver, the tools and the workspace. It is a cache. The server deletes it when no run needs it, and rebuilds its context from PostgreSQL. | agent_sandbox |
-| **Sandbox token**              | The credential of one sandbox. It names the workspace, the subject and the sandbox, and it expires at the sandbox's shutdown time. Only the gateway accepts it. | SandboxTokenService |
-| **Gateway**                    | The server port that sandboxes can reach, and their only egress. It holds the LLM proxy, the call permits, the context and checkout, lease renewal and proposals. | server port 8081 |
 | **Action**                     | One side effect that the server executes for a run or for a person, such as an email or a product-feedback issue. It has an idempotency key. Its adapter reads it back, or sends it at most once. | agent_action |
 | **Declared action**            | An action that an integration declares for its tool: its name there, its target, its account, its inputs and how Hephaestus proves that it happened. A session gets it as a tool. A workspace can switch it off. See [Declare an action of a tool](./outbox.mdx#declare-an-action-of-a-tool). | ActionDeclaration, tool_action |
 
-[ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) decides the subject, run, lease epoch, band, sandbox, sandbox token, gateway and action for 1.0.
-When they ship, they replace the job, attempt, lease, attempt token and send.
-They also replace the review agent Pod, tools Pod, conversation loop, conversation host and tool protocol v1.
-
-The job folder of a review is the context folder of that review.
 The [Conversation runtime](./unified-pi-runtime.mdx) owns sessions and their turns.
-A turn is not a job: it has no job row and no review.
 
 A job can expire without removing its review or observations.
 The [runtime guide](./practice-review-runtime.mdx) owns execution, retries and retention.
@@ -508,7 +486,7 @@ The last column names the ADR that decides each term.
 When a part ships, its row moves to the runtime terms.
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) owns the product terms of the same design.
-The conversation agent and the review agent run in sandboxes.
+The conversation agent and the review agent run in the workflow runtime.
 
 | Term | Meaning | Decided in |
 | --- | --- | --- |
@@ -530,7 +508,7 @@ The conversation agent and the review agent run in sandboxes.
 | **Work place** | The shared thread of one pull request or merge request. An issue has none in 1.0. | ADR 0121 |
 | **Place kind** | The kind of a shared thread, a work place or a channel thread. | ADR 0121 |
 | **Channel thread** | The shared thread of one Slack thread where a person mentioned Hephaestus. Its turns read the Slack thread itself, public repository data and channel-readable catalog entries only. | ADR 0123 |
-| **Conversation agent** | The sandboxed agent that runs the turns of one account's private threads in a workspace. It answers, starts tasks and writes messages from Hephaestus. It never writes on the work. | ADR 0121 |
+| **Conversation agent** | The agent that runs the turns of one account's private threads in a workspace. It answers, starts tasks and writes messages from Hephaestus. It never writes on the work. | ADR 0121 |
 | **Delegated agent** | An agent that carries out a task assigned by the conversation agent. In the orchestrator-workers pattern, the conversation agent keeps control of the conversation and the delegated agent returns the task result. | ADR 0120 |
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |

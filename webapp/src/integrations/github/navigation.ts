@@ -1,10 +1,10 @@
 import { linkOptions } from "@tanstack/react-router";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const installations = {
 	id: "github-installations",
-	tab: `${adapter.name} installations`,
-	mark: adapter.mark,
+	tab: `${tool.name} installations`,
+	mark: tool.mark,
 	link: (chromeWorkspace?: string) =>
 		linkOptions({ to: "/admin/github-installations", search: { chromeWorkspace } }),
 } as const;
@@ -12,7 +12,7 @@ export const installations = {
 export const reportPrivacy = {
 	"product-feedback": {
 		section: "privacy",
-		label: `Public ${adapter.name} issues`,
+		label: `Public ${tool.name} issues`,
 		keywords: ["product feedback", "reports", "mention"],
 	},
 } as const;

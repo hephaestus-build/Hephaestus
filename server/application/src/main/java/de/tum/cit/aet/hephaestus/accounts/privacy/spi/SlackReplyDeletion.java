@@ -37,8 +37,8 @@ public interface SlackReplyDeletion {
      * One line for all answers in a DM that Slack may hold without having confirmed them:
      * {@code slack:<team>/<channel>?after=<ts of the first question>&answers=<count>}.
      */
-    Pattern UNCONFIRMED =
-            Pattern.compile("(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=(?<after>[0-9]+\\.[0-9]+)&answers=[0-9]+");
+    Pattern UNCONFIRMED = Pattern.compile(
+            "(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=(?<after>[0-9]+\\.[0-9]+)&answers=(?<count>[0-9]+)");
 
     /** A reply can have several claims. Count each possible post once in its workspace and DM. */
     static List<ExternalDelivery> grouped(List<ExternalDelivery> copies) {
@@ -88,6 +88,12 @@ public interface SlackReplyDeletion {
     static @Nullable String unconfirmedDm(String locator) {
         var line = UNCONFIRMED.matcher(locator);
         return line.matches() ? line.group("dm") : null;
+    }
+
+    /** How many answers {@code locator} stands for, or 0 when it stands for no unconfirmed answers. */
+    static int unconfirmedCount(String locator) {
+        var line = UNCONFIRMED.matcher(locator);
+        return line.matches() ? Integer.parseInt(line.group("count")) : 0;
     }
 
     /**

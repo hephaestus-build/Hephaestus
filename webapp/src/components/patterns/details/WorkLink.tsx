@@ -1,6 +1,6 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import { createContext, use, type ComponentProps, type ReactElement } from "react";
-import { useDetailLink } from "./DetailBoundary";
+import { useDetailLink } from "./detail-link";
 
 export const WorkWorkspace = createContext<string | undefined>(undefined);
 

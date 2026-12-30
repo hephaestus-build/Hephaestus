@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -16,10 +16,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Brings this server's evidence folders in line with PostgreSQL. One pass removes the folders of erased copies, the
- * folders of ended attempts and of removed jobs, and the recorded files of copies that no attempt can use. A pass runs
- * every {@link #INTERVAL} and on each erasure's wake-up. A held lease or failed cleanup keeps a copy for a later pass.
- * No failed step prevents the other cleanups, and no incomplete pass advances the last-success signal.
+ * Removes the evidence copies that a capture on this server could not close, and the recorded files of reviews that an
+ * earlier release captured and that no job can use. A pass runs every {@link #INTERVAL}. No failed step prevents the
+ * other cleanup, and no incomplete pass advances the last-success signal.
  */
 @Component
 @ConditionalOnServerRole
@@ -30,25 +29,18 @@ public class EvidenceReconciler {
 
     private final ReentrantLock passes = new ReentrantLock();
 
-    private final JobEvidenceFiles files;
-    private final EvidenceFolderPersonDataCatalog copies;
+    private final FabricLayout layout;
     private final AttemptInputs inputs;
     private final Clock clock;
     private final AtomicLong lastSuccess = new AtomicLong();
     private final Counter failures;
 
-    public EvidenceReconciler(
-            JobEvidenceFiles files,
-            EvidenceFolderPersonDataCatalog copies,
-            AttemptInputs inputs,
-            Clock clock,
-            MeterRegistry meters) {
-        this.files = files;
-        this.copies = copies;
+    public EvidenceReconciler(FabricLayout layout, AttemptInputs inputs, Clock clock, MeterRegistry meters) {
+        this.layout = layout;
         this.inputs = inputs;
         this.clock = clock;
         Gauge.builder(AgentMetrics.EVIDENCE_RECONCILE_LAST_SUCCESS, lastSuccess, AtomicLong::get)
-                .description("When this server last brought its evidence folders in line with PostgreSQL")
+                .description("When this server last removed every evidence copy without an owner")
                 .baseUnit("seconds")
                 .register(meters);
         failures = Counter.builder(AgentMetrics.EVIDENCE_RECONCILE_FAILURES)
@@ -56,17 +48,11 @@ public class EvidenceReconciler {
                 .register(meters);
     }
 
-    /**
-     * One pass. The timer and the erasure wake-up never run two passes at once. A pass succeeds only when no folder
-     * remains on this server that no running attempt reads, erased and deleted jobs' folders included; each one that
-     * remains counts as a failure, and the last success stays where it was, so the stalled-reconcile alert sees an
-     * erasure that does not reach this server and a folder that cleanup cannot remove.
-     */
+    /** One pass. A pass succeeds only when no copy remains; each one that remains counts as a failure. */
     public void reconcile() {
         passes.lock();
         try {
-            int remaining = step(() -> copies.removeErasedFolders().remaining())
-                    + step(files::cleanEndedAttempts)
+            int remaining = step(layout.spool()::reconcile)
                     + step(() -> {
                         inputs.removeEnded();
                         return 0;
