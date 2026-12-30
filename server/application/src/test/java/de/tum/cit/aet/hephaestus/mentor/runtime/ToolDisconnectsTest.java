@@ -79,10 +79,10 @@ class ToolDisconnectsTest {
         beans.registerSingleton("runtime", runtime);
         when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
         var told = new ArrayList<String>();
-        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), eq(1L), any(), any(), any()))
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
-                    told.add(call.getArgument(2) + " " + call.getArgument(5) + " "
-                            + call.<JsonNode>getArgument(7).required("body"));
+                    told.add(call.getArgument(2) + " "
+                            + call.<JsonNode>getArgument(5).required("body"));
                     return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 });
         var from = Instant.parse("2026-01-01T00:00:00Z");
@@ -91,9 +91,7 @@ class ToolDisconnectsTest {
         disconnects.forgetLooks(11, from, to);
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
-        assertThat(told)
-                .hasSize(4)
-                .containsOnly("session:mentor:11/7 PERSONAL" + body, "session:work:4 OPERATIONAL" + body);
+        assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
     }
 
     @Test

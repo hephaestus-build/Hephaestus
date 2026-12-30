@@ -93,7 +93,7 @@ class MentorOperationsTest {
         refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
         when(accounts.holdActive(7)).thenReturn(new Hold.Busy<>());
         refused(HttpStatus.SERVICE_UNAVAILABLE, () -> operations.inspect(11, 7, json.createObjectNode()));
-        verify(runtime, never()).post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any());
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
