@@ -1,0 +1,82 @@
+package de.tum.cit.aet.hephaestus.work.people;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+
+@Schema(description = "A tool of the workspace in its own words for places, roles and activities")
+public record ToolDTO(
+        @NonNull IntegrationKind key,
+        @NonNull String name,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Whether you can see a place of this tool in the workspace")
+        boolean connected,
+
+        @NonNull List<PlaceKindDTO> placeKinds,
+
+        @NonNull @Schema(description = "The kinds of work that you can see of this tool")
+        List<WorkOptionDTO> workKinds,
+
+        @NonNull List<ActivityWordDTO> activities) {
+
+    public record WordsDTO(@NonNull String one, @NonNull String many) {
+        static WordsDTO from(ItemDescriptor.Words words) {
+            return new WordsDTO(words.one(), words.many());
+        }
+    }
+
+    public record PlaceKindDTO(
+            @NonNull String code,
+            @NonNull WordsDTO name,
+
+            @NonNull @Schema(description = "The kinds that can directly contain this one; empty at the top")
+            List<String> within,
+
+            @NonNull @Schema(description = "The tool's roles in such a place, highest first")
+            List<PlaceRoleDTO> roles) {
+        static PlaceKindDTO from(PlaceKind kind) {
+            return new PlaceKindDTO(
+                    kind.code(),
+                    WordsDTO.from(kind.name()),
+                    kind.within().stream().sorted().toList(),
+                    kind.roles().stream()
+                            .map(role -> new PlaceRoleDTO(role.code(), role.name()))
+                            .toList());
+        }
+    }
+
+    public record PlaceRoleDTO(
+            @NonNull String code, @NonNull String name) {}
+
+    public record ActivityWordDTO(
+            @NonNull String code,
+
+            @NonNull @Schema(description = "Kinds of work that it happens on")
+            List<String> itemKinds,
+
+            @NonNull @Schema(description = "Activities with the same measure are counted together, and each item once")
+            String measure,
+
+            @NonNull @Schema(description = "What the person who acted did")
+            String did,
+
+            @NonNull @Schema(description = "What a count is called for the person that it is credited to")
+            WordsDTO counted) {
+        static ActivityWordDTO from(ActivityWord word) {
+            return new ActivityWordDTO(
+                    word.code(),
+                    word.on().stream().map(ItemKind::value).sorted().toList(),
+                    word.measure(),
+                    word.did(),
+                    WordsDTO.from(word.counted()));
+        }
+    }
+}

@@ -2,7 +2,6 @@ import type { ReactElement } from "react";
 
 import type { ProviderReference, TimeBucketSize, UserInfo, WorkItem } from "@/api/types.gen";
 import type { CalendarDay, CalendarMark } from "@/components/patterns/metrics/ActivityCalendar";
-import type { Milestone } from "@/components/patterns/metrics/MilestoneTimeline";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import type { WaitingItem, WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
 
@@ -31,52 +30,6 @@ export interface OverviewItem {
 	id: string;
 	reference: ProviderReference;
 	work?: WorkItem;
-}
-
-/** One counted fact in a tool's own words: "9 pull requests merged". */
-export interface OverviewFact {
-	key: string;
-	count: number;
-	/** What was counted, after the number: `{ one: "pull request merged", many: "pull requests merged" }`. */
-	noun: Noun;
-	/** The tool whose word this is. */
-	provider?: string;
-	/** The kind of thing, for its icon: `scm.pull_request`. */
-	kind?: string;
-	query?: string;
-}
-
-/** The titles of a tool's review sections, as its declaration gives them (`reviewSections`). */
-export interface ReviewSectionTitles {
-	/** "Review requests" */
-	requests: string;
-	/** "Changes requested" */
-	changes: string;
-	/** "Failing checks", "Failed pipelines" */
-	failed: string;
-}
-
-/** Something that waits for the reader or for a team of theirs, under the title of its section in the tool. */
-export interface OverviewAttention {
-	key: string;
-	/** Asked of a team of the reader, not of the reader. */
-	team?: boolean;
-	/** The title of the section, from the tool's declaration: "Review requests", "Failing checks". */
-	label: string;
-	count: number;
-	/** The read gave only its first page, so there are more than `count`. */
-	more?: boolean;
-	/** When the oldest of them was opened. */
-	oldest?: Date;
-	provider?: string;
-	kind?: string;
-	query: string;
-}
-
-export interface OverviewSince {
-	/** From when the facts count: "Since Friday, 17:40". */
-	label: string;
-	facts: readonly OverviewFact[];
 }
 
 /** One open piece of work in a lane, with what its tool needs to draw it. */
@@ -221,13 +174,6 @@ export interface OverviewYear {
 	marks: readonly CalendarMark[];
 }
 
-export interface OverviewReleases {
-	span: DateSpan;
-	milestones: readonly Milestone[];
-	/** What is merged and not yet released. */
-	next?: { count: number; noun: Noun; since: string; query: string };
-}
-
 /** How much of the scope's history the numbers rest on. A complete and current history has none. */
 export interface OverviewCoverage {
 	/** The repositories, projects or channels whose history is not complete yet, of how many. */
@@ -253,13 +199,7 @@ export interface WorkOverviewData {
 	};
 	/** What the numbers rest on, when that is not everything or not current. */
 	coverage?: OverviewCoverage;
-	/**
-	 * Needs your attention. Left out where no tool of the reader declares review sections: the
-	 * section is then absent. An empty list is the section with one line.
-	 */
-	attention?: readonly OverviewAttention[];
-	since?: OverviewSince;
-	/** The types with states in "All work": the open pull requests and merge requests, one entry per type of one tool. */
+	/** Open now by status: the open pull requests and merge requests, one entry per type of one tool. */
 	openWork?: readonly OverviewOpenWork[];
 	/** Time to merge, one entry per kind of one tool. */
 	flows?: readonly OverviewFlow[];
@@ -268,7 +208,6 @@ export interface WorkOverviewData {
 	/** Code reviews, one entry per tool. Two tools never add up. */
 	reviewing?: readonly OverviewReviewing[];
 	newcomers?: { rows: readonly OverviewNewcomer[]; total?: { count: number; period: string } };
-	releases?: OverviewReleases;
 	/** "Contributions in the last year", or for a shorter history its true length, and one calendar per tool. */
 	years?: { tools: readonly OverviewYear[] };
 	/** Repositories, projects, channels, collections, teams: one table per kind that the scope holds. */

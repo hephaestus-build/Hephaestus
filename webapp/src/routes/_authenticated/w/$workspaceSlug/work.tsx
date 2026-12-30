@@ -28,6 +28,8 @@ import { carriedSearchParams } from "@/lib/search-params";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
+import { WorkHead } from "./-WorkHead";
+import { WorkItemLinks } from "./-WorkItemLinks";
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, source?: string) {
@@ -191,5 +193,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 
 function Work() {
 	const { view = "yours" } = Route.useSearch();
-	return <TabView key={view} tab={workTabs[view]} />;
+	return (
+		<WorkHead view={view}>
+			<WorkItemLinks>
+				<TabView key={view} tab={workTabs[view]} />
+			</WorkItemLinks>
+		</WorkHead>
+	);
 }

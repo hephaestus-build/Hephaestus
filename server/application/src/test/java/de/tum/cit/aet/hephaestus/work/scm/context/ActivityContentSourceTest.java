@@ -24,7 +24,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +51,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
         when(work.actors(1L, 2L))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
+                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -66,7 +66,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
         when(work.actors(1L, 2L))
                 .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
         List<PullRequestReview> reviews = IntStream.range(0, 30)
@@ -76,10 +76,10 @@ class ActivityContentSourceTest extends BaseUnitTest {
                 .mapToObj(i -> comment(pullRequest(repository, 200 + i), "C".repeat(400)))
                 .toList();
         when(queries.findReviewsGivenSince(
-                        eq(1L), eq(5L), eq(List.of(200L)), eq(Set.of()), any(Instant.class), any(Pageable.class)))
+                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
                 .thenReturn(reviews);
         when(queries.findCommentsWrittenSince(
-                        eq(1L), eq(5L), eq(List.of(200L)), eq(Set.of()), any(Instant.class), any(Pageable.class)))
+                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
                 .thenReturn(comments);
 
         JsonNode payload = source.buildPayload(1L, 2L);
@@ -124,12 +124,13 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.has("pullRequests")).isFalse();
-        verify(queries, never()).findCommitsAuthoredSince(anyLong(), anyLong(), any(), any(), any());
+        verify(queries, never()).findCommitsAuthoredSince(anyLong(), any(), any(), any());
     }
 
     private static PullRequest pullRequest(Repository repository, int number) {
         PullRequest pr = new PullRequest();
         pr.setId((long) number);
+        pr.setProviderId(5L);
         pr.setNumber(number);
         pr.setTitle("T".repeat(1_000));
         pr.setState(Issue.State.OPEN);

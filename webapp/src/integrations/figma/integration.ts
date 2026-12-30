@@ -1,5 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/figma/components/Mark";
+import { columns } from "@/integrations/items/work-columns";
 import { boardPart } from "./board-part";
 
 export const activityNouns = {
@@ -13,12 +14,14 @@ export const adapter = {
 	},
 	activityMeasures: [
 		{
+			key: "figma.board",
 			kind: "design.board",
+			states: [],
 			label: "Boards",
 			columns: [
-				{ key: "title", label: "Board" },
-				{ key: "author", label: "Submitted by" },
-				{ key: "updated", label: "Last change" },
+				columns.title("Board"),
+				columns.author("Submitted by"),
+				columns.updated("Last change"),
 			],
 		},
 	],

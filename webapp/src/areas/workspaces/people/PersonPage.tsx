@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactNode } from "react";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -163,9 +163,9 @@ export function personIdentity(person: DirectoryEntry) {
 		avatarUrl: person.avatarUrl,
 		isYou: person.isYou,
 		unlinked: person.accountId === undefined && person.accounts.length > 0,
-		accounts: person.accounts.map(({ tool, login, host, href, automated }) => ({
+		accounts: person.accounts.map(({ tool, login, host, href }) => ({
 			provider: tool.provider,
-			name: automated === true ? `${login} (automated)` : login,
+			name: login,
 			host,
 			href,
 		})),
@@ -262,14 +262,14 @@ export function PersonPage({
 	selected,
 	state,
 	onBack,
-	actions,
+	access,
 }: {
 	person?: DirectoryEntry;
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 	state?: LoadState;
 	onBack: () => void;
-	actions?: ReactElement;
+	access?: ReactNode;
 }) {
 	const back = <PageBackLink onClick={onBack}>Back to People</PageBackLink>;
 	if (!person) {
@@ -286,7 +286,8 @@ export function PersonPage({
 	}
 	return (
 		<div data-agent-hidden className="mx-auto w-full max-w-5xl space-y-5">
-			<PersonPageHeader back={back} {...personIdentity(person)} actions={actions} />
+			<PersonPageHeader back={back} {...personIdentity(person)} />
+			{access}
 			<PersonProfile person={person} places={places} selected={selected} />
 		</div>
 	);

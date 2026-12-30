@@ -105,17 +105,68 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLeaveOutEveryPlaceThatTheReaderMayNotOpen() {
         String mine = read("/places", as(reader));
 
-        assertThat(keys(mine, "$.places[*].key")).containsExactlyInAnyOrder(root(), key(readable));
+        assertThat(keys(mine, "$[*].key")).containsExactlyInAnyOrder(root(), key(readable));
         assertThat(mine).doesNotContain("vault", "platform", "secret");
-        assertThat(keys(mine, "$.places[?(@.key=='" + key(readable) + "')].parentKey"))
-                .containsExactly(root());
+        assertThat(keys(mine, "$[?(@.key=='" + key(readable) + "')].parentKey")).containsExactly(root());
 
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
-        assertThat(keys(read("/places", as(reader)), "$.places[*].key"))
+        assertThat(keys(read("/places", as(reader)), "$[*].key"))
                 .containsExactlyInAnyOrder(root(), key(team), key(readable));
 
-        assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$.places[*].key"))
+        assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key"))
                 .contains(root(), key(team), key(secret));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNarrowPlacesAndRefuseAnUnseenPlaceLikeAnUnknownOne() {
+        assertThat(keys(read("/places?kind=REPOSITORY", as(reader)), "$[*].key"))
+                .containsExactly(key(readable));
+        assertThat(keys(read("/places?parent=" + root() + "&q=SIT", as(reader)), "$[*].key"))
+                .containsExactly(key(readable));
+        assertThat(keys(read("/places?tool=github", as(reader)), "$[*].tool")).containsExactly("GITHUB", "GITHUB");
+        assertThat(keys(read("/places?tool=gitlab", as(reader)), "$[*].key")).isEmpty();
+        assertThat(keys("[" + read("/places/" + key(readable), as(reader)) + "]", "$[*].parentKey"))
+                .containsExactly(root());
+
+        refused("/places/" + key(restricted), as(reader), 404);
+        refused("/places/github.repository.0", as(reader), 404);
+        refused("/places?parent=" + key(secret), as(reader), 404);
+        refused("/places?followed=true", as(reader), 400);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveEachConnectedToolWithItsOwnWords() {
+        String tools = read("/tools", as(reader));
+
+        assertThat(keys(tools, "$[?(@.connected==true)].key")).containsExactly("GITHUB");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].name")).containsExactly("GitHub");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].workKinds[*].kind")).isNotEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameEachPersonAndNarrowPeopleByToolAndMembership() {
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        String outsider = "github.account." + visitor.getId();
+
+        assertThat(keys(read("/people?member=false", as(reader)), "$.content[*].key"))
+                .containsExactly(outsider);
+        assertThat(keys(read("/people?member=true", as(reader)), "$.content[*].key"))
+                .contains(memberKey(reader))
+                .doesNotContain(outsider);
+        assertThat(keys(read("/people?tool=github", as(reader)), "$.content[*].key"))
+                .contains(outsider);
+        assertThat(keys(read("/people?tool=gitlab", as(reader)), "$.content[*].key"))
+                .isEmpty();
+        assertThat(keys(read("/people?automated=true", as(reader)), "$.content[*].key"))
+                .isEmpty();
+        assertThat(keys(read("/people?q=VISIT", as(reader)), "$.content[*].name"))
+                .hasSize(1)
+                .allSatisfy(name -> assertThat(name).containsIgnoringCase("visitor"));
     }
 
     @Test

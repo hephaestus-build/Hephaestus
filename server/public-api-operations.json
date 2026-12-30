@@ -884,6 +884,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/places/{placeKey}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption",
 		"access": "internal"
 	},
@@ -1272,6 +1276,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/teams",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},
 	{

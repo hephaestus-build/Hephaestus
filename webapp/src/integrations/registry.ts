@@ -22,6 +22,25 @@ if (byProvider.size !== adapters.length) {
 	throw new Error("Duplicate integration provider");
 }
 
+const workTypes = adapters.flatMap(({ provider, name, activityMeasures = [] }) =>
+	activityMeasures.map((type) => ({ ...type, provider, tool: name })),
+);
+export type WorkType = (typeof workTypes)[number];
+const byTypeKey = new Map(workTypes.map((type) => [type.key, type]));
+if (byTypeKey.size !== workTypes.length) {
+	throw new Error("Duplicate work type key");
+}
+
+export function workTypeOfKey(key: string) {
+	return byTypeKey.get(key);
+}
+
+export function workType(provider: string, kind: string) {
+	return byProvider
+		.get(provider)
+		?.activityMeasures?.find((type) => type.kind === kind || type.key === kind);
+}
+
 export function displayHost(provider: string | undefined, host: string | undefined) {
 	return provider !== undefined && byProvider.get(provider)?.publicHost === host?.toLowerCase()
 		? undefined

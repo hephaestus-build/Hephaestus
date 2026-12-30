@@ -21,10 +21,11 @@ import type { ItemLinks } from "@/integrations/define-integration";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { workColumns, WorkCell } from "@/integrations/items/WorkCell";
 import { WorkRow } from "@/integrations/items/WorkRow";
-import { byProvider } from "@/integrations/registry";
+import { workType } from "@/integrations/registry";
 import { formatTime, formatShortDay, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { firstNonBlank } from "@/lib/text";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
@@ -35,6 +36,11 @@ export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink
 	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
 	loadingMore?: boolean;
+}
+
+function reasonFor(item: WorkItem) {
+	const reason = firstNonBlank(item.reason);
+	return reason === item.reference.state?.name ? undefined : reason;
 }
 
 function rowKey(item: WorkItem) {
@@ -54,11 +60,7 @@ export function WorkList({ section, ...props }: WorkListProps) {
 		return <ListRows {...props} />;
 	}
 	const { typeFilter, state } = props;
-	const label = typeFilter
-		? byProvider
-				.get(typeFilter.tool)
-				?.activityMeasures?.find((measure) => measure.kind === typeFilter.kind)?.label
-		: undefined;
+	const label = typeFilter ? workType(typeFilter.tool, typeFilter.kind)?.label : undefined;
 	const title = label ?? "Work";
 	return (
 		<Section
@@ -147,6 +149,11 @@ function ListRows({
 											className={index === 0 ? "w-full min-w-56 whitespace-normal" : undefined}
 										>
 											<WorkCell column={column} item={item} itemLink={link} {...links} />
+											{column.key === "title" && reasonFor(item) !== undefined && (
+												<p className="text-xs wrap-anywhere text-muted-foreground">
+													{reasonFor(item)}
+												</p>
+											)}
 										</TableCell>
 									))}
 								</TableRow>
@@ -163,7 +170,7 @@ function ListRows({
 								key={rowKey(item)}
 								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
 							>
-								<WorkRow item={item} itemLink={link} hideTime {...links} />
+								<WorkRow item={item} itemLink={link} hideTime aside={reasonFor(item)} {...links} />
 								{item.lastEventAt && (
 									<time
 										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"

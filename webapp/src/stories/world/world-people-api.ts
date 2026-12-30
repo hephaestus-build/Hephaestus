@@ -6,8 +6,7 @@ import type {
 	PersonPlace,
 	PlaceKind,
 	PlaceRole,
-	Places,
-	PlaceTool,
+	Tool as WorkspaceTool,
 	WorkPlace,
 } from "@/api/types.gen";
 import { isVisibleReference } from "@/lib/item-reference";
@@ -66,9 +65,10 @@ const kind = (
  * The words of each tool for its places, roles and actions. The place kind codes are those of the
  * server's manifests. A kind without roles does not say who is in it.
  */
-const PLACE_TOOLS: PlaceTool[] = [
+const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
 	{
-		provider: "GITHUB",
+		key: "GITHUB",
+		name: "GitHub",
 		placeKinds: [
 			kind(
 				"ORGANIZATION",
@@ -102,7 +102,8 @@ const PLACE_TOOLS: PlaceTool[] = [
 		],
 	},
 	{
-		provider: "GITLAB",
+		key: "GITLAB",
+		name: "GitLab",
 		placeKinds: [
 			kind("GROUP", "group", "groups", [], GITLAB_ROLES),
 			kind("SUBGROUP", "subgroup", "subgroups", ["GROUP", "SUBGROUP"], GITLAB_ROLES),
@@ -121,7 +122,8 @@ const PLACE_TOOLS: PlaceTool[] = [
 		],
 	},
 	{
-		provider: "SLACK",
+		key: "SLACK",
+		name: "Slack",
 		placeKinds: [
 			kind(
 				"WORKSPACE",
@@ -143,7 +145,8 @@ const PLACE_TOOLS: PlaceTool[] = [
 		],
 	},
 	{
-		provider: "OUTLINE",
+		key: "OUTLINE",
+		name: "Outline",
 		placeKinds: [
 			kind(
 				"WORKSPACE",
@@ -164,7 +167,8 @@ const PLACE_TOOLS: PlaceTool[] = [
 		],
 	},
 	{
-		provider: "FIGMA",
+		key: "FIGMA",
+		name: "Figma",
 		// The manifest of Figma names no place kinds: its places have no kind and show no people.
 		placeKinds: [],
 		activities: [
@@ -194,7 +198,7 @@ function kindCode(place: WorldPlace): string | undefined {
 
 /** Whether the tool says who is in the place: not for a repository, a project, or anything in Figma. */
 function showsPeople(place: WorldPlace): boolean {
-	const tool = PLACE_TOOLS.find((entry) => entry.provider === place.tool);
+	const tool = PLACE_TOOLS.find((entry) => entry.key === place.tool);
 	const code = kindCode(place);
 	return (tool?.placeKinds.find((entry) => entry.code === code)?.roles.length ?? 0) > 0;
 }
@@ -375,7 +379,8 @@ function workPlace(world: World, place: WorldPlace): WorkPlace | undefined {
 		kind: kindCode(place),
 		parentKey: place.parentId,
 		connections: [reference.origin],
-		peopleVisible: showsPeople(place),
+		membersVisible: showsPeople(place),
+		tool: place.tool,
 		reference,
 		coverage: {
 			complete: !gap,
@@ -387,7 +392,11 @@ function workPlace(world: World, place: WorldPlace): WorkPlace | undefined {
 }
 
 /** Places and people with the same keys: a `placeKey` of an account is the `key` of a place here. */
-export function selectPeople(world: World): { places: Places; people: Person[] } {
+export function selectPeople(world: World): {
+	places: WorkPlace[];
+	tools: WorkspaceTool[];
+	people: Person[];
+} {
 	const people = world.people.map((person) => {
 		const accounts = TOOLS.filter((tool) => person.handles[tool] !== undefined).map((tool) => ({
 			key: `${tool}:${person.handles[tool] ?? ""}`,
@@ -397,17 +406,22 @@ export function selectPeople(world: World): { places: Places; people: Person[] }
 		}));
 		return {
 			key: `p${person.id}`,
+			name: person.name ?? accounts[0]?.reference.title ?? accounts[0]?.reference.nativeLabel ?? "",
+			avatarUrl: accounts[0]?.reference.avatarUrl,
 			accounts,
 			member: memberOf(person, accounts),
 		};
 	});
+	const visiblePlaces = world.places
+		.map((place) => workPlace(world, place))
+		.filter((place) => place !== undefined);
 	return {
-		places: {
-			places: world.places
-				.map((place) => workPlace(world, place))
-				.filter((place) => place !== undefined),
-			tools: PLACE_TOOLS,
-		},
+		places: visiblePlaces,
+		tools: PLACE_TOOLS.map((tool) => ({
+			...tool,
+			connected: visiblePlaces.some((place) => place.tool === tool.key),
+			workKinds: [],
+		})),
 		people,
 	};
 }

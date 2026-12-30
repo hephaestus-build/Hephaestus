@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { isVisibleReference } from "@/lib/item-reference";
 import { GITLAB_WORK_LOG, WORK_LOG } from "@/stories/activity-story-data";
 import { notes, board } from "@/stories/integrations/examples";
-import { byLatestPlace, cellEvents, timelineAxis, memberActivity } from "./activity-timeline";
+import {
+	byLatestPlace,
+	cellEvents,
+	timelineAxis,
+	memberActivity,
+	timelineItemIds,
+} from "./activity-timeline";
 
 function required<T>(entry: T | undefined) {
 	if (entry === undefined) {
@@ -36,6 +42,21 @@ describe("byLatestPlace", () => {
 });
 
 const day = (date: number, hour = 0) => new Date(2026, 2, date, hour);
+
+it("names the work that the rows open, in the order of the rows", () => {
+	const old = { ...required(WORK_LOG[3]), itemId: "old" };
+	const newest = { ...required(WORK_LOG[0]), itemId: "newest" };
+	const middle = { ...required(GITLAB_WORK_LOG[1]), itemId: "middle" };
+	const linked = { ...required(WORK_LOG[1]), itemId: "linked", hasLinkedWork: true };
+	const unread = { ...required(WORK_LOG[2]), itemId: undefined };
+	expect(
+		timelineItemIds(
+			[old, linked, middle, unread, newest],
+			{ kind: "preset", preset: "all" },
+			day(10),
+		),
+	).toStrictEqual(["newest", "old", "middle"]);
+});
 
 describe("timelineAxis", () => {
 	it("uses local days including both selected dates across clock changes", () => {

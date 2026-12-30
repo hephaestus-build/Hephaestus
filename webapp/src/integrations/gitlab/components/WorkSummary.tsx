@@ -116,7 +116,7 @@ export function WorkSummary(props: NativeWorkProps) {
 		}),
 	);
 	return (
-		<div className={cn(css.base, css.workRow, size === "card" && css.panel)}>
+		<div className={cn(css.base, css.workRow)}>
 			<div className={cn(css.stack, css.mainInfo)}>
 				<div className={cn(css.pair, "flex-wrap")}>
 					{mark("mt-0.5 shrink-0 self-start")}

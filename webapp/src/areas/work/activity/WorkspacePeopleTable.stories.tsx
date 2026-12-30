@@ -166,6 +166,9 @@ export const OverviewPhone = meta.story({
 		const table = canvas.getByRole("table", { name: "People" });
 		const container = table.parentElement;
 		await expect(container?.scrollWidth).toBe(container?.clientWidth);
+		const [work] = await canvas.findAllByRole("link", { name: /Retry webhook delivery/u });
+		const title = work?.closest("div");
+		await expect(title).toHaveStyle({ textOverflow: "ellipsis" });
 		await expectNoPageOverflow();
 	},
 });
@@ -197,6 +200,7 @@ export const LinkedAccounts = meta.story({
 			[
 				{
 					key: "member.17",
+					name: "Sam",
 					accounts: [
 						{ key: "one", automated: false, places: [], reference: sam },
 						{

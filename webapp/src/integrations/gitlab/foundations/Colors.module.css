@@ -753,6 +753,9 @@
 	height: var(--gl-space-6);
 	font-size: var(--gl-space-5);
 }
+.avatar {
+	font-size: var(--gl-space-4);
+}
 .dot[data-size="16"],
 .avatar[data-gl-size="16"] {
 	width: var(--gl-space-5);

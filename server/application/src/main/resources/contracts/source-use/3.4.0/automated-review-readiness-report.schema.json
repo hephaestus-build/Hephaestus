@@ -20,7 +20,7 @@
 			"description": "Source contract used to interpret the referenced manifest and source checks."
 		},
 		"catalogDigest": {
-			"const": "0f3c446a6b289174170dd06671877f45930e4a2bcf7b51e4a65c663f79b964ac",
+			"const": "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
 			"description": "SHA-256 digest of the exact source catalog used by the runtime."
 		},
 		"itemKind": {

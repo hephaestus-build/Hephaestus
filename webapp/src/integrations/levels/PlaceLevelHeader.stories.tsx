@@ -1,12 +1,5 @@
-import {
-	ArchiveIcon,
-	FilterIcon,
-	FolderGit2Icon,
-	LockIcon,
-	PanelRightOpenIcon,
-	UsersRoundIcon,
-} from "lucide-react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { ArchiveIcon, FolderGit2Icon, LockIcon, UsersRoundIcon } from "lucide-react";
+import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +12,7 @@ import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 
 import { placeLevel } from "./level-kinds";
-import { type LevelAction, LevelActions } from "./LevelActions";
+import { LevelActions, type LevelActionsProps } from "./LevelActions";
 import type { PlaceIdentity } from "./place-header-parts";
 import { PlaceLevelHeader } from "./PlaceLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
@@ -27,10 +20,11 @@ import { WorkLevelLink } from "./WorkLevelLink";
 const TEAM = placeLevel("gh:a@ingest");
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
 
-const PLACE_ACTIONS: LevelAction[] = [
-	{ label: "Show only this team", icon: FilterIcon, render: <a href="#where" /> },
-	{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-];
+const showOnly = fn();
+const PLACE_ACTIONS = {
+	work: <a href="#work" />,
+	only: { kind: "team", onSelect: showOnly },
+} satisfies LevelActionsProps;
 
 /** The team that a lead looks at before the weekly meeting. */
 const INGEST: PlaceIdentity = {
@@ -57,8 +51,8 @@ const meta = preview.meta({
 		...INGEST,
 		actions: (
 			<LevelActions
+				{...PLACE_ACTIONS}
 				tool={{ ...GITHUB, href: "https://github.example/orgs/tidewater-project/teams/ingest" }}
-				actions={PLACE_ACTIONS}
 			/>
 		),
 	},
@@ -138,12 +132,12 @@ export const DeepNesting = meta.story({
 		lastEvent: daysBefore(400),
 		actions: (
 			<LevelActions
+				{...PLACE_ACTIONS}
 				tool={{
 					name: "GitLab",
 					mark: GitLabIcon,
 					href: "https://gitlab.example.edu/course/ws26/teams/team-05-pier-planner/imports/readings",
 				}}
-				actions={PLACE_ACTIONS}
 			/>
 		),
 	},
@@ -171,10 +165,10 @@ export const Phone = meta.story({
 		const panel = await settledDrawerPanel();
 		await expectNoPanelOverflow(panel);
 		await expect(within(panel).getByText("Open work")).toBeVisible();
-		await userEvent.click(within(panel).getByRole("button", { name: "More actions" }));
-		await expectSettledVisible(
-			await screen.findByRole("menuitem", { name: "Show only this team" }),
-		);
+		// The actions keep their order as icons, and each icon has its words as its name.
+		await expect(within(panel).getByRole("link", { name: "Work" })).toBeVisible();
+		await expect(within(panel).getByRole("button", { name: "Show only this team" })).toBeVisible();
+		await expect(within(panel).getByRole("link", { name: /^Open in GitHub/u })).toBeVisible();
 	},
 });
 

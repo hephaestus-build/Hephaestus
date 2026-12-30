@@ -14,7 +14,7 @@ export interface LevelBarProps {
 	path: LevelPath;
 	/** The last crumb of the path: the item's number, or the part's short name. */
 	current: string;
-	/** The plain title. It names the drawer. The tool's own header shows it in the body. */
+	/** The plain title. It names the drawer. The tool's own header shows it in the body, as the `h2`. */
 	title: string;
 	/** One plain line for a screen reader, such as the place and the state. */
 	description?: string;
@@ -48,7 +48,7 @@ export function LevelBar({
 			// With the body's own 4 px, the tool's header starts 8 px under the path, as a title does.
 			className="pb-1"
 		>
-			<DrawerTitle data-agent-hidden className="sr-only">
+			<DrawerTitle render={<span />} data-agent-hidden className="sr-only">
 				{title}
 			</DrawerTitle>
 			{description !== undefined && (

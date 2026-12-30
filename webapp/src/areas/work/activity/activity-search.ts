@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { choices } from "@/areas/work/work-address";
 
 import {
 	type DetailStackEntry,
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
+import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
@@ -127,13 +129,45 @@ const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 
 export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 
+/** What the table of Work groups its rows by, as the address and the counts read name it. */
+export const WORK_GROUPS = ["person", "type", "place"] as const;
+
+export type WorkGroup = (typeof WORK_GROUPS)[number];
+
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
+	// Absent is the first group of the view: `groupOf` in `work-pages.ts`.
+	by: z.enum(WORK_GROUPS).optional().catch(undefined),
+	// The filters of the table: `WorkQuery` in `work-address.ts` has their names. A type has its
+	// tool in front, `gitlab.merge_request`. A status is a code of its tool.
+	connection: choices,
+	type: choices,
+	status: choices,
+	place: choices,
+	// Only the workspace's view narrows to a person.
+	person: choices,
 	// An invalid source must fail the route's connection lookup. Absence would widen the read.
 	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_WORK_LEVEL_KINDS).shape,
+	// What a link to work points at inside it, as `PART:id`, for the item level in front.
+	at: z.coerce.string().optional().catch(undefined),
 });
+
+const arrivalSchema = z.object({
+	part: z.enum(["COMMENT", "DESCRIPTION", "MESSAGE", "PASSAGE"]),
+	id: z.string().regex(/\S/u).max(LEVEL_ID_MAX),
+});
+
+/** The comment, description, message or passage that `at` names, or none when it names none. */
+export function arrivalOf(at: string | undefined): Arrival | undefined {
+	const separator = at?.indexOf(":") ?? -1;
+	const arrival = arrivalSchema.safeParse({
+		part: at?.slice(0, separator),
+		id: at?.slice(separator + 1),
+	});
+	return arrival.success ? arrival.data : undefined;
+}
 
 export type WorkSearch = z.infer<typeof workSearchSchema>;
 export type ActivityList = NonNullable<WorkSearch["list"]>;

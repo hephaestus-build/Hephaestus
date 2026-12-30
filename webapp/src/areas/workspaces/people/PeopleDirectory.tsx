@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ChevronRightIcon } from "lucide-react";
+
 import type { ReactNode } from "react";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/table";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { PersonRow } from "@/integrations/levels/PersonRow";
+import { PlaceRow } from "@/integrations/levels/PlaceRow";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
@@ -26,7 +28,7 @@ import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
-import { peopleKinds, peopleStack, workAddress } from "./people-address";
+import { peopleKinds, peopleStack } from "./people-address";
 import { PersonDrawer } from "./PersonDrawer";
 import { PersonPage, membershipDetails } from "./PersonPage";
 import { PlaceDrawer } from "./PlaceDrawer";
@@ -42,7 +44,6 @@ export interface DirectoryEntry {
 		tool: LibraryAdapter;
 		login: string;
 		host?: string;
-		automated?: boolean;
 		href?: string;
 		places: string[];
 	}[];
@@ -57,9 +58,11 @@ export interface DirectoryView {
 	q?: string;
 }
 interface Props {
+	memberAccess?: (accountId: string) => ReactNode;
+	teamSetup?: (place: PeoplePlace) => ReactNode;
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
-	placeRoster: (placeKey: string, work: (entry: DirectoryEntry) => ReactNode) => ReactNode;
+	placeRoster: (placeKey: string) => ReactNode;
 	visiblePeople?: DirectoryEntry[];
 	state?: LoadState;
 	data: DirectoryData;
@@ -80,34 +83,29 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 				);
 				const secondary = membership?.roleName ?? child?.name;
 				return (
-					<InlineLink
+					<div
 						key={place.key}
-						tone="action"
-						render={<WorkLevelLink level={placeLevel(place.key)} />}
-
 						className={cn(
-							"min-w-0 items-center only:col-span-full",
+							"min-w-0 only:col-span-full",
 							[
-								"inline-flex",
-								"hidden @min-[18rem]/places:inline-flex",
-								"hidden @min-[29rem]/places:inline-flex",
-								"hidden @min-[39rem]/places:inline-flex",
+								undefined,
+								"hidden @min-[18rem]/places:block",
+								"hidden @min-[29rem]/places:block",
+								"hidden @min-[39rem]/places:block",
 							][index],
 						)}
 					>
-						<span className="hidden size-6 shrink-0 items-center justify-center @min-[8rem]/places:inline-flex">
-							<PlacePicture place={place} />
-						</span>
-						<span className="sr-only">{place.tool.name}</span>
-						<span className="min-w-0 @min-[8rem]/places:ms-1">
-							<span className="block truncate">{place.name}</span>
-							{secondary !== undefined && (
-								<span className="block truncate text-xs font-normal text-muted-foreground">
-									{secondary}
-								</span>
-							)}
-						</span>
-					</InlineLink>
+						<PlaceRow
+							place={place}
+							link={
+								<WorkLevelLink
+									level={placeLevel(place.key)}
+									aria-label={`${place.tool.name} ${place.name}`}
+								/>
+							}
+							detail={secondary}
+						/>
+					</div>
 				);
 			})}
 			{places.length > 1 && (
@@ -143,30 +141,12 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 	);
 }
 
-export function PeopleWorkLink({
-	workspaceSlug,
-	person: entry,
-	place,
-}: {
-	workspaceSlug: string;
-	person?: DirectoryEntry;
-	place?: string;
-}) {
-	return (
-		<InlineLink
-			tone="action"
-			href={workAddress(workspaceSlug, { place, person: entry?.id })}
-			aria-label={entry ? `Work by ${entry.name}` : undefined}
-		>
-			Work
-			<ChevronRightIcon size={14} aria-hidden />
-		</InlineLink>
-	);
-}
 type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
 /** Search for a person by name or account. Filter by membership and open a row to see the person's roles. */
 export function PeopleDirectory({
+	memberAccess,
+	teamSetup,
 	retryRef,
 	personStates,
 	placeRoster,
@@ -182,10 +162,7 @@ export function PeopleDirectory({
 	const selected = places.find((place) => place.key === view.place);
 	const subject = data.people.find((entry) => entry.id === view.person);
 	const definition = selected?.tool.people?.places.get(selected.kind);
-	const choose = (place?: string) => onChange({ place });
-	const work = (entry?: DirectoryEntry, place?: string) => (
-		<PeopleWorkLink workspaceSlug={workspaceSlug} person={entry} place={place ?? view.place} />
-	);
+	const choose = (place?: string) => onChange({ ...view, place, person: undefined });
 	const back = () => onChange({ ...view, person: undefined });
 	const rows = visiblePeople ?? data.people;
 	const invalid = view.place !== undefined && !selected;
@@ -226,12 +203,14 @@ export function PeopleDirectory({
 					const place = placeByKey.get(entry.id);
 					return (
 						<PlaceDrawer
+							setup={
+								place?.tool.people?.places.get(place.kind)?.teamSetup === true && teamSetup?.(place)
+							}
 							{...at}
 							place={place}
 							onSelect={choose}
-							workspaceSlug={workspaceSlug}
 							places={places}
-							roster={place && placeRoster(place.key, (person) => work(person, place.key))}
+							roster={place && placeRoster(place.key)}
 						/>
 					);
 				},
@@ -242,6 +221,7 @@ export function PeopleDirectory({
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
 						<PersonDrawer
+							access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
 							{...at}
 							person={person}
 							state={personStates?.get(entry.id)}
@@ -251,7 +231,6 @@ export function PeopleDirectory({
 							next={index >= 0 ? rows[index + 1] : undefined}
 							workspaceSlug={workspaceSlug}
 							query={view.q}
-							work={person && work(person, context?.key)}
 						/>
 					);
 				},
@@ -262,12 +241,12 @@ export function PeopleDirectory({
 		return (
 			<>
 				<PersonPage
+					access={subject?.accountId !== undefined && memberAccess?.(subject.accountId)}
 					person={subject}
 					places={data.places}
 					selected={selected}
 					state={personStates?.get(view.person)}
 					onBack={back}
-					actions={subject && work(subject)}
 				/>
 				{subject && levels}
 			</>
@@ -276,8 +255,15 @@ export function PeopleDirectory({
 	return (
 		<>
 			<div className="@container/where space-y-4">
-				<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9">
-					<Where places={data.places} value={view.place} onChange={choose} />
+				<div
+					className={cn(
+						"grid items-start gap-5",
+						data.places.length > 0 && "@3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9",
+					)}
+				>
+					{data.places.length > 0 && (
+						<Where places={data.places} value={view.place} onChange={choose} />
+					)}
 					{invalid ? (
 						<div className="space-y-3">
 							<p>Unavailable</p>
@@ -309,8 +295,6 @@ export function PeopleDirectory({
 											</div>
 										</div>
 										<div className="flex flex-wrap items-center gap-3">
-											{work()}
-
 											{selected.href !== undefined && (
 												<InlineLink href={selected.href} external>
 													Open in {selected.tool.name}
@@ -350,7 +334,6 @@ export function PeopleDirectory({
 								places={data.places}
 								selected={selected}
 								current={current}
-								work={work}
 								more={more}
 							/>
 						</div>
@@ -377,7 +360,7 @@ function AccountLine({
 		return null;
 	}
 	const others = accounts.filter((account) => account !== primary);
-	const { tool, login, automated, host } = primary;
+	const { tool, login, host } = primary;
 	return (
 		<span className="@container/accounts flex items-center gap-1 text-xs font-normal text-muted-foreground">
 			<tool.mark aria-hidden size={14} className="shrink-0" />
@@ -386,7 +369,6 @@ function AccountLine({
 				{login !== name && login}
 				{host !== undefined &&
 					(others.length > 0 ? <span className="sr-only"> on {host}</span> : <> on {host}</>)}
-				{automated === true && " (automated)"}
 			</span>
 			{others.slice(0, 3).map((account) => (
 				<span key={account.key} className="shrink-0 @max-[10rem]/accounts:sr-only">
@@ -394,7 +376,6 @@ function AccountLine({
 					<span className="sr-only">
 						{account.tool.name} {account.login}
 						{account.host !== undefined && <> on {account.host}</>}
-						{account.automated === true && " (automated)"}
 					</span>
 				</span>
 			))}
@@ -418,7 +399,6 @@ export function PeopleTable({
 	places,
 	selected,
 	current,
-	work,
 	more,
 }: {
 	retryRef?: Props["retryRef"];
@@ -428,7 +408,6 @@ export function PeopleTable({
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 	current?: string;
-	work: (entry: DirectoryEntry) => ReactNode;
 	more?: MorePages;
 }) {
 	if (state?.status === "error") {
@@ -445,7 +424,7 @@ export function PeopleTable({
 	if (state?.status === "loading") {
 		return (
 			<Table aria-label="People" aria-busy>
-				<TableSkeleton columns={["w-36", "w-28", null]} lines={2} rows={8} />
+				<TableSkeleton columns={["w-36", "w-28"]} lines={2} rows={8} />
 			</Table>
 		);
 	}
@@ -469,49 +448,59 @@ export function PeopleTable({
 					selected.members.some((member) => column.text(member, selected) !== undefined),
 				)
 			: [];
-	const hasPlaces = !selected || selected.children.length > 0;
+	const hasPlaces = (selected?.children ?? places).length > 0;
 	const membership = columns.length > 0;
+	const widths = [
+		{
+			width: null,
+			className: cn(
+				(hasPlaces || membership) && "w-[48%]",
+				hasPlaces && "@2xl/people:w-[32%]",
+				!hasPlaces && "@2xl/people:w-auto",
+			),
+		},
+		...columns.map((column) => ({
+			width: column.title === "Role" ? "7.5rem" : null,
+			className: "hidden @2xl/people:table-column",
+		})),
+	];
+	if (hasPlaces || membership) {
+		widths.push({
+			width: null,
+			className: cn(
+				!hasPlaces && "@2xl/people:hidden",
+				columns.length > 1 && hasPlaces && "@2xl/people:w-[25%]",
+			),
+		});
+	}
 	return (
 		<>
 			{refresh}
-			<Table aria-label="People" aria-busy={more?.isLoadingMore} className="table-fixed">
+			<Table
+				aria-label="People"
+				aria-busy={more?.isLoadingMore}
+				columns={widths}
+				rowHeight="two-lines"
+			>
 				<TableHeader>
 					<TableRow>
-						<TableHead
-							scope="col"
-							className={cn("ps-0", membership && hasPlaces && "@2xl/people:w-[29%]")}
-						>
+						<TableHead scope="col" className="ps-0">
 							Person<span className="hidden @md/people:inline"> and accounts</span>
 						</TableHead>
-						{columns.map((column, index) => (
+						{columns.map((column) => (
 							<TableHead
 								key={column.title}
 								scope="col"
-								className={cn(
-									"hidden px-1 @2xl/people:table-cell",
-									index === 0 && "@2xl/people:w-[7.5rem]",
-								)}
+								className="hidden px-1 @2xl/people:table-cell"
 							>
 								{column.title}
 							</TableHead>
 						))}
 						{(hasPlaces || membership) && (
-							<TableHead
-								scope="col"
-								className={cn(
-									"w-[38%] px-1 @md/people:w-[52%]",
-									!hasPlaces && "@2xl/people:hidden",
-									!membership && "@2xl/people:w-[60%] @4xl/people:w-[65%]",
-									columns.length === 1 && hasPlaces && "@2xl/people:w-auto",
-									columns.length > 1 && hasPlaces && "@2xl/people:w-[25%]",
-								)}
-							>
+							<TableHead scope="col" className={cn("px-1", !hasPlaces && "@2xl/people:hidden")}>
 								{hasPlaces ? (view?.children ?? "Memberships") : "Membership"}
 							</TableHead>
 						)}
-						<TableHead scope="col" className="w-14 px-0 @md/people:w-20">
-							<span className="sr-only">Work</span>
-						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody data-agent-hidden>
@@ -536,18 +525,17 @@ export function PeopleTable({
 						);
 						return (
 							<TableRow key={entry.id} variant={entry.id === current ? "highlighted" : "default"}>
-								<TableHead scope="row" variant="body" className="ps-0 pe-1 @sm/people:py-2">
-									<div className="flex min-w-0 items-center gap-2">
-										<PersonAvatar person={entry} size="lg" className="hidden @sm/people:flex" />
-										<InlineLink
-											className="block w-full min-w-0"
-											tone="action"
-											render={<WorkLevelLink level={personLevel(entry.id)} />}
-										>
-											<bdi className="block truncate">{entry.name}</bdi>
-											<AccountLine accounts={accounts} name={entry.name} query={query} />
-										</InlineLink>
-									</div>
+								<TableHead scope="row" variant="body" className="ps-0 pe-1">
+									<PersonRow
+										person={entry}
+										isYou={entry.isYou}
+										link={<WorkLevelLink level={personLevel(entry.id)} />}
+										detail={
+											accounts.length > 0 && (
+												<AccountLine accounts={accounts} name={entry.name} query={query} />
+											)
+										}
+									/>
 								</TableHead>
 								{columns.map((column) => (
 									<TableCell
@@ -571,14 +559,19 @@ export function PeopleTable({
 										)}
 									</TableCell>
 								)}
-								<TableCell className="px-0 text-end">{work(entry)}</TableCell>
 							</TableRow>
 						);
 					})}
 				</TableBody>
 				{more?.isLoadingMore === true && (
 					<TableSkeleton
-						columns={["w-36", ...columns.map(() => "w-20"), ...(hasPlaces ? ["w-28"] : []), null]}
+						columns={[
+							"w-36",
+							...columns.map(() => ({ width: "w-20", className: "hidden @2xl/people:table-cell" })),
+							...(hasPlaces || membership
+								? [{ width: "w-28", className: cn(!hasPlaces && "@2xl/people:hidden") }]
+								: []),
+						]}
 						rows={LOADING_MORE_ROWS}
 						lines={2}
 						continues

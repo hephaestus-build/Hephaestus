@@ -131,6 +131,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertReviewPeopleSecurity();
             return;
         }
+        if (table.equals("workflow_decision")) {
+            // The export of an admin reads the decisions that the admin made.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("r", "(admin_id = current_owner_account())", null)));
+            assertInvokerViews(table);
+            return;
+        }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
