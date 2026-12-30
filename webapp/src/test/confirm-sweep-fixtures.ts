@@ -520,6 +520,7 @@ const gitLabWorkspace = {
 	workspaceAddress: `https://hephaestus.build/w/${GITLAB_WORKSPACE}`,
 	displayName: "LRZ",
 	accountLogin: GITLAB_WORKSPACE,
+	providerType: "GITLAB",
 	kind: "GITLAB",
 	serverUrl: "https://gitlab.lrz.de",
 } satisfies Wire<Workspace>;
@@ -864,6 +865,7 @@ export function workspaceHandlers() {
 						title: "GitHub",
 						id: "1",
 					}),
+					providerType: "GITHUB",
 					available: true,
 					linked: true,
 					required: false,

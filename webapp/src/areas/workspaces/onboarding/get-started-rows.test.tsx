@@ -120,6 +120,7 @@ const GITLAB = {
 	connectionId: 3,
 	displayName: "GitLab",
 	linked: false,
+	providerType: "GITLAB",
 	reference: exampleReference({
 		provider: "GITLAB",
 		kind: "tool",
@@ -245,6 +246,7 @@ describe("Get started's rows", () => {
 					...GITLAB,
 					connectionId: 8,
 					displayName: "Slack",
+					providerType: "SLACK",
 					reference: exampleReference({
 						provider: "SLACK",
 						kind: "tool",
@@ -258,6 +260,7 @@ describe("Get started's rows", () => {
 					...GITLAB,
 					connectionId: 9,
 					displayName: "Unavailable integration",
+					providerType: "UNKNOWN",
 					reference: { availability: "UNAVAILABLE" as const },
 					available: false,
 				},
@@ -413,6 +416,7 @@ describe("Get started's rows", () => {
 					...GITLAB,
 					connectionId: 1,
 					displayName: "GitHub",
+					providerType: "GITHUB",
 					reference: exampleReference({
 						provider: "GITHUB",
 						kind: "tool",
@@ -425,6 +429,7 @@ describe("Get started's rows", () => {
 					...GITLAB,
 					connectionId: 2,
 					displayName: "Slack",
+					providerType: "SLACK",
 					reference: exampleReference({ provider: "SLACK", kind: "tool", id: "2", title: "Slack" }),
 					required: false,
 				},

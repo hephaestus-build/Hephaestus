@@ -65,6 +65,7 @@ const CLOUD = /^Cloud /u;
 const slack = {
 	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "9", title: "Slack" }),
 	connectionId: 9,
+	providerType: "SLACK",
 	displayName: "Slack",
 	registrationId: "slack",
 	required: true,

@@ -36,6 +36,7 @@ const configured = {
 const slack = {
 	connectionId: 1,
 	displayName: "Slack",
+	providerType: "SLACK",
 	reference: exampleReference({
 		provider: "SLACK",
 		kind: "tool",
@@ -51,6 +52,7 @@ const slack = {
 const outline = {
 	connectionId: 2,
 	displayName: "Outline",
+	providerType: "OUTLINE",
 	reference: exampleReference({
 		provider: "OUTLINE",
 		kind: "tool",

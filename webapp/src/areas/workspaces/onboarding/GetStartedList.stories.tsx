@@ -217,6 +217,7 @@ export const SecondWorkspace = meta.story({
 					{
 						connectionId: 8,
 						displayName: "Slack",
+						providerType: "SLACK",
 						reference: exampleReference({
 							provider: "SLACK",
 							kind: "tool",
@@ -333,6 +334,7 @@ export const AdminIntegrationDown = meta.story({
 					{
 						connectionId: 8,
 						displayName: "Slack",
+						providerType: "SLACK",
 						reference: exampleReference({
 							provider: "SLACK",
 							kind: "tool",
