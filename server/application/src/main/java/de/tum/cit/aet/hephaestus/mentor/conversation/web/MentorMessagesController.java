@@ -25,7 +25,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -41,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
@@ -240,6 +243,32 @@ public class MentorMessagesController {
 
     @PostMapping("/turns")
     @RateLimited(RateLimit.CONVERSATION_TURNS)
+    @Operation(
+            summary = "Ask Hephaestus",
+            description = "Stores the question before anything is shown and queues a turn. A question while Hephaestus "
+                    + "answers waits as a follow-up. Repeating a requestId with the same text and attachments "
+                    + "returns the first submission. The same requestId with other text or attachments is refused.")
+    @ApiResponse(responseCode = "200", description = "The stored question and its turn")
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. "
+                            + "A field that breaks a rule is named in errors.",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was "
+                            + "used for a message with other text or attachments, the parent cannot have a "
+                            + "thread, or something attached is not available to the developer now "
+                            + "(conversation-rejected)",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ConversationSubmissionDTO> submitConversationTurn(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "main") String conversation,
@@ -268,6 +297,11 @@ public class MentorMessagesController {
     }
 
     @PatchMapping("/turns/{turnId}/status")
+    @Operation(
+            summary = "Stop a turn",
+            description =
+                    "A queued turn never runs and keeps its question. A running turn keeps what Hephaestus already "
+                            + "wrote. Stopping an ended turn changes nothing. A turn asked in Slack can be stopped here.")
     public ResponseEntity<ConversationTurnDTO> updateConversationTurnStatus(
             WorkspaceContext workspace,
             @PathVariable UUID turnId,
