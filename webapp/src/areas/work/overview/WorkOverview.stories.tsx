@@ -135,9 +135,19 @@ async function expectCardsFillTheRow(page: HTMLElement, inFirstRow: number) {
 	await expect(new Set(boxes.map(({ width }) => Math.round(width))).size).toBe(1);
 }
 
+/** The cards of one row have other numbers of lines over their charts: the charts start and end on one line. */
+async function expectChartsOnOneLine(page: HTMLElement) {
+	const charts = [...page.querySelectorAll("[data-slot=card] [data-slot=plot]")].map((chart) =>
+		chart.getBoundingClientRect(),
+	);
+	await expect(charts).toHaveLength(5);
+	await expect(new Set(charts.map(({ top }) => Math.round(top))).size).toBe(1);
+	await expect(new Set(charts.map(({ bottom }) => Math.round(bottom))).size).toBe(1);
+}
+
 /**
  * The read gives the counts of the tools in another order: the cards keep the order of the
- * registry. On a desktop the five cards stand in one row.
+ * registry. On a desktop the five cards stand in one row, and their charts on one line.
  */
 export const ToolCardsInRegistryOrder = meta.story({
 	args: {
@@ -157,6 +167,7 @@ export const ToolCardsInRegistryOrder = meta.story({
 		const names = toolCardNames(canvasElement);
 		await expect(names).toEqual(TOOL_NAMES);
 		await expectCardsFillTheRow(canvasElement, 5);
+		await expectChartsOnOneLine(canvasElement);
 	},
 });
 
