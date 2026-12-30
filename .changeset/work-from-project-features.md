@@ -8,7 +8,7 @@ After the upgrade, the first sync reads the project settings.
 If a later request fails, the last settings expire at the usual time (48 hours by default).
 If a review read no linked issues, you can open its merge request result with access to merge requests and files.
 When the server cannot confirm which issues the review read, it requires access to issues.
-The MCP tool `list_reviews` counts only attempts whose work and evidence you can read.
+The attempts and daily counts in `list_reviews` include only work and evidence that you can read.
 GitHub review comments appear after the reviewer submits the review.
 
 After an upgrade, Activity and conversations can omit older GitHub review comments until backfill finishes.

@@ -175,7 +175,7 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	return (
 		<>
 			<LevelHeader {...header} current={title} description={`${tool} · ${serverUrl}`} />
-			<DrawerBody className="flex flex-col gap-4">
+			<DrawerBody className="space-y-4">
 				<div aria-live="polite" className="sr-only">
 					Step {state.step} of 3
 				</div>

@@ -218,6 +218,7 @@ ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts 
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
 ReviewJobRepository#findDueModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each job of the workspace saved a result, and reads its model reference
 ReviewJobRepository#findQueuedModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each due job saved a result, and reads its model reference
+ReviewJobRepository#findReviewSources CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_V, which the guard cannot match once literals are blanked
 ReviewJobRepository#findStartingModels ALL_ROWS NEVER_SERVED the pool scheduler reads whether each job with a starting sandbox saved a result, and reads its model reference
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits only operational reviews through staffLineage or findForStaff
 ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have results about them or that copied their work; ids only

@@ -10,11 +10,11 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { count, refText } from "@/integrations/items/sentence";
+import { count } from "@/integrations/items/sentence";
 import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
+import { connectionName } from "./connection-name";
 
 import { connectionProblemCopy, repairLinkLabel } from "./connection-problem-copy";
 import {
@@ -120,13 +120,7 @@ function ConnectionRow({ entry, status: reading, statusState, link }: WorkspaceC
 		<li>
 			<Item render={link} size="sm">
 				<ItemContent>
-					<ItemTitle>
-						{/* The mark of the reference says "Tool". The row starts with the name of the connection. */}
-						<span className="sr-only">{refText(entry.reference, "placed")}</span>
-						<span aria-hidden>
-							<ItemReference to={entry.reference} level="placed" interactive={false} />
-						</span>
-					</ItemTitle>
+					<ItemTitle>{connectionName(entry.reference)}</ItemTitle>
 					<ItemDescription>
 						<ConnectionState entry={entry} status={status} statusState={statusState} />
 					</ItemDescription>

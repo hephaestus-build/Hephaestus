@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import java.time.Instant;

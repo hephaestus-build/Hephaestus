@@ -7,6 +7,7 @@ import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-prov
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
+import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
 import {
 	OutlineConnectCard,
@@ -22,7 +23,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference } from "@/integrations/items/ItemReference";
 
 export function OutlineConnection({
 	workspaceSlug: slug,
@@ -59,13 +59,9 @@ export function OutlineConnection({
 			<LevelHeader
 				{...header}
 				current={name}
-				title={
-					outline.entry?.connectionId !== undefined && (
-						<ItemReference to={outline.entry.reference} level="placed" interactive={false} />
-					)
-				}
+				title={outline.entry?.connectionId !== undefined && connectionName(outline.entry.reference)}
 			/>
-			<DrawerBody className="flex flex-col gap-6">
+			<DrawerBody className="space-y-6">
 				{outline.isLoading && <Skeleton className="h-48 w-full" />}
 
 				{outline.connectionsError && (

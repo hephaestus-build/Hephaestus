@@ -1,5 +1,6 @@
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
+import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
@@ -13,7 +14,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference } from "@/integrations/items/ItemReference";
 
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
@@ -42,13 +42,9 @@ export function SlackConnection({
 			<LevelHeader
 				{...header}
 				current={name}
-				title={
-					slack.entry?.connectionId !== undefined && (
-						<ItemReference to={slack.entry.reference} level="placed" interactive={false} />
-					)
-				}
+				title={slack.entry?.connectionId !== undefined && connectionName(slack.entry.reference)}
 			/>
-			<DrawerBody className="flex flex-col gap-6">
+			<DrawerBody className="space-y-6">
 				{slack.isLoading && <Skeleton className="h-48 w-full" />}
 
 				{slack.loadFailure !== undefined && (

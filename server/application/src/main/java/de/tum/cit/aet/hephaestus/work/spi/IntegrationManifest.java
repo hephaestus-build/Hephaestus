@@ -40,6 +40,11 @@ public interface IntegrationManifest {
         return List.of();
     }
 
+    /** The key of a type of work: the tool and its own name of the kind. It stands in addresses and never changes. */
+    default String workType(ItemKind kind) {
+        return kind().path() + kind.value().substring(kind.value().indexOf('.'));
+    }
+
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
         return descriptor.words().name();
     }

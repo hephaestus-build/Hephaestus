@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -73,7 +75,7 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String revision = sent.versionId().toString();
 
         var list = http.get()
-                .uri(ITEMS + "?tool=FIGMA")
+                .uri(ITEMS + "?type=figma.board")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -100,7 +102,7 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.item.id")
                 .isEqualTo(id);
         http.get()
-                .uri(ITEMS + "?tool=FIGMA")
+                .uri(ITEMS + "?type=figma.board")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + theirs))
                 .exchange()
                 .expectStatus()
@@ -117,6 +119,26 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
+
+        var day = sent.capturedAt().atZone(ZoneOffset.UTC).toLocalDate();
+        for (var account : List.of(mine, theirs)) {
+            var counted = http.get()
+                    .uri(ITEMS.replace("/items", "/counts") + "?of=activity&by=type,person&from=" + day + "&to="
+                            + day.plusDays(1))
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(JsonNode.class)
+                    .returnResult();
+            var groups = Objects.requireNonNull(counted.getResponseBody()).path("groups");
+            assertThat(groups.size()).isEqualTo(account == mine ? 1 : 0);
+            if (account == mine) {
+                assertThat(groups.path(0).at("/by/type").asString()).isEqualTo("figma.board");
+                assertThat(groups.path(0).at("/by/person").asString()).isEqualTo("member." + mine);
+                assertThat(groups.path(0).at("/latest/0/id").asString()).isEqualTo(id);
+            }
+        }
 
         var review = new SourceOperations.Access(ws, mine, "review", "board-review", 1, "BOARD");
         var other = new SourceOperations.Access(ws, theirs, "review", "board-review", 1, "BOARD");

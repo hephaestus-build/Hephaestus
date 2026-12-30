@@ -186,7 +186,7 @@ export function AddRepositoryConnection({
 	return (
 		<>
 			{levelHeader}
-			<DrawerBody className="flex flex-col gap-4">
+			<DrawerBody className="space-y-4">
 				<h3 id={headingId} tabIndex={-1} className="sr-only">
 					{title}
 				</h3>

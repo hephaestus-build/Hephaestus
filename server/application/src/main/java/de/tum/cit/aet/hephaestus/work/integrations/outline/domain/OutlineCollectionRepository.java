@@ -32,6 +32,17 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     /** One connection's registered collections — the unified sync-observability resource rows. */
     List<OutlineCollection> findByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
+    /** Whether the list of readers of a registered collection is too old, so that nobody can open its documents now. */
+    @Query("""
+            SELECT count(c) > 0 FROM OutlineCollection c
+            WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId AND c.state = MirrorState.ENABLED
+              AND (c.readers.readersSyncedAt IS NULL OR c.readers.readersSyncedAt <= :since)
+            """)
+    boolean hasStaleReaders(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("since") Instant since);
+
     /** A change of access holds the connection first, then the registrations in the same order as erasure. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<OutlineCollection> findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(Long workspaceId, Long connectionId);
