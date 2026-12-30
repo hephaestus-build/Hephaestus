@@ -65,10 +65,6 @@ const meta = preview.meta({
 	},
 });
 
-const slot = (text: string) => (
-	<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{text}</p>
-);
-
 /**
  * The whole workspace: one card per connected tool with that tool's own counts, and every chart
  * behind "Show all charts", each under the name of its tool.
@@ -106,15 +102,17 @@ export const Workspace = meta.story({
 	},
 });
 
-/** "Show all charts" opens the places, the time to merge, the calendar, the code reviews, the new contributors and the trends of the page. */
+/**
+ * "Show all charts" opens the places, the time to merge, the calendar, the code reviews and the new
+ * contributors. The trends are a part of the page: `WorkspaceActivityPage` → `AllCharts` shows them.
+ */
 export const AllCharts = meta.story({
-	args: { trends: slot("Trends of the page") },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("heading", { name: "Time to merge" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("heading", { name: "Time to merge" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Code reviews" })).toBeVisible();
-		await expect(canvas.getByText("Trends of the page")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /New contributors/u })).toBeVisible();
 	},
 });
 
@@ -239,11 +237,19 @@ export const SlackAndOutlineOnly = meta.story({
 	},
 });
 
+/** On a phone the page has no sideways scroll, and a head of "Activity" breaks only between its words. */
 export const WorkspacePhone = meta.story({
 	args: { charts: { open: true, onOpenChange: fn() } },
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
+		const head = within(canvas.getByRole("table", { name: "Activity" })).getByRole("columnheader", {
+			name: /^Previous/u,
+		});
+		const text = document.createRange();
+		text.selectNodeContents(head);
+		const lines = new Set([...text.getClientRects()].map(({ top }) => Math.round(top)));
+		await expect(lines.size).toBeLessThanOrEqual(head.textContent.split(" ").length);
 	},
 });
 
