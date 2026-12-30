@@ -114,7 +114,7 @@ export const Reflow = meta.story({
 export const CodeOnly = meta.story({
 	args: { codeOnly: true },
 	play: async ({ args, userEvent }) => {
-		const panel = await screen.findByRole("dialog", { name: "Copy as text" });
+		const panel = await screen.findByRole("dialog", { name: "Copy code activity" });
 		await expect(panel).toHaveAccessibleDescription(/only activity from source control/u);
 		await userEvent.click(within(panel).getByRole("button", { name: /^Copy \d+ items/u }));
 		await expect(args.onCopy).toHaveBeenCalledWith(complete);
