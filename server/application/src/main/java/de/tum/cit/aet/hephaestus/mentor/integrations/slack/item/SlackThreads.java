@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRow
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRows.Match;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRows.Row;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackInsightsDTO.SlackChannelSummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackThreadDTO.SlackFileDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackThreadDTO.SlackMessageDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackThreadDTO.SlackMessageExtrasDTO;
@@ -24,11 +25,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Opening;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -52,6 +56,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.util.UriUtils;
 
 /** The threads of the workspace's Slack channels, as far as {@link ChannelReaders} opens them to one reader. */
 @Service
@@ -113,6 +118,38 @@ public class SlackThreads {
                             "Give " + key + (SEVERAL.contains(key) ? " a value." : " one value."));
             });
         }
+
+        Filter in(String channelId) {
+            return new Filter(List.of(channelId), person, from, to, answered, q);
+        }
+
+        Filter in(LocalDate first, LocalDate end) {
+            return new Filter(channel, person, first, end, answered, q);
+        }
+
+        Filter unanswered() {
+            return new Filter(channel, person, from, to, false, q);
+        }
+
+        /** The same question as text for the list, with sorted keys and values. */
+        String query() {
+            var parts = new ArrayList<String>();
+            if (answered != null) parts.add("answered=" + answered);
+            several(parts, "channel", channel);
+            if (from != null) parts.add("from=" + from);
+            several(parts, "person", person);
+            if (q != null) parts.add("q=" + UriUtils.encode(q, StandardCharsets.UTF_8));
+            if (to != null) parts.add("to=" + to);
+            return String.join("&", parts);
+        }
+
+        private static void several(List<String> parts, String key, @Nullable List<String> values) {
+            if (values != null)
+                values.stream()
+                        .distinct()
+                        .sorted()
+                        .forEach(value -> parts.add(key + "=" + UriUtils.encode(value, StandardCharsets.UTF_8)));
+        }
     }
 
     /** One thread that the reader's proof covered when it was selected. */
@@ -138,20 +175,9 @@ public class SlackThreads {
         var match = match(workspaceId, accountId, filter);
         // One question to Slack for the whole page. A channel that it does not open never reaches a query.
         var open = readers.open(workspaceId, accountId);
-        var chosen = readable.of(workspaceId, accountId, open).stream()
-                .map(SlackChannels.OpenChannel::channel)
-                .collect(Collectors.toCollection(ArrayList::new));
-        if (filter.channel() != null) {
-            for (var id : filter.channel())
-                if (chosen.stream()
-                        .noneMatch(channel -> channel.getId().toString().equals(id)))
-                    throw new EntityNotFoundException("Channel", id);
-            chosen.removeIf(
-                    channel -> !filter.channel().contains(channel.getId().toString()));
-        }
+        var chosen = chosen(workspaceId, accountId, filter, open);
         if (match == null || chosen.isEmpty()) return CursorPageDTO.empty();
-        String end =
-                SlackTs.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS));
+        String end = end();
         var start = after == null ? new Cursor(end, 0) : new Cursor(SlackTs.ofInstant(after.at()), after.id());
         var found = new ArrayList<Found>();
         chosen.stream()
@@ -167,10 +193,108 @@ public class SlackThreads {
         var page = found.subList(0, Math.min(size, found.size()));
         var last = page.isEmpty() ? null : page.getLast().row();
         return new CursorPageDTO<>(
-                rows(accountId, page, end, open),
+                shown(accountId, page, end, open).stream()
+                        .map(SlackThreads::row)
+                        .toList(),
                 last == null || found.size() <= size
                         ? null
                         : new TimeIdCursor(time(last.getLatest()), last.getItemId()).encode());
+    }
+
+    /**
+     * The numbers of the threads that {@link #list} gives for the same filter, also by channel. With a first and a last
+     * day, each number of threads has the one of the period of equal length before.
+     */
+    @Transactional(propagation = Propagation.NEVER)
+    public SlackInsightsDTO insights(long workspaceId, long accountId, Filter filter) {
+        var match = match(workspaceId, accountId, filter);
+        // One question to Slack for all numbers. A channel that it does not open never reaches a query.
+        var open = readers.open(workspaceId, accountId);
+        var chosen = chosen(workspaceId, accountId, filter, open);
+        String end = end();
+        var now = all(workspaceId, accountId, chosen, match, end, open);
+        var from = filter.from();
+        var to = filter.to();
+        Filter earlier = null;
+        List<Shown> before = List.of();
+        if (match != null && from != null && to != null) {
+            var first = from.minusDays(ChronoUnit.DAYS.between(from, to));
+            earlier = filter.in(first.isBefore(LocalDate.EPOCH) ? LocalDate.EPOCH : first, from);
+            before = all(
+                    workspaceId,
+                    accountId,
+                    chosen,
+                    new Match(
+                            stamp(earlier.from(), LocalDate.EPOCH),
+                            stamp(from, LAST_DAY),
+                            match.people(),
+                            match.words(),
+                            match.answered()),
+                    end,
+                    open);
+        }
+        var asked = earlier;
+        var earlierByChannel = before.stream()
+                .collect(Collectors.groupingBy(shown -> shown.thread().channel()));
+        var channels =
+                now.stream()
+                        .collect(Collectors.groupingBy(shown -> shown.thread().channel()))
+                        .entrySet()
+                        .stream()
+                        .sorted(Map.Entry.comparingByKey(Comparator.comparing(
+                                        (SlackMonitoredChannel channel) -> Objects.requireNonNullElse(
+                                                channel.getChannelName(), channel.getSlackChannelId()),
+                                        String.CASE_INSENSITIVE_ORDER)
+                                .thenComparing(SlackMonitoredChannel::getId)))
+                        .map(entry -> {
+                            String id = entry.getKey().getId().toString();
+                            var inside = entry.getValue();
+                            var earlierInside = earlierByChannel.getOrDefault(entry.getKey(), List.of());
+                            return new SlackChannelSummaryDTO(
+                                    id,
+                                    count(inside, earlierInside, filter.in(id), asked == null ? null : asked.in(id)),
+                                    unanswered(
+                                            inside, earlierInside, filter.in(id), asked == null ? null : asked.in(id)),
+                                    messages(inside),
+                                    inside.stream()
+                                            .map(shown ->
+                                                    time(shown.thread().row().getLatest()))
+                                            .max(Comparator.naturalOrder())
+                                            .orElseThrow());
+                        })
+                        .toList();
+        return new SlackInsightsDTO(
+                count(now, before, filter, asked),
+                unanswered(now, before, filter, asked),
+                messages(now),
+                clock.instant(),
+                open.unanswered().isEmpty(),
+                channels);
+    }
+
+    private static WorkCountDTO count(List<Shown> now, List<Shown> before, Filter filter, @Nullable Filter earlier) {
+        return new WorkCountDTO(
+                now.size(),
+                filter.query(),
+                earlier == null ? null : new WorkCountBeforeDTO(before.size(), earlier.query()));
+    }
+
+    /** Null if the filter asks for threads with a reply. A thread of which this is not known is not counted. */
+    private static @Nullable WorkCountDTO unanswered(
+            List<Shown> now, List<Shown> before, Filter filter, @Nullable Filter earlier) {
+        if (Boolean.TRUE.equals(filter.answered())) return null;
+        return count(
+                now.stream().filter(Shown::unanswered).toList(),
+                before.stream().filter(Shown::unanswered).toList(),
+                filter.unanswered(),
+                earlier == null ? null : earlier.unanswered());
+    }
+
+    private static int messages(List<Shown> threads) {
+        return threads.stream()
+                .flatMap(shown -> shown.wrote().stream())
+                .mapToInt(Author::getMessages)
+                .sum();
     }
 
     /** The newest messages of an opened thread, or those before a {@link #position}. */
@@ -196,6 +320,58 @@ public class SlackThreads {
         if (!cursor.matches("[0-9]{10}[.][0-9]{6}"))
             throw new InvalidInputException("The cursor is not valid. Reload the thread and try again.");
         return cursor;
+    }
+
+    /** The channels of the filter among those that the reader can read. A channel that is not one of them is not found. */
+    private List<SlackMonitoredChannel> chosen(
+            long workspaceId, long accountId, Filter filter, ChannelReaders.Open open) {
+        var chosen = readable.of(workspaceId, accountId, open).stream()
+                .map(SlackChannels.OpenChannel::channel)
+                .collect(Collectors.toCollection(ArrayList::new));
+        var asked = filter.channel();
+        if (asked != null) {
+            for (var id : asked)
+                if (chosen.stream()
+                        .noneMatch(channel -> channel.getId().toString().equals(id)))
+                    throw new EntityNotFoundException("Channel", id);
+            chosen.removeIf(channel -> !asked.contains(channel.getId().toString()));
+        }
+        return chosen;
+    }
+
+    /** The Slack time after now. */
+    private String end() {
+        return SlackTs.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS));
+    }
+
+    /** Every thread that the list would give, page after page. */
+    private List<Shown> all(
+            long workspaceId,
+            long accountId,
+            List<SlackMonitoredChannel> chosen,
+            @Nullable Match match,
+            String end,
+            ChannelReaders.Open open) {
+        if (match == null || chosen.isEmpty()) return List.of();
+        var found = new ArrayList<Found>();
+        chosen.stream()
+                .collect(Collectors.groupingBy(channel -> Objects.requireNonNull(channel.getConnectionId())))
+                .forEach((connection, inside) -> teams.findUse(workspaceId, connection)
+                        .allowed()
+                        .filter(team -> !team.teamId().isBlank())
+                        .ifPresent(team -> found.addAll(find(
+                                team,
+                                window(accountId, inside, end),
+                                match,
+                                inside,
+                                new Cursor(end, 0),
+                                Integer.MAX_VALUE,
+                                open))));
+        var shown = new ArrayList<Shown>();
+        for (int first = 0; first < found.size(); first += SlackThreadRows.BATCH)
+            shown.addAll(shown(
+                    accountId, found.subList(first, Math.min(first + SlackThreadRows.BATCH, found.size())), end, open));
+        return shown;
     }
 
     /** Null if nothing can match, because none of the people is a member. Only a member can link a Slack account. */
@@ -286,7 +462,14 @@ public class SlackThreads {
         }
     }
 
-    private List<SlackThreadRowDTO> rows(long accountId, List<Found> page, String end, ChannelReaders.Open open) {
+    /** A thread that passed the last check, with the people who wrote what the reader can read of it. */
+    private record Shown(Found thread, List<Author> wrote, Visible reference) {
+        boolean unanswered() {
+            return Boolean.FALSE.equals(thread.row().getAnswered());
+        }
+    }
+
+    private List<Shown> shown(long accountId, List<Found> page, String end, ChannelReaders.Open open) {
         if (page.isEmpty()) return List.of();
         long workspaceId = page.getFirst().team().workspaceId();
         var authors = new HashMap<Long, List<Author>>();
@@ -318,13 +501,16 @@ public class SlackThreads {
                     var wrote = authors.getOrDefault(thread.row().getItemId(), List.of());
                     var preview = shown.get(thread.row().getItemId());
                     return !wrote.isEmpty() && preview != null && preview.reference() instanceof Visible visible
-                            ? Stream.of(row(thread, wrote, visible))
-                            : Stream.empty();
+                            ? Stream.of(new Shown(thread, wrote, visible))
+                            : Stream.<Shown>empty();
                 })
                 .toList();
     }
 
-    private static SlackThreadRowDTO row(Found thread, List<Author> wrote, Visible reference) {
+    private static SlackThreadRowDTO row(Shown shown) {
+        var thread = shown.thread();
+        var wrote = shown.wrote();
+        var reference = shown.reference();
         var origin = reference.origin();
         String root = thread.row().getRoot();
         var opening =

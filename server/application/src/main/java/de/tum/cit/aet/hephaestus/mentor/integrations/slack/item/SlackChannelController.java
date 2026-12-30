@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackChannelDTO.SlackChannelMembersDTO;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackChannelDTO.SlackMembershipsDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -18,15 +19,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @TeamOnly
 @WorkspaceScopedController
-@RequestMapping("/work/slack/channels")
+@RequestMapping("/work/slack")
 @RequiredArgsConstructor
 public class SlackChannelController {
     private final Optional<SlackChannels> channels;
 
-    @GetMapping
+    @GetMapping("/channels")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
@@ -39,7 +41,7 @@ public class SlackChannelController {
                         .orElseGet(List::of));
     }
 
-    @GetMapping("/{channelId}/members")
+    @GetMapping("/channels/{channelId}/members")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
@@ -51,5 +53,21 @@ public class SlackChannelController {
                 .cacheControl(CacheControl.noStore())
                 .body(channels.map(all -> all.members(workspace.id(), CurrentAccount.requireId(), channelId))
                         .orElseThrow(() -> new EntityNotFoundException("Channel", channelId)));
+    }
+
+    @GetMapping("/memberships")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(
+            operationId = "listSlackMemberships",
+            summary = "List where people are on Slack, one entry for each of their accounts",
+            description = "Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who"
+                    + " linked no Slack account, has no entry.")
+    public ResponseEntity<List<SlackMembershipsDTO>> listSlackMemberships(
+            WorkspaceContext workspace, @RequestParam List<String> person) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(channels.map(all -> all.memberships(workspace.id(), CurrentAccount.requireId(), person))
+                        .orElseGet(List::of));
     }
 }
