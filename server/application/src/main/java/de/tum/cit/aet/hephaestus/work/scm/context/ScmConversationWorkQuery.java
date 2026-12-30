@@ -21,12 +21,13 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Account identity translation stays on the connected SCM instance. */
 @Component
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ScmConversationWorkQuery implements ConversationWorkQuery {
     private final GitProviderRegistry providers;
     private final RepositorySources repositorySources;

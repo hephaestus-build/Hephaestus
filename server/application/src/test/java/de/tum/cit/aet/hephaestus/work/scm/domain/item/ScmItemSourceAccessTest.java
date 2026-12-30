@@ -45,8 +45,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 class ScmItemSourceAccessTest extends BaseUnitTest {
     private static final WorkspaceConnectionRef GRANT = new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 41);
-    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
-    private static final ItemRef FILE = new ItemRef(1, 4, ScmItemEvents.FILE, null, ROOT.itemId(), "src/a.ts");
+    private static final ItemRef ROOT = new ItemRef(
+            1,
+            2,
+            ScmItemEvents.REPOSITORY,
+            3L,
+            null,
+            null,
+            GRANT.connectionId(),
+            GRANT.kind().name());
+    private static final ItemRef FILE = new ItemRef(
+            1,
+            4,
+            ScmItemEvents.FILE,
+            null,
+            ROOT.itemId(),
+            "src/a.ts",
+            GRANT.connectionId(),
+            GRANT.kind().name());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
 
     @Test
@@ -77,6 +93,14 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAFileWhenTheGrantNamesAnotherTool() {
+        var fixture = fixture();
+        when(fixture.access().authorize(eq(1L), eq(41L), same(fixture.repository()), any()))
+                .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 41L));
+        assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
+    }
+
+    @Test
     void shouldRejectARepositoryWhoseCurrentConnectionOrMonitorIdentityChanged() {
         var fixture = fixture();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Changed origin"))
@@ -88,7 +112,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRefuseWorkWhileItsSourceNamesARemovedPerson() {
         var fixture = fixture();
-        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
         when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
@@ -102,7 +126,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRecheckEveryCurrentSubjectWithoutCreatingAccountsOrCopyReceipts() {
         var fixture = fixture();
-        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
         when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
@@ -186,8 +210,16 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
         var fixture = fixture();
-        var pullRequestRef = new ItemRef(1, 10, ScmItemEvents.PULL_REQUEST, 11L, ROOT.itemId(), null);
-        var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, 13L, pullRequestRef.itemId(), null);
+        var pullRequestRef = pull(10, 11L);
+        var reviewRef = new ItemRef(
+                1,
+                12,
+                ScmItemEvents.PULL_REQUEST_REVIEW,
+                13L,
+                pullRequestRef.itemId(),
+                null,
+                GRANT.connectionId(),
+                GRANT.kind().name());
         fixture.store(pullRequestRef);
         fixture.store(reviewRef);
         var pullRequest = new PullRequest();
@@ -226,9 +258,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldWithholdOnlyTheChangeWhenSomeoneWhoWroteItChoseNoAi() {
         var fixture = fixture();
-        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
-        var alsoTheirs = new ItemRef(1, 7, ScmItemEvents.PULL_REQUEST, 8L, ROOT.itemId(), null);
-        var ofOthers = new ItemRef(1, 9, ScmItemEvents.PULL_REQUEST, 10L, ROOT.itemId(), null);
+        var theirs = pull(5, 6L);
+        var alsoTheirs = pull(7, 8L);
+        var ofOthers = pull(9, 10L);
         var coAuthor = new PersonIdentity(7, "coauthor", null);
         var other = new PersonIdentity(7, "other", null);
         when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L, 8L, 10L)))
@@ -258,7 +290,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
         var fixture = fixture();
-        var theirs = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var theirs = pull(5, 6L);
         var author = new PersonIdentity(7, "author", null);
         when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
                 .thenReturn(Map.of(6L, List.of(author)));
@@ -292,7 +324,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {
-        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var ref = pull(5, 6L);
         fixture.store(ref);
         var pull = stored(ROOT.sourceId(), false);
         when(fixture.queries().work(ScmItemEvents.PULL_REQUEST.value(), 6L)).thenReturn(Optional.of(pull));
@@ -314,7 +346,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRefuseWorkThatIsDeletedOfAnotherTypeOrInAnotherRepository() {
         var fixture = fixture();
-        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        var ref = pull(5, 6L);
         fixture.store(ref);
         var deleted = stored(ROOT.sourceId(), true);
         var elsewhere = stored(4L, false);
@@ -334,6 +366,18 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         lenient().when(facts.getRepositoryId()).thenReturn(repositoryId);
         lenient().when(facts.getDeleted()).thenReturn(deleted);
         return facts;
+    }
+
+    private static ItemRef pull(long itemId, long sourceId) {
+        return new ItemRef(
+                1L,
+                itemId,
+                ScmItemEvents.PULL_REQUEST,
+                sourceId,
+                ROOT.itemId(),
+                null,
+                GRANT.connectionId(),
+                GRANT.kind().name());
     }
 
     private Fixture fixture() {

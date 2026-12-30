@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -54,7 +55,7 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
         ScmContextJson.nameItems(request.sources(), payload, "sourceId", OUTPUT_KEY);

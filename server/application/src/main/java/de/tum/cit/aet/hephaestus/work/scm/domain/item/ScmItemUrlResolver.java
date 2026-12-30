@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -21,7 +22,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
     private final ScmItemQueryRepository items;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<ItemRef> resolve(long workspaceId, String url) {
         var page = ReviewedWorkUrls.page(url);
         if (page.isEmpty()) return Optional.empty();

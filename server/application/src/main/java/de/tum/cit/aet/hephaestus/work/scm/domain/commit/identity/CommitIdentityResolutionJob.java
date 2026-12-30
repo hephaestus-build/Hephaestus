@@ -217,7 +217,14 @@ public class CommitIdentityResolutionJob {
     /** Deferred emails need a turn only after a new scope or a rotated credential can read them. */
     private boolean everyScopePaused(List<Scope> monitoring) {
         var scopeIds = monitoring.stream().map(Scope::connectionId).collect(Collectors.toSet());
-        return scopeIds.isEmpty() || pauses.countPausedScopes(scopeIds) == scopeIds.size();
+        return scopeIds.isEmpty()
+                || pauses.countPausedScopes(
+                                monitoring.stream()
+                                        .map(Scope::workspaceId)
+                                        .distinct()
+                                        .toList(),
+                                scopeIds)
+                        == scopeIds.size();
     }
 
     private Turn resolve(

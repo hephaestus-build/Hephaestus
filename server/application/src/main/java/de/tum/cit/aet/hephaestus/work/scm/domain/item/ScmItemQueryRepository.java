@@ -122,13 +122,16 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         LEFT JOIN pull_request_review review ON idx.kind=:#{#kinds.review()} AND review.id=idx.source_id
         LEFT JOIN issue work ON work.id=CASE WHEN idx.kind=:#{#kinds.review()} THEN review.pull_request_id
           WHEN idx.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN idx.source_id END
-        JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
-          WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
+        JOIN item root ON root.workspace_id=idx.workspace_id AND root.kind=:#{#kinds.repository()}
+          AND root.parent_id IS NULL AND root.connection_id=idx.connection_id AND root.source_tool=idx.source_tool
+          AND root.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.id
+              WHEN :#{#kinds.review()} THEN holder.parent_id ELSE idx.parent_id END
+        JOIN repository ON repository.id=root.source_id
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
         JOIN workspace_source_provider source ON source.workspace_id=idx.workspace_id
             AND source.connection_id=idx.connection_id AND source.provider_id=repository.provider_id
         WHERE provider.type IN (:providers) AND provider.type=idx.source_tool
-          AND (work.id IS NULL OR work.provider_id=repository.provider_id)
+          AND (work.id IS NULL OR (work.provider_id=repository.provider_id AND work.repository_id=repository.id))
           AND (review.id IS NULL OR review.provider_id=repository.provider_id)
           AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')

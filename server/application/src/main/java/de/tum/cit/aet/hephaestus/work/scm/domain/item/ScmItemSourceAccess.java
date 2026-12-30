@@ -277,9 +277,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         return facts.repository(Objects.requireNonNull(source.item().sourceId()))
                 .map(row -> {
                     // Monitoring or the connection can change between checks in the same batch.
+                    var item = source.item();
                     var grant = access.authorize(
-                            source.item().workspaceId(), facts.connectionId(source.item()), row, facts.provider(row));
-                    if (grant.connectionId() != facts.connectionId(source.item())) throw ScmItemAccess.invisible();
+                            item.workspaceId(), ScmItemAccess.connectionId(item), row, facts.provider(row));
+                    ScmItemAccess.requireOrigin(item, grant);
                     return new ItemReadRule.Repository(source, true);
                 });
     }
@@ -312,8 +313,6 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     private abstract static class Facts {
         abstract void require(ItemRef item);
 
-        abstract long connectionId(ItemRef item);
-
         abstract ItemRef parent(ItemRef item, ItemKind kind);
 
         abstract boolean sourceSuppressed(long workspaceId, ItemKind kind, long source);
@@ -335,20 +334,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     /** Each lookup as its own query: the check of one item. */
     private final class Direct extends Facts {
-        private final Map<Long, ItemIndexService.IndexedItem> stored = new HashMap<>();
-
         @Override
         public void require(ItemRef item) {
-            var row = index.find(item.workspaceId(), item.itemId()).orElseThrow(ScmItemAccess::invisible);
-            items.require(item, id -> Optional.of(row));
-            stored.put(item.itemId(), row);
-        }
-
-        @Override
-        public long connectionId(ItemRef item) {
-            return Optional.ofNullable(stored.get(item.itemId()))
-                    .map(ItemIndexService.IndexedItem::connectionId)
-                    .orElseThrow(ScmItemAccess::invisible);
+            items.require(item);
         }
 
         @Override
@@ -452,13 +440,6 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         private Optional<ItemIndexService.IndexedItem> stored(long itemId) {
             return Optional.ofNullable(stored.get(itemId));
-        }
-
-        @Override
-        public long connectionId(ItemRef item) {
-            return stored(item.itemId())
-                    .map(ItemIndexService.IndexedItem::connectionId)
-                    .orElseThrow(ScmItemAccess::invisible);
         }
 
         @Override

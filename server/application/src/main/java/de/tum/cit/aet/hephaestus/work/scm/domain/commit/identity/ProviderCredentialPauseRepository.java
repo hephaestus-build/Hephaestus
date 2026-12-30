@@ -28,10 +28,12 @@ public interface ProviderCredentialPauseRepository extends JpaRepository<Provide
     /** How many of these scopes have a current credential under a pause. A rotated credential has none. */
     @Query(value = """
         SELECT count(DISTINCT connection_id) FROM provider_credential_pause
-        WHERE connection_id IN (:connectionIds) AND paused_until > clock_timestamp()
+        WHERE workspace_id IN (:workspaceIds) AND connection_id IN (:connectionIds) AND paused_until > clock_timestamp()
           AND public.scm_credential_is_active(connection_id, credentials_generation)
         """, nativeQuery = true)
-    long countPausedScopes(@Param("connectionIds") Collection<Long> connectionIds);
+    long countPausedScopes(
+            @Param("workspaceIds") Collection<Long> workspaceIds,
+            @Param("connectionIds") Collection<Long> connectionIds);
 
     /** A late response can extend its own pause. It cannot replace the pause of a newer credential. */
     @Modifying

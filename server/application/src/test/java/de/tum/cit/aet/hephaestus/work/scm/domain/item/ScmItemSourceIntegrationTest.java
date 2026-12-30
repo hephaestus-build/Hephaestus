@@ -25,9 +25,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -134,6 +136,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -446,6 +449,45 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return writer.importRoot(
                 new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository, null, null),
                 WorkspaceTestFixtures.sourceId(workspace));
+    }
+
+    @Test
+    void shouldKeepTheSameRepositoryOnTwoGitLabAccountsSeparateWhenOneLosesAccess() {
+        var fixture = fixture(IdentityProviderType.GITLAB, "/nested/source");
+        var workspace = fixture.workspace();
+        long workspaceId = workspace.getId();
+        var repository = fixture.repository();
+        long first = WorkspaceTestFixtures.sourceId(workspaceId);
+        var nested = new Connection(
+                workspaceId,
+                IntegrationKind.GITLAB,
+                new GitLabConfig(fixture.provider().getServerUrl(), 43L, null));
+        ConnectionFixtures.confirmRoot(
+                nested, new Connection.Root(43L, AccountType.ORG, workspace.getAccountLogin() + "/nested", null));
+        ConnectionFixtures.reachState(nested, ConnectionState.ACTIVE);
+        long second = connections.saveAndFlush(nested).getId();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, second, repository.getNameWithOwner(), repository.getNativeId()));
+        var registration = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null, null);
+        var parentImport = writer.importRoot(registration, first);
+        var nestedImport = writer.importRoot(registration, second);
+        var imports = List.of(parentImport, nestedImport);
+        confirmPublic(workspaceId);
+
+        var names = references.references(workspaceId, 73L, imports);
+        assertThat(names).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
+        for (var item : imports) {
+            var name = (ProviderReference.Visible) Objects.requireNonNull(names.get(item.itemId()));
+            assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(item.connectionId()));
+        }
+        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
+        assertThat(sources.labels(workspaceId, imports)).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
+
+        jdbc.update(
+                "UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?",
+                workspaceId,
+                first);
+        assertThat(references.references(workspaceId, 73L, imports)).containsOnlyKeys(nestedImport.itemId());
     }
 
     @Test
@@ -772,6 +814,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 review.getId(),
                 wrongPullParent.itemId(),
                 null));
+        assertThat(sources.labels(
+                        otherRoot.workspaceId(), List.of(wrongIssueParent, wrongPullParent, wrongReviewAncestor)))
+                .isEmpty();
         for (var misparented : List.of(wrongIssueParent, wrongPullParent, wrongReviewAncestor)) {
             assertThatThrownBy(() -> sources.pin(misparented, null))
                     .isInstanceOfSatisfying(
@@ -3619,6 +3664,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Fixture fixture(IdentityProviderType type) {
+        return fixture(type, "/source");
+    }
+
+    private Fixture fixture(IdentityProviderType type, String repositoryPath) {
         String slug = "scm-source-" + UUID.randomUUID();
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
         var provider = providers
@@ -3640,8 +3689,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("source");
-        repository.setNameWithOwner(slug + "/source");
-        repository.setHtmlUrl(url + "/" + slug + "/source");
+        repository.setNameWithOwner(slug + repositoryPath);
+        repository.setHtmlUrl(url + "/" + slug + repositoryPath);
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setPushedAt(Instant.now());

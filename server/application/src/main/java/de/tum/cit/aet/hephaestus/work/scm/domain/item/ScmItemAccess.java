@@ -150,9 +150,7 @@ public class ScmItemAccess {
             String title,
             @Nullable String container,
             @Nullable String url) {
-        if (item.workspaceId() != integration.workspaceId()
-                || connectionId(item) != integration.connectionId()
-                || !integration.kind().name().equals(item.sourceTool())) throw invisible();
+        requireOrigin(item, integration);
         return label(item.itemId(), integration.kind(), item.kind(), number, title, container, url);
     }
 
@@ -169,6 +167,12 @@ public class ScmItemAccess {
         String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
         String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
         return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
+    }
+
+    static void requireOrigin(ItemRef item, WorkspaceConnectionRef integration) {
+        if (item.workspaceId() != integration.workspaceId()
+                || connectionId(item) != integration.connectionId()
+                || !integration.kind().name().equals(item.sourceTool())) throw invisible();
     }
 
     static long connectionId(ItemRef item) {

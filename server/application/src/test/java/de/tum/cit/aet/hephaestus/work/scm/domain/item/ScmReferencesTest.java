@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
@@ -189,7 +190,9 @@ class ScmReferencesTest extends BaseUnitTest {
                 .thenReturn(Map.of(9L, Set.of(51L)));
         var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 9L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
-        var reference = (Visible) source.preview(4L, 1L, List.of(item)).get(41L).reference();
+        var reference = (Visible)
+                Objects.requireNonNull(source.preview(4L, 1L, List.of(item)).get(41L))
+                        .reference();
         assertThat(reference.origin().sourceKey()).isEqualTo("9");
         var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 8L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(stale))).isEmpty();
