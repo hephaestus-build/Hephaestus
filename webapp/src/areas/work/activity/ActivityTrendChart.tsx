@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { Bar, BarChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import {
@@ -106,6 +106,7 @@ export function TrendPlot({
 	stale,
 	term,
 	withHeadline = false,
+	info,
 }: {
 	chart: TrendChart;
 	interval: Interval;
@@ -115,6 +116,7 @@ export function TrendPlot({
 	stale: boolean;
 	term: string;
 	withHeadline?: boolean;
+	info?: ReactNode;
 }) {
 	const nowMs = useNow();
 	const summaryId = useId();
@@ -143,7 +145,7 @@ export function TrendPlot({
 	return (
 		<div aria-busy={stale || undefined} className="space-y-5" data-stale={stale}>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-				<Figure term={term} value={formatNumber(headline)} />
+				<Figure term={term} value={formatNumber(headline)} info={info} />
 				<Figure
 					term={`Average per ${unit}`}
 					value={averagePerBucket(headline, chart.buckets.length)}
@@ -210,12 +212,23 @@ function signed(difference: number): string {
 }
 
 /** One figure: what it is, muted, over its value, strong. */
-function Figure({ term, value, note }: { term: string; value: string; note?: string }) {
+function Figure({
+	term,
+	value,
+	note,
+	info,
+}: {
+	term: string;
+	value: string;
+	note?: string;
+	info?: ReactNode;
+}) {
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<dt className="text-xs text-muted-foreground">{term}</dt>
 			<dd className="text-lg font-semibold text-foreground">
 				{value}
+				{info}
 				{note !== undefined && (
 					<span className="ml-1.5 text-xs font-normal text-muted-foreground">
 						<span className="sr-only"> in </span>
@@ -258,7 +271,8 @@ function KindRow({
 			.filter(({ kind }) => kind === series.kind)
 			.map(({ count }) => ({ start: week.start.getTime(), count })),
 	);
-	const config = { count: { label: def.label, color: def.fill } } satisfies ChartConfig;
+	const fill = def.ink === undefined ? def.fill : "currentColor";
+	const config = { count: { label: def.label, color: fill } } satisfies ChartConfig;
 	const total = series.count;
 	return (
 		<li
@@ -268,7 +282,7 @@ function KindRow({
 			)}
 		>
 			<p className="flex items-center gap-2 self-start pt-1 text-sm">
-				<Icon size={16} className={cn("shrink-0", plot && ACTIVITY_TONES[def.tone])} />
+				<Icon size={16} className={cn("shrink-0", def.ink ?? (plot && ACTIVITY_TONES[def.tone]))} />
 				{def.label}
 				<span className={cn("ml-auto tabular-nums", plot && "font-semibold text-foreground")}>
 					{formatNumber(total)}
@@ -277,7 +291,7 @@ function KindRow({
 			{plot && (
 				<ChartContainer
 					config={config}
-					className={cn("aspect-auto w-full", last ? "h-18" : "h-10")}
+					className={cn("aspect-auto w-full", def.ink, last ? "h-18" : "h-10")}
 					aria-hidden
 				>
 					<BarChart
@@ -320,7 +334,7 @@ function KindRow({
 						/>
 						<Bar
 							dataKey="count"
-							fill={def.fill}
+							fill={fill}
 							radius={BAR_RADIUS}
 							maxBarSize={MAX_BAR_SIZE}
 							isAnimationActive={false}

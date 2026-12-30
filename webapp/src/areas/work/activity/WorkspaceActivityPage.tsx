@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ActivitySourcePeople, ActivityPeople } from "@/api/types.gen";
 
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -143,14 +144,14 @@ export function WorkspaceActivityPage({
 								(groups ? (
 									<ActivityGroups state={groups}>
 										{(group) => (
-											<Trends
+											<WorkspaceTrends
 												people={{ status: "ready", people: group.people, stale: false }}
 												period={period}
 											/>
 										)}
 									</ActivityGroups>
 								) : (
-									<Trends people={people} period={period} />
+									<WorkspaceTrends people={people} period={period} />
 								))}
 							{summary && <NativeTrends state={summary} period={period} />}
 						</ActivityPeriodSection>
@@ -182,17 +183,6 @@ export function WorkspaceActivityPage({
 		</PageLayout>
 	);
 }
-function Trends({ people, period }: Pick<WorkspaceActivityPageProps, "people" | "period">) {
-	const grammar = useActivityGrammar();
-	return (
-		<>
-			<p className="mb-3 max-w-2xl text-sm text-pretty text-muted-foreground">
-				{contributionsNote(requestNoun(grammar))}
-			</p>
-			<WorkspaceTrends people={people} period={period} />
-		</>
-	);
-}
 function Contributors({
 	tool,
 	latest,
@@ -216,7 +206,11 @@ function Contributors({
 				title={
 					<>Activity by person{tool !== undefined && <span className="sr-only"> on {tool}</span>}</>
 				}
-				description={contributionsNote(requestNoun(grammar))}
+				info={
+					<InfoTip label="How contributions are counted" nameContext={tool}>
+						{contributionsNote(requestNoun(grammar))}
+					</InfoTip>
+				}
 			>
 				<ActivityPeopleTable
 					state={people}

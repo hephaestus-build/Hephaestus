@@ -122,7 +122,9 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
 		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
-		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+		await expect(canvas.queryByText(/Contributions total/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /How contributions are counted/u }));
+		await expect(await screen.findByText(/Contributions total/u)).toBeVisible();
 	},
 });
 
