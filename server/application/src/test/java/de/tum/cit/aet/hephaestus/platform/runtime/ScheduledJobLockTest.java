@@ -54,6 +54,7 @@ class ScheduledJobLockTest {
             Map.entry("RuntimePayments#expire", "ROW"),
             Map.entry("ActionBacklogSampler#sample", "LOCAL"),
             Map.entry("UnknownCostSampler#sample", "LOCAL"),
+            Map.entry("ModelCallOutcomes#register", "LOCAL"),
             Map.entry("ProviderEventConsumer#reap", "ROW"),
             Map.entry("StoredGauges#sample", "LOCAL"),
             Map.entry("WalArchiveMonitor#sample", "LOCAL"),
