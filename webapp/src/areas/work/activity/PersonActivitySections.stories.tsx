@@ -140,7 +140,7 @@ export const RepositoriesFailed = meta.story({
 	},
 });
 
-/** The other sources have no items in the range. The export still covers code alone. */
+/** The other tools have no items in the range. */
 export const NoOtherItems = meta.story({
 	args: {
 		workLog: {

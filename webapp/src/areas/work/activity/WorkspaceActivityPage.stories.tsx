@@ -580,7 +580,7 @@ export const Slack = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		await expect(canvas.queryByText(/History since/u)).toBeNull();
-		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("Slack");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		const replies = await canvas.findByRole("button", {

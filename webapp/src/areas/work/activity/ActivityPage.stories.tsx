@@ -16,7 +16,7 @@ import {
 	WORK_LOG,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { atlasReaderId, atlasWeek } from "@/stories/atlas-activity";
+import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
@@ -28,7 +28,7 @@ import { activitySources } from "./activity-source";
 import { ActivityPage } from "./ActivityPage";
 import { ActivityToolFilter } from "./ActivityToolFilter";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
-import { workLogMarkdown } from "./work-log-markdown";
+import { sourceActivityMarkdown } from "./work-log-markdown";
 
 const onRetry = fn();
 const copy: CopyWorkActionProps = {
@@ -341,7 +341,16 @@ export const UnlinkedCodeSource = meta.story({
 	},
 });
 
-/** Maya sees all five sources. The copy includes the five code items. */
+const atlasCopy = sourceActivityMarkdown(
+	{ content: atlasPage },
+	{
+		title: `Activity, ${periodLabel(atlasWeek.period)}`,
+		people: false,
+		timeZone: "UTC",
+	},
+);
+
+/** Maya can copy all five tools in one list. */
 export const AllSources = meta.story({
 	args: {
 		period: atlasWeek.period,
@@ -356,12 +365,7 @@ export const AllSources = meta.story({
 				...copy,
 				state: {
 					status: "ready",
-					copy: workLogMarkdown(atlasWeek.items, {
-						title: `Activity, ${periodLabel(atlasWeek.period)}`,
-						people: false,
-						timeZone: "UTC",
-						coverage: { completeRepositories: 2, totalRepositories: 2 },
-					}),
+					copy: atlasCopy,
 				},
 			},
 		},
@@ -371,12 +375,12 @@ export const AllSources = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		await expect(canvas.getAllByRole("list")).toHaveLength(5);
-		await userEvent.click(canvas.getByRole("button", { name: "Copy code activity" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
 		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
-		const dialog = await screen.findByRole("dialog", { name: "Copy code activity" });
-		await expect(dialog).toHaveTextContent("Copy 5 items");
+		const dialog = await screen.findByRole("dialog", { name: "Copy as text" });
+		await expect(dialog).toHaveTextContent("Copy 8 items");
 		await expect(dialog).toHaveTextContent("Keep routes offline");
-		await expect(dialog).not.toHaveTextContent("Trail planning");
+		await expect(dialog).toHaveTextContent("Trail planning");
 		await userEvent.keyboard("{Escape}");
 		await expect(copy.onOpenChange).toHaveBeenLastCalledWith(false);
 		await expectNoPageOverflow();
@@ -399,7 +403,7 @@ export const WithoutCodeAccount = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: /#field-tests/u })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
 		await expect(canvas.queryByRole("tab", { name: "Open work" })).toBeNull();
 	},

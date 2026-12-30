@@ -10,4 +10,4 @@ Workspace admins can open the review history and request another review from the
 
 Open an observation in its review and share the link. When you return to a previous item in the drawer, it keeps your place.
 
-When your timeline includes threads, documents or boards, **Copy code activity** tells you that the copy includes only GitHub and GitLab activity. You can also copy the full commit hash beside a quoted passage.
+You can copy the full commit hash beside a quoted passage.

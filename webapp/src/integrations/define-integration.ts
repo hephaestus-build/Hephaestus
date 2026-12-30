@@ -62,6 +62,8 @@ export interface LibraryAdapter {
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
+	/** Plain-text copies use these counts without loading the tool’s views. */
+	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;

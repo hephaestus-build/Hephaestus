@@ -18,13 +18,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 
-import { type CopiedList, itemCount } from "./work-log-markdown";
+import { type CopiedList, copyCount } from "./work-log-markdown";
 
 /** `tooLong`: the range holds more than the server lists at once, so nothing is copied. */
 export type WorkCopyState = PanelState<{ copy: CopiedList }> | { status: "tooLong" };
 
 export interface CopyWorkActionProps {
-	codeOnly?: boolean;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	state: WorkCopyState;
@@ -32,17 +31,11 @@ export interface CopyWorkActionProps {
 }
 
 /**
- * A work log's section action: the whole range as text for a standup note or a report. The dialog
+ * A work log's section action: a preview of the text for a standup note or a report. The dialog
  * shows exactly what will be pasted, with its range and what is missing, before anything is copied.
  */
-export function CopyWorkAction({
-	codeOnly = false,
-	open,
-	onOpenChange,
-	state,
-	onCopy,
-}: CopyWorkActionProps) {
-	const title = codeOnly ? "Copy code activity" : "Copy as text";
+export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkActionProps) {
+	const title = "Copy as text";
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogTrigger render={<Button variant="outline" size="sm" />}>
@@ -53,9 +46,7 @@ export function CopyWorkAction({
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>
-						{codeOnly
-							? "You’ll copy only activity from source control for the selected dates."
-							: "Preview the activity you’ll copy for the selected dates."}
+						Preview the activity you’ll copy for the selected dates.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
@@ -64,7 +55,7 @@ export function CopyWorkAction({
 				<DialogFooter>
 					<DialogClose render={<Button variant="outline" />}>Close</DialogClose>
 					{state.status === "ready" && state.copy.count > 0 && (
-						<Button onClick={() => onCopy(state.copy)}>Copy {itemCount(state.copy.count)}</Button>
+						<Button onClick={() => onCopy(state.copy)}>Copy {copyCount(state.copy)}</Button>
 					)}
 				</DialogFooter>
 			</DialogContent>
