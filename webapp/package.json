@@ -30,6 +30,7 @@
 		"generate:api": "vp run --filter api-generator generate:webapp"
 	},
 	"dependencies": {
+		"@codemirror/commands": "6.11.2",
 		"@codemirror/lang-javascript": "6.2.5",
 		"@codemirror/language": "6.13.1",
 		"@codemirror/merge": "6.13.0",
