@@ -37,8 +37,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
@@ -48,8 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
@@ -109,16 +105,10 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private PullRequestRepository pullRequests;
 
     @Autowired
-    private TeamRepository teams;
-
-    @Autowired
     private ScmConversationWorkQuery work;
 
     @Autowired
     private ConversationContextQueryRepository authoredWork;
-
-    @Autowired
-    private WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
 
     @Autowired
     private RepositoryReadAccess access;
@@ -167,9 +157,6 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         monitored = repository(201L, "owner/repo");
         monitor(workspace, monitored);
         repository(202L, "owner/unmonitored");
-        var hidden = repository(203L, "owner/hidden");
-        monitor(workspace, hidden);
-        hide(hidden);
         monitor(other, repository(204L, "other/repo"));
 
         source = Files.createDirectory(temporary.resolve("source"));
@@ -202,22 +189,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         var preparer =
                 new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
         checkouts = new ScmRepositoryCheckouts(
-                git,
-                snapshots,
-                preparer,
-                credentials,
-                pullRequests,
-                teamRepositorySettings,
-                ScmLabelFixtures.manifests());
+                git, snapshots, preparer, credentials, pullRequests, ScmLabelFixtures.manifests());
         loader = new ScmContextLoader(
-                checkouts,
-                preparer,
-                teamRepositorySettings,
-                pullRequests,
-                work,
-                authoredWork,
-                access,
-                ScmLabelFixtures.manifests());
+                checkouts, preparer, pullRequests, work, authoredWork, access, ScmLabelFixtures.manifests());
     }
 
     @AfterEach
@@ -228,7 +202,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveOneAnswerWhenRepositoryIsNotVisibleToTheWorkspace() {
         long workspaceId = workspace.getId();
-        for (String name : List.of("other/repo", "owner/unmonitored", "owner/hidden", "owner/unknown")) {
+        for (String name : List.of("other/repo", "owner/unmonitored", "owner/unknown")) {
             assertThatThrownBy(() -> checkouts.checkout(workspaceId, name, "main", null))
                     .as(name)
                     .isInstanceOfSatisfying(
@@ -256,7 +230,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         for (String path : List.of(
                 "repos/gitlab.checkouts.example/other/repo",
                 "repos/gitlab.checkouts.example/owner/unmonitored",
-                "repos/gitlab.checkouts.example/owner/hidden@main",
+                "repos/gitlab.checkouts.example/owner/unmonitored@main",
                 "repos/gitlab.checkouts.example/owner/unknown",
                 "repos/github.com/owner/repo",
                 "repos/owner/repo")) {
@@ -284,7 +258,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         assertThat(index)
                 .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: !7")
                 .contains("@merge-request/<number>")
-                .doesNotContain("owner/hidden", "other/repo", "owner/unmonitored");
+                .doesNotContain("other/repo", "owner/unmonitored");
 
         Path directory;
         try (var loaded =
@@ -464,21 +438,6 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                         + " WHERE workspace_id=? AND id=?",
                 owner.getId(),
                 monitor.getId());
-    }
-
-    /** A team setting that hides the repository from contributions. */
-    private void hide(Repository repository) {
-        var team = new Team();
-        team.setNativeId(301L);
-        team.setProviderId(Objects.requireNonNull(provider.getId()));
-        team.setOrganizationMissingSince(Instant.now());
-        team.setName("Hidden work");
-        team.setSlug("hidden-work");
-        team.setHtmlUrl(SERVER_URL + "/groups/owner/hidden-work");
-        team.setPrivacy(Team.Privacy.VISIBLE);
-        var settings = new WorkspaceTeamRepositorySettings(workspace.getId(), teams.save(team), repository);
-        settings.setHiddenFromContributions(true);
-        teamRepositorySettings.save(settings);
     }
 
     private void pullRequest(int number, String head) {

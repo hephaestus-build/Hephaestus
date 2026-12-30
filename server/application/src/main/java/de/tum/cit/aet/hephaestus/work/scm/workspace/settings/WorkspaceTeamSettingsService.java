@@ -2,21 +2,13 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,28 +18,13 @@ public class WorkspaceTeamSettingsService {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamSettingsService.class);
 
     private final WorkspaceTeamSettingsRepository teamSettingsRepository;
-    private final WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository;
-    private final WorkspaceTeamLabelFilterRepository labelFilterRepository;
-    private final RepositoryRepository repositoryRepository;
     private final WorkspaceMirror mirror;
-    private final ApplicationEventPublisher eventPublisher;
 
     public WorkspaceTeamSettingsService(
-            WorkspaceTeamSettingsRepository teamSettingsRepository,
-            WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository,
-            WorkspaceTeamLabelFilterRepository labelFilterRepository,
-            RepositoryRepository repositoryRepository,
-            WorkspaceMirror mirror,
-            ApplicationEventPublisher eventPublisher) {
+            WorkspaceTeamSettingsRepository teamSettingsRepository, WorkspaceMirror mirror) {
         this.teamSettingsRepository = teamSettingsRepository;
-        this.repositorySettingsRepository = repositorySettingsRepository;
-        this.labelFilterRepository = labelFilterRepository;
-        this.repositoryRepository = repositoryRepository;
         this.mirror = mirror;
-        this.eventPublisher = eventPublisher;
     }
-
-    // Team Visibility (Hidden) Settings
 
     @Transactional(readOnly = true)
     public boolean isTeamHidden(Long workspaceId, Long teamId) {
@@ -113,149 +90,5 @@ public class WorkspaceTeamSettingsService {
         log.info("Updated team visibility: teamId={}, hidden={}, workspaceId={}", teamId, hidden, workspaceId);
 
         return Optional.of(saved);
-    }
-
-    // Repository Contribution Visibility Settings
-
-    @Transactional(readOnly = true)
-    public Map<Long, Set<Long>> getHiddenRepositoryIdsByTeam(long workspaceId, Set<Long> teamIds) {
-        if (teamIds.isEmpty()) {
-            return Map.of();
-        }
-        return repositorySettingsRepository.findHiddenRepositoriesByWorkspaceAndTeams(workspaceId, teamIds).stream()
-                .collect(Collectors.groupingBy(
-                        WorkspaceTeamRepositorySettings.Id::getTeamId,
-                        Collectors.mapping(WorkspaceTeamRepositorySettings.Id::getRepositoryId, Collectors.toSet())));
-    }
-
-    /** Returns empty when the team or repository does not exist in the workspace. */
-    @Transactional
-    public Optional<WorkspaceTeamRepositorySettings> updateRepositoryVisibility(
-            long workspaceId, Long teamId, Long repositoryId, boolean hiddenFromContributions) {
-        Optional<Team> teamOpt = mirror.team(workspaceId, teamId);
-        if (teamOpt.isEmpty()) {
-            log.warn(
-                    "Skipped repository visibility update: reason=teamNotFoundOrWrongWorkspace,"
-                            + " teamId={}, workspaceId={}",
-                    teamId,
-                    workspaceId);
-            return Optional.empty();
-        }
-
-        Optional<Repository> repoOpt = mirror.repository(workspaceId, repositoryId);
-        if (repoOpt.isEmpty()) {
-            log.warn(
-                    "Skipped repository visibility update: reason=repositoryNotMonitored, repositoryId={}",
-                    repositoryId);
-            return Optional.empty();
-        }
-
-        Team team = teamOpt.get();
-        Repository repository = repoOpt.get();
-
-        WorkspaceTeamRepositorySettings settings = repositorySettingsRepository
-                .findById(new WorkspaceTeamRepositorySettings.Id(workspaceId, teamId, repositoryId))
-                .orElseGet(() -> new WorkspaceTeamRepositorySettings(workspaceId, team, repository));
-
-        settings.setHiddenFromContributions(hiddenFromContributions);
-        WorkspaceTeamRepositorySettings saved = repositorySettingsRepository.save(settings);
-        eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
-
-        log.info(
-                "Updated repository visibility: repositoryId={}, teamId={},"
-                        + " hiddenFromContributions={}, workspaceId={}",
-                repositoryId,
-                teamId,
-                hiddenFromContributions,
-                workspaceId);
-
-        return Optional.of(saved);
-    }
-
-    // Label Filter Settings
-
-    @Transactional(readOnly = true)
-    public Set<Label> getTeamLabelFilters(Long workspaceId, Long teamId) {
-        Set<Long> monitored = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
-        return labelFilterRepository.findLabelsByWorkspaceAndTeam(workspaceId, teamId).stream()
-                .filter(label -> monitored.contains(label.getRepository().getId()))
-                .collect(Collectors.toSet());
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, Set<Label>> getTeamLabelFiltersForTeams(
-            Long workspaceId, Set<Long> teamIds, Set<Long> repositoryIds) {
-        if (teamIds == null || teamIds.isEmpty()) {
-            return Map.of();
-        }
-
-        List<WorkspaceTeamLabelFilter> filters =
-                labelFilterRepository.findByWorkspaceIdAndTeamIds(workspaceId, teamIds);
-        return filters.stream()
-                .filter(filter ->
-                        repositoryIds.contains(filter.getLabel().getRepository().getId()))
-                .collect(Collectors.groupingBy(
-                        filter -> filter.getTeam().getId(),
-                        Collectors.mapping(WorkspaceTeamLabelFilter::getLabel, Collectors.toSet())));
-    }
-
-    @Transactional
-    public Optional<WorkspaceTeamLabelFilter> addLabelFilter(long workspaceId, Long teamId, Long labelId) {
-        Optional<Team> teamOpt = mirror.team(workspaceId, teamId);
-        if (teamOpt.isEmpty()) {
-            log.warn(
-                    "Skipped label filter addition: reason=teamNotFoundOrWrongWorkspace, teamId={},"
-                            + " workspaceId={}",
-                    teamId,
-                    workspaceId);
-            return Optional.empty();
-        }
-
-        Optional<Label> labelOpt = mirror.label(workspaceId, labelId);
-        if (labelOpt.isEmpty()) {
-            log.warn("Skipped label filter addition: reason=labelNotInMonitoredRepository, labelId={}", labelId);
-            return Optional.empty();
-        }
-
-        Team team = teamOpt.get();
-        Label label = labelOpt.get();
-
-        WorkspaceTeamLabelFilter.Id filterId = new WorkspaceTeamLabelFilter.Id(workspaceId, teamId, labelId);
-        if (labelFilterRepository.existsById(filterId)) {
-            log.debug(
-                    "Skipped label filter addition: reason=filterAlreadyExists, teamId={},"
-                            + " labelId={}, workspaceId={}",
-                    teamId,
-                    labelId,
-                    workspaceId);
-            return labelFilterRepository.findById(filterId);
-        }
-
-        WorkspaceTeamLabelFilter filter = new WorkspaceTeamLabelFilter(workspaceId, team, label);
-        WorkspaceTeamLabelFilter saved = labelFilterRepository.save(filter);
-
-        log.info("Added label filter: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspaceId);
-
-        return Optional.of(saved);
-    }
-
-    @Transactional
-    public boolean removeLabelFilter(long workspaceId, Long teamId, Long labelId) {
-        WorkspaceTeamLabelFilter.Id filterId = new WorkspaceTeamLabelFilter.Id(workspaceId, teamId, labelId);
-
-        if (!labelFilterRepository.existsById(filterId)) {
-            log.debug(
-                    "Skipped label filter removal: reason=filterNotExists, teamId={}, labelId={}," + " workspaceId={}",
-                    teamId,
-                    labelId,
-                    workspaceId);
-            return false;
-        }
-
-        labelFilterRepository.deleteByWorkspaceIdAndTeamIdAndLabelId(workspaceId, teamId, labelId);
-
-        log.info("Removed label filter: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspaceId);
-
-        return true;
     }
 }

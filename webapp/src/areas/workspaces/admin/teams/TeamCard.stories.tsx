@@ -50,10 +50,8 @@ const meta = preview.meta({
 						title: "org/repo",
 						url: "https://github.com/org/repo",
 					}),
-					hiddenFromContributions: false,
 				},
 			],
-			labels: [],
 		}) satisfies TeamInfo,
 	},
 });
@@ -89,7 +87,6 @@ export const Hidden = meta.story({
 			slug: "team-1",
 			members: [],
 			repositories: [],
-			labels: [],
 		}) satisfies TeamInfo,
 
 		onToggleVisibility: fn(),

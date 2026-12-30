@@ -50,7 +50,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
 
         JsonNode sent = new JsonMapper()
                 .valueToTree(TeamInfoDTO.fromTeamWithScopeSettings(
-                        team, false, Set.of(), new TeamInfoDTO.Scope(Set.of(), Set.of(), Set.of(HIDDEN)), page));
+                        team, false, new TeamInfoDTO.Scope(Set.of(), Set.of(HIDDEN)), page));
 
         assertThat(sent.path("kind").asString()).isEqualTo("GITHUB_CHILD_TEAM");
         assertThat(sent.path("membershipUrl").asString()).isEqualTo("https://github.com/orgs/atlas/teams/core/members");
@@ -89,8 +89,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
                         new ScmReferences.Source(
                                 20L, IntegrationKind.GITLAB, origin, "https://git.example", new GitLabManifest())));
 
-        var node = TeamInfoDTO.fromTeamWithScopeSettings(
-                team, false, Set.of(), new TeamInfoDTO.Scope(Set.of(), Set.of(), Set.of()), page);
+        var node = TeamInfoDTO.fromTeamWithScopeSettings(team, false, new TeamInfoDTO.Scope(Set.of(), Set.of()), page);
 
         assertThat(node.kind()).isEqualTo("GITLAB_SUBGROUP");
         assertThat(node.path()).isEqualTo("studio/mobile");
@@ -105,8 +104,8 @@ class TeamInfoDTOTest extends BaseUnitTest {
         Mockito.when(inherited.getUser()).thenReturn(direct.getUser());
         Mockito.when(inherited.getNativeRole()).thenReturn("MAINTAINER");
         team.getInheritedMembers().add(inherited);
-        var effective = TeamInfoDTO.fromTeamWithScopeSettings(
-                team, false, Set.of(), new TeamInfoDTO.Scope(Set.of(), Set.of(), Set.of()), page);
+        var effective =
+                TeamInfoDTO.fromTeamWithScopeSettings(team, false, new TeamInfoDTO.Scope(Set.of(), Set.of()), page);
         assertThat(effective.roster()).hasSize(2).anySatisfy(entry -> {
             assertThat(entry.nativeRole()).isEqualTo("MAINTAINER");
             assertThat(entry.origin()).isEqualTo("INHERITED");

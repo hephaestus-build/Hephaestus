@@ -194,8 +194,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
             "workspace_slug_reservation",
-            "workspace_team_label_filter",
-            "workspace_team_repository_settings",
             "workspace_team_settings");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
