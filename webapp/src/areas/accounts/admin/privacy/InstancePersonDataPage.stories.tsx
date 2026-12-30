@@ -23,7 +23,11 @@ function stores(
 	open: PersonDataRequest["stores"][number]["state"],
 	done: string[] = [],
 ): PersonDataRequest["stores"] {
-	return storeNames.map((name) => ({ name, state: done.includes(name) ? "DONE" : open }));
+	return storeNames.map((name, index) => ({
+		name,
+		records: index * 700,
+		state: done.includes(name) ? "DONE" : open,
+	}));
 }
 
 const request = {
@@ -87,10 +91,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading preview").parentElement).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
+		await expect(await canvas.findByText("Loading preview")).toHaveAttribute("role", "status");
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
 });
@@ -142,7 +143,8 @@ export const Preview = meta.story({
 		await expect(canvas.queryByRole("cell", { name: "slack_message" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("cell", { name: "slack_message" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "slack_message 2,800" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "conversation 0" })).toBeVisible();
 		await expect(canvas.queryByRole("columnheader", { name: "State" })).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
@@ -372,32 +374,6 @@ export const WaitingForSlack = meta.story({
 	},
 });
 
-/** The erasure waits for the mentor to remove the person's own Slack posts. */
-export const WaitingForMentorPosts = meta.story({
-	args: {
-		state: {
-			...ready,
-			request: {
-				...request,
-				state: "ERASING",
-				waitingFor: "MENTOR_RETRACT",
-				stores: stores("NOT_DONE", ["practice_result"]),
-				externalDeliveries: [
-					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
-				],
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Waiting for Slack to confirm deletion", {
-				selector: "[data-slot=card-title]",
-			}),
-		).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
-	},
-});
-
 /** Hephaestus could not delete a reply, so the erasure stopped for the administrator. */
 export const ReplyNotDeleted = meta.story({
 	args: {
@@ -509,8 +485,8 @@ export const Running = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Done in 2 of 7 stores\./u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("row", { name: "feedback Done" })).toBeVisible();
-		await expect(canvas.getByRole("row", { name: "user Not done yet" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "feedback 700 Done" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user 3,500 Not done yet" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erase/iu })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
@@ -536,7 +512,7 @@ export const Failed = meta.story({
 			"Account 42: name not known",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show 7 stores" }));
-		await expect(canvas.getByRole("row", { name: "user Not confirmed" })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: "user 3,500 Not confirmed" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
 	},
 });

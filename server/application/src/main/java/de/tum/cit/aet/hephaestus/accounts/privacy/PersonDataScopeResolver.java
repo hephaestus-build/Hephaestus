@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope.StoredOwnerOperation;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -20,13 +19,13 @@ import org.springframework.stereotype.Component;
 @StoredOwnerOperation
 class PersonDataScopeResolver {
     private final PersonIdentityResolver identities;
-    private final List<PersonEvidenceErasure> evidenceStores;
+    private final PersonDataRegistry modules;
     private final OwnerScope owners;
 
     PersonScope resolve(@Nullable Long accountId, List<PersonIdentity> subjects) {
         PersonScope person = identities.resolve(accountId, subjects);
         bind(person);
-        return withEvidence(person);
+        return modules.withSources(Owner.REVIEWS, person);
     }
 
     /**
@@ -35,35 +34,10 @@ class PersonDataScopeResolver {
      */
     PersonScope forErasure(PersonScope person) {
         PersonScope everywhere = identities.atEveryAddress(person);
-        return everywhere.equals(person) ? person : withEvidence(everywhere);
+        return everywhere.equals(person) ? person : modules.withSources(Owner.REVIEWS, everywhere);
     }
 
     void bind(PersonScope person) {
         if (person.accountId() != null) owners.ofJob(person.accountId());
-    }
-
-    private PersonScope withEvidence(PersonScope resolved) {
-        var derivedJobs = Stream.concat(
-                        resolved.derivedJobIds().stream(),
-                        evidenceStores.stream().flatMap(store -> store.jobsContaining(resolved).stream()))
-                .distinct()
-                .sorted()
-                .toList();
-        var derivedResults = Stream.concat(
-                        resolved.derivedResultIds().stream(),
-                        evidenceStores.stream().flatMap(store -> store.resultsWithoutMakers(resolved).stream()))
-                .distinct()
-                .sorted()
-                .toList();
-        return new PersonScope(
-                resolved.accountId(),
-                resolved.identities(),
-                resolved.userIds(),
-                resolved.conversationIds(),
-                resolved.outlineDocumentIds(),
-                resolved.scmArtifactIds(),
-                derivedJobs,
-                resolved.names(),
-                derivedResults);
     }
 }

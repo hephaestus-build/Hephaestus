@@ -390,6 +390,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     Optional<Long> shareActive(long workspaceId, long connectionId);
 
+    /** Includes ended connections. The caller holds the workspace row. */
+    @Modifying
+    @NativeQuery("""
+        UPDATE public.connection SET authorization_generation = authorization_generation + 1
+        WHERE workspace_id = :workspaceId AND kind = :kind
+        """)
+    void endAuthorization(long workspaceId, String kind);
+
     /** The account of a connection at its provider, and its authorization generation. */
     interface AuthorizationRow {
         String getTeamId();

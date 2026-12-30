@@ -32,30 +32,10 @@ public class IssueItemDescriptor implements ItemDescriptor {
     @Override
     public List<ItemEventDefinition> events() {
         return List.of(
-                ScmEventSources.declare(
-                        ScmItemEvents.ISSUE_OPENED,
-                        "Opened",
-                        Set.of(ScmEventSources.GITHUB_ISSUES, ScmEventSources.GITLAB_ISSUE),
-                        true,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.ISSUE_UPDATED,
-                        "Details changed",
-                        Set.of(ScmEventSources.GITHUB_ISSUES, ScmEventSources.GITLAB_ISSUE),
-                        true,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.ISSUE_CLOSED,
-                        "Closed",
-                        Set.of(ScmEventSources.GITHUB_ISSUES, ScmEventSources.GITLAB_ISSUE),
-                        false,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.ISSUE_DELETED,
-                        "Deleted",
-                        Set.of(ScmEventSources.GITHUB_ISSUES, ScmEventSources.GITLAB_ISSUE),
-                        false,
-                        false));
+                ScmItemEvents.declare(ScmItemEvents.ISSUE_OPENED, "Opened", true, true),
+                ScmItemEvents.declare(ScmItemEvents.ISSUE_UPDATED, "Details changed", true, true),
+                ScmItemEvents.declare(ScmItemEvents.ISSUE_CLOSED, "Closed", false, true),
+                ScmItemEvents.declare(ScmItemEvents.ISSUE_DELETED, "Deleted", false, false));
     }
 
     @Override
@@ -102,7 +82,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
                         Set.of("OPEN", "CLOSED"))),
                 Set.of(),
                 Set.of(),
-                Set.of(),
-                true);
+                Set.of());
     }
 }

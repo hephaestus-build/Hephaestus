@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -111,27 +112,34 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithAdminUser
-    void shouldShowAnAdminWhoHasNotAnsweredThePublicActivityQuestionOnlyWhereTheWorkspacePublishes() {
+    void shouldShowAnAdminWhatEachMemberAnsweredOnlyWhereTheWorkspacePublishes() {
         User owner = persistUser("public-answer-owner");
         Workspace workspace =
                 createWorkspace("public-answers", "Public answers", "public-answers", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        User answered = persistUser("public-answer-answered");
+        User shown = persistUser("public-answer-shown");
+        User hidden = persistUser("public-answer-hidden");
         User unanswered = persistUser("public-answer-unanswered");
         User former = persistUser("public-answer-former");
         User reader = persistUser("mentor");
-        for (User member : List.of(answered, unanswered, former, reader)) {
+        for (User member : List.of(shown, hidden, unanswered, former, reader)) {
             ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         }
-        var seen = ensureMembership(workspace, answered, WorkspaceRole.MEMBER);
-        seen.setPublicActivitySeen(true);
-        workspaceMembershipRepository.saveAndFlush(seen);
+        for (User member : List.of(shown, hidden)) {
+            var seen = ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+            seen.setPublicActivitySeen(true);
+            workspaceMembershipRepository.saveAndFlush(seen);
+            jdbc.update(
+                    "UPDATE account SET public_activity_visible = ? WHERE id = ?",
+                    member.equals(shown),
+                    accountId(member));
+        }
         var left = ensureMembership(workspace, former, WorkspaceRole.MEMBER);
         left.setLeftAt(left.getJoinedAt());
         workspaceMembershipRepository.saveAndFlush(left);
 
-        var unpublished = publicActivityAnswered(workspace, TestAuthUtils.withCurrentUser());
-        assertThat(unpublished.get(Long.toString(accountId(answered)))).isNull();
+        var unpublished = publicActivity(workspace, TestAuthUtils.withCurrentUser());
+        assertThat(unpublished.get(Long.toString(accountId(shown)))).isNull();
         assertThat(unpublished.get(Long.toString(accountId(unanswered)))).isNull();
 
         jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
@@ -139,9 +147,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         workspace.setPublicActivityEnabled(true);
         workspaceRepository.saveAndFlush(workspace);
 
-        var asAdmin = publicActivityAnswered(workspace, TestAuthUtils.withCurrentUser());
-        assertThat(asAdmin.get(Long.toString(accountId(answered)))).isTrue();
-        assertThat(asAdmin.get(Long.toString(accountId(unanswered)))).isFalse();
+        var asAdmin = publicActivity(workspace, TestAuthUtils.withCurrentUser());
+        assertThat(asAdmin.get(Long.toString(accountId(shown)))).isEqualTo(PublicActivityAnswer.SHOWN);
+        assertThat(asAdmin.get(Long.toString(accountId(hidden)))).isEqualTo(PublicActivityAnswer.HIDDEN);
+        assertThat(asAdmin.get(Long.toString(accountId(unanswered)))).isEqualTo(PublicActivityAnswer.NOT_ANSWERED);
         assertThat(asAdmin.get(Long.toString(accountId(former)))).isNull();
 
         Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user");
@@ -163,7 +172,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(WorkspaceMembershipDTO.class)
                 .value(membership -> {
                     assertThat(membership.account().id()).isEqualTo(Long.toString(accountId(reader)));
-                    assertThat(membership.publicActivityAnswered()).isNull();
+                    assertThat(membership.publicActivity()).isNull();
                 });
     }
 
@@ -263,8 +272,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(usual);
     }
 
-    /** Whether each listed member answered, by account id; a missing fact maps to null. */
-    private Map<String, @Nullable Boolean> publicActivityAnswered(Workspace workspace, Consumer<HttpHeaders> caller) {
+    /** What each listed member answered, by account id; a missing fact maps to null. */
+    private Map<String, @Nullable PublicActivityAnswer> publicActivity(
+            Workspace workspace, Consumer<HttpHeaders> caller) {
         var page = Objects.requireNonNull(webTestClient
                 .get()
                 .uri("/workspaces/{slug}/members?size=50", workspace.getWorkspaceSlug())
@@ -275,8 +285,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
                 .returnResult()
                 .getResponseBody());
-        Map<String, @Nullable Boolean> answers = new HashMap<>();
-        for (var member : page.content()) answers.put(member.account().id(), member.publicActivityAnswered());
+        Map<String, @Nullable PublicActivityAnswer> answers = new HashMap<>();
+        for (var member : page.content()) answers.put(member.account().id(), member.publicActivity());
         return answers;
     }
 
@@ -299,7 +309,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
         var team = memberTeam("own", organization, 900_001);
         var foreignTeam = memberTeam(
-                "foreign", organization(workspace.getAccountLogin(), owner.getProviderId(), 910_002), 900_002);
+                "foreign",
+                organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_002),
+                900_002);
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -367,7 +379,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var organization = organization(workspace.getAccountLogin(), owner.getProviderId(), 910_003);
+        var organization =
+                organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_003);
         workspace.setOrganizationId(organization.getId());
         workspaceRepository.saveAndFlush(workspace);
         var team = memberTeam("display-order", organization, 900_003);

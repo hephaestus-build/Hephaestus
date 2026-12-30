@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -236,7 +237,7 @@ public class ReviewIntegrationData {
                 "The captured work supports this result.",
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of());
         return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
     }
@@ -249,18 +250,30 @@ public class ReviewIntegrationData {
     /** A staff-visible control that can still name a person, as an operational review can. */
     @Transactional
     public Result operationalResult(Scenario s, ResultOutcome outcome, Instant at) {
+        return operationalResult(s, outcome, at, at);
+    }
+
+    @Transactional
+    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
+        return operationalResult(s, outcome, orderedAt, recordedAt, null);
+    }
+
+    @Transactional
+    public Result operationalResult(
+            Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, @Nullable UUID copyId) {
         return result(
                 s,
                 outcome,
-                at,
-                at,
+                orderedAt,
+                recordedAt,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
                 true,
-                ReviewAudience.OPERATIONAL);
+                ReviewAudience.OPERATIONAL,
+                copyId);
     }
 
     @Transactional
@@ -270,8 +283,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
-        return result(
-                s, outcome, orderedAt, recordedAt, itemVersion, new HostCoverage(true, List.of(), 1, 0, 0, List.of()));
+        return result(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
     }
 
     @Transactional
@@ -282,15 +294,7 @@ public class ReviewIntegrationData {
     @Transactional
     public Result result(
             Scenario s, ResultOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
-        return result(
-                s,
-                outcome,
-                at,
-                at,
-                "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
-                status,
-                reason);
+        return result(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
     }
 
     @Transactional
@@ -300,7 +304,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage) {
+            WorkflowFacts coverage) {
         return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
     }
 
@@ -317,12 +321,13 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 kinds,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     private Result result(
@@ -331,7 +336,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
         return result(
@@ -345,7 +350,8 @@ public class ReviewIntegrationData {
                 reason,
                 null,
                 true,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -357,12 +363,13 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
                 false,
-                ReviewAudience.PERSONAL);
+                ReviewAudience.PERSONAL,
+                null);
     }
 
     private Result result(
@@ -371,12 +378,13 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            ReviewAudience audience) {
+            ReviewAudience audience,
+            @Nullable UUID copyId) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -437,11 +445,8 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(
-                        person == null
-                                ? json.createObjectNode()
-                                : json.createObjectNode().put("developerId", person))
                 .build());
+        freeze(review, person, s.practice());
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(s.workspace().getId())
@@ -458,7 +463,8 @@ public class ReviewIntegrationData {
                 .explanation("The captured change supports this result.")
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .evidence(evidence)
-                .coverage(json.valueToTree(coverage))
+                .evidenceCopyId(copyId)
+                .facts(json.valueToTree(coverage))
                 .recordedAt(recordedAt)
                 .build();
         results.saveAndFlush(result);
@@ -476,7 +482,7 @@ public class ReviewIntegrationData {
                     .basis(json.valueToTree(new IntroducedBasis(0, "The change introduces this problem.")))
                     .nextStep("Adjust the changed branch.")
                     .build());
-        member.judge(result.getId());
+        member.judge();
         member.setAttemptedAt(recordedAt);
         reviewItems.saveAndFlush(member);
         return result;
@@ -539,17 +545,22 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(json.createObjectNode().put("developerId", subject))
                 .build());
+        freeze(review, subject, s.practice());
         return review;
     }
 
     /**
      * A started review of {@code practices} practices, queued again while its job waits for its next attempt, after
-     * earlier attempts staged the first {@code ended} of them.
+     * earlier attempts ended the first {@code ended} of them.
      */
     @Transactional
     public Review continuingReview(Scenario s, long subject, int ended, int practices) {
+        return continuingReview(s, subject, ended, practices, AboutRole.AUTHOR);
+    }
+
+    @Transactional
+    public Review continuingReview(Scenario s, long subject, int ended, int practices, AboutRole additionalRole) {
         var review = activeReview(s, subject, ReviewStatus.QUEUED, Instant.now().minusSeconds(600), null);
         jdbc.sql("UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()) WHERE id=:id")
                 .param("id", review.getId())
@@ -559,7 +570,7 @@ public class ReviewIntegrationData {
                     s.workspace().getId(),
                     "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
                     s.practice().getKind(),
-                    DefinitionTestFixtures.definition(),
+                    DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), additionalRole),
                     null,
                     0,
                     s.account().getId()));
@@ -584,7 +595,6 @@ public class ReviewIntegrationData {
                     .itemPath(s.item().getPath())
                     .itemVersion(review.getItemVersion())
                     .state(ReviewItemState.LISTED)
-                    .detail(json.createObjectNode().put("developerId", subject))
                     .build());
         }
         var job = UUID.randomUUID();
@@ -601,14 +611,14 @@ public class ReviewIntegrationData {
                         "input",
                         json.writeValueAsString(Map.of("itemId", s.item().getId(), "assignments", List.of())))
                 .update();
-        // The first attempt bound every practice to the job; the attempts since staged the first `ended` of them.
+        // The first attempt bound every practice to the job; the attempts since ended the first `ended` of them.
         jdbc.sql("UPDATE review_item SET job_id=:job WHERE workspace_id=:ws AND review_id=:review")
                 .param("job", job)
                 .param("ws", s.workspace().getId())
                 .param("review", review.getId())
                 .update();
         jdbc.sql("""
-            UPDATE review_item SET state='STAGED' WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
+            UPDATE review_item SET state='WITHHELD',reason='NOT_RUN',attempted_at=now() WHERE workspace_id=:ws AND review_id=:review AND practice_id IN (
               SELECT practice_id FROM review_item WHERE workspace_id=:ws AND review_id=:review
               ORDER BY practice_id LIMIT :ended)
             """)
@@ -660,7 +670,7 @@ public class ReviewIntegrationData {
                 s.workspace().getId(),
                 "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
                 s.practice().getKind(),
-                DefinitionTestFixtures.definition(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.ASSIGNEE),
                 null,
                 0,
                 s.account().getId()));
@@ -845,5 +855,19 @@ public class ReviewIntegrationData {
 
     public static String memberToken(Scenario scenario) {
         return "mock-jwt-member-" + scenario.account().getId();
+    }
+
+    public void freeze(Review review, @Nullable Long person, Practice practice) {
+        if (person == null) return;
+        var role = jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE id=:id")
+                .param("id", practice.getCurrentVersion().getId())
+                .query(String.class)
+                .optional()
+                .orElse(null);
+        if (role != null) freeze(review.getWorkspaceId(), review.getId(), person, AboutRole.valueOf(role));
+    }
+
+    public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {
+        ReviewPeopleFixtures.name(jdbcTemplate, reviewId, person, role);
     }
 }

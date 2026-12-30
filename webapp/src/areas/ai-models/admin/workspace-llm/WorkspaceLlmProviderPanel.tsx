@@ -1,5 +1,6 @@
 import { CircleAlert, Plug, Plus } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type {
@@ -81,13 +82,15 @@ const DESCRIPTION = "When you use your own API key, the provider bills the accou
 
 function ProviderPanelSkeleton() {
 	return (
-		<div className="space-y-3" aria-busy="true">
-			<div className="space-y-1.5">
-				<Skeleton className="h-5 w-48" />
-				<Skeleton className="h-4 w-64" />
+		<LoadingRegion label="Loading providers…">
+			<div className="space-y-3">
+				<div className="space-y-1.5">
+					<Skeleton className="h-5 w-48" />
+					<Skeleton className="h-4 w-64" />
+				</div>
+				<Skeleton className="h-24 w-full" />
 			</div>
-			<Skeleton className="h-24 w-full" />
-		</div>
+		</LoadingRegion>
 	);
 }
 

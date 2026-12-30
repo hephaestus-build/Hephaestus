@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -258,9 +257,7 @@ public class GitHubRepositorySyncService {
                     safeNameWithOwner);
 
             return Optional.of(repository);
-        } catch (InstallationNotFoundException
-                | ConnectionEndedException
-                | RepositoryNotFoundOnGitProviderException
+        } catch (RepositoryNotFoundOnGitProviderException
                 | RepositoryIdentityMismatchException
                 | StaleRepositoryMetadataException e) {
             throw e;
@@ -268,6 +265,7 @@ public class GitHubRepositorySyncService {
             // A failed write is not a GitHub error: the caller records it and the next sync stores the repository.
             throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             // An HTTP error answers the whole request. Only a GraphQL error at the repository says that this one is
             // lost.
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);

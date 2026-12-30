@@ -693,7 +693,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 mock(GitHubIssueCommentSyncService.class),
                 sourceWrites,
                 syncProperties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class),
                 reads);

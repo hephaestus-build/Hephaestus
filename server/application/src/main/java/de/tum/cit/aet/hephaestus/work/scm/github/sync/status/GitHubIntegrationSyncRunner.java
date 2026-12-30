@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -15,35 +17,36 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * GitHub {@link IntegrationSyncRunner}: the manual "Sync now" / "Backfill now" job bodies invoked by
- * {@code SyncJobService.run}.
- */
+/** Reads a GitHub connection or just the repositories added since its last read. */
 @Component
 public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIntegrationSyncRunner.class);
 
-    private final GitHubDataSyncTrigger firstRead;
+    private final GitHubDataSyncService dataSync;
     private final GitHubScopeSync scopeSync;
     private final SyncTargetProvider syncTargetProvider;
+    private final RecentRepositoryReads recentReads;
     private final GitHubHistoricalBackfillService backfillService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
     public GitHubIntegrationSyncRunner(
-            GitHubDataSyncTrigger firstRead,
+            GitHubDataSyncService dataSync,
             GitHubScopeSync scopeSync,
             SyncTargetProvider syncTargetProvider,
+            RecentRepositoryReads recentReads,
             GitHubHistoricalBackfillService backfillService,
             SyncSchedulerProperties syncSchedulerProperties) {
-        this.firstRead = firstRead;
+        this.dataSync = dataSync;
         this.scopeSync = scopeSync;
         this.syncTargetProvider = syncTargetProvider;
+        this.recentReads = recentReads;
         this.backfillService = backfillService;
         this.syncSchedulerProperties = syncSchedulerProperties;
     }
@@ -53,10 +56,52 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
         return IntegrationKind.GITHUB;
     }
 
-    /** A first read discovers the installation before the full sync. Later reads also check for deletions. */
+    @Override
+    public SyncJobType resumeType() {
+        return SyncJobType.INITIAL;
+    }
+
+    @Override
+    public Optional<String> schedule() {
+        return Optional.of(syncSchedulerProperties.cron());
+    }
+
+    @Override
+    public boolean sourcesWait(long workspaceId, long connectionId) {
+        return !recentReads
+                .waitingRepositories(workspaceId, connectionId, kind(), null)
+                .isEmpty();
+    }
+
+    @Override
+    public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        try {
+            for (var target : recentReads.waitingRepositories(
+                    ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
+                boolean completed = target.readSince(handle.startedAt());
+                if (completed && target.recentSyncError() == null) continue;
+                if (handle.stopsHere()) return;
+                if (completed || !dataSync.syncAddedTarget(target)) {
+                    if (Thread.interrupted()) {
+                        handle.reportCancelled();
+                        return;
+                    }
+                    handle.reportWarnings(SyncProgress.ofResource(
+                            SyncPhase.REPOSITORIES,
+                            "Repository refresh did not complete.",
+                            target.repositoryNameWithOwner(),
+                            null,
+                            null));
+                }
+            }
+        } catch (ConnectionEndedException ended) {
+            handle.reportCancelled();
+        }
+    }
+
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        if (type == SyncJobType.INITIAL) firstRead.syncNewConnection(ref.workspaceId(), handle);
+        if (type == SyncJobType.INITIAL) scopeSync.syncNewConnection(ref.workspaceId(), handle);
         else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
     }
 

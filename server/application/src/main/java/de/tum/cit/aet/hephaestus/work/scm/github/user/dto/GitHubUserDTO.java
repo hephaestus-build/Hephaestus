@@ -289,6 +289,10 @@ public record GitHubUserDTO(
         };
     }
 
+    public boolean bot() {
+        return type == User.Type.BOT;
+    }
+
     /**
      * Returns the effective type, using parseGitHubType logic if type is null.
      * This is useful when the DTO was created from webhook data where the type

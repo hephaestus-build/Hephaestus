@@ -104,6 +104,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/members/join-link",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/members/me",
 		"access": "internal"
 	},
@@ -145,6 +149,10 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
 		"access": "internal"
 	},
 	{
@@ -470,13 +478,6 @@
 		]
 	},
 	{
-		"operation": "GET /public/usage/{period}",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "GET /public/workspaces/{slug}/activity",
 		"access": "internal"
 	},
@@ -777,6 +778,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/members/join-link",
 		"access": "internal"
 	},
 	{
@@ -1099,11 +1104,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
 		"access": "internal"
 	},
 	{
@@ -1171,6 +1176,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/candidates",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/opt-outs",
 		"access": "internal"
 	},
 	{
@@ -1522,13 +1531,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/settings/public-usage/withdrawals",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "POST /auth/client/logout",
 		"access": "public",
 		"callers": [
@@ -1658,6 +1660,14 @@
 		]
 	},
 	{
+		"operation": "POST /workspace-joins/{workspaceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspace-joins/{workspaceSlug}/preview",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces",
 		"access": "internal"
 	},
@@ -1671,6 +1681,10 @@
 	},
 	{
 		"operation": "POST /workspaces/gitlab/projects",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/providers/without-source",
 		"access": "internal"
 	},
 	{
@@ -1720,6 +1734,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/members/assign",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/members/join-link",
 		"access": "internal"
 	},
 	{
@@ -2102,7 +2120,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
 		"access": "internal"
 	},
 	{

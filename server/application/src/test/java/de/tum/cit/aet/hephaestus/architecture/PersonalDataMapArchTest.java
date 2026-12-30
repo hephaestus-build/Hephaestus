@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -28,6 +27,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.util.ClassUtils;
@@ -50,13 +50,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PersonDataRegistry registry;
-
-    @Autowired
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
-    private List<AccountErasureContributor> accountErasure;
+    private ApplicationContext beans;
 
     /**
      * Tables that hold no personal data and therefore need no row in the map: instance and workspace
@@ -79,7 +76,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_namespace_erasure_connection",
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
-            // The switch of the public usage page and its withdrawals, no account.
+            // The switch of the public usage page, no account.
             "public_usage_policy",
             // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
             // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
@@ -103,10 +100,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
-            // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
-            // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
-            // with the job. Only the time of acceptance stays with the review.
-            "composition_record",
             // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
             // account.
             // The people beside a plan are in the mentoring_plan_person store.
@@ -114,6 +107,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "mentoring_plan_version",
             // A board's mentor ordering lock: workspace and board IDs. Its board's or workspace's deletion removes it.
             "mentor_board_owner",
+            // Board review coordination and basis rows contain board and review references, codes, digests and times.
+            "mentor_event",
+            "mentor_request",
+            "mentor_attempt",
+            "mentor_attempt_basis",
+            "mentor_attempt_basis_edge",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
@@ -126,9 +125,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
-            // ids and the post's effect id, no words. It goes with the request's completion.
-            "person_data_external_removal",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",
@@ -185,15 +181,16 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
-            // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
-            "usage_release",
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
+            "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
             "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",
+            // The shared link has no recipient, creator or record of who used it.
+            "workspace_join_link",
             "workspace_llm_model",
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
@@ -333,7 +330,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.remove("personal_goal");
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
         assertThat(required).contains("comment_placement", "feedback_copy");
-        assertThat(registry.stores()).anySatisfy(store -> {
+        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
             assertThat(store.store()).isEqualTo("feedback_copy");
             assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
                     .contains("ExternalFeedbackPersonDataStore");
@@ -341,20 +338,27 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.remove("comment_placement");
         // The resolution store exports the pair. Its erase step also deletes the message.
         assertThat(required).contains("thread_message", "feedback_thread_resolution");
-        assertThat(registry.stores()).anySatisfy(store -> {
+        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
             assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
             assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
                     .contains("thread_actor_receipt");
         });
         required.remove("thread_message");
         assertThat(declared).doesNotContain("personal_goal");
-        assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
-                .contains("personal_goal.account_id");
+        assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
+                        .flatMap(bean -> declared(bean).stream()))
+                .contains(
+                        "personal_goal.account_id",
+                        "connection_audit.actor_account_id",
+                        "connection_audit.actor_ref",
+                        "connection_audit.detail",
+                        "research_disclosure_subject.account_id",
+                        "research_disclosure.created_by_account_id");
         assertThat(declared)
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(withoutRuntimeStore(required, registry.stores()))
+        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs)))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
@@ -363,7 +367,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private Set<String> cataloguedTables() throws IOException {
         var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
         var tables = new TreeSet<>(declared);
-        for (var store : registry.stores()) {
+        for (var store : TestDataOwner.contributors(catalogs)) {
             if (declared.contains(store.store()))
                 jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
         }
@@ -401,7 +405,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      */
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
-        var reached = erasedColumns(registry.stores(), catalogs);
+        var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
         var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
@@ -647,8 +651,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 predicate,
                 "id",
                 "id",
-                redaction,
-                0);
+                redaction);
     }
 
     /** The JDBC store that a contributor is, or that it delegates to, such as a store that a wrapper fences. */

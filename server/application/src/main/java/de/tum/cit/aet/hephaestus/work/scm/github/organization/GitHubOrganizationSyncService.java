@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
@@ -8,8 +9,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -186,10 +185,8 @@ public class GitHubOrganizationSyncService {
                     synced.rosterComplete());
 
             return synced;
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
-            // Re-throw to abort the entire sync operation
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             graphQlSyncHelper.handleFinalGraphQlFailure(
                     classification, "organization sync", "scopeId", logScopeId, log);
@@ -201,7 +198,8 @@ public class GitHubOrganizationSyncService {
      * @param rosterComplete whether GitHub listed every member, so that a person it omits is no member any more
      * @param listedUserIds the stored people whom GitHub listed
      */
-    public record SyncedOrganization(Organization organization, boolean rosterComplete, Set<Long> listedUserIds) {}
+    public record SyncedOrganization(
+            Organization organization, boolean rosterComplete, Set<Long> listedUserIds, SourceGrant grant) {}
 
     /**
      * Synchronizes organization memberships from the GraphQL response with full pagination.
@@ -229,7 +227,7 @@ public class GitHubOrganizationSyncService {
                     "No members found for organization: orgId={}, organizationId={}",
                     organization.getNativeId(),
                     organization.getId());
-            return new SyncedOrganization(organization, false, Set.of());
+            return new SyncedOrganization(organization, false, Set.of(), grant);
         }
 
         // Collect all members with pagination, using a Set to track seen user IDs for deduplication
@@ -425,7 +423,7 @@ public class GitHubOrganizationSyncService {
                     pageCount + 1);
         }
 
-        return new SyncedOrganization(organization, rosterComplete, syncedUserIds);
+        return new SyncedOrganization(organization, rosterComplete, syncedUserIds, grant);
     }
 
     /**

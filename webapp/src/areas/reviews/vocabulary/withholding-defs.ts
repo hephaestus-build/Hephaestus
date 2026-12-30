@@ -2,8 +2,9 @@ import {
 	ArchiveIcon,
 	HistoryIcon,
 	BrushCleaningIcon,
+	CircleEllipsisIcon,
 	CircleSlashIcon,
-	EyeOffIcon,
+	UserIcon,
 	VolumeOffIcon,
 } from "lucide-react";
 import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
@@ -15,9 +16,10 @@ export type WithholdingFamily =
 	| "WORK_MOVED_ON"
 	| "RESULT_OUTDATED"
 	| "POLICY"
-	| "NOT_SHOWN"
+	| "PERSON"
 	| "ADMIN_CORRECTION"
-	| "HOUSEKEEPING";
+	| "HOUSEKEEPING"
+	| "OTHER";
 
 /**
  * The filter grain over the withholding reasons. Each family answers "who decided", which is the cut
@@ -45,11 +47,12 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		description:
 			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits, feedback mode or silent mode.",
 	},
-	NOT_SHOWN: {
-		label: "Reason not shown",
-		icon: EyeOffIcon,
+	PERSON: {
+		label: "The person’s choice",
+		icon: UserIcon,
 		badgeVariant: "outline",
-		description: "It was not sent, and Hephaestus does not show the reason here.",
+		description:
+			"The person did not allow AI, turned off feedback, or answered the same feedback before. It can also be a missing consent.",
 	},
 	ADMIN_CORRECTION: {
 		label: "An admin corrected it",
@@ -62,7 +65,13 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: BrushCleaningIcon,
 		badgeVariant: "outline",
 		description:
-			"The pipeline dropped it: an empty body, a conversation that never came, or feedback it could not write or confirm.",
+			"The pipeline dropped it: an empty body, nothing new to say, a conversation that never came, or feedback it could not write or confirm.",
+	},
+	OTHER: {
+		label: "Other reason",
+		icon: CircleEllipsisIcon,
+		badgeVariant: "outline",
+		description: "The person’s choice, nothing new to say, or nobody who could get the feedback.",
 	},
 };
 
@@ -72,7 +81,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	UNCORROBORATED: "HOUSEKEEPING",
 	ITEM_GONE: "WORK_MOVED_ON",
 	ITEM_NOT_VISIBLE: "POLICY",
-	CONSENT_WITHHELD: "NOT_SHOWN",
+	CONSENT_WITHHELD: "PERSON",
 	ITEM_CLOSED: "WORK_MOVED_ON",
 	ITEM_MERGED: "WORK_MOVED_ON",
 	ITEM_STATE_INELIGIBLE: "WORK_MOVED_ON",
@@ -98,17 +107,18 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	APPROVAL_STALE: "POLICY",
 	APPROVAL_RETIRED: "POLICY",
 	WORK_COPY_OFF: "POLICY",
-	NO_AI: "NOT_SHOWN",
-	DELIVERY_OFF: "NOT_SHOWN",
-	PERSON_SUPPRESSED: "NOT_SHOWN",
-	RECIPIENT_UNAVAILABLE: "NOT_SHOWN",
-	REACTED_DISAGREE: "NOT_SHOWN",
-	REACTED_NOT_APPLICABLE: "NOT_SHOWN",
+	NO_AI: "PERSON",
+	DELIVERY_OFF: "PERSON",
+	PERSON_SUPPRESSED: "HOUSEKEEPING",
+	RECIPIENT_UNAVAILABLE: "HOUSEKEEPING",
+	REACTED_DISAGREE: "PERSON",
+	REACTED_NOT_APPLICABLE: "PERSON",
 	RESULT_MARKED_INCORRECT: "ADMIN_CORRECTION",
-	COMPOSER_WITHHELD: "NOT_SHOWN",
-	NOT_SENT_AGAIN: "NOT_SHOWN",
-	NOTHING_NEW: "NOT_SHOWN",
-	REPEATS_DELIVERED_NOTE: "NOT_SHOWN",
+	COMPOSER_WITHHELD: "HOUSEKEEPING",
+	// The server gives this one reason for the person’s choices and for causes of the pipeline.
+	NOT_SENT_AGAIN: "OTHER",
+	NOTHING_NEW: "HOUSEKEEPING",
+	REPEATS_DELIVERED_NOTE: "HOUSEKEEPING",
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
 	PUBLIC_DELIVERY_UNRESOLVED: "HOUSEKEEPING",
 	EMPTY_AFTER_SANITIZE: "HOUSEKEEPING",
@@ -123,12 +133,6 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 };
 
 /**
- * The server answers staff with `NOT_SENT_AGAIN` for each reason that shares this sentence, because some of them are
- * private to a person (ADR 0125). The sentence must be true for every one, so it names no cause.
- */
-const REASON_NOT_SHOWN = "Not sent. Hephaestus does not show the reason here.";
-
-/**
  * The precise sentence for one reason, shown on the row that has it. Third person throughout:
  * anyone with access can open these screens and the work is usually somebody else's.
  */
@@ -139,7 +143,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 		"Hephaestus could not confirm this feedback against its evidence and the current work, so it was not sent.",
 	ITEM_GONE: "The work no longer exists.",
 	ITEM_NOT_VISIBLE: "Hephaestus can no longer see the work.",
-	CONSENT_WITHHELD: REASON_NOT_SHOWN,
+	CONSENT_WITHHELD: "Consent to read this work is missing.",
 	ITEM_CLOSED: "The work was closed before the feedback could be posted.",
 	ITEM_MERGED: "The work was already merged, so a note on it would arrive too late.",
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
@@ -172,18 +176,19 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	APPROVAL_RETIRED:
 		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
 	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
-	NO_AI: REASON_NOT_SHOWN,
-	DELIVERY_OFF: REASON_NOT_SHOWN,
-	PERSON_SUPPRESSED: REASON_NOT_SHOWN,
-	RECIPIENT_UNAVAILABLE: REASON_NOT_SHOWN,
-	REACTED_DISAGREE: REASON_NOT_SHOWN,
-	REACTED_NOT_APPLICABLE: REASON_NOT_SHOWN,
+	NO_AI: "The person did not allow AI for their work.",
+	DELIVERY_OFF: "The person turned off feedback.",
+	PERSON_SUPPRESSED: "The person was removed from Hephaestus.",
+	RECIPIENT_UNAVAILABLE: "Hephaestus found no active account that could get this feedback.",
+	REACTED_DISAGREE: "The person disagreed with the same feedback before, so it was not sent again.",
+	REACTED_NOT_APPLICABLE:
+		"The person said before that the same feedback does not apply, so it was not sent again.",
 	RESULT_MARKED_INCORRECT:
 		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
-	COMPOSER_WITHHELD: REASON_NOT_SHOWN,
-	NOT_SENT_AGAIN: REASON_NOT_SHOWN,
-	NOTHING_NEW: REASON_NOT_SHOWN,
-	REPEATS_DELIVERED_NOTE: REASON_NOT_SHOWN,
+	COMPOSER_WITHHELD: "Hephaestus decided not to send this feedback when it wrote the text.",
+	NOT_SENT_AGAIN: "It was not sent.",
+	NOTHING_NEW: "It said nothing new compared with earlier feedback.",
+	REPEATS_DELIVERED_NOTE: "It repeats feedback that the person already got.",
 	PUBLIC_HISTORY_CHANGED:
 		"It could not be shown to account for the other feedback on the same work for the same person.",
 	PUBLIC_DELIVERY_UNRESOLVED:
@@ -231,7 +236,6 @@ const FEEDBACK_WORDS = {
 		work: "Hephaestus has no comment on the work to show here.",
 		personal: "Hephaestus has no personal feedback from this review to show here.",
 	},
-	NO_MODEL: "Hephaestus did not write feedback because this review had no model.",
 	NOT_WRITTEN: {
 		work: "Hephaestus could not write its comment on the work.",
 		personal: "Hephaestus could not write your personal feedback.",
@@ -240,6 +244,7 @@ const FEEDBACK_WORDS = {
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
 	OBSERVATIONS_ONLY: "This review records observations only.",
+	MODEL_UNAVAILABLE: "No model was available to write your feedback.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",
 	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",
@@ -294,8 +299,8 @@ export function nothingPostedSentence(
 	);
 	const [reason] = reasons;
 	return reasons.size === 1 && reason !== undefined
-		? `${NOTHING_POSTED} ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
-		: `${NOTHING_POSTED} The withheld feedback gives each reason that Hephaestus shows here.`;
+		? `${NOTHING_POSTED} ${reason}`
+		: `${NOTHING_POSTED} Each piece of withheld feedback gives its reason.`;
 }
 
 function isWithholdingReason(value: string): value is WithholdingReason {
@@ -306,9 +311,10 @@ const WITHHOLDING_FAMILY_REASONS: Record<WithholdingFamily, WithholdingReason[]>
 	WORK_MOVED_ON: [],
 	RESULT_OUTDATED: [],
 	POLICY: [],
-	NOT_SHOWN: [],
+	PERSON: [],
 	ADMIN_CORRECTION: [],
 	HOUSEKEEPING: [],
+	OTHER: [],
 };
 for (const reason of Object.keys(REASON_FAMILY).filter(isWithholdingReason)) {
 	WITHHOLDING_FAMILY_REASONS[withholdingFamily(reason)].push(reason);

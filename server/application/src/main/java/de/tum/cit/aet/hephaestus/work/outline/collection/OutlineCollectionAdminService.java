@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
-import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -238,8 +238,9 @@ public class OutlineCollectionAdminService {
     }
 
     private OutlineCollection requireRegistered(Access grant, String collectionId) {
+        // A disconnect takes the registration before it invalidates a running conversation. Pause in that order too.
         return collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         grant.workspaceId(), grant.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }

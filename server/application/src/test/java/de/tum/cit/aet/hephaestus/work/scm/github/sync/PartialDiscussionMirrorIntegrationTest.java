@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -957,7 +959,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 synced,
                                 NUMBER,
                                 ProcessingContext.forSync(
-                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB)));
+                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
+                                CommentRead.UNCONFIRMED));
         var reading = CompletableFuture.supplyAsync(
                 () -> discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(work)));
         sync.commitAfter(
@@ -993,11 +996,57 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(SourceCompleteness.PARTIAL);
     }
 
-    /** A backfill reads the lists past their first page too, instead of leaving them to a sync that may never come. */
-    @Test
-    void shouldReadEveryThreadAndCaptureThemWholeWhenABackfilledListHasMorePages() {
-        stubPage("GetRepositoryPullRequestsHistorical", pullRequestWithAThreadCommentPage());
-        stubTheRestOfTheFirstThread();
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSettleOnlyTheFinishedDiscussionWhenBackfillLosesTheInstallation(boolean reviews) {
+        var first = pullRequest();
+        var second = pullRequest();
+        second.setId("PR_second");
+        second.setNumber(NUMBER + 1);
+        second.setFullDatabaseId(BigInteger.valueOf(base + 1));
+        for (var pull : List.of(first, second)) {
+            pull.getReviewThreads().setNodes(List.of());
+            pull.getReviewThreads().setPageInfo(page(false, null));
+            pull.getReviewThreads().setTotalCount(0);
+            if (reviews) {
+                pull.getReviews().setTotalCount(1);
+                pull.getReviews().setPageInfo(page(true, "review"));
+            } else {
+                pull.getComments().setTotalCount(1);
+                pull.getComments().setPageInfo(page(true, "comment"));
+            }
+        }
+        stubPage("GetRepositoryPullRequestsHistorical", first, second);
+        stubNoIssues();
+        if (reviews) {
+            var refused = new InstallationRefusedException(17L, new IllegalStateException("fixture"));
+            var tail = mock(RequestSpec.class);
+            when(client.documentName("GetPullRequestReviews")).thenReturn(tail);
+            when(tail.variable(anyString(), any())).thenReturn(tail);
+            var empty = new GHPullRequestReviewConnection();
+            empty.setNodes(List.of());
+            empty.setPageInfo(page(false, null));
+            var answer = valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, empty);
+            when(tail.execute()).thenReturn(Mono.just(answer)).thenReturn(Mono.error(refused));
+            assertThatThrownBy(this::runBackfill).isSameAs(refused);
+            verify(tail, times(2)).execute();
+        } else {
+            stubTheConversation(
+                    conversationPage(base + 200, false), new GitHubContent.Failed(new GitHubContent.Refused(17L)));
+            assertThatThrownBy(this::runBackfill)
+                    .isInstanceOfSatisfying(
+                            InstallationRefusedException.class,
+                            failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
+            verify(content, times(2)).read(any(), eq("GetPullRequestComments"), any(), any());
+        }
+        assertThat(jdbc.queryForList(
+                        "SELECT discussion_read_whole FROM issue WHERE repository_id = ? ORDER BY number",
+                        Boolean.class,
+                        repositoryId))
+                .containsExactly(true, false);
+    }
+
+    private void stubNoIssues() {
         var noIssues = new GHIssueConnection();
         noIssues.setNodes(List.of());
         noIssues.setTotalCount(0);
@@ -1007,8 +1056,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(issueSpec.variable(anyString(), any())).thenReturn(issueSpec);
         var issues = valid("repository.issues", GHIssueConnection.class, noIssues);
         when(issueSpec.execute()).thenReturn(Mono.just(issues));
-        stubTheSixthThread();
+    }
 
+    private void runBackfill() {
         backfill.runBackfillBatch(
                 SyncTargetTestBuilder.syncTarget()
                         .id(monitorId)
@@ -1019,6 +1069,17 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         .build(),
                 10,
                 BackfillPageObserver.NOOP);
+    }
+
+    /** A backfill reads the lists past their first page too, instead of leaving them to a sync that may never come. */
+    @Test
+    void shouldReadEveryThreadAndCaptureThemWholeWhenABackfilledListHasMorePages() {
+        stubPage("GetRepositoryPullRequestsHistorical", pullRequestWithAThreadCommentPage());
+        stubTheRestOfTheFirstThread();
+        stubNoIssues();
+        stubTheSixthThread();
+
+        runBackfill();
 
         long pullRequestId = pullRequests
                 .findByRepositoryIdAndNumber(repositoryId, NUMBER)
@@ -1129,15 +1190,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubTheConversation(
                 conversationPage(base + 400, true), new GitHubContent.Failed(new GitHubContent.Refused(17L)));
 
-        var result =
-                sync.syncForRepository(workspaceId, repositoryId, null, null).result();
-
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThatThrownBy(() -> sync.syncForRepository(workspaceId, repositoryId, null, null))
+                .isInstanceOfSatisfying(
+                        InstallationRefusedException.class,
+                        failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
         assertThat(issueComments(base + 400)).isOne();
         verify(content, times(2)).read(any(), eq("GetPullRequestComments"), any(), any());
-        assertThat(metrics.counter("github.sync.errors.total", "category", "auth_error")
-                        .count())
-                .isOne();
     }
 
     private long issueComments(long nativeId) {
@@ -1227,11 +1285,15 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubPage("GetRepositoryPullRequests", pullRequest());
     }
 
-    private RequestSpec stubPage(String document, GHPullRequest pullRequest) {
+    private RequestSpec stubPage(String document, GHPullRequest... pulls) {
         var spec = mock(RequestSpec.class);
         when(client.documentName(document)).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
-        var response = pullPage(pullRequest, false);
+        var connection = new GHPullRequestConnection();
+        connection.setNodes(List.of(pulls));
+        connection.setTotalCount(pulls.length);
+        connection.setPageInfo(page(false, null));
+        var response = valid("repository.pullRequests", GHPullRequestConnection.class, connection);
         when(spec.execute()).thenReturn(Mono.just(response));
         return spec;
     }

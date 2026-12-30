@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -413,7 +414,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 new GitHubCommentDTO(
                         962_080_430L, "IC_6208_43", URL + "43#comment", BODY, person(ERASED_ID), "NONE", FIRST, FIRST),
                 43,
-                context());
+                context(),
+                CommentRead.UNCONFIRMED);
 
         assertTextRow("issue_comment", 962_080_430L);
         assertTombstone(ERASED_ID);
@@ -572,13 +574,14 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         issues.process(issue(52, person(OTHER_ID)), context());
         pullRequests.process(pullRequest(53, FIRST, person(OTHER_ID), null), context());
         restrict(ERASED_ID);
-        comments.process(comment(962_080_520L, person(ERASED_ID), FIRST), 52, context());
+        comments.process(comment(962_080_520L, person(ERASED_ID), FIRST), 52, context(), CommentRead.UNCONFIRMED);
         reviewComments.processCreatedWithParentCreation(
                 reviewComment(962_080_530L, 53, person(ERASED_ID), FIRST),
                 pullRequest(53, FIRST, person(OTHER_ID), null),
                 context());
 
-        var comment = comments.process(comment(962_080_520L, person(OTHER_ID), SECOND), 52, context());
+        var comment = comments.process(
+                comment(962_080_520L, person(OTHER_ID), SECOND), 52, context(), CommentRead.UNCONFIRMED);
         var reviewComment = reviewComments.processEdited(
                 reviewComment(962_080_530L, 53, person(OTHER_ID), SECOND), itemId(53), context());
 

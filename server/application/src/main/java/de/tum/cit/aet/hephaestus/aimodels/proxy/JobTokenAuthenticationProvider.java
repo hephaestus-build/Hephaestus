@@ -66,8 +66,6 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
         if (request.turnId() != null) throw invalid();
         var claim = reviews.claim(ProxyAttempt.of(jwt));
         if (claim instanceof GatewayAttempts.Missing) throw invalid();
-        if (request.runtimeJobId() != null
-                && !request.runtimeJobId().equals(jwt.id().toString())) throw invalid();
         // A valid credential of an attempt that ended or was requeued, so that it lost its lease: its runner stops.
         if (claim instanceof GatewayAttempts.Ended)
             throw new AttemptLeaseConflict("This review attempt no longer holds its lease");
@@ -75,7 +73,7 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
     }
 
     /**
-     * A sandbox's token reaches no runtime and no turn endpoint. Its run's headers name a run of its own subject; the
+     * A model call cannot name a turn endpoint. Its run's headers name a run of its own subject; the
      * run's kind names the attempt, while the claim holds the run. A claim that no longer holds it gets {@code 409},
      * so its loop stops; anything else is no credential.
      */
@@ -92,7 +90,7 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
             invalid.addSuppressed(notAnAttempt);
             throw new BadCredentialsException("Invalid or expired credential", invalid);
         }
-        if (request.runtimeJobId() != null || request.turnId() != null) throw invalid();
+        if (request.turnId() != null) throw invalid();
         String address = request.sandboxAddress();
         if (address == null) throw invalid();
         var checked = owner.authenticate(token, address);

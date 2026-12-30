@@ -87,6 +87,8 @@ public class OutlineDocumentSyncService {
 
     private static final String UPDATE_EVENT = "documents.update";
 
+    private static final String UNPUBLISH_EVENT = "documents.unpublish";
+
     private static final int MAX_ERROR_LENGTH = 2048;
 
     /** Matches {@code outline_collection.description}'s column width. */
@@ -152,7 +154,7 @@ public class OutlineDocumentSyncService {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
-        Map<String, Entry> live = refreshCatalog(ctx, attempt);
+        Map<String, Entry> live = refreshCatalog(ctx, now, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.mode(), live.keySet(), attempt);
         List<OutlineCollection> collections =
                 collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
@@ -327,9 +329,11 @@ public class OutlineDocumentSyncService {
 
     /**
      * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
-     * call. A deletion here proves none, so it reads the document first. Anything else reads the document from Outline and
-     * upserts it if its collection is mirrored, and a vanished document tombstones. A notice from another collection, or
-     * about a new document in none, asks Outline nothing.
+     * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
+     * else reads the document from Outline and upserts it if its collection is mirrored. A document that Outline
+     * does not have or that is not published tombstones. If Outline refuses the document to the key, only
+     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A notice from another collection, or about a new
+     * document in none, asks Outline nothing.
      */
     public void refreshDocument(
             Access grant, String eventName, String documentId, OutlineDocumentNotice notice, EventSteps attempt) {
@@ -360,14 +364,19 @@ public class OutlineDocumentSyncService {
         boolean archives = ARCHIVE_EVENT.equals(eventName);
         // OutlineMirrorRetentionService#applyDeletion takes each deletion that the delivery proves. One that
         // arrives here has no time, or does not show the document as deleted.
-        boolean deletes = Resource.deletesDocument(eventName);
-        if (mirrored.isEmpty() && (deletes || archives)) return;
-        // An undated lifecycle event cannot prove deletion or archival of the current document.
+        boolean unpublishes = UNPUBLISH_EVENT.equals(eventName);
+        boolean removes = Resource.deletesDocument(eventName) || unpublishes;
+        if (mirrored.isEmpty() && (removes || archives)) return;
+        // An undated lifecycle event cannot prove deletion or archival of the current document, and an unpublish event
+        // does not say whether somebody published the document again.
         // Read the provider now instead of applying a replayed event name to newer state.
-        if (deletes || (archives && notice.updatedAt() == null)) {
-            // A failed confirmation must reach the consumer retry before deletion can be applied.
-            Optional<Document> current = MirrorRead.document(ctx.read(Part.DOCUMENT, documentId));
-            if (current.isEmpty() || current.get().deletedAt() != null) {
+        if (removes || (archives && notice.updatedAt() == null)) {
+            // A failed confirmation must reach the consumer retry before deletion can be applied. Outline shows
+            // a draft to few people, so a refusal confirms an unpublish event. For any other event it proves nothing.
+            var part = unpublishes ? Part.READABLE_DOCUMENT : Part.DOCUMENT;
+            var current =
+                    MirrorRead.document(ctx.read(part, documentId)).filter(OutlineDocumentSyncService::isPublished);
+            if (current.isEmpty()) {
                 mirrored.filter(d -> !d.isDeleted())
                         .ifPresent(d -> retention.tombstone(
                                 ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
@@ -453,7 +462,7 @@ public class OutlineDocumentSyncService {
             return;
         }
         Document meta = MirrorRead.document(ctx.read(Part.DOCUMENT, documentId))
-                .filter(current -> current.deletedAt() == null)
+                .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {
             mirrored.filter(d -> !d.isDeleted())
@@ -482,6 +491,10 @@ public class OutlineDocumentSyncService {
                         eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK, attempt));
     }
 
+    private static boolean isPublished(Document document) {
+        return document.deletedAt() == null && document.publishedAt() != null;
+    }
+
     private Optional<OutlineCollection> mirroredCollection(SyncContext ctx, String collectionId) {
         return collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(ctx.workspaceId(), ctx.connectionId(), collectionId)
@@ -497,31 +510,31 @@ public class OutlineDocumentSyncService {
         if (ctx == null) {
             return;
         }
-        try {
-            refreshCatalog(ctx, attempt);
-        } catch (MirrorRead.Failure e) {
-            // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
-            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", grant.workspaceId(), e.toString());
-        }
+        // A collection event can close access. A failed read must reach the inbox for another attempt.
+        refreshCatalog(ctx, collectionRepository.databaseNow(), attempt);
     }
 
-    private Map<String, Entry> refreshCatalog(SyncContext ctx, EventSteps attempt) {
+    private Map<String, Entry> refreshCatalog(SyncContext ctx, Instant requestedAt, EventSteps attempt) {
+        var selections = mirroredCollections(ctx).stream()
+                .map(OutlineCollection::selection)
+                .toList();
         Map<String, Entry> live = new LinkedHashMap<>();
         for (Entry collection : ctx.catalog()) {
             if (collection.id() != null) {
                 live.put(collection.id(), collection);
             }
         }
-        for (OutlineCollection row : mirroredCollections(ctx)) {
-            Entry upstream = live.get(row.getCollectionId());
-            if (upstream == null) {
-                continue;
-            }
+        for (var selection : selections) {
+            Entry upstream = live.get(selection.collectionId());
+            // A retry reads the catalog again. A new withdrawal must not reuse a committed confirmation's step.
             mirrorWriter.updateCollection(
                     ctx.grant(),
-                    row.getCollectionId(),
-                    "catalog",
+                    selection.collectionId(),
+                    OutlineMirrorWriter.CATALOG + selection.registrationId() + "." + selection.generation(),
                     target -> {
+                        if (target.getId() != selection.registrationId()) return;
+                        target.recordTeamAccess(selection, requestedAt, OutlineSyncMapping.teamPermission(upstream));
+                        if (upstream == null) return;
                         target.setName(upstream.name());
                         target.setUrlId(upstream.urlId());
                         target.setColor(upstream.color());
@@ -798,6 +811,8 @@ public class OutlineDocumentSyncService {
                 documentId,
                 upstreamUpdatedAt,
                 doc -> {
+                    // Somebody unpublished or deleted the document after this pass read the mirror.
+                    if (existingRow != null && !existingRow.isDeleted() && doc.isDeleted()) return;
                     if (existingRow != null
                             && ProviderStateVersion.cannotReplace(upstreamUpdatedAt, doc.getOutlineUpdatedAt())
                             && !Objects.equals(existingRow.version(), doc.getVersion())) return;
@@ -895,6 +910,8 @@ public class OutlineDocumentSyncService {
                 documentId,
                 meta.updatedAt(),
                 doc -> {
+                    // Somebody unpublished or deleted the document after this pass read the mirror.
+                    if (snapshot != null && !snapshot.isDeleted() && doc.isDeleted()) return;
                     if (snapshot != null
                             && ProviderStateVersion.cannotReplace(meta.updatedAt(), doc.getOutlineUpdatedAt())
                             && !Objects.equals(snapshot.version(), doc.getVersion())) return;

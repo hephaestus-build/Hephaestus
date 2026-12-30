@@ -10,15 +10,22 @@ import { hasText } from "@/lib/text";
 const linkStyle =
 	"cursor-pointer rounded-sm text-start decoration-1 underline-offset-3 hover:text-highlight hover:underline focus-visible:text-highlight focus-visible:underline";
 
+export interface OutboundMarkProps {
+	/** For a link that is a person, a logo or an icon, where the arrow would be a second picture. */
+	wordsOnly?: boolean;
+}
+
 /** Use inside a custom new-tab target. InlineLink adds the icon and announcement for you. */
-export function OutboundMark() {
+export function OutboundMark({ wordsOnly = false }: OutboundMarkProps) {
 	return (
 		<>
-			{/* A word joiner: without it, the icon can wrap to a line of its own. Copied text omits it. */}
-			<span className="shrink-0 whitespace-nowrap select-none" aria-hidden>
-				{"\u2060"}
-				<ExternalLinkIcon className="ms-0.5 inline size-3 align-baseline" />
-			</span>
+			{!wordsOnly && (
+				// A word joiner: without it, the icon can wrap to a line of its own. Copied text omits it.
+				<span className="shrink-0 whitespace-nowrap select-none" aria-hidden>
+					{"\u2060"}
+					<ExternalLinkIcon className="ms-0.5 inline size-3 align-baseline" />
+				</span>
+			)}
 			<span className="sr-only"> (opens in a new tab)</span>
 		</>
 	);

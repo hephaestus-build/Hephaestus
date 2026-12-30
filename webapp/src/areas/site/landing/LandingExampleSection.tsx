@@ -90,15 +90,15 @@ function LandingRevisionIllustration({ className }: { className?: string }) {
 					<div className="flex items-center gap-2.5">
 						<HephaestusMark size={36} />
 						<p className="flex flex-col">
-							<span className="text-base leading-tight font-semibold">Hephaestus</span>
+							<span className="text-base font-semibold">Hephaestus</span>
 							<span className="text-sm text-muted-foreground">Looked again</span>
 						</p>
 					</div>
-					<p className="mt-3 flex items-start gap-2 text-lg leading-snug font-bold">
+					<p className="mt-3 flex items-start gap-2 text-lg font-bold">
 						<MetIcon className="mt-1 size-4.5 shrink-0 text-success" />A test now checks the
 						discounted total from the bug report
 					</p>
-					<p className="mt-1 text-base leading-relaxed text-muted-foreground">
+					<p className="mt-1 text-base text-muted-foreground">
 						The new commit adds a test that takes 15% off 9.99 and expects 8.49. With the old
 						rounding, it fails.
 					</p>
@@ -112,9 +112,9 @@ export function LandingExampleSection() {
 	return (
 		<section
 			aria-labelledby="landing-example-heading"
-			className="w-full border-t border-border bg-muted/30 py-14 text-foreground md:py-24"
+			className="w-full border-t border-border bg-muted/50 py-14 text-foreground md:py-24"
 		>
-			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 md:px-6">
+			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 min-[1200px]:px-0 sm:px-6">
 				<h2
 					id="landing-example-heading"
 					className="mb-8 text-3xl type-display text-balance sm:text-5xl"
@@ -126,14 +126,14 @@ export function LandingExampleSection() {
 						<li key={title} className="flex flex-col gap-2">
 							<Icon className="size-7 text-highlight" aria-hidden="true" />
 							<h3 className="mt-2 text-lg font-semibold">{title}</h3>
-							<p className="text-base leading-relaxed text-muted-foreground">{body}</p>
+							<p className="text-base text-muted-foreground">{body}</p>
 						</li>
 					))}
 				</ul>
 				<h2 className="max-w-3xl text-3xl type-display text-balance sm:text-5xl">
 					Learn from a change you made.
 				</h2>
-				<p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
+				<p className="mt-4 max-w-prose text-lg text-muted-foreground">
 					You fixed a rounding error in a shopping cart. Hephaestus noticed that no test covers the
 					discount from the bug report. You add one and ask Hephaestus to check again.{" "}
 					<InlineLink render={<Link to="/example" />}>See an example of feedback</InlineLink>

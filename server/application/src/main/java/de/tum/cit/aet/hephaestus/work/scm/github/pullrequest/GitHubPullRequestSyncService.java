@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.PR_SYNC_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefused
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -396,10 +399,8 @@ public class GitHubPullRequestSyncService {
                         break;
                     }
                 }
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
-                // Re-throw to abort the entire sync operation
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 if (e instanceof GitHubClosingIssueClient.UnreadableReferences stop && stop.settled) {
                     abortReason = stop.failure.category() == Category.RATE_LIMITED
                             ? SyncResult.Status.ABORTED_RATE_LIMIT
@@ -582,7 +583,10 @@ public class GitHubPullRequestSyncService {
             }
         }
 
-        discussionReads.settle(pullRequestRepository);
+        sourceWrites.write(grant, () -> {
+            discussionReads.settle(pullRequestRepository);
+            return null;
+        });
         SyncResult.Status finalStatus = abortReason != null ? abortReason : discussionReads.status();
 
         log.info(
@@ -697,12 +701,13 @@ public class GitHubPullRequestSyncService {
                                         .withObservedAt(fetchedAt))
                         != null;
             });
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (InstallationNotFoundException | InstallationRefusedException stop) {
             if (waiter == Waiter.SYNC) throw stop;
             return false;
         } catch (RuntimeException e) {
+            if (waiter == Waiter.SYNC) throw e;
             log.warn(
                     "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",
                     safeNameWithOwner,
@@ -723,13 +728,22 @@ public class GitHubPullRequestSyncService {
         for (int number : pullRequestRepository.findNumbersWithUnknownCounts(
                 repository.getId(), Limit.of(MAX_UNKNOWN_COUNT_READS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
-            if (readByNumber(
-                    scopeId,
-                    repository,
-                    number,
-                    EventSteps.untracked(),
-                    Waiter.SYNC,
-                    pullRequestProcessor::processFill)) read++;
+            try {
+                if (readByNumber(
+                        scopeId,
+                        repository,
+                        number,
+                        EventSteps.untracked(),
+                        Waiter.SYNC,
+                        pullRequestProcessor::processFill)) read++;
+            } catch (RuntimeException failure) {
+                rethrowIfStopped(failure);
+                log.warn(
+                        "Could not read pull request counts: repoName={}, prNumber={}, error={}",
+                        sanitizeForLog(repository.getNameWithOwner()),
+                        number,
+                        failure.getClass().getSimpleName());
+            }
         }
         if (read > 0) {
             log.info(
@@ -768,8 +782,10 @@ public class GitHubPullRequestSyncService {
             // same entity, same table as issue comments. Keyed by PR number, which the processor
             // resolves against the PullRequest rows the IssueRepository lookup skips.
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
+            var branch = prWithReviews.pullRequest().head();
+            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
                 }
             }
@@ -876,6 +892,7 @@ public class GitHubPullRequestSyncService {
                     OffsetDateTime.parse(rawUpdatedAt.toString()).toInstant();
             return !newestUpdatedAt.isBefore(since);
         } catch (Exception e) {
+            rethrowIfStopped(e);
             // Fail-open: if the probe itself fails, read the pull request pages with the same time bound
             log.warn(
                     "PR update probe failed, continuing with the pull request page query: repoName={}, error={}",

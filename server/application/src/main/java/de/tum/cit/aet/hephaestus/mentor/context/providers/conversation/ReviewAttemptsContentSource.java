@@ -185,7 +185,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 continue;
             }
             var pinned = retained.stream()
-                    .filter(entry -> Long.valueOf(developerId).equals(entry.developerId()))
+                    .filter(entry -> entry.people().contains(developerId))
                     .filter(entry -> selection.isEmpty()
                             || (entry.item().kind().equals(selection.get().kind())
                                     && Long.valueOf(selection.get().sourceId())
@@ -293,7 +293,6 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .put("scope", "REVIEWED_ITEM")
                 .put("total", counts.total())
                 .put("judged", counts.judged())
-                .put("reused", counts.reused())
                 .put("withheld", counts.withheld())
                 .put("pending", counts.pending());
     }

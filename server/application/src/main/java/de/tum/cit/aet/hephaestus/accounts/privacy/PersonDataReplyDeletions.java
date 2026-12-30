@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
@@ -49,16 +49,13 @@ import org.springframework.transaction.annotation.Transactional;
 class PersonDataReplyDeletions implements ErasureReplyRecord {
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
-    /**
-     * The erasure's cap on one Slack removal, from the time when the erasure asks for it: no delete of a reply starts
-     * later, and the wait for a mentor post's removal ends then ({@link PersonDataExternalRemovals}).
-     */
+    /** The erasure stops waiting for a Slack reply deletion 24 hours after it requests the deletion. */
     static final Duration LIMIT = Duration.ofHours(24);
 
     private final JdbcTemplate jdbc;
+    private final RunningActions actions;
     private final ErasureReplyRemovals slack;
     private final PrivacyJournal journal;
-    private final PersonDataExternalRemovals removals;
 
     /** What the erasure step of the frozen replies does on this pass. */
     enum Gate {
@@ -218,11 +215,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null
-                && Boolean.TRUE.equals(jdbc.queryForObject("""
-                        SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND kind='SLACK_POST'
-                          AND wanted='PRESENT' AND state='EXECUTING' AND created_at+make_interval(secs=>?)>clock_timestamp())
-                        """, Boolean.class, account, LIMIT.toSeconds()));
+        return account != null && actions.sendingSlackMessage(account, LIMIT);
     }
 
     /**
@@ -270,15 +263,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                         .distinct()
                         .toList(),
                 person);
-    }
-
-    /**
-     * Records the copies that a store removed itself, once their step is through, so that a recovery after a restore
-     * does not ask the administrator about them again (#5979).
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void settledRemovals(UUID request, String store, PersonScope person) {
-        journalSettled(removals.settledDigests(request, store), person);
     }
 
     private void journalSettled(List<String> digests, PersonScope person) {
@@ -371,19 +355,17 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         return replies;
     }
 
-    /**
-     * Whether a waiting request still has a delete that may run. The runner reads this before it takes the copy fence,
-     * so a waiting request costs one query per check.
-     */
+    /** The runner checks for running deletes before it takes the copy fence. */
     @Transactional(readOnly = true)
     public boolean stillDeleting(UUID request) {
-        return removals.stillRemoving(request) || Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM person_data_request q
-                  JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
-                  JOIN agent_action a ON a.ended_at IS NULL
-                    AND a.idempotency_key='slack_reply:'||substring(r.locator from 'question=([0-9a-f-]{36})')
-                  WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION')
-                """, Boolean.class, request));
+        return actions.anyRunningByKey(jdbc.queryForList("""
+                SELECT 'slack_reply:'||substring(r.locator from 'question=([0-9a-f-]{36})')
+                FROM person_data_request q
+                JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
+                WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION'
+                """, String.class, request).stream()
+                .filter(Objects::nonNull)
+                .toList());
     }
 
     /** Sets the waiting request's next check. */
@@ -400,13 +382,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolve(UUID request) {
         resolveFailedDeletes(request);
-        removals.resolve(request);
-    }
-
-    /** Resolves only the replies, for a replayed resolution: see {@link PersonDataService#requestErasureInRecovery}. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void resolveReplies(UUID request) {
-        resolveFailedDeletes(request);
     }
 
     private void resolveFailedDeletes(UUID request) {
@@ -420,37 +395,6 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     @Transactional(propagation = Propagation.MANDATORY)
     public void forget(UUID request) {
         jdbc.update("DELETE FROM person_data_reply_deletion WHERE request_id=?", request);
-        removals.forget(request);
-    }
-
-    /** What the erasure step of a store that removes copies itself does on this pass ({@link PersonDataExternalRemovals}). */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Gate removalGate(UUID request, String store, List<ExternalRemoval> removed, @Nullable Evidence recovery) {
-        return removals.gate(request, store, removed, recovery);
-    }
-
-    /** Records a store's removals on the request right after its preparation ({@link PersonDataExternalRemovals}). */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordRemovals(UUID request, String store, List<ExternalRemoval> removed) {
-        removals.record(request, store, removed);
-    }
-
-    /** Whether a removal of the store may still run now, so its wait checks again soon. */
-    @Transactional(readOnly = true)
-    public boolean removing(UUID request, String store) {
-        return removals.removing(request, store);
-    }
-
-    /** Takes the removals' current outcomes where the request is locked, for example on the administrator's resume. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void settleRemovals(UUID request, List<ExternalRemoval> removed) {
-        removals.settle(request, removed);
-    }
-
-    /** The copies that the request's stores removed themselves, with who acts on each. */
-    @Transactional(readOnly = true)
-    public List<ListedCopy> listedRemovals(UUID request, Map<UUID, ExternalRemoval> live) {
-        return removals.listed(request, live);
     }
 
     @Override

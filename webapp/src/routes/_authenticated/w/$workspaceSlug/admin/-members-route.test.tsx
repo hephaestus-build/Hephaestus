@@ -55,7 +55,7 @@ function member(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 		...overrides,
 	};
 }
@@ -90,6 +90,9 @@ function membershipPage(
 
 function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: false }),
+		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
@@ -866,13 +869,36 @@ async function chooseRemove(user: ReturnType<typeof userEvent.setup>, name: stri
 	return screen.findByRole("alertdialog", { name: `Remove ${name} from this workspace?` });
 }
 
+it("refreshes an already revoked invitation without a failure message", async () => {
+	mockOwnerRoute();
+	let token: string | undefined = "invitation";
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: true, token }),
+		),
+		http.delete("*/workspaces/:workspaceSlug/members/join-link", () => {
+			token = undefined;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/members");
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("button", { name: "Revoke link" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("button", { name: "Create invitation link" });
+	expect(screen.queryByText("We could not confirm that the link was revoked.")).toBeNull();
+});
+
 describe("removing a member", () => {
 	it("removes a member by account id only once confirmed, then shows them as left", async () => {
 		const removed: string[] = [];
 		const removedAtWorkspacesRead: number[] = [];
+		let token: string | undefined = "invitation";
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+				HttpResponse.json({ available: true, token }),
+			),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
 				return HttpResponse.json([WORKSPACE]);
@@ -882,6 +908,7 @@ describe("removing a member", () => {
 			),
 			http.delete("*/workspaces/:workspaceSlug/members/:accountId", ({ params }) => {
 				removed.push(String(params.accountId));
+				token = undefined;
 				members = [ADA, { ...SAM, leftAt: "2026-11-14T10:00:00Z" }];
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -889,6 +916,7 @@ describe("removing a member", () => {
 		renderRouteAt("/w/acme/admin/members");
 		const user = userEvent.setup();
 
+		await screen.findByRole("button", { name: "Copy link" }, ROUTE_RENDER_WAIT);
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
 		within(dialog).getByText(/loses access to this workspace/u);
 		// The workspace has a GitHub connection, whose next sync adds back a person it still lists.
@@ -901,6 +929,7 @@ describe("removing a member", () => {
 
 		await screen.findByText("You removed Sam Unclaimed from this workspace");
 		expect(removed).toStrictEqual(["8"]);
+		await screen.findByRole("button", { name: "Create invitation link" });
 		await waitFor(() => expect(removedAtWorkspacesRead.at(-1)).toBe(1));
 		// Focus returns to the member's Actions menu, which stays focusable while the removal is out.
 		await waitFor(() =>
@@ -1062,13 +1091,13 @@ describe("removing a member", () => {
 });
 
 describe("public activity answers", () => {
-	it("marks the members who have not answered, and says nothing of the others' answers", async () => {
+	it("shows what each member answered", async () => {
 		mockMembersRoute([
-			member("7", { displayName: "Ada Lovelace" }, { publicActivityAnswered: true }),
+			member("7", { displayName: "Ada Lovelace" }, { publicActivity: "HIDDEN" }),
 			member(
 				"8",
 				{ displayName: "Sam Unclaimed", status: "UNCLAIMED" },
-				{ publicActivityAnswered: false },
+				{ publicActivity: "NOT_ANSWERED" },
 			),
 		]);
 		renderRouteAt("/w/acme/admin/members");
@@ -1076,9 +1105,7 @@ describe("public activity answers", () => {
 		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("columnheader", { name: "Public activity" });
 		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		const ada = within(rowOf("Ada Lovelace"));
-		expect(ada.queryByRole("button", { name: /^Not answered yet/u })).toBeNull();
-		expect(ada.queryByText(/Shown|Hidden/u)).toBeNull();
+		within(rowOf("Ada Lovelace")).getByRole("button", { name: "Chose to hide: Ada Lovelace" });
 	});
 
 	it("leaves the column out where the workspace does not publish", async () => {
@@ -1098,7 +1125,7 @@ describe("public activity answers", () => {
 				HttpResponse.json({ status: 403 }, { status: 403 }),
 			),
 			http.get("*/workspaces/tutors/members", () =>
-				HttpResponse.json(membershipPage([{ ...SAM, publicActivityAnswered: false }])),
+				HttpResponse.json(membershipPage([{ ...SAM, publicActivity: "NOT_ANSWERED" }])),
 			),
 		);
 		renderRouteAt("/w/tutors/admin/members");

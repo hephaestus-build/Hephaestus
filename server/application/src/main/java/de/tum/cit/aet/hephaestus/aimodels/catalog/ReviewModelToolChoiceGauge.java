@@ -5,7 +5,8 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -29,14 +30,14 @@ public class ReviewModelToolChoiceGauge {
     private static final Logger log = LoggerFactory.getLogger(ReviewModelToolChoiceGauge.class);
 
     private final WorkspaceModelAssignmentRepository assignments;
-    private final ActiveWorkspaceIds activeWorkspaces;
+    private final Workspaces activeWorkspaces;
     private final AtomicLong instanceUnknown = new AtomicLong();
     private final AtomicLong instanceUnsupported = new AtomicLong();
     private final AtomicLong workspaceUnknown = new AtomicLong();
     private final AtomicLong workspaceUnsupported = new AtomicLong();
 
     ReviewModelToolChoiceGauge(
-            WorkspaceModelAssignmentRepository assignments, ActiveWorkspaceIds activeWorkspaces, MeterRegistry meters) {
+            WorkspaceModelAssignmentRepository assignments, Workspaces activeWorkspaces, MeterRegistry meters) {
         this.assignments = assignments;
         this.activeWorkspaces = activeWorkspaces;
         // Every series exists from the start, so a panel reads 0 rather than no data.
@@ -58,7 +59,10 @@ public class ReviewModelToolChoiceGauge {
     @WorkspaceAgnostic("Counts the review models of every workspace; its series name no workspace and no model")
     public void sample() {
         try {
-            List<Long> teams = activeWorkspaces.activeTeamWorkspaceIds();
+            List<Long> teams = activeWorkspaces.active().stream()
+                    .filter(workspace -> !workspace.personal())
+                    .map(WorkspaceFacts::id)
+                    .toList();
             List<WorkspaceModelAssignmentRepository.UnforcedModel> instance =
                     assignments.findUnforcedInstanceModels(ModelPurpose.PRACTICE_REVIEW, teams);
             List<WorkspaceModelAssignmentRepository.UnforcedModel> workspace =

@@ -31,7 +31,6 @@ final class PersonErasureAllStoresFixture {
     private static final Set<String> OWNER_READ = Set.of(
             "comment_placement",
             "account_export",
-            "reply_coverage",
             "card_command",
             "resource_reader",
             "calibration_capture",
@@ -172,20 +171,6 @@ final class PersonErasureAllStoresFixture {
                 "READY",
                 "payload",
                 CANARY.getBytes(StandardCharsets.UTF_8));
-        row(
-                "support_share",
-                "account_id",
-                account,
-                "recipient_account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "turn_id",
-                UUID.randomUUID(),
-                "created_at",
-                now,
-                "expires_at",
-                later);
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         UUID report = UUID.randomUUID();
         row(
@@ -513,8 +498,7 @@ final class PersonErasureAllStoresFixture {
                 """, priorReview.toString(), person.result(), workspace);
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'result_id', NULL, 'job_id', NULL,
-                    'staged_payload', NULL, 'staged_attempt', NULL))).*
+                  || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id=(SELECT review_id FROM result WHERE id=? AND workspace_id=?)
                 """, priorReview.toString(), person.result(), workspace);
         // One statement: a judged result must hold its problem when the statement ends.
@@ -579,7 +563,7 @@ final class PersonErasureAllStoresFixture {
                 workspace));
         seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
-        seedMentor(person);
+        personalAnswer(person.account());
         seedMentorCheckIn(person);
         seedMentoringPlanPerson(person);
         seedMentorContactSettings(person);
@@ -699,8 +683,6 @@ final class PersonErasureAllStoresFixture {
                             identity[0],
                             "provider",
                             identity[1],
-                            "reopens",
-                            true,
                             "resolve_written",
                             true);
                 });
@@ -855,7 +837,7 @@ final class PersonErasureAllStoresFixture {
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL,
+                    'job_id', NULL,
                     'detail', '{}'::jsonb))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ? AND m.practice_id = ?
                 """, review.toString(), item, version.toString(), person.review(), workspace, practice);
@@ -912,142 +894,7 @@ final class PersonErasureAllStoresFixture {
                 now);
     }
 
-    /**
-     * The person's own mentor question with its request, attempt, event and answering Slack post, and the person's
-     * ordering row. The attempt has a basis with one edge.
-     * Row-level security hides these rows from an unbound application role, so the table owner writes and reads them.
-     */
-    private void seedMentor(Subject person) {
-        long account = person.account();
-        long workspace = person.workspace();
-        UUID own = mentorSource(account, workspace);
-        UUID ownRequest = mentorRequest(account, own);
-        personalAnswer(account, mentorAttempt(ownRequest));
-        mentorEffect(account, workspace, ownRequest);
-        mentorPlace(account, workspace, ownRequest);
-        UUID event = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
-                    disposition, source_ref, occurred_at, received_at)
-                VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'OPENED', 'provider-event:1', now(), now())
-                """, event, account, CANARY + "-event-" + account, own, ownRequest);
-        seeded.add(new SeededRow("mentor_event", Map.of("id", event)));
-        replyCoverage(account, workspace, ownRequest, CANARY + "-coverage-" + account);
-        owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
-        seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
-    }
-
-    /** The request's terminal effect, with the person as its route's asker. */
-    private void mentorEffect(long account, long workspace, UUID request) {
-        UUID effect = UUID.randomUUID();
-        owner.update(
-                """
-                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
-                    request_version, effect_key, kind, audience_transport, audience_container_id, transport,
-                    route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
-                    route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
-                    scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
-                VALUES (?, ?, 'PERSONAL', ?, ?, 1, ?, 'ANSWER', 'APP', 'T1', 'APP', 'T1', 'T1', '1700000000.000100', 7, ?,
-                    ?, ?, 1, 1, 1, 'PERSONAL', now() + interval '1 hour', 0, now())
-                """,
-                effect,
-                account,
-                workspace,
-                request,
-                "request:" + request + ":terminal",
-                account,
-                CANARY + "-asker-" + account,
-                "f".repeat(64));
-        seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
-    }
-
-    /** The person's app place in the workspace, with the question that opened their request and its answer. */
-    private void mentorPlace(long account, long workspace, UUID request) {
-        UUID place = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_place(id, account_id, kind, workspace_id, created_at)
-                VALUES (?, ?, 'APP', ?, now())
-                """, place, account, workspace);
-        seeded.add(new SeededRow("mentor_place", Map.of("id", place)));
-        UUID message = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
-                """, message, account, place, "event-" + message, request, CANARY + "-question");
-        seeded.add(new SeededRow("mentor_message", Map.of("id", message)));
-        UUID answer = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
-                """, answer, account, place, answer.toString(), request, CANARY + "-answer");
-        seeded.add(new SeededRow("mentor_message", Map.of("id", answer)));
-    }
-
-    /** Another person's own mentor question, with the Slack post that answers it. */
-    void seedReplyCoverage(long account, long workspace, String sourceKey) {
-        UUID source = mentorSource(account, workspace);
-        replyCoverage(account, workspace, mentorRequest(account, source), sourceKey);
-    }
-
-    /** The delivery that answers a mentor question. Row-level security hides it from an unbound application role. */
-    private void replyCoverage(long account, long workspace, UUID request, String sourceKey) {
-        owner.update("""
-                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key)
-                VALUES (?, ?, ?, ?, ?)
-                """, workspace, sourceKey, account, request, sourceKey + "-delivery");
-        seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
-    }
-
-    private UUID mentorSource(long account, long workspace) {
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state)
-                VALUES (?, ?, 7, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE')
-                """, source, account, workspace, "D-" + source, CANARY + "-" + source);
-        seeded.add(new SeededRow("mentor_source", Map.of("id", source)));
-        return source;
-    }
-
-    private UUID mentorRequest(long account, UUID source) {
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1')
-                """, request, account, source);
-        seeded.add(new SeededRow("mentor_request", Map.of("id", request)));
-        return request;
-    }
-
-    private UUID mentorAttempt(UUID request) {
-        UUID attempt = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
-                    owner_kind, board_id, workspace_id FROM mentor_request WHERE id = ?
-                """, attempt, request);
-        seeded.add(new SeededRow("mentor_attempt", Map.of("id", attempt)));
-        // What the attempt read: a basis with one edge, owned as the attempt is.
-        owner.update("""
-                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, board_id, workspace_id, recorded_at)
-                SELECT id, account_id, owner_kind, board_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
-                """, attempt);
-        seeded.add(new SeededRow("mentor_attempt_basis", Map.of("attempt_id", attempt)));
-        owner.update("""
-                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, board_id, workspace_id,
-                    kind, ref_id, ref_revision)
-                SELECT attempt_id, 0, account_id, owner_kind, board_id, workspace_id, 'MESSAGE', ?, '1'
-                FROM mentor_attempt_basis WHERE attempt_id = ?
-                """, CANARY, attempt);
-        seeded.add(new SeededRow("mentor_attempt_basis_edge", Map.of("attempt_id", attempt, "ordinal", 0)));
-        return attempt;
-    }
-
-    private void personalAnswer(long account, UUID attempt) {
+    private void personalAnswer(long account) {
         UUID run = UUID.randomUUID();
         owner.update("""
                 INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp,
@@ -1056,14 +903,13 @@ final class PersonErasureAllStoresFixture {
                     'LEASED', now(), 1, now() + interval '1 minute')
                 """, run, account, "place:" + UUID.randomUUID());
         seeded.add(new SeededRow("agent_run", Map.of("id", run)));
-        owner.update("UPDATE mentor_attempt SET run_id = ? WHERE id = ?", run, attempt);
         UUID call = UUID.randomUUID();
         owner.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
-                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, ?, 1, 'CHAT', 'INSTANCE', ?,
+                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
                     'OPEN', 1, now() + interval '1 minute', now(), now())
-                """, call, attempt, run, account);
+                """, call, run, account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
 
@@ -1145,24 +991,6 @@ final class PersonErasureAllStoresFixture {
                     "payload",
                     "{\"kind\":\"ROLE_CHANGED\",\"event\":" + event + "}");
         }
-    }
-
-    /** A share that another person addressed to the person: erasure deletes it with the person's received shares. */
-    void seedReceivedSupportShare(long account, long sharer, long workspace) {
-        row(
-                "support_share",
-                "account_id",
-                sharer,
-                "recipient_account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "turn_id",
-                UUID.randomUUID(),
-                "created_at",
-                Timestamp.from(Instant.now()),
-                "expires_at",
-                Timestamp.from(Instant.now().plusSeconds(86400)));
     }
 
     void seedScm(long user, long provider, long base) {
@@ -1540,7 +1368,7 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
-        } else if (OWNER_READ.contains(table) && !"reply_coverage".equals(table)) {
+        } else if (OWNER_READ.contains(table)) {
             new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
@@ -1563,7 +1391,7 @@ final class PersonErasureAllStoresFixture {
                     jdbc.execute("SET LOCAL session_replication_role=replica");
                     jdbc.update("""
                             INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'person_account_id', NULL, 'outcome', 'MET',
                                 'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
                                 'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
                                 'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -121,7 +122,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -520,7 +520,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     ? Set.of(core, IssueContentSource.COMMENTS)
                     : Set.of(core);
             var captured = sources.capture(
-                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3));
+                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.4.0", 3));
             if (snapshot.item().kind().equals(ScmItemEvents.ISSUE)) {
                 var discussion = new JsonMapper().readTree(captured.files().get("context/comments.json"));
                 assertThat(discussion).hasSize(2);
@@ -548,7 +548,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var linked = sources.capture(
                 pullSnapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.3.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.4.0", 3));
         var linkedWords = Objects.requireNonNull(linked.files().get("context/linked_work_items/7.md"));
         assertThat(new String(linkedWords, StandardCharsets.UTF_8)).contains("An issue", "Issue body");
         assertThat(linked.citableTexts())
@@ -675,7 +675,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
         var treeRequest = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.4.0", 3);
         assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
         // The control: the same person's commit on the pull request makes them a subject, and the capture refuses.
         Long refusingCommit = historicalCommits.getFirst().getId();
@@ -968,7 +968,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> sources.capture(
                         originalSnapshot,
                         new CaptureRequest(
-                                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.3.0", 3)))
+                                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.4.0", 3)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1094,7 +1094,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(
                 snapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.3.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.4.0", 3));
         var metadata = new JsonMapper().readTree(captured.files().get("context/metadata.json"));
         assertThat(metadata.get("sub_issues_source").asString()).isEqualTo("children");
         assertThat(metadata.get("sub_issues_total").asLong()).isEqualTo(1);
@@ -1465,7 +1465,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                     complete,
                     result.getWorkspaceId(),
                     result.getId());
@@ -1591,7 +1591,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID(),
                         1,
                         Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
-                        "3.3.0",
+                        "3.4.0",
                         3));
 
         String comments = new String(
@@ -1651,13 +1651,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
         // The receipt of the capture is emptied before the result goes.
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 resultData.job(result),
                 result.getWorkspaceId(),
                 result.getId());
         jdbc.update(
                 "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE result_id=?",
+                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
@@ -1757,11 +1757,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         citeOnly(titleOnly, PullRequestContentSource.CORE);
         var known = resultOn(fixture, pullRef, person(fixture, "fourth"));
         retainCustody(known, copy(fixture, fixture.author()).withMadeChange(false));
-        var reused = reusedResultOn(
-                fixture,
-                pullRef,
-                copy(fixture, fixture.author()).withMadeChange(false),
-                copy(fixture, fixture.author()));
         var unnamedSource = resultOn(fixture, pullRef, person(fixture, "eighth"));
         var migrated = resultOn(fixture, pullRef, person(fixture, "fifth"));
         transactions.executeWithoutResult(status -> {
@@ -1779,13 +1774,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                                 earlier.getId(),
                                 withoutRecord.getId(),
                                 onSubmittedReview.getId(),
-                                reused.getId(),
                                 unnamedSource.getId()));
         assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
 
         erase(fixture, coAuthor);
 
-        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, reused, unnamedSource))
+        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, unnamedSource))
                 .allSatisfy(result -> assertThat(stored(result)).isFalse());
         assertThat(List.of(titleOnly, known, migrated, ofOthers))
                 .allSatisfy(result -> assertThat(stored(result)).isTrue());
@@ -1824,31 +1818,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 commit.getId(),
                 pullRef.sourceId());
         return resultOn(fixture, pullRef, person(fixture, "developer-" + digit));
-    }
-
-    /** A result that a later review reused: each review keeps its own record of the copied people. */
-    private Result reusedResultOn(
-            Fixture fixture, ItemRef pullRef, PersonCopyIdentity recorded, PersonCopyIdentity recordedLater) {
-        var scenario = parentScenario(fixture, pullRef);
-        var result =
-                resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
-        retainCustody(result, recorded);
-        var later = resultData.result(
-                new ReviewIntegrationData.Scenario(
-                        scenario.workspace(),
-                        resultData.member(pullRef.workspaceId()),
-                        scenario.practice(),
-                        scenario.item()),
-                ResultOutcome.MET,
-                Instant.now());
-        citeOnly(later, PullRequestContentSource.CORE);
-        retainCustody(later, recordedLater);
-        jdbc.update(
-                "UPDATE review_item SET state='REUSED',result_id=? WHERE workspace_id=? AND result_id=?",
-                result.getId(),
-                result.getWorkspaceId(),
-                later.getId());
-        return result;
     }
 
     private boolean stored(Result result) {
@@ -1913,11 +1882,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.reviewOn(),
                 base.appliesWhen(),
                 base.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        Arrays.stream(kinds)
-                                .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
-                                .toList()),
+                new PracticeReads(Arrays.stream(kinds)
+                        .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
+                        .toList()),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
@@ -2457,7 +2424,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
         var pinned = sources.pin(item, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.CORE), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.CORE), "3.4.0", 3);
 
         var before = Instant.now();
         var captured = sources.capture(pinned, request);
@@ -2880,7 +2847,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         try (var evidence = contexts.prepare(
                 snapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.3.0", 3, null, kinds, occasion))) {
+                        UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.4.0", 3, null, kinds, occasion))) {
             var captured = CapturedSourceFingerprints.of(mapper, evidence);
             assertThat(captured).isNotEmpty();
             // The sync then finishes without finding anything new: the work itself did not change.
@@ -3110,7 +3077,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
         var request = new CaptureRequest(
-                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.3.0", 3);
+                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.4.0", 3);
         evidenceFiles.beginPersonCapture(job);
         var capturedPath = "context/review_threads.json";
         Path file;
@@ -3228,7 +3195,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             }
             erased.forEach((ref, source) -> softly.assertThatThrownBy(() -> sources.capture(
                             sources.pin(ref, null),
-                            new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.3.0", 3)))
+                            new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)))
                     .as("capture of %s", ref.kind())
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
@@ -3236,7 +3203,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
         readable.forEach((ref, source) -> assertThatCode(() -> sources.capture(
                         sources.pin(ref, null),
-                        new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.3.0", 3)))
+                        new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)))
                 .as("capture of the colleague's %s", ref.kind())
                 .doesNotThrowAnyException());
     }
@@ -3312,7 +3279,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         GeneralReviewCommentContentSource.KIND,
                         ReviewThreadContentSource.KIND,
                         RepositoryTreeContentSource.KIND),
-                "3.3.0",
+                "3.4.0",
                 3);
 
         evidenceFiles.beginPersonCapture(job);

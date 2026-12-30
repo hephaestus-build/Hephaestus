@@ -155,8 +155,8 @@ public class Connection {
     private long credentialsGeneration;
 
     /**
-     * The authorization generation of a Slack connection (ADR 0134). Database triggers raise it in the write that
-     * changes the state, the lifecycle, the credential or the team, or that takes the workspace out of ACTIVE.
+     * The authorization generation of a Slack connection (ADR 0134). A trigger raises it for a change of state,
+     * lifecycle, credential or team. Connections also raises it when the workspace leaves ACTIVE.
      */
     @Column(name = "authorization_generation", nullable = false, insertable = false, updatable = false)
     @ColumnDefault("1")

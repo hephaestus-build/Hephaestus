@@ -59,9 +59,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             Comparator.comparing(ReviewUsageAttempt::jobId, UUID_ORDER).thenComparingInt(ReviewUsageAttempt::attempt);
 
     /** Zero at the scale of the ledger's costs. */
-    private static final BigDecimal NO_COST = new BigDecimal("0.000000");
-
     private final ReviewJobRepository jobs;
+
     private final ReviewRuntimeRepository runtime;
     private final AgentRuns runs;
     private final RunModelUsage modelUsage;
@@ -85,7 +84,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 run.availableAt(),
                 job.startedAt(),
                 job.completedAt(),
-                job.exitCode(),
                 job.errorMessage(),
                 job.traceId());
     }
@@ -96,8 +94,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     /**
      * The jobs with what their runs say, in the order in which a claim was offered them, then by job. The jobs and the
      * runs are read in two statements, each at its own moment. A job whose run was deleted in between is left out: the
-     * job was deleted, for example by retention, or its composition went on with a new run. A job that was handed on to
-     * its composing run in between is shown with its measuring run. The next read shows the new run.
+     * job was deleted, for example by retention.
      */
     private <T> List<JobWithRun<T>> withRuns(
             long workspaceId, List<T> jobs, Function<T, UUID> runId, Function<T, UUID> id) {
@@ -150,15 +147,15 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     }
 
     /**
-     * Each review's attempts with their model calls, and the last claim of its composition run also without a call. The
+     * Each review's attempts with their model calls, and its last claim even when it has no call. The
      * claims are read before the ledger: a call that commits between the two reads is then counted, and no attempt is
      * missing or listed twice. When a newer claim starts in between, the older one can stay as an attempt without calls.
      */
     private Map<UUID, List<ReviewUsageAttempt>> attempts(long workspaceId, Set<UUID> reviewIds) {
-        var claims = compositionClaims(workspaceId, reviewIds);
+        var claims = currentClaims(workspaceId, reviewIds);
         var called = modelUsage.reviewUsage(workspaceId, reviewIds);
         var calledClaims = called.stream()
-                .map(usage -> new CompositionClaim(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
+                .map(usage -> new ClaimedAttempt(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
                 .collect(Collectors.toSet());
         Map<UUID, List<ReviewUsageAttempt>> attempts = new HashMap<>();
         for (var usage : called)
@@ -174,22 +171,23 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     }
 
     /**
-     * The last claim of each review's current composition run, whether or not it called a model. Its attempt is numbered
+     * The last claim of each review's current run, whether or not it called a model. Its attempt is numbered
      * as the ledger numbers a job's attempts.
      */
-    private List<CompositionClaim> compositionClaims(long workspaceId, Set<UUID> reviewIds) {
+    private List<ClaimedAttempt> currentClaims(long workspaceId, Set<UUID> reviewIds) {
         var jobRuns = runtime.currentRuns(workspaceId, reviewIds.toArray(UUID[]::new));
         var facts =
                 runs.facts(workspaceId, jobRuns.stream().map(RunOfJob::runId).toList());
         return jobRuns.stream()
                 .flatMap(job -> Optional.ofNullable(facts.get(job.runId())).stream()
-                        .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE && run.startedAt() != null)
-                        .map(run -> new CompositionClaim(
+                        .filter(run ->
+                                run.kind() == AgentRunKind.REVIEW && run.startedAt() != null && run.leaseEpoch() > 0)
+                        .map(run -> new ClaimedAttempt(
                                 job.reviewId(), job.jobId(), ReviewRunKind.attempt(run.leaseEpoch()))))
                 .toList();
     }
 
-    private record CompositionClaim(UUID reviewId, UUID jobId, int attempt) {}
+    private record ClaimedAttempt(UUID reviewId, UUID jobId, int attempt) {}
 
     private static ReviewUsageAttempt attempt(ReviewCallUsage usage) {
         return new ReviewUsageAttempt(
@@ -206,7 +204,9 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 usage.includesUpperBound());
     }
 
-    private static ReviewUsageAttempt withoutCalls(CompositionClaim claim) {
+    private static final BigDecimal NO_COST = new BigDecimal("0.000000");
+
+    private static ReviewUsageAttempt withoutCalls(ClaimedAttempt claim) {
         return new ReviewUsageAttempt(
                 claim.jobId(), claim.attempt(), 0, 0, 0, 0, 0, 0, NO_COST, UsagePricingState.NO_CHARGE, false);
     }

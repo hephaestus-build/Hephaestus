@@ -1,12 +1,11 @@
 import { cn } from "cn";
-import { LegalLink } from "@/components/patterns/access/LegalLinks";
 
+/** What a person must know before they sign in: Hephaestus is AI and can be wrong (ADR 0124). */
 export function SignInNotice({ className }: { className?: string }) {
 	return (
-		<p className={cn("text-xs leading-relaxed text-muted-foreground", className)}>
-			Signing in shares your provider identity with this instance. Read the{" "}
-			<LegalLink to="/privacy">privacy notice</LegalLink> and the{" "}
-			<LegalLink to="/imprint">imprint</LegalLink>.
+		<p className={cn("text-xs text-pretty text-muted-foreground", className)}>
+			Hephaestus is an AI mentor and can make mistakes. When you sign in, it receives your name,
+			username and, if your provider shares it, your email address.
 		</p>
 	);
 }

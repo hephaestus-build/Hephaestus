@@ -9,7 +9,6 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -91,8 +90,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewPerson();
 
         deliver(request).isOk().expectBody().jsonPath("$.deliveredAt").exists();
-        assertThat(storesForTheAdmin(request))
-                .allSatisfy(store -> assertThat(store.propertyNames()).containsExactlyInAnyOrder("name", "state"));
+        assertThat(answerToTheAdmin(request).toString()).doesNotContain("Text written in Slack");
 
         assertThat(deliveries(person)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
         var file = download(person, request);
@@ -113,7 +111,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         var stores = file.path("stores");
         assertThat(stores.propertyNames())
                 .containsExactlyElementsOf(registry.stores().stream()
-                        .map(PersonDataContributor::store)
+                        .map(PersonDataRegistry.Store::store)
                         .toList());
         assertThat(stores.path("account").path(0).propertyNames())
                 .containsExactlyInAnyOrder(
@@ -156,22 +154,14 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deliveries(other)).isEmpty();
     }
 
-    /** How much a store holds, or that it holds nothing, would show the admin how the person uses Hephaestus. */
     @Test
-    void shouldAnswerTheAdminTheSameWhetherOrNotAStoreHoldsRows() {
+    void shouldTellTheAdminHowManyRecordsEachStoreHoldsAlsoZero() {
         UUID without = previewPerson();
         slackMessage("1795680000.000001", "Text written in Slack");
         UUID with = previewPerson();
 
-        assertThat(personData.get(without).request().getCountsJson()).contains("\"slack_message\":0");
-        assertThat(personData.get(with).request().getCountsJson()).contains("\"slack_message\":1");
-        assertThat(storesForTheAdmin(with))
-                .isNotEmpty()
-                .isEqualTo(storesForTheAdmin(without))
-                .allSatisfy(store -> {
-                    assertThat(store.propertyNames()).containsExactlyInAnyOrder("name", "state");
-                    assertThat(store.path("state").asString()).isEqualTo("NOT_DONE");
-                });
+        assertThat(recordsForTheAdmin(without, "slack_message")).isZero();
+        assertThat(recordsForTheAdmin(with, "slack_message")).isOne();
     }
 
     @Test
@@ -210,7 +200,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(scope.has("accountName")).isFalse();
     }
 
-    /** The admin sees no numbers, so the answer must tell an identity with a typing error from the right one. */
     @Test
     void shouldTellTheAdminWhetherTheIdentitiesFoundAnyData() {
         long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
@@ -423,70 +412,53 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewPerson();
         deliver(request).isOk().expectBody(Void.class);
         slackMessage("1795680000.000002", "Written after the preview");
-        share(person, admin);
 
         JsonNode stores = download(person, request).path("stores");
 
         assertThat(stores.path("slack_message")).isEmpty();
-        assertThat(stores.path("support_share")).isEmpty();
     }
 
     /**
-     * A share whose transaction starts before the preview, with an earlier creation time, and commits after it is not
-     * in the preview's frozen keys (review finding 1 on #5299).
+     * A row whose transaction starts before the preview, with an earlier creation time, and commits after it is not in
+     * the preview's frozen keys.
      */
     @Test
-    void shouldLeaveOutAShareWhenItCommitsAfterThePreview() throws Exception {
+    void shouldLeaveOutARowWhenItCommitsAfterThePreview() throws Exception {
         var inserted = new CountDownLatch(1);
         var previewed = new CountDownLatch(1);
-        CompletableFuture<UUID> late = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
-            UUID id = share(person, admin);
+        CompletableFuture<Void> late = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            slackMessage("1795680000.000004", "Committed after the preview");
             inserted.countDown();
             await(previewed);
-            return id;
         }));
         assertThat(inserted.await(30, TimeUnit.SECONDS)).isTrue();
         UUID request = previewPerson();
         previewed.countDown();
-        UUID share = late.get(30, TimeUnit.SECONDS);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM support_share WHERE id=?", Long.class, share))
+        late.get(30, TimeUnit.SECONDS);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM slack_message WHERE slack_ts=? AND workspace_id=?",
+                        Long.class,
+                        "1795680000.000004",
+                        workspace.getId()))
                 .isOne();
 
         deliver(request).isOk().expectBody(Void.class);
 
-        assertThat(download(person, request).path("stores").path("support_share"))
-                .extracting(row -> row.path("id").asString())
-                .doesNotContain(share.toString());
+        assertThat(download(person, request).path("stores").path("slack_message"))
+                .isEmpty();
     }
 
     @Test
     void shouldShowTheCurrentContentWhenAFrozenRowChangedAfterThePreview() {
         String text = "Text the person deletes later";
         slackMessage("1795680000.000003", text);
-        UUID shared = share(person, admin);
         UUID request = previewPerson();
         deliver(request).isOk().expectBody(Void.class);
 
         slackMessages.tombstone(workspace.getId(), TEAM, CHANNEL, "1795680000.000003", Instant.now());
-        jdbc.update("DELETE FROM support_share WHERE id=?", shared);
 
         JsonNode stores = download(person, request).path("stores");
         assertThat(stores.toString()).doesNotContain(text);
-        assertThat(stores.path("support_share")).isEmpty();
-    }
-
-    @Test
-    void shouldShowOnlyTheIdAndTimesWhenAShareIsAddressedToThePerson() {
-        UUID received = share(admin, person);
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-
-        assertThat(download(person, request).path("stores").path("support_share_received"))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.path("id").asString()).isEqualTo(received.toString());
-                    assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "created_at", "expires_at");
-                });
     }
 
     @Test
@@ -682,16 +654,21 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         return UUID.fromString(Objects.requireNonNull(preview).path("id").asString());
     }
 
-    private List<JsonNode> storesForTheAdmin(UUID request) {
-        return answerToTheAdmin(request).path("stores").valueStream().toList();
+    private JsonNode storeForTheAdmin(UUID request, String name) {
+        return answerToTheAdmin(request)
+                .path("stores")
+                .valueStream()
+                .filter(store -> store.path("name").asString().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     private String stateForTheAdmin(UUID request, String name) {
-        return storesForTheAdmin(request).stream()
-                .filter(store -> store.path("name").asString().equals(name))
-                .map(store -> store.path("state").asString())
-                .findFirst()
-                .orElseThrow();
+        return storeForTheAdmin(request, name).path("state").asString();
+    }
+
+    private long recordsForTheAdmin(UUID request, String name) {
+        return storeForTheAdmin(request, name).path("records").asLong(-1);
     }
 
     private JsonNode answerToTheAdmin(UUID request) {
@@ -748,16 +725,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                                            author_account_id, text, ingested_at)
                 VALUES (?, ?, ?, ?, ?, ?, now())
                 """, workspace.getId(), TEAM, CHANNEL, ts, person, text);
-    }
-
-    private UUID share(long sharer, long reader) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO support_share (id, account_id, recipient_account_id, workspace_id, turn_id, created_at,
-                                           expires_at)
-                VALUES (?, ?, ?, ?, ?, now(), now() + interval '7 days')
-                """, id, sharer, reader, workspace.getId(), UUID.randomUUID());
-        return id;
     }
 
     private static void await(CountDownLatch latch) {

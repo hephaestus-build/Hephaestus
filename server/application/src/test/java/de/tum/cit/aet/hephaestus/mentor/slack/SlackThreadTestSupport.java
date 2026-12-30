@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -151,7 +150,7 @@ public final class SlackThreadTestSupport {
     public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
         PracticeDefinition definition = OM.treeToValue(OM.readTree("""
             {"name":"Test practice","reviewOn":{"events":["chat.thread.settled"],"state":{}},
-             "appliesWhen":null,"about":"AUTHOR","reads":{"contract":"3.3.0","sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
+             "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
              "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
              "script":null,"scan":null,"lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
             """), PracticeDefinition.class);
@@ -226,10 +225,10 @@ public final class SlackThreadTestSupport {
                 .itemVersion("test-version")
                 .developerId(developerId)
                 .outcome(ResultOutcome.MET)
-                .coverage(OM.valueToTree(new HostCoverage(true, null, 1, 0, 0, List.of())))
+                .facts(OM.valueToTree(WorkflowFacts.empty()))
                 .recordedAt(at)
                 .build());
-        assignment.judge(result.getId());
+        assignment.judge();
         reviewItems.saveAndFlush(assignment);
         return result.getId();
     }

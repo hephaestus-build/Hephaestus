@@ -215,6 +215,8 @@ export interface FeedbackRatingProps {
 	 * Disagree opens `disagreement`, and saving or canceling closes the form.
 	 */
 	openForm?: ResponseFormKind;
+	/** Whether the workspace admins can read the response, so that the open form says so. */
+	adminsCanRead?: boolean;
 	/** A response is being written, so every response control waits. */
 	pending?: boolean;
 	/**
@@ -348,7 +350,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Closes this card. Only you can see your disagreement.",
+	description: "Closes this card.",
 } as const;
 
 /**
@@ -465,7 +467,7 @@ function CopyOnlyCard({
 						{work.label}
 					</InlineLink>
 				</p>
-				<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+				<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
 					{COPY_ONLY_HEADING}
 				</h3>
 				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
@@ -531,6 +533,7 @@ function WordedCard({
 	usefulness,
 	resolution,
 	openForm,
+	adminsCanRead,
 	pending = false,
 	pendingControl,
 	onRate,
@@ -642,7 +645,7 @@ function WordedCard({
 			>
 				<div className="flex flex-col gap-3 p-4">
 					{head}
-					<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+					<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
 						This feedback was withdrawn
 					</h3>
 					<p className="max-w-3xl text-sm text-foreground">
@@ -683,10 +686,7 @@ function WordedCard({
 				{head}
 				<h3
 					id={headingId}
-					className={cn(
-						"max-w-3xl text-lg leading-snug font-semibold",
-						point !== undefined && "sr-only",
-					)}
+					className={cn("max-w-3xl text-lg font-semibold", point !== undefined && "sr-only")}
 				>
 					{headline}
 				</h3>
@@ -876,6 +876,7 @@ function WordedCard({
 				{...{
 					usefulness,
 					openForm,
+					adminsCanRead,
 					pending,
 					pendingControl,
 					copySummary,
@@ -958,6 +959,7 @@ function CardLinks({
 function CardResponseForms({
 	usefulness,
 	openForm,
+	adminsCanRead = false,
 	pending,
 	pendingControl,
 	copySummary,
@@ -968,6 +970,7 @@ function CardResponseForms({
 	FeedbackRatingProps,
 	| "usefulness"
 	| "openForm"
+	| "adminsCanRead"
 	| "pending"
 	| "pendingControl"
 	| "onSaveDisagreement"
@@ -982,7 +985,8 @@ function CardResponseForms({
 					name="Why you disagree"
 					label="Why do you disagree?"
 					submitLabel="Save disagreement"
-					placeholder="Private note (optional)"
+					placeholder="Note (optional)"
+					adminsCanRead={adminsCanRead}
 					removal={removalChoice(copySummary)}
 					disabled={pending}
 					pending={pendingControl === "send"}
@@ -995,6 +999,7 @@ function CardResponseForms({
 					key={usefulness}
 					submitLabel="Save note"
 					{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
+					adminsCanRead={adminsCanRead}
 					disabled={pending}
 					pending={pendingControl === "send"}
 					onSave={(comment) => onSaveNote?.(comment)}
@@ -1216,7 +1221,7 @@ function CardTint() {
 		<span
 			aria-hidden
 			data-card-tint=""
-			className="pointer-events-none absolute inset-0 -z-10 bg-muted/0 transition-colors group-hover/card:bg-muted/25 group-has-[[data-card-link]:focus-visible]/card:bg-muted/25"
+			className="pointer-events-none absolute inset-0 -z-10 bg-transparent transition-colors group-hover/card:bg-muted/50 group-has-[[data-card-link]:focus-visible]/card:bg-muted/50"
 		/>
 	);
 }

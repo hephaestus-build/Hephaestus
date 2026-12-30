@@ -104,7 +104,7 @@ export const Failed = meta.story({
 	},
 });
 
-/** A member who chose Show in User settings or in another workspace is told what they are now. */
+/** A member who chose Show in their settings or in another workspace is told what they are now. */
 export const AlreadyShown = meta.story({
 	args: { currentlyVisible: true },
 	play: async ({ canvas }) => {

@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.ISSUE_SYNC_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -203,9 +202,8 @@ public class GitHubIssueSyncService {
                 }
                 cursor = next;
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | InstallationRefusedException | ConnectionEndedException stop) {
-                throw stop;
             } catch (RuntimeException failure) {
+                rethrowIfStopped(failure);
                 var reason = exceptionClassifier.classifyWithDetails(failure);
                 if (retry(reason, retryAttempt++, safeNameWithOwner)) continue;
                 abortReason = stopped(reason);
@@ -283,7 +281,8 @@ public class GitHubIssueSyncService {
             // Process embedded comments
             EmbeddedCommentsDTO embeddedComments = issueWithComments.embeddedComments();
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (commentProcessor.process(commentDTO, entity.getNumber(), context) != null) {
+                if (commentProcessor.process(commentDTO, entity.getNumber(), context, CommentRead.UNCONFIRMED)
+                        != null) {
                     commentsSynced++;
                 }
             }

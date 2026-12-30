@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -37,7 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -148,7 +150,8 @@ public class GitLabDiscussionSyncService {
         int[] totals = new int[3];
         Instant requestedAt = readStart();
         var notes = new NoteCoverage();
-        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, pr.getNativeId(), safeContext, nodes -> {
+        var nativeId = pr.getNativeId();
+        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
             for (Map<String, Object> discussionNode : nodes) {
                 notes.observe(discussionNode);
                 ThreadResolution resolution = threadResolution(discussionNode);
@@ -157,7 +160,7 @@ public class GitLabDiscussionSyncService {
                 }
                 try {
                     var stored = RefusedReviewRetry.run(() -> admission.write(
-                            read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId)));
+                            read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId, head)));
                     if (stored.isEmpty()) {
                         notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
                         continue;
@@ -167,7 +170,7 @@ public class GitLabDiscussionSyncService {
                     totals[1] += result[1];
                     totals[2] += result[2];
                     if (result[2] > 0) notes.refused = true;
-                } catch (ConcurrencyFailureException conflict) {
+                } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
                     log.warn(
@@ -200,11 +203,8 @@ public class GitLabDiscussionSyncService {
                 admission.runWrite(
                         read,
                         () -> applyThreadResolutions(
-                                repository,
-                                mrIid,
-                                new DiscussionRead(pr.getNativeId(), requestedAt, resolutions),
-                                scopeId));
-            } catch (ConcurrencyFailureException conflict) {
+                                repository, mrIid, new DiscussionRead(nativeId, requestedAt, resolutions), scopeId));
+            } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
                 log.warn(
@@ -257,7 +257,7 @@ public class GitLabDiscussionSyncService {
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
         List<ThreadResolution> read = new ArrayList<>();
         Instant requestedAt = readStart();
-        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, nodes -> {
+        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
             for (Map<String, Object> discussionNode : nodes) {
                 ThreadResolution resolution = threadResolution(discussionNode);
                 if (resolution != null) {
@@ -380,6 +380,11 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
+    private static CommentRead commentRead(Map<String, Object> note, @Nullable String head) {
+        return new CommentRead(
+                head, Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")));
+    }
+
     /** A missing note limits evidence independently of the page that the read reached. */
     private static final class NoteCoverage {
         private ScmDiscussionRead read = ScmDiscussionRead.of(Outcome.WHOLE);
@@ -448,7 +453,7 @@ public class GitLabDiscussionSyncService {
             int mrIid,
             long nativeId,
             String safeContext,
-            Consumer<List<Map<String, Object>>> onPage) {
+            BiConsumer<List<Map<String, Object>>, @Nullable String> onPage) {
         String cursor = null;
         String previousCursor = null;
         int page = 0;
@@ -498,9 +503,8 @@ public class GitLabDiscussionSyncService {
                 List nodesRaw = response.field(discussionsPath + ".nodes").toEntityList(Map.class);
                 @SuppressWarnings("unchecked")
                 List<Map<String, Object>> nodes = (List<Map<String, Object>>) nodesRaw;
-                if (!nodes.isEmpty()) {
-                    onPage.accept(nodes);
-                }
+                var head = response.field("project.mergeRequest.diffHeadSha");
+                onPage.accept(nodes, head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null);
 
                 // Pagination
                 GitLabPageInfo pageInfo = Objects.requireNonNull(
@@ -528,7 +532,7 @@ public class GitLabDiscussionSyncService {
             } while (true);
         } catch (ProviderReply.ThrottleException throttle) {
             return ScmDiscussionRead.failed(throttle);
-        } catch (ConcurrencyFailureException conflict) {
+        } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
             // A page's local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
@@ -547,7 +551,12 @@ public class GitLabDiscussionSyncService {
      */
     @SuppressWarnings("unchecked")
     private int[] processDiscussion(
-            Map<String, Object> discussionNode, PullRequest pr, Repository repository, Long providerId, Long scopeId) {
+            Map<String, Object> discussionNode,
+            PullRequest pr,
+            Repository repository,
+            Long providerId,
+            Long scopeId,
+            @Nullable String head) {
         String discussionGlobalId = (String) discussionNode.get("id");
         if (discussionGlobalId == null) {
             return new int[] {0, 0, 1};
@@ -580,9 +589,9 @@ public class GitLabDiscussionSyncService {
 
         if (isDiffDiscussion) {
             return processDiffDiscussion(
-                    discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId);
+                    discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId, head);
         } else {
-            return processGeneralDiscussion(noteNodes, pr, repository, providerId, scopeId);
+            return processGeneralDiscussion(discussionGlobalId, noteNodes, pr, repository, providerId, scopeId, head);
         }
     }
 
@@ -598,7 +607,8 @@ public class GitLabDiscussionSyncService {
             PullRequest pr,
             Repository repository,
             Long providerId,
-            Long scopeId) {
+            Long scopeId,
+            @Nullable String head) {
         int diffNotes = 0;
         int missed = 0;
         int withheld = 0;
@@ -705,7 +715,8 @@ public class GitLabDiscussionSyncService {
                     scopeId,
                     true,
                     authorId);
-            PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(noteData, commentContext);
+            PullRequestReviewComment comment =
+                    reviewCommentProcessor.findOrCreateComment(noteData, commentContext, commentRead(noteNode, head));
 
             if (comment != null) {
                 diffNotes++;
@@ -761,7 +772,13 @@ public class GitLabDiscussionSyncService {
      * Processes a general discussion into IssueComment(s) via the existing processor.
      */
     private int[] processGeneralDiscussion(
-            List<Map<String, Object>> noteNodes, PullRequest pr, Repository repository, Long providerId, Long scopeId) {
+            String discussionGlobalId,
+            List<Map<String, Object>> noteNodes,
+            PullRequest pr,
+            Repository repository,
+            Long providerId,
+            Long scopeId,
+            @Nullable String head) {
         int generalNotes = 0;
         int missed = 0;
 
@@ -802,14 +819,16 @@ public class GitLabDiscussionSyncService {
                                 ? noteNode.get("updatedAt").toString()
                                 : null);
 
-                if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
+                if (issueCommentProcessor.processFromSync(
+                                syncData, pr, providerId, scopeId, discussionGlobalId, commentRead(noteNode, head))
+                        != null) {
                     generalNotes++;
                 } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)
                         && !isDeleted(globalId, repository)) {
                     // A note that the writer withheld for an erased author or a deletion is handled, never missing.
                     missed++;
                 }
-            } catch (ConcurrencyFailureException conflict) {
+            } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 // Swallowed, it leaves the enclosing write rollback-only and its commit fails untyped.
                 throw conflict;
             } catch (Exception e) {

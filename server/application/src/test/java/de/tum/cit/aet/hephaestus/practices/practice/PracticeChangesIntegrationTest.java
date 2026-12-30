@@ -307,7 +307,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     @ValueSource(
             strings = {
                 "jsonb_set(definition, '{reviewOn}', '\"gone\"')",
-                "jsonb_set(definition, '{reads,contract}', '\"0.0.1\"')"
+                "jsonb_set(definition, '{reads,sources,0,source}', '\"outline.documents\"')"
             })
     void shouldNotBringBackAVersionThatThisReleaseCannotRun(String stored) {
         long old = Objects.requireNonNull(jdbc.queryForObject(
@@ -821,8 +821,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Check.Packaged folder(String practice, String prompt) {
-        return new Check.Packaged(new FolderWorkflow(
-                "hand-off", practice, DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
+        return new Check.Packaged(
+                new FolderWorkflow("hand-off", practice, DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     private static Answered answered(

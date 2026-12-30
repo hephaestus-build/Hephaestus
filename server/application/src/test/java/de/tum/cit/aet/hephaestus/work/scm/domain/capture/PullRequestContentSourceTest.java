@@ -801,8 +801,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                             "reviews-respectfully-asks-rather-than-demands",
                             "reviews-substantively-with-understanding");
             var mapper = JsonMapper.builder().build();
-            var exporter = new JobFolderIndexBuilder(
-                    new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+            var exporter =
+                    new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
             assertThat(provider.sourceKinds()).contains(COMMENTS);
             for (var entry : reviewerPractices) {
                 var practice = entry.getValue();
@@ -1018,6 +1018,25 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepAReplyToACommandAnswerWithoutClaimingFeedback() throws Exception {
+            var command = comment(1L, 81L, "/hephaestus review", "reviewer");
+            var answer = comment(2L, 82L, "Already running.", "hephaestus-app");
+            answer.setInReplyTo(command);
+            var note = reply(3L, 83L, answer);
+            deliveredComments =
+                    new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(82L), Set.of(), Set.of());
+            mirroredComments = List.of(command, answer, note);
+
+            var comments = capturedComments();
+
+            assertThat(comments).hasSize(1);
+            var kept = comments.get(0);
+            assertThat(kept.path("body").asString()).isEqualTo(note.getBody());
+            assertThat(kept.path("in_reply_to").asLong()).isEqualTo(2L);
+            assertThat(kept.path("in_reply_to_omitted_reason").asString()).isEqualTo("FEEDBACK_MARKER");
+        }
+
+        @Test
         void shouldNameDeliveredFeedbackAsTheReasonAReplysParentIsLeftOut() throws Exception {
             PullRequestReviewComment delivered = comment(1L, 81L, "Throw instead of returning zero.", "hephaestus-app");
             PullRequestReviewComment answer = reply(2L, 82L, delivered);
@@ -1145,7 +1164,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.3.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.4.0", 3, null, Set.of(CORE, DIFF));
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -1177,10 +1196,10 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 return provider.capture(context, selected.sources());
             });
             var mapper = new JsonMapper();
-            var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var registry = new ClasspathSourceCatalogRegistry(mapper);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.4.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
                 var commits = objectMapper
@@ -1257,7 +1276,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         selected.sources());
             });
             var mapper = new JsonMapper();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var catalog = new ClasspathSourceCatalogRegistry(mapper);
             var registry = mock(ClasspathSourceCatalogRegistry.class);
             when(registry.current()).thenReturn(catalog.current());
             when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
@@ -1267,7 +1286,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .thenReturn(true);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.4.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())
                         .containsKey("context/metadata.json")
@@ -1286,7 +1305,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         @Test
         void shouldCaptureTheExactCommitMessageParentsAndFileChangesAsCitableText() throws Exception {
             stubGit();
-            String message = "feat: preserve words\n\n\nQuoted β\twords\n";
+            String message = "feat: preserve words\n\n\nQuoted β\twords #42\n";
             emitCommit(message);
             var captured = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
             var commits = objectMapper
@@ -1296,6 +1315,12 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             var commit = Objects.requireNonNull(commits.get(0));
             assertThat(commit.path("sha").asString()).isEqualTo(HEAD);
             assertThat(commit.path("message").asString()).isEqualTo(message);
+            var ref = commit.at("/references/0");
+            assertThat(ref.path("local").asBoolean()).isTrue();
+            assertThat(ref.path("field").asString()).isEqualTo("message");
+            assertThat(message.substring(
+                            ref.path("start").asInt(), ref.path("end").asInt()))
+                    .isEqualTo("#42");
             assertThat(commit.path("parents").path(0).asString()).isEqualTo(BASE);
             assertThat(commit.path("files").path(0).path("status").asString()).isEqualTo("R");
             assertThat(commit.path("files").path(0).path("path").asString()).isEqualTo("after.ts");

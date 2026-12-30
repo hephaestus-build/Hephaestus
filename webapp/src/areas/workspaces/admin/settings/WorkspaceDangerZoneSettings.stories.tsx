@@ -10,7 +10,14 @@ const noSignInAsked = {
 	onOpenChange: fn(),
 	state: {
 		status: "ready" as const,
-		providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+		providers: [
+			{
+				registrationId: "github",
+				providerType: "GITHUB",
+				use: "SIGN_IN" as const,
+				displayName: "GitHub",
+			},
+		],
 	},
 	onSignIn: fn(),
 };
@@ -32,7 +39,7 @@ const meta = preview.meta({
 export const Owner = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByRole("link", { name: "personal export in Your settings" }),
+			canvas.getByRole("link", { name: "personal export in your settings" }),
 		).toHaveAttribute("href", "/settings");
 		// The region that said "Checking your permissions…" stays, empty, once the role is known.
 		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();

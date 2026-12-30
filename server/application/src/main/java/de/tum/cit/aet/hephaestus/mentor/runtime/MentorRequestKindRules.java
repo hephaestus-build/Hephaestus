@@ -8,8 +8,7 @@ import java.util.UUID;
 
 /**
  * What one request kind adds to the runtime's prepare and commit, for every owner: the request and attempt rows carry
- * the owner ({@link MentorRequest#owner()}). One bean per kind and owner kind that it {@link #serves}. A request with no
- * bean is never admitted. Each method runs in the caller's transaction, after the request and attempt locks, and may
+ * the owner ({@link MentorRequest#owner()}). Each method runs in the caller's transaction, after the request and attempt locks, and may
  * lock only what comes after them.
  */
 interface MentorRequestKindRules {
@@ -19,17 +18,6 @@ interface MentorRequestKindRules {
     default List<UUID> boardReviews(UUID review, Outcome outcome) {
         return List.of(review);
     }
-
-    /** Whether these rules also hold for a request of the owner kind. */
-    default boolean serves(OwnerKind owner) {
-        return true;
-    }
-
-    /**
-     * Takes what the kind locks before the request (RV3 § 4, position 4), in the commit's transaction after the owner
-     * row. A row that is gone is not refused here: the kind's authority check ends the request for it.
-     */
-    void holdSources(long account, UUID request);
 
     /**
      * Whether the request's input is not final yet, so no attempt may call. The claim then leaves the attempt queued: it
@@ -50,15 +38,6 @@ interface MentorRequestKindRules {
      * recorded before the packet leaves. {@code []} when the kind has none.
      */
     List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt);
-
-    /**
-     * Whether a post with another delivery key already answers the request's source (reply coverage), read under the
-     * request lock. A claim then starts no attempt, and a commit posts no answer: the request ends
-     * {@code ALREADY_ANSWERED}. False for a kind that has no Slack source, such as a review.
-     */
-    default boolean answeredElsewhere(MentorRequest request) {
-        return false;
-    }
 
     /** Whether what the attempt read is still current for {@code outcome}, for the request's audience and scope. */
     boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome);

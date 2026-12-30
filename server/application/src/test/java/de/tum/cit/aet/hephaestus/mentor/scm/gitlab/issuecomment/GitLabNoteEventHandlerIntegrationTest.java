@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -327,6 +329,44 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
                     .hasSize(1);
+        }
+
+        @Test
+        void shouldKeepTheReplyMarkerFromTheWebhookBody() throws Exception {
+            String body = "Already running.\n"
+                    + DeliveryKeys.replyMarker(
+                            DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspaceId, "webhook fixture"));
+            var delivery = payload("note.mergerequest.create");
+            ((ObjectNode) delivery.path("object_attributes")).put("note", body);
+
+            handleOnRoute(objectMapper.treeToValue(delivery, GitLabNoteEventDTO.class));
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, savedPr.getProviderId()))
+                    .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
+        }
+
+        @Test
+        void shouldKeepTheReplyMarkerFromTheSyncedNoteBody() {
+            String body = "Already running.\n"
+                    + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspaceId, "sync fixture"));
+            var note = new GitLabIssueCommentProcessor.SyncNoteData(
+                    NATIVE_MR_NOTE_ID,
+                    body,
+                    savedPr.getHtmlUrl() + "#note_" + NATIVE_MR_NOTE_ID,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "2026-01-31T18:27:14Z",
+                    "2026-01-31T18:27:14Z");
+
+            issueCommentProcessor.processFromSync(
+                    note, savedPr, savedPr.getProviderId(), workspaceId, null, CommentRead.UNCONFIRMED);
+
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, savedPr.getProviderId()))
+                    .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
         }
 
         @Test
@@ -769,7 +809,9 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     note,
                     issueRepository.findById(savedIssue.getId()).orElseThrow(),
                     Objects.requireNonNull(savedProvider.getId()),
-                    workspaceId));
+                    workspaceId,
+                    null,
+                    CommentRead.UNCONFIRMED));
         }
 
         /**

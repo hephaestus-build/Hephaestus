@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -95,6 +97,7 @@ public class GitHubBackfillRepair {
             }
             if (manual) throw new IllegalStateException("Historical repair restart was not admitted");
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             if (manual) throw e;
             log.warn(
                     "Historical coverage check failed: workspaceId={}, syncTargetId={}",

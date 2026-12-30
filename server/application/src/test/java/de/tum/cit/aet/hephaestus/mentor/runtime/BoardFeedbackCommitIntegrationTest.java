@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
@@ -51,7 +52,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -73,6 +74,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -164,6 +166,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackQueryRepository feedbackQueries;
+
+    @Autowired
+    private PersonDataService personData;
 
     /** The application's own connection, which joins the transaction of the commit. */
     @Autowired
@@ -284,6 +289,26 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                 .count();
     }
 
+    @Test
+    void shouldLeaveAReviewPendingWhileAPurgeHoldsTheWorkspace() {
+        owner.execute((ConnectionCallback<Integer>) connection -> {
+            connection.setAutoCommit(false);
+            try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
+                hold.setLong(1, workspace);
+                hold.executeQuery().close();
+                assertThat(intakePass.admit(board, 10)).isZero();
+                assertThat(event()).containsExactly("PENDING:null");
+                assertThat(attemptsOfTheBoard()).isEmpty();
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+            return 0;
+        });
+        takeUp();
+        assertThat(event()).containsExactly("OPENED:null");
+    }
+
     /**
      * A sealed board review reaches a claim through the seal's intake and the intake pass alone: one open request, one
      * queued background attempt and the board's ordering row, which the claim locks. A second pass writes nothing.
@@ -297,9 +322,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intakePass.admit(board, 10)).isZero();
 
         assertThat(row("mentor_request", request()))
-                .containsEntry("owner_kind", "BOARD")
                 .containsEntry("board_id", board.boardId())
-                .containsEntry("account_id", null)
                 .containsEntry("review_id", review)
                 .containsEntry("kind", "REVIEW")
                 .containsEntry("state", "OPEN");
@@ -411,7 +434,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> attemptsOfTheBoard() {
         return owner.queryForList(
-                "SELECT state || ':' || work_class FROM mentor_attempt WHERE owner_kind = 'BOARD' AND board_id = ?",
+                "SELECT state || ':' || work_class FROM mentor_attempt WHERE board_id = ?",
                 String.class,
                 board.boardId());
     }
@@ -732,8 +755,13 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
      * not cite. The record that it was delivered stays.
      */
     @Test
-    void shouldDeleteTheFeedbackWhenARowThatItRestsOnWithoutCitingIsDeleted() {
-        UUID earlierResult = earlierReview();
+    void shouldEraseBoardFeedbackThatUsedAPersonsWorkWithoutCitingIt() {
+        long earlierAuthor = MentorReviewFixture.linkedAccount(accounts, identities, providers);
+        owner.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                earlierAuthor);
+        memberships.createMembership(scenario.workspace(), earlierAuthor, WorkspaceRole.MEMBER);
+        UUID earlierResult = earlierReview(earlierAuthor);
         BoardAttemptLease lease = prepared();
         var post = sealPost(Set.of());
         assertThat(post.post().sources()).anyMatch(source -> source.id().equals(earlierResult) && !source.cited());
@@ -741,7 +769,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
         assertThat(written()).containsExactly(BODY);
 
-        owner.update("DELETE FROM result WHERE id = ?", earlierResult);
+        personData.eraseForAccount(earlierAuthor);
 
         assertThat(written()).isEmpty();
         assertThat(feedback()).containsExactly("FEEDBACK:null");
@@ -749,8 +777,11 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     /** An earlier review of the same board, on its own version and sealed before the current one. */
     private UUID earlierReview() {
-        UUID earlierVersion =
-                submitted.version(scenario.workspace(), board.boardId(), student, "Cup return, first try");
+        return earlierReview(student);
+    }
+
+    private UUID earlierReview(long author) {
+        UUID earlierVersion = submitted.version(scenario.workspace(), board.boardId(), author, "Cup return, first try");
         owner.update(
                 "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?"
                         + " AND ended_at IS NULL",
@@ -862,7 +893,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                    'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, id.toString(), item, base.getReviewId(), workspace);
         // The personal original ends, so the board's copy is the only current result of its practice and item.

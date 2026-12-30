@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -298,7 +301,7 @@ public class CommitMetadataEnrichmentService {
                     if (stored == null) continue;
                     enriched++;
                     if (stored.needsFollowUp()) remaining.add(stored);
-                } catch (ConnectionEndedException e) {
+                } catch (ConnectionEndedException | SyncRunLostException e) {
                     throw e;
                 } catch (RuntimeException e) {
                     log.warn(
@@ -321,9 +324,8 @@ public class CommitMetadataEnrichmentService {
                     var prs = fetchRemainingPullRequests(
                             batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
                     state = stored.result(authors, prs);
-                } catch (ConnectionEndedException e) {
-                    throw e;
                 } catch (RuntimeException e) {
+                    rethrowIfStopped(e);
                     log.warn(
                             "Failed to store a commit page, retrying next run: sha={}, error={}",
                             stored.sha(),
@@ -392,9 +394,8 @@ public class CommitMetadataEnrichmentService {
                 }
 
                 return response;
-            } catch (ConnectionEndedException e) {
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -811,6 +812,7 @@ public class CommitMetadataEnrichmentService {
                 if (field.getValue() == null) break;
                 return Page.read(field.toEntity(MAP_TYPE_REF), offset, response, "object", connection);
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification, retryAttempt, MAX_RETRY_ATTEMPTS, description, "repo", nameWithOwner, log))) {
@@ -956,7 +958,7 @@ public class CommitMetadataEnrichmentService {
                 return null;
             });
             return true;
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn(

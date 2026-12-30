@@ -90,8 +90,8 @@ if (!earlier) {
 	throw new Error("The fixtures carry a second review");
 }
 
-const [reused, ...unreused] = openProfileReviewDetail.results;
-if (!reused) {
+const [selected] = openProfileReviewDetail.results;
+if (!selected) {
 	throw new Error("The open review carries a result");
 }
 
@@ -559,23 +559,23 @@ describe("practice profile route", () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it("opens the exact observation of a review, returns to that review, and goes on to the earlier one", async () => {
+	it("opens the exact observation of a review, and returns to that review", async () => {
 		const results: string[] = [];
 		server.use(
 			http.get(REVIEW.replace(":reviewId", openProfileReview.review.id), () =>
 				HttpResponse.json({
 					...openProfileReviewDetail,
-					results: [{ ...reused, reviewId: earlier.review.id }, ...unreused],
+					results: openProfileReviewDetail.results,
 				}),
 			),
 			http.get(RESULT, ({ params }) => {
 				results.push(String(params.resultId));
 				return HttpResponse.json({
 					...observation,
-					id: reused.id,
-					item: reused.item,
-					practiceSlug: reused.practiceSlug,
-					practiceName: reused.practiceName,
+					id: selected.id,
+					item: selected.item,
+					practiceSlug: selected.practiceSlug,
+					practiceName: selected.practiceName,
 				});
 			}),
 		);
@@ -585,39 +585,26 @@ describe("practice profile route", () => {
 		);
 		const link = await screen.findByRole(
 			"link",
-			{ name: `Open observation for ${reused.practiceName}` },
+			{ name: `Open observation for ${selected.practiceName}` },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(results).toStrictEqual([]);
 		fireEvent.click(link);
 
 		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
-		expect(stack(router)).toStrictEqual([...openReview, `practice:${reused.practiceSlug}`]);
+		expect(stack(router)).toStrictEqual([...openReview, `practice:${selected.practiceSlug}`]);
 		// By the id of its work too, so "#15" never also keeps "#150".
 		expect(router.state.location.search).toMatchObject({
-			observation: reused.id,
-			observationQuery: reused.item.label,
-			observationWork: reused.item.id,
+			observation: selected.id,
+			observationQuery: selected.item.label,
+			observationWork: selected.item.id,
 		});
-		expect(results).toStrictEqual([reused.id]);
+		expect(results).toStrictEqual([selected.id]);
 
 		router.history.back();
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
 		expect(router.state.location.search.observation).toBeUndefined();
-
-		fireEvent.click(await screen.findByRole("link", { name: "Open the earlier review" }));
-		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${earlier.review.id}`]),
-		);
-		// The filter belonged to the review it replaced; the page's own tab is the reader's still.
-		expect(router.state.location.search.reviewPractice).toBeUndefined();
-		expect(router.state.location.search.feedback).toBe("resolved");
-		await within(await reviewTable()).findByRole(
-			"button",
-			{ name: "Explain each change" },
-			SETTLE_WAIT,
-		);
 	});
 
 	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {
@@ -858,7 +845,7 @@ describe("a feedback card", () => {
 		await userEvent.click(helpful);
 		held.resolve();
 		await waitFor(() => expect(helpful.getAttribute("aria-disabled")).not.toBe("true"));
-		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL" }]]);
+		expect(written).toStrictEqual([[feedback.id, { usefulness: "HELPFUL", adminsMayRead: true }]]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Learn more about this practice" }));
 		const guide = await screen.findByRole("tab", { name: "Guide" }, ROUTE_RENDER_WAIT);
@@ -921,7 +908,8 @@ describe("a feedback card", () => {
 	it("answers the feedback on the work from a card that shows only its copy", async () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
 		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const recorded = { usefulness: "HELPFUL", comment: "Said before" };
+		const recorded = { usefulness: "HELPFUL", comment: "Said before", adminsMayRead: true };
+		const answerId = "00000000-0000-4000-8000-000000000404";
 		const written: unknown[] = [];
 		const answerWrites = (reply: () => HttpResponse<DefaultBodyType>) => {
 			server.use(
@@ -964,7 +952,7 @@ describe("a feedback card", () => {
 				}),
 			),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response", () =>
-				HttpResponse.json(recorded),
+				HttpResponse.json({ ...recorded, id: answerId }),
 			),
 		);
 		await renderProfile();
@@ -985,7 +973,10 @@ describe("a feedback card", () => {
 		await confirm();
 
 		// The answer that stands keeps its rating and note: the write replaces the whole response.
-		const answer = [ON_WORK, { ...recorded, resolution: "DISAGREE", removeComment: true }];
+		const answer = [
+			ON_WORK,
+			{ ...recorded, resolution: "DISAGREE", removeComment: true, replacesId: answerId },
+		];
 		await waitFor(() => expect(written).toStrictEqual([answer, answer]), SETTLE_WAIT);
 	});
 });
@@ -1033,20 +1024,31 @@ function keepGetStartedChoice(overrides: Partial<WorkspaceOnboarding>) {
 const addressOf = (link: HTMLElement) =>
 	new URL(String(link.getAttribute("href")), "https://app.invalid");
 
-/** The sidebar button, by the count it names. */
-const getStartedPill = async (count: string) =>
-	screen.findByRole("button", { name: `Get started ${count} done` }, ROUTE_RENDER_WAIT);
+/** The card in the sidebar, by the count that it shows. */
+const getStartedCard = async (count: string) => {
+	const card = await screen.findByRole("progressbar", { name: "Steps done" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(card.getAttribute("aria-valuetext")).toBe(count));
+	// The stylesheet, which jsdom does not load, shows either the card or the icon of the narrow sidebar.
+	const [link] = screen.getAllByRole("link", { name: "Get started" });
+	if (link === undefined) {
+		throw new Error("The card has no link.");
+	}
+	return link;
+};
 
-/** Opens the popover from the sidebar button, as a reader does. */
+/** Opens the page with every step from the card, as a reader does. */
 async function openGetStarted(count: string) {
-	fireEvent.click(await getStartedPill(count));
-	return screen.findByRole("dialog", { name: "Get started" }, ROUTE_RENDER_WAIT);
+	fireEvent.click(await getStartedCard(count));
+	return screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
 }
+
+const expectNoCard = async () =>
+	waitFor(() => expect(screen.queryByRole("link", { name: "Get started" })).toBeNull());
 
 describe("Get started", () => {
 	beforeEach(() => server.use(onboardingAnswers({})));
 
-	it("waits in the sidebar, leads to the AI choice and back, and hides until the reader shows it again", async () => {
+	it("waits in the sidebar, and hides until the reader shows it again", async () => {
 		server.use(dayOneOverview("NO_AI"));
 		const kept = keepGetStartedChoice({
 			aiOptions: [
@@ -1061,28 +1063,17 @@ describe("Get started", () => {
 			"/w/acme/onboarding",
 			PAGE,
 		]);
-		await getStartedPill("0 of 1");
-		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-
-		const card = await openGetStarted("0 of 1");
-		const next = addressOf(
-			within(card).getByRole("link", {
-				name: "Continue: Choose which AI may answer your questions",
-			}),
-		);
-		expect([next.pathname, next.searchParams.get("returnTo")]).toStrictEqual([
-			"/w/acme/onboarding",
-			PAGE,
-		]);
-		const hide = within(card).getByRole("button", { name: "Hide" });
+		await getStartedCard("0 of 1");
+		expect(screen.getByText("Next: Choose which AI may answer your questions")).not.toBeNull();
+		const hide = screen.getByRole("button", { name: "Hide Get started" });
 		act(() => hide.focus());
 		fireEvent.click(hide);
 		const undo = await screen.findByRole("button", { name: "Undo" });
-		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
+		await expectNoCard();
 		expect(kept.hidden).toBe(true);
 		await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 		fireEvent.click(undo);
-		await getStartedPill("0 of 1");
+		await getStartedCard("0 of 1");
 		expect(kept.hidden).toBe(false);
 
 		// An update from another device must leave focus on the reader's current task.
@@ -1090,7 +1081,7 @@ describe("Get started", () => {
 		act(() => changeChoice.focus());
 		kept.hidden = true;
 		await act(async () => queryClient.invalidateQueries());
-		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
+		await expectNoCard();
 		expect(document.activeElement).toBe(changeChoice);
 		await router.navigate({
 			to: "/w/$workspaceSlug/onboarding",
@@ -1106,50 +1097,22 @@ describe("Get started", () => {
 			to: "/w/$workspaceSlug/practices",
 			params: { workspaceSlug: "acme" },
 		});
-		await getStartedPill("0 of 1");
+		await getStartedCard("0 of 1");
 	});
 
-	it("moves from the account menu to the Get started heading", async () => {
+	it("moves from Help to the Get started heading", async () => {
 		const user = userEvent.setup();
 		server.use(dayOneOverview(null));
 		await renderProfile();
-		await user.click(screen.getByRole("button", { name: /^Account,/u }));
-		await user.click(await screen.findByRole("menuitem", { name: "Get started" }));
+		await getStartedCard("0 of 1");
+		await user.click(screen.getByRole("button", { name: /^The Octocat/u }));
+		await user.click(await screen.findByRole("menuitem", { name: "Help" }));
+		await user.click(await screen.findByRole("menuitem", { name: /^Get started/u }));
 		const heading = await screen.findByRole(
 			"heading",
 			{ level: 2, name: "Get started" },
 			ROUTE_RENDER_WAIT,
 		);
-		await waitFor(() => expect(document.activeElement).toBe(heading));
-	});
-
-	it("is one line in the page on a narrow window, and its link moves focus to the Get started page", async () => {
-		const media = window.matchMedia.bind(window);
-		using _narrow = vi
-			.spyOn(window, "matchMedia")
-			.mockImplementation((query) =>
-				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
-			);
-		server.use(dayOneOverview(null));
-		const { router } = renderRouteAtWithRouter(PAGE);
-		const entry = await screen.findByRole(
-			"link",
-			{ name: /^Get started 0 of 1 done/u },
-			ROUTE_RENDER_WAIT,
-		);
-		// The line is in the main content, before the page; the sidebar has no button, and nothing floats.
-		expect(screen.getByRole("main").contains(entry)).toBe(true);
-		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
-		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-
-		fireEvent.click(entry);
-		const heading = await screen.findByRole(
-			"heading",
-			{ level: 2, name: "Get started" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
-		expect(router.state.location.hash).toBe("get-started");
 		await waitFor(() => expect(document.activeElement).toBe(heading));
 	});
 
@@ -1169,14 +1132,12 @@ describe("Get started", () => {
 		};
 		server.events.on("request:start", record);
 		try {
-			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&range=all");
-			// The first review waits for the member's own work, so Continue offers the example.
+			const { router } = renderRouteAtWithRouter("/w/acme/work");
+			// The first review waits for the member's own work, so the example is the step to take.
 			const enter = within(await openGetStarted("0 of 1")).getByRole("link", {
-				name: "Continue: Follow an example of feedback",
+				name: "Follow an example of feedback",
 			});
-			expect(addressOf(enter).searchParams.get("returnTo")).toBe(
-				"/w/acme/work?view=yours&range=all",
-			);
+			expect(addressOf(enter).searchParams.get("returnTo")).toBe("/w/acme/onboarding");
 			fireEvent.click(enter);
 			await screen.findByRole(
 				"heading",
@@ -1220,10 +1181,9 @@ describe("Get started", () => {
 			await screen.findByRole("heading", { level: 2, name: /^The revised work/u });
 			screen.getByRole("region", { name: "This is an example, not your work" });
 			fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
-			expect(router.state.location.search).toMatchObject({ range: "all" });
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/onboarding"));
 			// The first review is still the step to take.
-			const again = await openGetStarted("0 of 1");
+			const again = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
 			expect(
 				within(again).getByText("Your first practice review").closest("li")?.textContent,
 			).toMatch(/To do/u);
@@ -1254,7 +1214,7 @@ describe("Get started", () => {
 			screen.getByText(/Ask a workspace admin to turn reviews on\./u);
 			expect(screen.queryByRole("link", { name: "setup summary" })).toBeNull();
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
-			expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
+			expect(screen.queryByRole("link", { name: "Get started" })).toBeNull();
 
 			reader = "admin";
 			server.use(
@@ -1281,9 +1241,9 @@ describe("Get started", () => {
 			expect(setup.getAttribute("href")).toBe("/w/acme/admin/settings");
 			const card = await openGetStarted("0 of 2");
 			within(card).getByText("Set up the workspace");
-			expect(
-				within(card).getByRole("link", { name: "Continue: Reconnect Slack" }).getAttribute("href"),
-			).toBe("/w/acme/admin/integrations/slack");
+			expect(within(card).getByRole("link", { name: "Open Slack" }).getAttribute("href")).toBe(
+				"/w/acme/admin/integrations/slack",
+			);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		} finally {
 			server.events.removeListener("request:start", record);

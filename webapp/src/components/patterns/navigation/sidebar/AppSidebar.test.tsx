@@ -8,7 +8,9 @@ import {
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
+import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 
 import { AppSidebar } from "./AppSidebar";
@@ -30,15 +32,27 @@ const workspace = {
 	linkHosts: [] as string[],
 } as const;
 
-function renderMobileSidebar() {
+function renderMobileSidebar(onOpenSearch = vi.fn()) {
 	const rootRoute = createRootRoute({
 		component: () => (
 			<SidebarProvider>
-				<SidebarTrigger aria-label="Open navigation" />
+				<PhoneNavigationButton />
 				<AppSidebar
+					brand={{ home: { to: "/" }, search: { onOpen: onOpenSearch } }}
+					account={
+						<AccountMenu
+							name="Test developer"
+							help={{
+								isAdmin: false,
+								build: { version: "1.0.0" },
+								onShowKeyboardShortcuts: vi.fn(),
+							}}
+							onSendFeedback={vi.fn()}
+							onSignOut={vi.fn()}
+						/>
+					}
 					isAdmin={false}
 					showConversation
-					context="main"
 					workspaces={[workspace]}
 					activeWorkspace={workspace}
 				/>
@@ -62,7 +76,7 @@ function renderMobileSidebar() {
 describe("AppSidebar on mobile", () => {
 	it("names the list and returns focus to the opener after Escape", async () => {
 		renderMobileSidebar();
-		const opener = await screen.findByRole("button", { name: "Open navigation" });
+		const opener = await screen.findByRole("button", { name: "Toggle sidebar" });
 		opener.focus();
 		fireEvent.click(opener);
 		const dialog = await screen.findByRole("dialog", { name: "Navigation" });
@@ -73,11 +87,21 @@ describe("AppSidebar on mobile", () => {
 	});
 	it("closes when the current destination is selected", async () => {
 		renderMobileSidebar();
-		fireEvent.click(await screen.findByRole("button", { name: "Open navigation" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Toggle sidebar" }));
 
 		const work = await screen.findByRole("link", { name: "Work" });
 		fireEvent.click(work);
 
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("closes when search opens, so the page that search finds is not behind it", async () => {
+		const onOpenSearch = vi.fn();
+		renderMobileSidebar(onOpenSearch);
+		fireEvent.click(await screen.findByRole("button", { name: "Toggle sidebar" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Search pages and actions" }));
+
+		expect(onOpenSearch).toHaveBeenCalledOnce();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });

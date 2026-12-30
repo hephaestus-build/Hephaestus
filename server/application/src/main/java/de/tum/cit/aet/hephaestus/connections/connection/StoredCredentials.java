@@ -3,11 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoredCredentials {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     /**
      * The active connection of this kind and its token.
@@ -77,6 +78,29 @@ public class StoredCredentials {
                 began.connectionId(),
                 connection -> connection.fencingToken().equals(began),
                 purpose);
+    }
+
+    /** Check the client before reading the credential and the destination before giving it the token. */
+    public Optional<BearerToken> requireToken(
+            Grant grant,
+            IntegrationKind client,
+            ConnectionPurpose purpose,
+            Predicate<StoredConnection> sameDestination) {
+        return Optional.ofNullable(
+                require(grant, client, purpose, sameDestination).token());
+    }
+
+    /** The grant must still name this client, credential and destination. */
+    public StoredCredential require(
+            Grant grant,
+            IntegrationKind client,
+            ConnectionPurpose purpose,
+            Predicate<StoredConnection> sameDestination) {
+        var source = grant.connection();
+        if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
+        var stored = require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose);
+        if (!sameDestination.test(stored.connection())) throw new ConnectionEndedException(source.workspaceId());
+        return stored;
     }
 
     private StoredCredential next(

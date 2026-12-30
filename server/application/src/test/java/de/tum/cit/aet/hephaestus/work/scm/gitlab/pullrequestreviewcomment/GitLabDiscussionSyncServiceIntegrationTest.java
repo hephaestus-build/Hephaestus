@@ -14,10 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -46,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -56,6 +59,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,6 +86,9 @@ import reactor.core.publisher.Mono;
 class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private GitLabReadProgress progress;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -263,7 +270,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                         review,
                                         workspaceId,
                                         false,
-                                        3L)))
+                                        3L),
+                                CommentRead.UNCONFIRMED))
                         .isNotNull();
             return review.getId();
         }));
@@ -348,7 +356,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 workspaceId,
                                 true,
-                                2L)))
+                                2L),
+                        CommentRead.UNCONFIRMED))
                 .isNotNull();
     }
 
@@ -519,6 +528,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "project",
                         Map.of(
+                                "id",
+                                "gid://gitlab/Project/" + repository.getNativeId(),
                                 "mergeRequests",
                                 Map.of("nodes", List.of(node), "pageInfo", Map.of("hasNextPage", false)))),
                 List.of());
@@ -547,7 +558,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var processor = mock(GitLabMergeRequestProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(pr));
         var sync = new GitLabMergeRequestSyncService(
-                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission);
+                clients, responses, processor, discussions, mock(), properties, mock(), projectAdmission, progress);
 
         assertThat(sync.syncMergeRequests(workspaceId, repository, null).status())
                 .isEqualTo(SyncResult.Status.COMPLETED);
@@ -584,7 +595,11 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 false,
                 "userNotesCount",
                 0);
-        var listing = Map.of("issues", Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
+        var listing = Map.of(
+                "id",
+                "gid://gitlab/Project/" + parent.requireRepository().getNativeId(),
+                "issues",
+                Map.of("nodes", List.of(node), "pageInfo", end, "count", 1));
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
@@ -609,7 +624,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 issues);
         var processor = mock(GitLabIssueProcessor.class);
         when(processor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(parent));
-        var sync = new GitLabIssueSyncService(clients, responses, processor, notes, properties, projectAdmission);
+        var sync = new GitLabIssueSyncService(
+                clients, responses, processor, notes, properties, projectAdmission, progress);
 
         assertThat(sync.syncIssues(workspaceId, parent.requireRepository(), null)
                         .status())
@@ -629,9 +645,18 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         long replyAuthorId = author(3, "reply-author");
         var people = people(replyAuthorId, new AtomicBoolean());
 
-        assertThat(syncDiscussion(prId, List.of(root(), reply()), people, mock(GitLabUserService.class), mock()))
+        String body = "Already running.\n"
+                + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspaceId, "diff sync fixture"));
+        var answer = new HashMap<>(reply());
+        answer.put("body", body);
+        assertThat(syncDiscussion(prId, List.of(root(), answer), people, mock(GitLabUserService.class), mock()))
                 .isEqualTo(2);
 
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? AND native_id=31",
+                        String.class,
+                        prId))
+                .containsExactly(body);
         assertThat(pullRequests.findById(prId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
         assertThat(jdbc.queryForList(
@@ -797,7 +822,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                                     review,
                                     workspaceId,
                                     false,
-                                    3L)))
+                                    3L),
+                            CommentRead.UNCONFIRMED))
                     .isNotNull();
             return review.getId();
         }));
@@ -926,6 +952,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);
         when(response.field("project.mergeRequest.id")).thenReturn(parentId);
+        when(response.field("project.mergeRequest.diffHeadSha")).thenReturn(mock(ClientResponseField.class));
         when(parentId.getValue()).thenReturn("gid://gitlab/MergeRequest/1");
         when(response.field("project.mergeRequest.discussions.nodes")).thenReturn(nodes);
         when(nodes.toEntityList(Map.class)).thenReturn(List.of(discussion));

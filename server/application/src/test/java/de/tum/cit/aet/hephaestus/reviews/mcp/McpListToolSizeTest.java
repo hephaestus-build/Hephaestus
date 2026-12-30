@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeVersionsTool
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.McpVersionStatus;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -39,12 +40,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepContents;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -55,6 +53,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A full page of each list tool fits the size budget of {@link McpResultSize}, with the largest rows that the
@@ -62,6 +61,7 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 class McpListToolSizeTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant AT = Instant.parse("2026-11-30T12:00:00.123456Z");
 
     /** The curated catalog offers 52 practices, so a workspace that adopts all of them reviews 52 per item. */
@@ -74,12 +74,30 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfReviewsInTheBudgetWhenEachReviewsEveryCatalogPractice() {
-        var reviews = IntStream.range(0, 25)
-                .mapToObj(index -> ListReviewsTool.row(summary(practices(PRACTICES))))
+        var reviews = IntStream.range(0, ListReviewsTool.PAGE_SIZE)
+                .mapToObj(index -> ListReviewsTool.row(JSON, summary(practices(PRACTICES))))
                 .toList();
 
-        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
+        assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true, List.of())))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAFullPageOfDisputesInTheBudget() {
+        var match = new ReviewSignals.Match(
+                UUID.randomUUID(),
+                AT,
+                "COMPLETE",
+                Long.toString(Long.MAX_VALUE),
+                SLUG,
+                Long.toString(Long.MAX_VALUE),
+                "DONE",
+                "JUDGED",
+                UUID.randomUUID(),
+                "COULD_NOT_DETERMINE",
+                UUID.randomUUID());
+        var page = new ReviewSignals.Page(Collections.nCopies(ListReviewsTool.PAGE_SIZE, match), List.of(), 0, true);
+        assertThat(McpResultSize.bytes(page)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
     @Test
@@ -93,7 +111,7 @@ class McpListToolSizeTest {
                 null,
                 IntegrationKind.GITLAB,
                 number,
-                "A title that the tool does not send",
+                "t".repeat(255),
                 null,
                 repository,
                 null,
@@ -102,12 +120,9 @@ class McpListToolSizeTest {
                 .mapToObj(index -> new ReviewQueueItemDTO(
                         UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
                 .toList();
-        var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+        var queue = new ReviewQueueDTO(
+                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
 
-        assertThat(queue.head())
-                .hasSize(5)
-                .allSatisfy(row -> assertThat(row.item().label()).isEqualTo(repository + number));
         assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
@@ -186,13 +201,13 @@ class McpListToolSizeTest {
                 practice(ReviewPracticeStage.DONE),
                 practice(ReviewPracticeStage.FAILED));
 
-        assertThat(ListReviewsTool.row(summary(practices)).practiceCounts())
+        assertThat(ListReviewsTool.counts(practices))
                 .containsExactly(Map.entry("DONE", 2), Map.entry("WITHHELD", 1), Map.entry("FAILED", 1));
     }
 
     @Test
     void shouldCountNoPracticesForAReviewWithoutThem() {
-        assertThat(ListReviewsTool.row(summary(List.of())).practiceCounts()).isEmpty();
+        assertThat(ListReviewsTool.counts(List.of())).isEmpty();
     }
 
     @Test
@@ -238,38 +253,46 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfStepsInTheBudgetAndPageThem() {
-        // A path has at most 512 characters and a name 64.
-        var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
-                .mapToObj(index -> new ReviewStepDTO(
+        var rows = IntStream.range(0, ListReviewCallsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
+                        "a".repeat(64),
                         UUID.randomUUID(),
                         Integer.MAX_VALUE,
-                        "p".repeat(512),
-                        "p".repeat(512),
-                        "n".repeat(64),
-                        "l".repeat(80),
                         ReviewStepKind.WORKFLOW,
-                        new ReviewStepPracticeDTO("s".repeat(64), "n".repeat(255)),
-                        ReviewStepView.State.INTERRUPTED,
-                        ReviewStepReason.SOURCE_UNAVAILABLE,
+                        List.of("s".repeat(64)),
+                        "p".repeat(128),
+                        "l".repeat(512),
+                        ReviewStepView.State.STOPPED,
+                        null,
+                        null,
+                        null,
                         AT,
                         AT,
-                        ReviewStepContents.UNAVAILABLE))
+                        AT,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        Long.MAX_VALUE,
+                        null,
+                        Integer.MAX_VALUE,
+                        null,
+                        ReviewCallDTO.ContentState.KEPT))
                 .toList();
-        var found = new ReviewStepsDTO(UUID.randomUUID(), ReviewContentState.HIDDEN, rows);
+        var found = new ReviewCallsDTO(UUID.randomUUID(), ReviewContentState.SHOWN, rows, List.of());
 
-        var first = ListReviewStepsTool.page(found, 0);
-        var last = ListReviewStepsTool.page(found, 1);
+        var first = ListReviewCallsTool.page(found, 0);
+        var last = ListReviewCallsTool.page(found, 1);
 
-        assertThat(first.steps()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
-            assertThat(step.practiceSlug()).isEqualTo("s".repeat(64));
-            assertThat(step.practiceName()).isEqualTo("n".repeat(255));
+        assertThat(first.calls()).hasSize(ListReviewCallsTool.PAGE_SIZE).allSatisfy(step -> {
+            assertThat(step.practiceSlugs()).containsExactly("s".repeat(64));
+            assertThat(step.label()).isEqualTo("l".repeat(512));
         });
         assertThat(first.hasMore()).isTrue();
         assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
-        assertThat(last.steps()).hasSize(3);
+        assertThat(last.calls()).hasSize(3);
         assertThat(last.hasMore()).isFalse();
-        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).steps()).isEmpty();
+        assertThat(ListReviewCallsTool.page(found, Integer.MAX_VALUE).calls()).isEmpty();
     }
 
     @Test
@@ -361,7 +384,7 @@ class McpListToolSizeTest {
                 1,
                 status,
                 status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewItemCountsDTO(1, 1, 0, 0, 0),
+                new ReviewItemCountsDTO(1, 1, 0, 0),
                 new ReviewResultCountsDTO(1, 0, 0, 0),
                 PracticeLevel.ITEM);
     }
@@ -377,8 +400,8 @@ class McpListToolSizeTest {
                         "1234567889",
                         IntegrationKind.GITHUB,
                         "#5747",
-                        "A title that the list never sends",
-                        null,
+                        "t".repeat(256),
+                        "https://github.com/" + LONGEST_REPOSITORY + "/pull/5747",
                         LONGEST_REPOSITORY,
                         null,
                         null),

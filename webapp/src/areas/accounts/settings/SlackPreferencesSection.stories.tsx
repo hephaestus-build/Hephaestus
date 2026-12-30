@@ -47,10 +47,9 @@ export const UnverifiedConnection = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toHaveAttribute(
-			"aria-readonly",
-			"true",
-		);
+		await expect(
+			canvas.getByRole("switch", { name: /^Use your channel messages/u }),
+		).toHaveAttribute("aria-readonly", "true");
 		await userEvent.click(canvas.getByRole("button", { name: "Reload preferences" }));
 		await expect(args.state.status === "ready" && args.state.onReload).toHaveBeenCalledOnce();
 	},
@@ -64,7 +63,7 @@ export const ReloadFailed = meta.story({
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeChecked();
+		await expect(canvas.getByRole("switch", { name: /^Use your channel messages/u })).toBeChecked();
 	},
 });
 
@@ -77,7 +76,7 @@ export const ConnectionChanged = meta.story({
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("Your Slack change was not saved");
-		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith(
 			workspace.workspaceSlug,
 			true,
@@ -126,7 +125,7 @@ export const ConnectionChangedReloading = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("Your Slack change was not saved");
 		await expect(canvas.getByRole("button", { name: "Reloading…" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
 		await userEvent.click(canvas.getByRole("switch", { name: /personal context/iu }));
 		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
@@ -179,7 +178,7 @@ export const PersonalContextOn = meta.story({
 			name: "Use my personal context in Slack DMs with hephaestus-test",
 		});
 		await expect(grant).toBeChecked();
-		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeVisible();
+		await expect(canvas.getByRole("switch", { name: /^Use your channel messages/u })).toBeVisible();
 		await userEvent.click(grant);
 		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 	},
@@ -229,7 +228,7 @@ export const TurnOffByKeyboard = meta.story({
 		</Stateful>
 	),
 	play: async ({ args, canvas }) => {
-		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
+		const messageUse = canvas.getByRole("switch", { name: /^Use your channel messages/u });
 		messageUse.focus();
 		await userEvent.keyboard(" ");
 		const dialog = await screen.findByRole("alertdialog", {
@@ -285,7 +284,7 @@ export const SavingTwoWorkspaces = meta.story({
 		const channelMessages = (workspaceName: string) =>
 			within(canvas.getByRole("group", { name: `${workspaceName} Slack preferences` })).getByRole(
 				"switch",
-				{ name: "Use your channel messages" },
+				{ name: /^Use your channel messages/u },
 			);
 		// Pending, not disabled: a saving switch is read-only and keeps its place in the tab order.
 		for (const saving of ["Hephaestus Test", "Research"]) {
@@ -313,7 +312,7 @@ export const DisconnectedMessageUseOn = meta.story({
 		await userEvent.click(canvas.getByRole("switch", { name: /use my personal context/iu }));
 		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 
-		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		const dialog = await screen.findByRole("alertdialog");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Stop using and delete" }));
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", false);
@@ -328,7 +327,7 @@ export const DisconnectedMessageUseOff = meta.story({
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
-		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
+		const messageUse = canvas.getByRole("switch", { name: /^Use your channel messages/u });
 		await expect(messageUse).toHaveAttribute("aria-readonly", "true");
 		// The field also lends the switch its general description, so the reason is one part of it.
 		await expect(messageUse).toHaveAccessibleDescription(
@@ -359,7 +358,7 @@ export const AppRemovedMessageUseOn = meta.story({
 		await expect(canvas.getByText("Slack removed")).toBeVisible();
 		await expect(canvas.queryByText("Check your Slack connection")).not.toBeInTheDocument();
 
-		await userEvent.click(canvas.getByRole("switch", { name: "Use your channel messages" }));
+		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		const dialog = await screen.findByRole("alertdialog");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Stop using and delete" }));
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", false);
@@ -382,7 +381,7 @@ export const AppRemovedMessageUseOff = meta.story({
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
-		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
+		const messageUse = canvas.getByRole("switch", { name: /^Use your channel messages/u });
 		await expect(messageUse).toHaveAccessibleDescription(
 			/Ask a workspace admin to reconnect Slack/u,
 		);
@@ -416,17 +415,14 @@ export const Loading = meta.story({
 		state: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
-		await expect(
-			canvas.getByText(/choose whether Hephaestus can review your messages/iu),
-		).toBeVisible();
-		await expect(canvas.getByRole("group", { name: "Loading Slack preferences" })).toHaveAttribute(
+		await expect(canvas.getByRole("heading", { name: "Slack messages" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Slack messages" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
 		await expect(canvas.queryByRole("switch")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
-		await expect(canvas.queryByRole("heading", { level: 3 })).toBeNull();
+		await expect(canvas.queryByRole("heading", { level: 5 })).toBeNull();
 		await expect(canvas.queryByText(/connected|not available|message use/iu)).toBeNull();
 	},
 });
@@ -460,7 +456,7 @@ export const PhoneLoading = meta.story({
 		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 
 		// A page-wide check cannot see a row that spills out of the placeholder itself.
-		const loading = canvas.getByRole("group", { name: "Loading Slack preferences" });
+		const loading = canvas.getByRole("region", { name: "Slack messages" });
 		await expect(loading).toHaveAttribute("aria-busy", "true");
 		await expect(loading.scrollWidth).toBeLessThanOrEqual(loading.clientWidth);
 

@@ -15,7 +15,10 @@ public class InstallationRefusedException extends RuntimeException {
     private final long installationId;
 
     public InstallationRefusedException(long installationId, @Nullable Throwable cause) {
-        this(installationId, "GitHub refuses installation " + installationId + " a token.", cause);
+        this(
+                installationId,
+                "GitHub refused a token for installation " + installationId + ". Check the installation on GitHub.",
+                cause);
     }
 
     InstallationRefusedException(long installationId, String message, @Nullable Throwable cause) {

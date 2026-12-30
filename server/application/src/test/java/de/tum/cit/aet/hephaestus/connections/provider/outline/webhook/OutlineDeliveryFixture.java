@@ -25,7 +25,7 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
     }
 
     public static ProviderEvent.Details subscription(String route, List<String> about) {
-        return new ProviderEvent.Details(null, new ProviderEvent.Subscription(route), about, null, null, Map.of());
+        return new ProviderEvent.Details(null, new ProviderEvent.Subscription(route), about, Map.of());
     }
 
     public static ProviderEvent stored(String subject, byte[] payload, Instant at) {

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -177,7 +177,7 @@ class SourceFingerprintTest {
                 List.of(),
                 List.of());
         var clock = Clock.systemUTC();
-        var index = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper, clock), mapper, clock);
+        var index = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, clock);
         try (var captured = index.build(new ItemKind("scm.pull_request"), Map.of(diff, contribution))) {
             var withoutFiles = new PreparedEvidence(
                     Map.of(),

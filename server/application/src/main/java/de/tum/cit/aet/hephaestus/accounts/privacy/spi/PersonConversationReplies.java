@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

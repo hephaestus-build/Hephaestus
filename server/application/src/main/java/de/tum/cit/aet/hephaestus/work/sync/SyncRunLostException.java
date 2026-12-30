@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import java.io.Serial;
 
 /** Another server can continue the job, so this one stores nothing more. */
-public class SyncRunLostException extends RuntimeException {
+public class SyncRunLostException extends RuntimeException implements TransientFailure {
 
     @Serial
     private static final long serialVersionUID = 1L;

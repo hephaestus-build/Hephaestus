@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -120,11 +122,15 @@ public class GitHubIssueCommentSyncService {
                 parent + ".comments",
                 GHIssueComment.class,
                 Coverage.KEEP_PARTIAL,
-                null);
+                null,
+                (node, head) -> new FetchedComment(
+                        node, issueGrant == null ? new CommentRead(head, true) : CommentRead.UNCONFIRMED));
         int totalSynced = result.nodes().isEmpty()
                 ? 0
                 : sourceWrites.write(
                         result.grant(), () -> storeComments(result.nodes(), repositoryId, issue.getNumber(), scopeId));
+        var refusal = result.refusal();
+        if (refusal != null) throw new InstallationRefusedException(refusal.installationId(), null);
         log.debug(
                 "Completed remaining comment sync: repoName={}, issueNumber={}, additionalComments={}",
                 safeNameWithOwner,
@@ -133,16 +139,18 @@ public class GitHubIssueCommentSyncService {
         return SyncResult.ofListRead(!result.complete(), result.rateLimited(), totalSynced);
     }
 
+    private record FetchedComment(GHIssueComment node, CommentRead read) {}
+
     /** Stores the comments GitHub returned for one issue or pull request; the caller runs it in one transaction. */
-    private int storeComments(List<GHIssueComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
+    private int storeComments(List<FetchedComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
         Repository repository = repositoryRepository
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow(() -> new IllegalStateException("Repository no longer exists during comment sync"));
         ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int stored = 0;
-        for (var graphQlComment : comments) {
-            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(graphQlComment);
-            if (dto != null && commentProcessor.process(dto, issueNumber, context) != null) {
+        for (var comment : comments) {
+            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(comment.node());
+            if (dto != null && commentProcessor.process(dto, issueNumber, context, comment.read()) != null) {
                 stored++;
             }
         }

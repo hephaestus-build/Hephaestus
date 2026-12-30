@@ -599,7 +599,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), COPIED_WORDS)),
-                        null,
                         null));
         return entries.findByWorkspaceIdAndTurnIdAndKind(workspaceId, later.getId(), ConversationEntry.Kind.ANSWER)
                 .orElseThrow()
@@ -847,7 +846,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 turn.getId(),
                 turn.getAttempt(),
                 run,
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, ending, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, ending, null));
         UUID result = entries.findByWorkspaceIdAndTurnIdAndKind(
                         workspaceId, turn.getId(), ConversationEntry.Kind.TOOL_RESULT)
                 .orElseThrow()
@@ -901,6 +900,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "outline-copies",
                         "display_name",
                         "Outline copies",
+                        "account_login",
+                        "outline-copies",
                         "status",
                         "ACTIVE",
                         "account_type",

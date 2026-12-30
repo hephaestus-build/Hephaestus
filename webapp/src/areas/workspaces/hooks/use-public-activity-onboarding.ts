@@ -18,9 +18,9 @@ const SAVE_TIMEOUT_MS = 15_000;
 
 /**
  * A member's notice for a workspace that publishes its activity: whether they have answered, and the
- * answer. `enabled` is off where the workspace does not publish, or where the reader is not the
- * account itself, such as a user view; the server answers 404 there. `notice` stays undefined until
- * the server has answered, so nothing is assumed about what public pages show.
+ * answer. `enabled` is off where the workspace does not publish; the server answers 404 there.
+ * `notice` stays undefined until the server has answered, so nothing is assumed about what public
+ * pages show.
  */
 export function usePublicActivityOnboarding({
 	workspaceSlug,
@@ -39,7 +39,7 @@ export function usePublicActivityOnboarding({
 		...answerPublicActivityOnboardingMutation(),
 		onSuccess: async (data, { body }) => {
 			queryClient.setQueryData(getPublicActivityOnboardingQueryKey({ path }), data);
-			// One answer for the account: User settings reads the same choice.
+			// One answer for the account: the settings read the same choice.
 			void queryClient.invalidateQueries({ queryKey: getPublicActivityChoiceQueryKey({}) });
 			announcePublicActivityChoice(body.visible);
 			// A public page open now still lists this person until it reads again.

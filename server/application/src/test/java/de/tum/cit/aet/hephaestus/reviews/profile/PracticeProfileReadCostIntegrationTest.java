@@ -397,7 +397,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
                     "UPDATE person_evidence_copy SET state='CAPTURING' WHERE workspace_id=? AND job_id="
-                            + "(SELECT job_id FROM review_item WHERE workspace_id=? AND result_id=?)",
+                            + "(SELECT job_id FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?))",
                     refused.getWorkspaceId(),
                     refused.getWorkspaceId(),
                     refused.getId());
@@ -880,7 +880,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             if (vouchedByJob) producedByJob(result);
             else
                 jdbc.update(
-                        "UPDATE review_item SET detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                        "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                         completeCustody(),
                         result.getWorkspaceId(),
                         result.getId());
@@ -895,11 +895,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.reviewOn(),
                 original.appliesWhen(),
                 original.about(),
-                new PracticeReads(
-                        original.reads().contract(),
-                        kinds.stream()
-                                .map(kind -> new PracticeReadSource(new SourceKind(kind), ReadNeed.REQUIRED))
-                                .toList()),
+                new PracticeReads(kinds.stream()
+                        .map(kind -> new PracticeReadSource(new SourceKind(kind), ReadNeed.REQUIRED))
+                        .toList()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
@@ -988,7 +986,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", 1),
                 job.toString().replace("-", ""));
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 job,
                 result.getWorkspaceId(),
                 result.getId());

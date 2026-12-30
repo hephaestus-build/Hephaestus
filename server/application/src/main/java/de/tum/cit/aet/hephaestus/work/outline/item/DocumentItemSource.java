@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
@@ -59,7 +60,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public Set<ItemKind> kinds() {
-        return Set.of(DocumentEvents.DOCUMENT);
+        return OutlineDocumentPermission.READS.kinds();
     }
 
     @Override
@@ -86,7 +87,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        return DocumentEvents.DOCUMENT.equals(item.kind()) && item.sourceId() != null;
+        return OutlineDocumentPermission.READS
+                .shape(item, ItemReadRule.Kind.DOCUMENT)
+                .isEmpty();
     }
 
     @Override

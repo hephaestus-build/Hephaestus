@@ -1,5 +1,6 @@
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { REVIEWED_BY_DESCRIPTIONS } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemStatusOf } from "@/lib/problem-detail";
 
@@ -27,11 +28,12 @@ export function PracticeGuidanceOnly({ words, guidance }: PracticeGuidanceOnlyPr
 	}
 	if (guidance.status === "loading") {
 		return (
-			<div className="flex max-w-2xl flex-col gap-2" aria-busy="true">
-				<span className="sr-only">Loading this practice…</span>
-				<Skeleton className="h-5 w-full" />
-				<Skeleton className="h-5 w-3/4" />
-			</div>
+			<LoadingRegion label="Loading this practice…">
+				<div className="flex max-w-2xl flex-col gap-2">
+					<Skeleton className="h-5 w-full" />
+					<Skeleton className="h-5 w-3/4" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	if (problemStatusOf(guidance.error) === 404) {

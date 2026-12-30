@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GitTokenCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -61,28 +62,40 @@ class GitHubGitCredentials implements GitCredentialSource {
 
     @Override
     public GitAccess find(long workspaceId, String cloneUrl) {
+        return find(workspaceId, cloneUrl, false);
+    }
+
+    @Override
+    public GitAccess findForSync(long workspaceId, String cloneUrl) {
+        return find(workspaceId, cloneUrl, true);
+    }
+
+    private GitAccess find(long workspaceId, String cloneUrl, boolean sync) {
         return credentials
                 .find(workspaceId, kind(), ConnectionPurpose.WORK)
                 .flatMap(stored -> stored.connection()
                         .config()
                         .sourceAccess()
                         .filter(source -> source.isAt(cloneUrl))
-                        .map(source -> access(workspaceId, cloneUrl, source, stored.token())))
+                        .map(source -> access(workspaceId, cloneUrl, source, stored.token(), sync)))
                 .orElseGet(GitAccess.None::new);
     }
 
-    private GitAccess access(long workspaceId, String cloneUrl, SourceAccess source, @Nullable BearerToken bearer) {
+    private GitAccess access(
+            long workspaceId, String cloneUrl, SourceAccess source, @Nullable BearerToken bearer, boolean sync) {
         if (source.mode() == AuthMode.ACCESS_TOKEN) {
             return bearer == null || bearer.token().isBlank()
                     ? new GitAccess.None()
-                    : new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token()));
+                    : new GitAccess.Granted(signIn(workspaceId, cloneUrl, bearer.token(), sync));
         }
         if (!appTokens.isAppConfigured()) return new GitAccess.Granted(NOTHING);
         Long installationId = source.installationId();
         if (installationId == null) return new GitAccess.None();
         try {
-            return new GitAccess.Granted(signIn(workspaceId, cloneUrl, appTokens.installationToken(installationId)));
+            return new GitAccess.Granted(
+                    signIn(workspaceId, cloneUrl, appTokens.installationToken(installationId), sync));
         } catch (InstallationNotFoundException | InstallationRefusedException e) {
+            if (sync) throw e;
             log.warn(
                     "GitHub ended the access of the installation: scopeId={}, installationId={}, error={}",
                     workspaceId,
@@ -100,13 +113,19 @@ class GitHubGitCredentials implements GitCredentialSource {
         }
     }
 
-    private GitCredential signIn(long workspaceId, String cloneUrl, String token) {
+    private GitCredential signIn(long workspaceId, String cloneUrl, String token, boolean sync) {
         return new GitTokenCredential(
                 token,
                 cloneUrl,
                 path -> github.ofWorkspace(workspaceId)
                         .read(API_READ, Void.class, "/repos/{owner}/{name}", (Object[]) path.split("/")),
-                this,
-                workspaceId);
+                () -> find(workspaceId, cloneUrl, sync),
+                failure -> {
+                    if (!sync) return;
+                    var missing = ProviderReply.causeOf(failure, InstallationNotFoundException.class);
+                    if (missing != null) throw missing;
+                    var refused = ProviderReply.causeOf(failure, InstallationRefusedException.class);
+                    if (refused != null) throw refused;
+                });
     }
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -164,8 +165,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     /**
      * ADR 0141 decision 2: a dataset has at least 20 participants. Below that floor a release is refused with
-     * {@code research-too-few-participants}, and nothing is recorded. The problem names the floor, never the number of
-     * participants (ADR 0125 decision 14).
+     * {@code research-too-few-participants}, and nothing is recorded.
      */
     @Test
     void shouldRefuseAReleaseBelowTheMinimumOfTwentyParticipants() {
@@ -181,8 +181,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
                     assertThat(refused.getBody().getType()).isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri());
                     assertThat(refused.getBody().getDetail())
-                            .isEqualTo("After every filter, it would have fewer than 20 participants. A research"
-                                    + " dataset needs at least 20 participants, so nothing was exported.");
+                            .isEqualTo(
+                                    "After every filter, it has 1 of 20 participants that a research dataset needs, so"
+                                            + " nothing was exported.");
                 });
         request(Entry.RELEASE, token(admin, Instant.now()))
                 .bodyValue(new ReleaseResearchDatasetDTO(Long.toString(workspace), day, day, useUntil()))
@@ -192,6 +193,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri().toString())
+                .jsonPath("$.people")
+                .isEqualTo(1)
                 .jsonPath("$.minPeople")
                 .isEqualTo(FLOOR);
         assertThat(releasedIn(workspace)).isZero();
@@ -844,6 +847,34 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
                 .expectBody(Void.class);
         assertThat(disclosureCount()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Entry.class,
+            names = {"RELEASE", "RESERVE"})
+    void shouldHidePersonalSpacesWhenAnAdminReleasesOrReservesResearchDays(Entry entry) {
+        String space = Long.toString(PersonalSpaceFixtures.insert(jdbc, adminId()));
+        var body = entry == Entry.RELEASE
+                ? new ReleaseResearchDatasetDTO(space, day, day, useUntil())
+                : new ReserveResearchDaysDTO(space, days(day, day));
+
+        request(entry, token(admin, null))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+        request(entry, token(admin, Instant.now()))
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectHeader()
+                .doesNotExist(HttpHeaders.CONTENT_DISPOSITION)
+                .expectBody(Void.class);
     }
 
     @Test

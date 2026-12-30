@@ -1,111 +1,140 @@
 ---
 title: Write a practice workflow
-description: How to make a repeatable decision from captured work, run a child workflow and resume after an interruption.
+description: Choose when to use code, read captured work and return a result for each person.
+page_type: how-to
 ---
 
-Put the entry point in `workflow.ts` of the [workflow package](./practice-catalog.mdx#workflow-packages).
-In `workflow.json`, give each step a unique `name`, a short `label` and a `kind`.
-Include the steps of child workflows.
-The server checks the names and kinds before the steps run.
+Start with the practice.
+For **Define a checkable outcome**, the default workflow can read the issue and discussion and judge the outcome.
+Use code when a record can settle a question or check a specific claim.
+For example, **Ask questions a teammate can answer** checks who wrote the first quote.
 
-## Run a child workflow
+## Return a result for each person
 
-A child workflow is another file of the package. This example checks each open assignment in one.
-In `workflow.json`, list `child` as `WORKFLOW` with `"file": "lib/child.ts"`, and `check-practice` as `AGENT`.
-Only a `WORKFLOW` step has a `file`. It names a file in `lib/`.
-Include `review-agent` in the `modelPurposes` of each practice.
-
-The file `child.ts` in `lib/` checks the practice:
+Declare the sources in the [practice file](/user/practice-files#the-folder).
+Put a literal `meta` and an async default function in `workflow.ts`.
+This example uses `slack.conversation.thread` for a short thread.
 
 ```ts
-import { defineWorkflow } from "@hephaestus/practice-scripts";
+import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestus/workflow";
 
-export default defineWorkflow(async (ctx) => {
-  const { part } = ctx.input as { part: string };
-  const context = [{ label: "Part of the work", value: part }];
-  await ctx.review("check-practice", ctx.assignments[0], { context });
-});
+export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
+
+export default (async ({ practices }) => {
+  const thread = work.as("chat.thread").record;
+  if (thread.truncated) throw new Error("The thread is incomplete.");
+  const turns = thread.messages
+    .filter((turn) => !turn.leftOut && turn.text?.trim())
+    .map(({ by, evidence }) => ({ by, evidence }));
+  return perPerson(practices, async (practice, person) =>
+    agent(judge(practice, person), { data: turns, schema: result }),
+  );
+}) satisfies Workflow;
 ```
 
-`workflow.ts` calls it:
+The server supplies eligible `people`.
+Each practice has its own `people` for its role.
+Keep the turns in order and use `by` to identify a writer.
+An unknown writer can supply context.
+Never assign that turn to the person under review.
+
+`perPerson` labels each result with the practice key and person ID.
+It calls the check once with `null` for a practice about the work.
+If you return results directly, name the practice and person when there is a choice.
+See [result admission](./practice-review-pipeline.mdx#admit-results).
+
+## Use captured work
+
+Use each example inside a workflow for that kind of work.
+The kind determines the record.
+For example, GitHub pull requests and GitLab merge requests both use `scm.pull_request`.
+Keep the original `evidence` with each quote.
+A missing record cannot prove that the author left something out.
+
+| `work.as(…)` | What it reads |
+| --- | --- |
+| `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
+| `scm.issue` | `record` |
+| `scm.file`, `scm.repository` | `record`, `file`, `grep` |
+| `docs.document` | `record`, `body` |
+| `chat.thread` | `record` with its messages |
+| `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
+
+**Change.** Find an added declaration in a changed file.
+For a large diff, use `work.parts({ sources: ["scm.pull-request.diff"], files })` with a path filter.
 
 ```ts
-import { defineWorkflow } from "@hephaestus/practice-scripts";
-
-export default defineWorkflow(async (ctx) => {
-  await ctx.each(ctx.assignments, async () => {
-    await ctx.workflow("child", "lib/child.ts", { part: "server" });
-  });
-});
+const change = work.as("scm.pull_request").change;
+const files = change.files((path) => path === "Sources/Balance.swift");
+const additions = files?.flatMap((file) => [...file.addedLines.values()]);
+const declaration = additions?.find((line) => line.text.includes("struct Balance: View"))?.evidence;
 ```
 
-- The child reads the third argument as `ctx.input`. `ctx.workflow` returns what the child returns. Both are JSON.
-- In a round of `ctx.each`, the child gets the assignment of the round. Outside a round, it gets all of them.
-- A `ctx.review` or `ctx.decide` of the child counts for its practice like one of the caller. The returned value is only data.
-- The child uses the model purposes, the budget and the deadline of its caller.
-- A failed child is a failed step of its caller.
-- To call one file two times in a round, list two steps with that file, such as `server-part` and `webapp-part`.
-- Only `workflow.ts` can start a child workflow.
+**Issue.** Cite the body that states the goal.
+For **Record the outcome of a closed issue**, the closed state alone cannot show what the team finished.
 
-All workflows and review sessions of one review run in one sandbox, as one system user.
-A child workflow has its own process, and gets only its input and the captured work.
-Each review session has its own conversation and its own folder for temporary files.
-It is no protection against a session that looks for the files of another one.
+```ts
+const issue = work.as("scm.issue");
+const goal = issue.record.body.includes("Export invoices as CSV") ? issue.evidence("body") : null;
+```
 
-The result of a practice is what its last `ctx.decide` returned, or else its last `ctx.review`.
-It counts only if the program finished the practice: its round of `ctx.each` ended without a failed step or an error.
-A result from outside `ctx.each` counts only if the whole program ends normally.
-To add instructions, put them in a package file and set the option `prompt` to its path, for example `"prompts/check.md"`.
+**Document.** Quote the decision under its heading.
+For **Say what else you considered**, read the whole body.
+Another section can explain why an option lost.
 
-## Decide from the captured work
+```ts
+const lines = await work.as("docs.document").body();
+const heading = lines?.find((line) => line.text === "## Decision");
+const choice = heading && lines?.find((line) => line.number === heading.number + 1);
+const decision = choice?.text === "Use PostgreSQL." ? choice.evidence : null;
+```
 
-For a practice that uses only code, set `modelPurposes` to `[]`.
-Use the following steps inside `ctx.each` to keep the reads and failures of each assignment separate.
-Outside `ctx.each`, a failed step ends the program even if you catch the error.
-This rule also applies in a child workflow.
+**Board.** Follow a connector and cite each end separately.
+A free end or an end outside the board has no element to cite.
 
-A failed step affects the assignment it names or the assignment of its round.
-This includes a step that the program names twice in one round.
-A failed shared step affects all assignments that the program did not finish.
-A step that `workflow.json` does not list, a step limit or a lost gateway stops the [whole run](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+```ts
+const links = await work.as("design.board").connections();
+const pairs = links?.flatMap(({ from, to }) =>
+  from.end === "element" && to.end === "element"
+    ? [[from.element.evidence, to.element.evidence]]
+    : [],
+);
+```
 
-1. Read the work in `ctx.read("read-record", async (from) => …)`, a `READ` step.
-   Use the [domain kits](./practice-script-runner.mdx) with `from`.
-   Wait for each read before the callback returns. If a reply is still pending, the step fails.
-   Read shared files outside `ctx.each`. These reads count for all assignments.
-   Never use a read from one round as proof in another round.
-   If you catch a file error, treat the file as unknown. The host records the failure.
-   A failed or incomplete search or listing fails the step even if you catch the error.
-2. Give `await ctx.decide("decide", assignment, value)` the outcome, explanation and evidence.
-   This `CODE` step takes a [candidate](./practice-script-runner.mdx#candidate-proof).
-   The host measures coverage. Read the required and cited sources in full. A citation alone does not count as a read.
+## Ask an agent
 
-To edit a review, pass the edited candidate through `ctx.decide`. An edit without it changes nothing.
-Keep the coverage field unchanged. If you change the outcome or any citation, the host measures coverage from the program's own reads.
-A change to the summary alone keeps the review's coverage.
+Use `judge(practice, person)` for the criteria and outcomes.
+Pass parts in `work` and JSON values in `data`.
+Keep captured text out of the instructions.
+Use `schema: result` for a judgment or a Zod schema for other answers.
+In `check(answer)`, return a correction for the same agent or `undefined` to accept the answer.
 
-Each change to the text needs the records that the program asked for. If one was not captured or a read failed, the practice has no result.
+Set `models: []` in `meta` for code alone.
+For several phases, give each call a phase title from `meta`.
+An agent can use `read`, `grep`, `find`, `ls` and `bash` on the captured work.
+Set `tools: false` when the prompt contains everything the agent needs.
 
-If the program cannot decide, throw an error inside `ctx.each`. That practice then ends without a result.
-Use `UnratedError` with one of the [accepted reasons](./practice-script-runner.mdx#the-program-of-a-workflow-package) if the cause is the captured work. Any other error reads as a fault of the workflow.
-Do not turn a missing capture into a judgment about the work.
+Use `work.parts()` for large work.
+Read independent parts with `parallel` and keep quotes for and against the practice.
+An agent failure throws.
+A failed branch of `parallel` or `pipeline` gives `null`.
+If the judgment needs every part, stop on a failed read.
+Use `COULD_NOT_DETERMINE` for a question the captured facts leave open.
 
-## Write for replay
+Share discovery across people, then judge each person separately.
+Use `decideEach` for independent items or `batches` to group data that fits beside a prompt.
+For example, skip a thread that clearly started after the merge.
+Keep ties, conflicting dates and the discussion that can lift a hold.
 
-An attempt can start the program again from the beginning, also in the same sandbox after a technical failure.
-Keep no value, file, process or connection that the parent must recover from memory or the sandbox.
-Rebuild values from the captured work and the [stored steps](./agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package).
+Use `workflow(name, { practices, people, args })` to call another workflow in the package.
+Only the root `review.ts` can call `save(results)` to finish a practice early.
+Use `budget.spent()` and `budget.remaining()` for the whole review.
 
-Use stable step names. An attempt can have fewer open assignments.
-Use the assignment itself in the loop. Its position can change.
+## Test workflow decisions
 
-Keep the clock, random values, addresses, tokens and attempt numbers out of the options of `ctx.review`.
-In a later attempt, a review with other options runs again and is paid again.
-In the retry in the same sandbox, its practice ends with `WORKFLOW_FAILED` instead.
-Put no side effect outside a step.
-
-On replay, each read, each decision and each child workflow runs again against the captured copy.
-Only a finished `ctx.review` with the same options returns its stored candidate.
-
-If a session stops before the server stores its answer, all its calls can run again.
-After a server failure, even a call that reached the provider can repeat if its answer is unknown.
+Keep input order stable for replay.
+Avoid clocks and random values.
+Add a `*.workflow.test.ts` file with captured records and scripted answers.
+Test a failed read and two people with different results.
+Run `vp run test:agents` from the repository root.
+Inspect calls in the [call journal](./practice-script-runner.mdx).

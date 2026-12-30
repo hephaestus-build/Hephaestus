@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,8 +36,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /** The one public answer to a comment that asked for a review, when no feedback on the work answers it. */
 class CommandAnswersTest extends BaseUnitTest {
     private static final String NOTHING_TO_POST =
-            "Hephaestus reviewed this merge request and has no comment to post here.";
-    private static final String NOT_WRITTEN = "Hephaestus reviewed this merge request but could not write its comment.";
+            "The review of this merge request has ended. If you’re the author, you can check for feedback in Hephaestus.";
     private static final String ADDRESS = "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc";
 
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
@@ -49,28 +49,13 @@ class CommandAnswersTest extends BaseUnitTest {
 
     @ParameterizedTest
     @NullSource
-    @EnumSource(value = SilenceReason.class, mode = EnumSource.Mode.EXCLUDE, names = "NOT_WRITTEN")
-    void shouldSayThatThereIsNothingToPostWhateverTheReasonUnlessTheTextFailed(@Nullable SilenceReason reason) {
+    @EnumSource(SilenceReason.class)
+    void shouldGiveTheSameAnswerForEveryReasonThatNoFeedbackWasPosted(@Nullable SilenceReason reason) {
         ended(Did.REVIEWED);
-        if (reason != null) record(ReviewFeedbackState.SILENT, reason);
+        var record = reason == null ? null : record(ReviewFeedbackState.SILENT, reason);
 
         assertThat(answer()).isEqualTo(NOTHING_TO_POST);
-    }
-
-    @Test
-    void shouldNotClaimThatAnUnconfirmedWriterHadACommentToWriteOnAnEarlierReview() {
-        ended(Did.WRITING_UNCONFIRMED);
-        record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
-
-        assertThat(answer()).isEqualTo(NOTHING_TO_POST);
-    }
-
-    @Test
-    void shouldSayThatTheCommentCouldNotBeWritten() {
-        ended(Did.REVIEWED);
-        record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
-
-        assertThat(answer()).isEqualTo(NOT_WRITTEN);
+        if (record != null) verify(record, never()).getReason();
     }
 
     /** The writer that writes while the review runs stores a failed text as withheld feedback. */
@@ -134,15 +119,6 @@ class CommandAnswersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayThatTheObservationsStandWhenNothingHadChanged() {
-        ended(Did.KEPT_EVERY_RESULT);
-
-        assertThat(answer())
-                .isEqualTo("Nothing that the practices read has changed since the last review, so Hephaestus did not"
-                        + " review this merge request again. Its observations still stand.");
-    }
-
-    @Test
     void shouldSayThatTheWorkCouldNotBeReviewedAndNothingOfItsText() {
         ended(Did.NOT_REVIEWED);
         record(ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
@@ -198,12 +174,13 @@ class CommandAnswersTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new CommentedReview(22L, command(IntegrationKind.GITLAB, ADDRESS), did)));
     }
 
-    private void record(ReviewFeedbackState state, @Nullable SilenceReason reason) {
+    private ReviewFeedback record(ReviewFeedbackState state, @Nullable SilenceReason reason) {
         var record = mock(ReviewFeedback.class);
         when(record.getState()).thenReturn(state);
-        if (reason != null) when(record.getReason()).thenReturn(reason.name());
+        if (reason != null) lenient().when(record.getReason()).thenReturn(reason.name());
         when(records.findByWorkspaceIdAndReviewIdAndAudience(11L, review, ReviewFeedbackAudience.WORK))
                 .thenReturn(Optional.of(record));
+        return record;
     }
 
     private void stored(Feedback... pieces) {

@@ -1,5 +1,6 @@
 import { CheckIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { hasText } from "@/lib/text";
 
@@ -121,13 +122,14 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					<Separator />
 
 					{state.status === "loading" && (
-						<div className="space-y-3" aria-busy="true">
-							<span className="sr-only">Loading your setup…</span>
-							<Skeleton className="h-6 w-2/3" />
-							<Skeleton className="h-18" />
-							<Skeleton className="h-18" />
-							<Skeleton className="h-18" />
-						</div>
+						<LoadingRegion label="Loading your setup…">
+							<div className="space-y-3">
+								<Skeleton className="h-6 w-2/3" />
+								<Skeleton className="h-18" />
+								<Skeleton className="h-18" />
+								<Skeleton className="h-18" />
+							</div>
+						</LoadingRegion>
 					)}
 					{state.status === "error" && (
 						<QueryErrorAlert
@@ -169,7 +171,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										description={
 											accountsRequired
 												? "You can save your AI choice before connecting required accounts."
-												: "Optional. You can do this later from Your settings."
+												: "Optional. You can do this later in your settings."
 										}
 									>
 										<ItemGroup variant="outline">

@@ -2,6 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { WorkspaceMembership } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import {
@@ -146,21 +147,23 @@ export const NoPublicActivityPage = meta.story({
 	},
 });
 
-function grace(publicActivityAnswered: boolean) {
-	return workspaceMemberRows([
-		membership(
-			memberAccount("31", {
-				displayName: "Grace Hopper",
-				identities: [{ provider: "GITHUB", login: "grace" }],
-			}),
-			{ publicActivityAnswered },
-		),
-	]);
+function answered(
+	id: string,
+	displayName: string,
+	publicActivity: WorkspaceMembership["publicActivity"],
+) {
+	return membership(
+		memberAccount(id, { displayName, identities: [{ provider: "GITHUB", login: `login-${id}` }] }),
+		{ publicActivity },
+	);
 }
 
 /** Where the workspace publishes, an admin sees who has not answered yet, and may follow up. */
 export const PublicActivityNotAnswered = meta.story({
-	args: { members: grace(false), rowCount: 1 },
+	args: {
+		members: workspaceMemberRows([answered("31", "Grace Hopper", "NOT_ANSWERED")]),
+		rowCount: 1,
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Public activity" })).toBeVisible();
 		const badge = within(rowOf(canvas, "Grace Hopper")).getByRole("button", {
@@ -173,14 +176,24 @@ export const PublicActivityNotAnswered = meta.story({
 	},
 });
 
-/** A member who answered draws nothing: the column does not show which way anyone chose. */
+/** An admin sees each answer, so a member who chose to hide does not look like one who has not answered. */
 export const PublicActivityAnswered = meta.story({
-	args: { members: grace(true), rowCount: 1 },
+	args: {
+		members: workspaceMemberRows([
+			answered("31", "Grace Hopper", "SHOWN"),
+			answered("32", "Hedy Lamarr", "HIDDEN"),
+		]),
+		rowCount: 2,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Public activity" })).toBeVisible();
-		const row = within(rowOf(canvas, "Grace Hopper"));
-		await expect(row.queryByRole("button", { name: /^Not answered yet/u })).toBeNull();
-		await expect(row.queryByText(/Shown|Hidden/u)).toBeNull();
+		await expect(
+			within(rowOf(canvas, "Grace Hopper")).getByRole("button", { name: "Shown: Grace Hopper" }),
+		).toBeVisible();
+		await expect(
+			within(rowOf(canvas, "Hedy Lamarr")).getByRole("button", {
+				name: "Chose to hide: Hedy Lamarr",
+			}),
+		).toBeVisible();
 	},
 });
 

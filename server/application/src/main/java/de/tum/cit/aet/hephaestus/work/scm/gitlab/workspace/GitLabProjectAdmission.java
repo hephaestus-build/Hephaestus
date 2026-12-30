@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Comparator;
@@ -55,6 +56,7 @@ public class GitLabProjectAdmission {
     public record ProjectRead(ConnectionRead connection, long repositoryId, long nativeId, long monitorId) {}
 
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
     private final ActiveGitLabStops stops;
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitors monitors;
@@ -272,8 +274,10 @@ public class GitLabProjectAdmission {
     }
 
     /** Holds the connection for the caller's transaction, unless it or the token of the read ended. */
-    boolean held(ConnectionRead read) {
-        return locks.share(read.workspaceId(), read.fencingToken());
+    public boolean held(ConnectionRead read) {
+        if (!locks.share(read.workspaceId(), read.fencingToken())) return false;
+        fence.check();
+        return true;
     }
 
     private boolean allowed(ConnectionRead read, long nativeId, String path, String serverUrl) {

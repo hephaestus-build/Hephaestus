@@ -24,16 +24,24 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
+import de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -52,7 +60,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -72,7 +83,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -84,9 +95,9 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -100,6 +111,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -138,9 +154,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 import org.awaitility.core.ConditionTimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -210,8 +226,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** What the practice reads: the work and its discussion, or sources that leave the work record out. */
     enum Reads {
         THE_WORK,
-        /** The same sources, saved before the current source contract. */
-        THE_WORK_ON_CONTRACT_3_0_0,
         NOT_THE_RECORD
     }
 
@@ -321,6 +335,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    private ConnectionSettings connectionSettings;
+
+    @Autowired
+    private GitLabProjectAdmission gitLabProjectAdmission;
+
+    @Autowired
+    private GitLabCalls gitLabCalls;
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
+
+    @Autowired
     private CredentialBundleConverter credentials;
 
     @AfterEach
@@ -342,7 +368,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * The whole way of a requested review, up to its comment on the work. The outbox starts only after the text is
-     * stored, as after a restart, and it runs twice. A writer that is lost after its text was accepted starts again.
+     * stored, as after a restart, and it runs twice. The sandbox can lose its lease after its text was accepted.
      */
     @ParameterizedTest
     @CsvSource({"GITHUB, false", "GITLAB, false", "GITHUB, true"})
@@ -441,18 +467,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var review = requested(work, practice);
         runtime.settle(review);
 
-        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("review/end"));
         assertThat(runtime.modelRequests()).isEqualTo(calls);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id=?", String.class, review))
                 .containsExactly("MET");
         var job = jdbc.queryForMap("""
-                SELECT status, call_pool_id, capture #>> '{compositionClaim,snapshot,withholdOnly}' AS reason,
-                       capture #>> '{compositionClaim,snapshot,withheld}' AS withheld
-                FROM review_job WHERE workspace_id=? AND review_id=?
+                SELECT j.status, j.call_pool_id, r.feedback_writing
+                FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)
+                WHERE j.workspace_id=? AND j.review_id=?
                 """, workspace, review);
         assertThat(job).containsEntry("status", "COMPLETED").containsEntry("call_pool_id", null);
-        if (fullPool) assertThat(job).containsEntry("reason", spent ? "BUDGET" : null);
-        else assertThat(job).containsEntry("reason", "NO_MODEL").containsEntry("withheld", "true");
+        assertThat(job).containsEntry("feedback_writing", "NOTHING_TO_SAY");
     }
 
     @ParameterizedTest
@@ -520,30 +545,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStillMeasureAPracticePinnedToContract300() {
-        assertMeasured(review(
-                IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.THE_WORK_ON_CONTRACT_3_0_0));
-    }
-
-    /** The practice as an earlier release saved it: a version never changes, so only this fixture sets its pin. */
-    private void pin(long practice, String contract) {
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            assertThat(jdbc.update(
-                            "UPDATE practice_version SET definition = jsonb_set(definition, '{reads,contract}',"
-                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ?",
-                            contract,
-                            practice))
-                    .isOne();
-        });
-    }
-
-    @Test
     void shouldEvaluateTheRequestedBoardVersionAndKeepItCurrentAfterTheNextCapture() {
         var board = capturedBoard();
         var first = send(board, "Return cups at the counter");
         var firstReview = request(board, first);
         var firstResultId = measure(board, firstReview, first);
+        assertThat(sandbox.calls).anySatisfy(call -> {
+            assertThat(call.path()).isEqualTo("evidence");
+            assertThat(call.status()).isEqualTo(200);
+        });
 
         var second = send(board, "Return cups at the entrance");
         assertThat(reviewFreshness.capturedCurrentness(board.workspace(), firstReview))
@@ -551,6 +561,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var firstResult =
                 results.findByIdAndWorkspaceId(firstResultId, board.workspace()).orElseThrow();
+        assertThat(firstResult.citations())
+                .extracting(citation -> citation.path("quote").asString())
+                .containsExactly("Sticky note: Return cups at the counter");
         assertThat(freshness.states(board.workspace(), List.of(firstResult)))
                 .containsEntry(firstResultId, Currentness.CURRENT);
 
@@ -635,6 +648,62 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOne());
     }
 
+    @Test
+    void shouldDiscardEvidenceWhenTheBoardVersionIsWithdrawnDuringItsRead(
+            @Autowired ReviewJobRepository jobs,
+            @Autowired AnswerAdmission admission,
+            @Autowired EvidenceFileReads files) {
+        var board = capturedBoard();
+        String note = "Return cups by the service hatch";
+        var version = send(board, note);
+        var review = request(board, version);
+        var withdrawn = new AtomicBoolean();
+        sandbox.prepare(() -> {
+            var job = jobs.findByReviewIdAndWorkspaceIdAndStatusIn(
+                            review, board.workspace(), List.of(ReviewJobStatus.RUNNING))
+                    .orElseThrow();
+            var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
+
+            assertThat(admission.readAnswer(identity, snapshot -> () -> {
+                        var text = Objects.requireNonNull(snapshot.getCapture())
+                                .path("manifest")
+                                .path("citableTexts")
+                                .valueStream()
+                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
+                                .findFirst()
+                                .orElseThrow();
+                        var captured = files.readText(
+                                        snapshot,
+                                        text.path("stagedPath").asString(),
+                                        text.path("sha256").asString(),
+                                        true)
+                                .orElseThrow();
+                        assertThat(captured).contains(note);
+
+                        // The independent writer commits after the read and before admission checks the version again.
+                        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                        .update(
+                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                board.workspace(),
+                                                version))
+                                .isOne();
+                        withdrawn.set(true);
+                        return captured;
+                    }))
+                    .isEmpty();
+        });
+
+        runtime.settle(review);
+
+        assertThat(withdrawn).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM result WHERE workspace_id = ? AND review_id = ?",
+                        UUID.class,
+                        board.workspace(),
+                        review))
+                .isEmpty();
+    }
+
     private void assertWithheldWhenVersionEndsAfterCapture(Consumer<UUID> end) {
         var board = capturedBoard();
         var version = send(board, "Return cups at the counter");
@@ -650,7 +719,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         runtime.settle(review);
 
         assertThat(runtime.modelRequests()).isEqualTo(calls);
-        assertThat(sandbox.calls.stream().map(ReviewSandboxStub.Call::path)).contains("start-practice");
         assertThat(jdbc.queryForList(
                         "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND practice_id = ?",
                         UUID.class,
@@ -745,7 +813,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(Between.NOTHING);
 
         assertMeasured(reviewed);
-        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("stage-result"));
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).startsWith("results/"));
         assertThat(recorded(otherReview)).isEqualTo(recorded);
         assertThat(TenancyViolations.count(meters)).isEqualTo(refused);
     }
@@ -771,14 +839,14 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The only server is lost while the sandbox measures. The runner exits retryable once its work ends, so the attempt
+     * The only server is lost while the sandbox measures. The driver reports SERVER_UNAVAILABLE, so the attempt
      * runs again: a lost server is never a finding about the work, nor a failed review.
      */
     @Test
     void shouldRunTheAttemptAgainWhenItsServerIsLostDuringExecution() {
         var lost = new AtomicReference<Map<String, @Nullable Object>>();
         sandbox.loseGatewayDuringNextMeasurement(runId -> lost.set(jdbc.queryForMap(
-                "SELECT j.status AS job, j.exit_code, j.capture IS NOT NULL AS prepared, r.state AS run, r.attempt,"
+                "SELECT j.status AS job, j.capture IS NOT NULL AS prepared, r.state AS run, r.attempt,"
                         + " v.status AS review, v.stop_reason FROM review_job j JOIN agent_run r ON r.id = j.run_id"
                         + " JOIN review v ON v.id = j.review_id WHERE j.run_id = ?::uuid",
                 runId)));
@@ -786,12 +854,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(Between.NOTHING);
 
         assertThat(lost.get())
-                .as("the lost attempt waits for its next one, with one retry spent: %s", reviewed.calls())
+                .as("the lost attempt waits for its next one, without spending a retry: %s", reviewed.calls())
                 .containsEntry("job", "QUEUED")
-                .containsEntry("exit_code", null)
                 .containsEntry("prepared", true)
                 .containsEntry("run", "QUEUED")
-                .containsEntry("attempt", 1)
+                .containsEntry("attempt", 0)
                 .containsEntry("stop_reason", null);
         assertThat(lost.get().get("review")).isIn("QUEUED", "RUNNING");
         assertMeasured(reviewed);
@@ -815,6 +882,211 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(provider, Asked.BY_REQUEST, Between.A_REVIEW_COMMAND_ARRIVES);
         assertThat(reviewed.review()).containsEntry("stop_reason", null);
         assertMeasured(reviewed);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCompleteTheRunningReviewWhenACommandAndItsAnswerArrive(
+            IdentityProviderType provider,
+            @Autowired GitHubIssueCommentEventHandler githubComments,
+            @Autowired GitLabIssueCommentProcessor gitlabComments,
+            @Autowired JsonMapper json) {
+        var work = commandWork(provider);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {
+            long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
+            storeCommandAnswer(
+                    work,
+                    provider,
+                    command,
+                    "Hephaestus did not start a review: a review of this " + workName(provider)
+                            + " is already running.",
+                    githubComments,
+                    gitlabComments,
+                    json);
+        });
+
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldShowACurrentResultAfterTheReviewAnswersThatItHasNothingToPost(
+            IdentityProviderType provider,
+            @Autowired GitHubIssueCommentEventHandler githubComments,
+            @Autowired GitLabIssueCommentProcessor gitlabComments,
+            @Autowired JsonMapper json) {
+        var work = commandWork(provider);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        long command = remark(work.pull(), work.developer(), "/hephaestus review", "2026-10-01T12:00:00Z");
+        var answer = new ReviewRequest.CommentAnswer(IntegrationKind.valueOf(provider.name()), command, null);
+        sandbox.prepare(() -> {});
+        UUID reviewId = requestedBy(work.developer(), work, answer, practice);
+        runtime.settle(reviewId);
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        long workspaceId = work.workspace().getId();
+        UUID result = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM result WHERE workspace_id=? AND review_id=?", UUID.class, workspaceId, reviewId));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM feedback WHERE workspace_id=? AND review_id=? AND destination='ON_WORK'",
+                        UUID.class,
+                        workspaceId,
+                        reviewId))
+                .isEmpty();
+        var before = commandResult(work, result);
+        assertThat(before.path("currentness").asString()).isEqualTo("CURRENT");
+
+        String postedAnswer = storeCommandAnswer(
+                work,
+                provider,
+                command,
+                "Hephaestus reviewed this " + workName(provider) + " and has no comment to post here.",
+                githubComments,
+                gitlabComments,
+                json);
+
+        var after = commandResult(work, result);
+        var stored = results.findByIdAndWorkspaceId(result, workspaceId).orElseThrow();
+        var validity = freshness.sourceValidity(workspaceId, List.of(stored)).get(result);
+        assertThat(List.of(after.path("currentness"), after.path("endReason"), after.path("summary")))
+                .as("the developer's result after the answer, source validity %s", validity)
+                .containsExactly(before.path("currentness"), before.path("endReason"), before.path("summary"));
+
+        remark(work.pull(), work.developer(), "> " + postedAnswer.replace("\n", "\n> "), "2026-10-01T12:02:00Z");
+        assertThat(commandResult(work, result).path("currentness").asString()).isEqualTo("STALE");
+    }
+
+    private JsonNode commandResult(Work work, UUID result) {
+        return Objects.requireNonNull(client.get()
+                .uri(
+                        "/workspaces/{slug}/practices/results/{result}",
+                        work.workspace().getWorkspaceSlug(),
+                        result)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(work.developer())))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private static String workName(IdentityProviderType provider) {
+        return provider == IdentityProviderType.GITHUB ? "pull request" : "merge request";
+    }
+
+    private Work commandWork(IdentityProviderType type) {
+        if (type == IdentityProviderType.GITHUB) return work(type);
+        // Webhook admission checks the connection and sender against the configured GitLab instance.
+        String url = gitLabCalls.defaultServerUrl();
+        var provider = gitProviderRepository
+                .findByTypeAndServerUrl(type, url)
+                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, url)));
+        return work(provider, false);
+    }
+
+    private String storeCommandAnswer(
+            Work work,
+            IdentityProviderType provider,
+            long command,
+            String text,
+            GitHubIssueCommentEventHandler githubComments,
+            GitLabIssueCommentProcessor gitlabComments,
+            JsonMapper json) {
+        long workspaceId = work.workspace().getId();
+        String key = "review-command:" + workspaceId + ":" + provider.name() + ":" + command;
+        var action = ActionRequest.keyedByIdempotency(
+                ActionKind.REVIEW_COMMAND_REPLY,
+                workspaceId,
+                key,
+                key,
+                json.createObjectNode(),
+                new ActionRequest.Options(null, 10, null, null, RestoreScope.NotNeeded.INSTANCE));
+        String body = text + "\n" + DeliveryKeys.replyMarker(action.deliveryKey());
+        var pull = work.pull();
+        var repository = Objects.requireNonNull(pull.getRepository());
+        long noteId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var bot = json.createObjectNode()
+                .put("id", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+                .put("login", "hephaestus[bot]")
+                .put("username", "project_bot")
+                .put("type", "Bot");
+        String at = "2026-10-01T12:01:00Z";
+        String url = pull.getHtmlUrl() + "#reply-" + noteId;
+        if (provider == IdentityProviderType.GITHUB) {
+            var delivery = json.createObjectNode().put("action", "created");
+            delivery.set("sender", bot);
+            delivery.putObject("repository")
+                    .put("id", repository.getNativeId())
+                    .put("full_name", repository.getNameWithOwner());
+            delivery.putObject("issue").put("number", pull.getNumber()).putObject("pull_request");
+            delivery.putObject("comment")
+                    .put("id", noteId)
+                    .put("node_id", "IC_" + noteId)
+                    .put("body", body)
+                    .put("html_url", url)
+                    .put("created_at", at)
+                    .put("updated_at", at)
+                    .set("user", bot);
+            var event = json.treeToValue(delivery, GitHubIssueCommentEventDTO.class);
+            handle(githubComments, event);
+        } else {
+            var delivery = json.createObjectNode().put("object_kind", "note").put("event_type", "note");
+            delivery.set("user", bot);
+            delivery.putObject("project")
+                    .put("id", repository.getNativeId())
+                    .put("path_with_namespace", repository.getNameWithOwner());
+            delivery.putObject("merge_request")
+                    .put("id", pull.getNativeId())
+                    .put("iid", pull.getNumber())
+                    .put("target_project_id", repository.getNativeId());
+            delivery.putObject("object_attributes")
+                    .put("id", noteId)
+                    .put("note", body)
+                    .put("noteable_type", "MergeRequest")
+                    .put("action", "create")
+                    .put("url", url)
+                    .put("created_at", at)
+                    .put("updated_at", at)
+                    .put("author_id", bot.path("id").asLong())
+                    .put("noteable_id", pull.getNativeId())
+                    .put("project_id", repository.getNativeId());
+            var event = json.treeToValue(delivery, GitLabNoteEventDTO.class);
+            new GitLabRouteTestFixtures.Deliveries(
+                            connections,
+                            connectionSettings,
+                            gitLabProjectAdmission,
+                            json,
+                            transactions,
+                            gitLabCalls.defaultServerUrl(),
+                            deliveryProofs)
+                    .handle(
+                            work.workspace(),
+                            repository,
+                            event,
+                            () -> transactions.executeWithoutResult(ignored -> {
+                                var context = ProcessingContext.forWebhook(
+                                        work.workspace().getId(), repository, "create", provider);
+                                var parent = Objects.requireNonNull(gitlabComments.resolveParent(event, context));
+                                gitlabComments.processNote(event, parent, context);
+                            }));
+        }
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM issue_comment WHERE issue_id=? AND provider_id=? AND native_id=?",
+                        String.class,
+                        pull.getId(),
+                        pull.getProviderId(),
+                        noteId))
+                .as("the provider's storage path mirrored the answer")
+                .containsExactly(body);
+        return body;
     }
 
     @Test
@@ -888,6 +1160,72 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("MET");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldShowEachPracticeCardOnlyToItsReader(boolean programOnly) {
+        var provider = ensureGitHubProvider();
+        var earlier = work(provider, true);
+        var assignee = member(earlier, "card-reader", Membership.WorkspaceRole.MEMBER);
+        var authorPractice = practice(earlier.workspace(), Reads.THE_WORK);
+        var assignedPractice = practice(
+                earlier.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        for (var practice : List.of(authorPractice, assignedPractice)) {
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+        }
+        var workspace = earlier.workspace();
+        if (programOnly) {
+            runtime.useProgram(workspace.getId(), authorPractice);
+            runtime.useProgram(workspace.getId(), assignedPractice);
+        }
+        var repository = repositories
+                .findByNameWithOwnerAndProviderId(
+                        workspace.getAccountLogin() + "/quiet", Objects.requireNonNull(provider.getId()))
+                .orElseThrow();
+        var next = pullRequest(repository, earlier.developer(), 41);
+        var nextItem = itemWriter.upsert(new ItemRegistration(
+                workspace.getId(),
+                earlier.item().kind(),
+                next.getId(),
+                earlier.item().parentId(),
+                null));
+        var current = new Work(workspace, nextItem, next, earlier.developer());
+        for (var work : List.of(earlier, current))
+            jdbc.update(
+                    "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                    work.pull().getId(),
+                    assignee.getId());
+
+        sandbox.prepare(() -> {});
+        sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+        runtime.settle(requested(earlier, authorPractice, assignedPractice));
+        var review = requested(current, authorPractice, assignedPractice);
+        long author = accountId(earlier.developer());
+        long assigned = accountId(assignee);
+        String authorCard = "Describe the reason for the next export change.";
+        String assignedCard = "Ask for a clear purpose before you start the retry work.";
+        sandbox.writeCards(review, Map.of(author, authorCard, assigned, assignedCard));
+        int before = runtime.modelRequests();
+        runtime.settle(review);
+        assertThat(runtime.modelRequests() - before).isEqualTo(programOnly ? 2 : 4);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT person_account_id FROM feedback WHERE workspace_id=? AND review_id=?"
+                                + " AND destination='PRACTICE_PAGE'",
+                        Long.class,
+                        workspace.getId(),
+                        review))
+                .containsExactlyInAnyOrder(author, assigned);
+        String detail = "/workspaces/{slug}/practices/feedback/practice-page";
+        var slug = workspace.getWorkspaceSlug();
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + author).toString())
+                .contains(authorCard)
+                .doesNotContain(assignedCard);
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + assigned).toString())
+                .contains(assignedCard)
+                .doesNotContain(authorCard);
+    }
+
     private void assertColleagueReads(Work work, User colleague, UUID review, String standing, boolean words) {
         var token = "mock-jwt-user-sub-" + accountId(colleague);
         var slug = work.workspace().getWorkspaceSlug();
@@ -918,32 +1256,14 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void assertReplaced(Reviewed reviewed) {
-        assertThat(sandbox.calls)
-                .as("the practice does not start on work it no longer shows: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":false"))
-                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("completions"));
-        assertThat(reviewed.practice())
-                .as(reviewed.calls())
-                .containsEntry("status", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewed.outcomes()).isEmpty();
-        assertThat(reviewed.modelRequests()).isZero();
-        assertThat(reviewed.review())
-                .as("the review says the practice's sources moved, not that its runtime fell short")
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
+        assertThat(reviewed.currentness()).as(reviewed.calls()).doesNotContain(Currentness.CURRENT);
     }
 
     private void assertMeasured(Reviewed reviewed) {
         assertThat(sandbox.calls)
-                .as("the practice starts, asks the model and is admitted: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":true"))
+                .as(reviewed.calls())
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"))
-                .anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
+                .anySatisfy(call -> assertThat(call.path()).isEqualTo("end"));
         assertThat(reviewed.practice()).as(reviewed.calls()).containsEntry("status", "DONE");
         assertThat(reviewed.practice())
                 .as("an item review reviews the item itself")
@@ -970,13 +1290,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMeasureThePracticeWhenNoOpenPracticeReadsTheWorkRecord() {
         var reviewed = review(IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.NOT_THE_RECORD);
-        // The stub cites the work record, which this practice does not declare, so admission withholds that citation.
-        // What matters here is that the attempt prepares, starts the practice and asks the model.
         assertThat(sandbox.calls)
-                .as("the attempt prepares and measures: %s", reviewed.calls())
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":true"))
+                .as(reviewed.calls())
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"));
         assertThat(reviewed.modelRequests()).isEqualTo(1);
     }
@@ -1037,7 +1352,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .allSatisfy(row -> assertThat(row)
                         .containsEntry("state", "WITHHELD")
                         .containsEntry("reason", "ROLE_UNAVAILABLE")
-                        .containsEntry("detail", "{\"developerId\": null}"));
+                        .containsEntry("detail", null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
                 .isZero();
         assertNoResultAndNoFeedback(work, reviewId);
@@ -1192,9 +1507,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(sandbox.calls)
                 .as("only the ready practice starts")
-                .filteredOn(call -> call.path().equals("start-practice"))
-                .singleElement()
-                .satisfies(call -> assertThat(call.body()).contains(ready.getSlug()));
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactly("results/" + ready.getSlug());
         assertThat(membership(reviewId, ready)).containsEntry("state", "JUDGED");
         assertThat(membership(reviewId, assignee))
                 .containsEntry("state", "WITHHELD")
@@ -1207,11 +1522,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The runner retried each practice in the attempt, staged why it has no result, and exits with 1 without a result
-     * file. The server must read that as the end of the review, not as a lost sandbox that gets another attempt.
+     * The runner saves a failure for each practice and seals the attempt. Each failure ends its practice, and the
+     * completed attempt spends no retry.
      */
     @Test
-    void shouldCloseTheReviewAndQueueNoAttemptWhenEachPracticeFailedAgainInItsRetry() {
+    void shouldCloseTheReviewWithoutAnotherAttemptWhenEachPracticeFailed() {
         var work = work(IdentityProviderType.GITHUB);
         var first = practice(work.workspace(), Reads.THE_WORK);
         var second = practice(
@@ -1225,14 +1540,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (var practice : List.of(first, second))
             assertThat(membership(reviewId, practice))
                     .containsEntry("state", "WITHHELD")
-                    .containsEntry("reason", "EXECUTION_FAILED");
+                    .containsEntry("reason", "WORKFLOW_FAILED");
         assertThat(practicesWithResults(work, reviewId)).isEmpty();
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "EXECUTION_FAILED");
-        assertThat(jdbc.queryForMap("SELECT status, exit_code FROM review_job WHERE review_id = ?", reviewId))
-                .containsEntry("status", "FAILED")
-                .containsEntry("exit_code", 1);
+                .containsEntry("stop_reason", "EXECUTION_INCOMPLETE");
+        assertThat(jdbc.queryForObject("SELECT status FROM review_job WHERE review_id = ?", String.class, reviewId))
+                .isEqualTo("COMPLETED");
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state FROM agent_run WHERE workspace_id = ? ORDER BY created_at",
                         String.class,
@@ -1240,9 +1554,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("one attempt measured, and no run waits")
                 .containsExactly("REVIEW/ENDED");
         assertThat(sandbox.calls)
-                .as("each practice starts once")
-                .filteredOn(call -> call.path().equals("start-practice"))
-                .hasSize(2);
+                .as("each practice ends once")
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactlyInAnyOrder("results/" + first.getSlug(), "results/" + second.getSlug());
     }
 
     @Test
@@ -1260,9 +1575,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(sandbox.calls)
                 .as("only the active practice starts")
-                .filteredOn(call -> call.path().equals("start-practice"))
-                .singleElement()
-                .satisfies(call -> assertThat(call.body()).contains(active.getSlug()));
+                .filteredOn(call -> call.path().startsWith("results/"))
+                .extracting(ReviewSandboxStub.Call::path)
+                .containsExactly("results/" + active.getSlug());
         assertThat(membership(reviewId, active)).containsEntry("state", "JUDGED");
         assertThat(membership(reviewId, stopped))
                 .containsEntry("state", "WITHHELD")
@@ -1423,7 +1738,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sandbox.reachDeadlineAfterNextStage(() -> {
             assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
                     .extracting(member -> member.get("state"))
-                    .containsExactlyInAnyOrder("STAGED", "LISTED");
+                    .containsExactlyInAnyOrder("JUDGED", "LISTED");
             remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z");
             assertThat(reviewFreshness.capturedCurrentness(work.workspace().getId(), reviewId))
                     .isEqualTo(Currentness.STALE);
@@ -1445,7 +1760,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId)).containsEntry("status", "QUEUED");
         assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
                 .extracting(member -> member.get("state"))
-                .containsExactlyInAnyOrder("STAGED", "LISTED");
+                .containsExactlyInAnyOrder("JUDGED", "LISTED");
 
         runtime.settle(reviewId);
 
@@ -1458,7 +1773,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * Nothing moves between the attempt that staged one practice and its continuation. The attempt seals nothing early:
+     * Nothing moves between the attempt that saved one practice and its continuation. The attempt seals nothing early:
      * the continuation measures the open practice, and no practice is owed.
      */
     @Test
@@ -1488,11 +1803,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A push between the attempt that staged one practice and its continuation moves the version. The continuation
-     * cannot pin it, so it seals what the first attempt staged and owes the open practice.
+     * A push between the attempt that saved one practice and its continuation moves the version. The continuation goes
+     * on with the copy that the first attempt captured, so both results are about one version.
      */
     @Test
-    void shouldAdmitTheStagedPracticeWhenAPushMovesTheVersionBeforeTheContinuation() throws Exception {
+    void shouldMeasureTheOpenPracticeOnTheKeptCopyWhenAPushMovesTheVersion() throws Exception {
         var work = work(IdentityProviderType.GITHUB);
         var first = practice(work.workspace(), Reads.THE_WORK);
         var second = practice(
@@ -1506,68 +1821,19 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         runtime.settle(reviewId);
 
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM review_practice WHERE review_id = ? ORDER BY status",
-                        String.class,
-                        reviewId))
-                .as("the staged practice keeps its result, and the open one is withheld")
-                .containsExactly("DONE", "WITHHELD");
-        assertThat(jdbc.queryForList(
-                        "SELECT reason FROM review_item WHERE review_id = ? AND state = 'WITHHELD'",
-                        String.class,
-                        reviewId))
-                .containsExactly("NOT_RUN");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE review_id = ?", Integer.class, reviewId))
+        assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
+                .containsExactly("DONE", "DONE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(DISTINCT item_version) FROM result WHERE review_id = ?", Integer.class, reviewId))
                 .isEqualTo(1);
     }
 
     /**
-     * A continuation leans on each practice's own start check. The practice that the deadline left open reads the
-     * discussion, which moves again between the continuation's capture and its start: it is withheld unmeasured.
+     * The only server crashes after the attempt saved its practice and before it sealed. The next attempt finds no
+     * open practice. It keeps the saved result and goes straight to the feedback step.
      */
     @Test
-    void shouldWithholdTheContinuedPracticeWhenItsOwnSourcesMoveAtTheContinuationsStart() throws Exception {
-        var work = work(IdentityProviderType.GITHUB);
-        var first = practice(work.workspace(), Reads.THE_WORK);
-        var second = practice(
-                work.workspace(),
-                "another-practice",
-                AboutRole.AUTHOR,
-                List.of(read("scm.pull-request.core"), read("scm.general-review-comments")));
-        sandbox.prepare(() -> {});
-        UUID reviewId = requested(work, first, second);
-        sandbox.reachDeadlineAfterNextStage(
-                () -> remark(work.pull(), work.developer(), "A remark after staging", "2026-10-01T12:00:00Z"));
-        dispatcher.dispatch();
-        sandbox.drive(reviewId);
-        Practice open = Stream.of(first, second)
-                .filter(practice ->
-                        "LISTED".equals(membership(reviewId, practice).get("state")))
-                .findFirst()
-                .orElseThrow();
-        int providerRequests = runtime.modelRequests();
-        sandbox.prepare(() ->
-                remark(work.pull(), work.developer(), "A remark at the continuation's start", "2026-10-01T12:05:00Z"));
-
-        runtime.settle(reviewId);
-
-        assertThat(runtime.modelRequests())
-                .as("the continuation asks the model nothing about the moved practice")
-                .isEqualTo(providerRequests);
-        assertThat(membership(reviewId, open))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
-    }
-
-    /**
-     * The only server crashes after the attempt staged its practice and before it sealed. The next attempt finds no
-     * open practice: it seals the staged result without a sandbox, and the result's feedback is composed.
-     */
-    @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheNextAttemptFindsNoOpenPractice() {
+    void shouldWriteFeedbackFromSavedResultsWhenTheNextAttemptFindsNoOpenPractice() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1577,19 +1843,47 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertFinishedWithoutAnotherMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
         assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
     }
 
+    @Test
+    void shouldRefuseTheMeasuringSandboxTokenAfterItHandsOnToTheFeedbackSandbox() {
+        boolean silent = SilentModeRows.isOn(jdbc);
+        SilentModeRows.turnOff(jdbc);
+        try {
+            var work = delivering(IdentityProviderType.GITHUB).work();
+            // The title alone must supply all the evidence for the practice.
+            var practice = practice(
+                    work.workspace(), "names-its-change", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+            sandbox.prepare(() -> {});
+            sandbox.checkHandoff();
+            sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+
+            UUID reviewId = requested(work, practice);
+            runtime.settle(reviewId);
+
+            assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
+            assertThat(sandbox.calls)
+                    .contains(new ReviewSandboxStub.Call("feedback/evidence", 409, ""))
+                    .as("calls of the measuring and feedback sandboxes")
+                    .filteredOn(call -> call.path().startsWith("retired/"))
+                    .hasSize(2)
+                    .allSatisfy(call -> assertThat(call.status()).isIn(401, 403, 409, 410));
+        } finally {
+            SilentModeRows.set(jdbc, silent);
+        }
+    }
+
     /**
-     * As above, but the pull request moved on before the next attempt. The next attempt seals the staged result
-     * without capturing the work again, and composes its feedback from the inputs that staging kept: those of the
-     * version it measured. Nothing fails.
+     * The pull request moved on before the next attempt. The result still describes the version it measured.
      */
     @Test
-    void shouldComposeWhatALostAttemptStagedWhenTheWorkMovedOnBeforeTheNextAttempt() {
+    void shouldKeepWhatALostAttemptSavedWhenTheWorkMovedOn() {
         var work = work(IdentityProviderType.GITHUB);
         var practice = practice(work.workspace(), Reads.THE_WORK);
         sandbox.prepare(() -> {});
@@ -1604,72 +1898,17 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID reviewId = requested(work, practice);
         runtime.settle(reviewId);
 
-        assertComposedWithoutMeasurement(reviewId, work);
+        assertFinishedWithoutAnotherMeasurement(reviewId, work);
         assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
-        // The composition completed from the inputs that staging kept; with nothing to repair, its end releases them.
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM review_composition_basis b JOIN review_job j ON j.id = b.job_id"
-                                        + " WHERE j.review_id = ?",
-                                Long.class,
-                                reviewId))
-                        .isZero());
         assertThat(reviewRow(reviewId).get("status")).isNotEqualTo("FAILED");
     }
 
     /**
-     * The only server crashes after the attempt staged its practice, and the staged copy expires before the next
-     * attempt. That attempt finds no open practice, and its seal refuses the staged result. The seal admits only that
-     * the other practice does not apply: nothing new was measured, so no feedback composition runs.
-     */
-    @Test
-    void shouldCompleteWithoutCompositionWhenTheSealRefusesWhatALostAttemptStaged() {
-        var work = work(IdentityProviderType.GITHUB);
-        var practice = practice(work.workspace(), Reads.THE_WORK);
-        var merged = practice(
-                work.workspace(),
-                "concerns-a-merge",
-                AboutRole.AUTHOR,
-                List.of(read("scm.pull-request.core")),
-                new AppliesWhen(
-                        List.of(new AppliesWhenClause(null, null, null, true)), "The pull request is not merged."));
-        sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            assertThat(jdbc.update(
-                            "UPDATE review_item SET staged_payload = jsonb_set(staged_payload, '{evidence,expiresAt}',"
-                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ? AND state = 'STAGED'",
-                            Instant.now().minusSeconds(1).toString(),
-                            practice.getId()))
-                    .isEqualTo(1);
-            expireLease(runId);
-        });
-
-        UUID reviewId = requested(work, practice, merged);
-        runtime.settle(reviewId);
-
-        assertThat(jdbc.queryForList(
-                        "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
-                                + " WHERE workspace_id = ? ORDER BY created_at",
-                        String.class,
-                        work.workspace().getId()))
-                .as(sandbox.calls.toString())
-                .containsExactly("REVIEW/ENDED/COMPLETED");
-        assertThat(membership(reviewId, practice))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "COPY_AUTHORITY_UNAVAILABLE");
-        assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))
-                .containsExactly("DOES_NOT_APPLY");
-        assertThat(jdbc.queryForMap("SELECT status, error_message FROM review_job WHERE review_id = ?", reviewId))
-                .containsEntry("status", "COMPLETED")
-                .containsEntry("error_message", null);
-    }
-
-    /**
      * A practice that only a merge can concern does not apply to open work. Its capture admits that result without a
-     * sandbox, and the attempt completes: no feedback composition runs for a review that measured nothing new.
+     * sandbox. The attempt completes without a feedback call.
      */
     @Test
-    void shouldCompleteWithoutCompositionWhenCaptureFindsEveryPracticeInapplicable() {
+    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable() {
         var work = work(IdentityProviderType.GITHUB);
         var merged = practice(
                 work.workspace(),
@@ -1739,77 +1978,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * As above, but a remark moved the discussion on, so the next attempt captures the work again, and that capture
-     * finds the open practice not ready: the staged result is still composed, and the other practice keeps its readiness
-     * reason.
-     */
-    @Test
-    void shouldComposeWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
-        var work = work(IdentityProviderType.GITHUB);
-        discussionReadWhole(work, true);
-        var first = wholeDiscussion(work, "reads-the-whole-discussion");
-        var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
-        sandbox.prepare(() -> {});
-        sandbox.crashAfterNextStage(runId -> {
-            remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z");
-            discussionReadWhole(work, false);
-            expireLease(runId);
-        });
-        int providerRequests = runtime.modelRequests();
-
-        UUID reviewId = requested(work, first, second);
-        runtime.settle(reviewId);
-
-        assertComposedWithoutMeasurement(reviewId, work);
-        assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
-                .extracting(member -> member.get("state") + "/" + member.get("reason"))
-                .containsExactlyInAnyOrder("JUDGED/null", "WITHHELD/READINESS_REFUSED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "READINESS_REFUSED");
-        assertThat(runtime.modelRequests() - providerRequests).isEqualTo(1);
-    }
-
-    /**
-     * The work changes between the capture and the practice start, so the start withholds the practice as replaced.
-     * Then the only server is lost before the attempt seals, and the next attempt finds no open practice.
-     */
-    @Test
-    void shouldCompleteTheNextAttemptWithoutASandboxWhenEveryPracticeEndedAtItsStart() {
-        var work = work(IdentityProviderType.GITHUB);
-        var practice = practice(work.workspace(), Reads.THE_WORK);
-        sandbox.prepare(() -> remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z"));
-        var lost = new AtomicReference<Map<String, @Nullable Object>>();
-        sandbox.loseGatewayBeforeNextSeal(runId -> lost.set(jdbc.queryForMap(
-                "SELECT j.status AS job, r.state AS run, r.attempt FROM review_job j"
-                        + " JOIN agent_run r ON r.id = j.run_id WHERE j.run_id = ?::uuid",
-                runId)));
-        int providerRequests = runtime.modelRequests();
-
-        UUID reviewId = requested(work, practice);
-        runtime.settle(reviewId);
-
-        assertThat(sandbox.calls)
-                .as("the first attempt starts the practice, and the start withholds it")
-                .anySatisfy(call -> assertThat(call.path() + " " + call.body())
-                        .contains("start-practice")
-                        .contains("\"current\":false"));
-        assertThat(lost.get())
-                .as("the lost attempt waits for its next one, with one retry spent")
-                .containsEntry("job", "QUEUED")
-                .containsEntry("run", "QUEUED")
-                .containsEntry("attempt", 1);
-        assertCompletedWithoutMeasurement(reviewId, 1);
-        assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
-        assertThat(membership(reviewId, practice))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "SOURCES_MOVED");
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "SOURCES_MOVED");
-    }
-
-    /**
      * The attempt ended while it prepared: its job completed with no error, and its run ended completed. No sandbox
      * measured, and the attempt spent no retry: the run's spent attempts stay at {@code spent}.
      */
@@ -1829,8 +1997,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sandbox.calls)
                 .as("the attempt stops at its preparation")
                 .anySatisfy(
-                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
-                .noneSatisfy(call -> assertThat(call.path()).isIn("completions", "stage-result", "admit-results"));
+                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("runtime 409"))
+                .noneMatch(call -> call.path().startsWith("results/")
+                        || call.path().equals("completions")
+                        || call.path().equals("review/end"));
     }
 
     /**
@@ -2031,10 +2201,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var practice = wholeDiscussion(work, "discussion");
         var saved = saved(work, work.item(), practice, owner);
         var versions = List.of(
-                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {};\n")
+                Objects.requireNonNull(runtime.useModelProgram(
+                                        ws, practice, "export default async () => ({status: \"MET\"});\n")
                                 .getId())
                         .toString(),
-                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {}; // changed\n")
+                Objects.requireNonNull(runtime.useModelProgram(
+                                        ws, practice, "export default async () => ({status: \"MET\"}); // changed\n")
                                 .getId())
                         .toString());
         var act = PersonActFixture.self(owner);
@@ -2053,19 +2225,19 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
             var steps = Objects.requireNonNull(client.get()
                     .uri(
-                            "/workspaces/{slug}/practices/reviews/{review}/steps",
+                            "/workspaces/{slug}/practices/reviews/{review}/calls",
                             work.workspace().getWorkspaceSlug(),
                             trial)
                     .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
                     .exchange()
                     .expectStatus()
                     .isOk()
-                    .expectBody(ReviewStepsDTO.class)
+                    .expectBody(ReviewCallsDTO.class)
                     .returnResult()
                     .getResponseBody());
-            assertThat(steps.steps())
+            assertThat(steps.calls())
                     .extracting(step -> step.kind() + " " + step.state())
-                    .containsExactly("WORKFLOW SUCCEEDED", "READ SUCCEEDED", "AGENT SUCCEEDED", "CODE SUCCEEDED");
+                    .containsExactly("WORKFLOW SUCCEEDED", "AGENT SUCCEEDED");
         }
         assertThat(runtime.modelRequests()).isEqualTo(modelRequests + 2);
         var report = comparisons.report(act, ws, started.comparisonId());
@@ -2396,7 +2568,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(boolean inline, @Autowired DiscussionEntries entries) {
+    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(
+            boolean inline, @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var pull = work.pull();
         var reviewer = member(work, "reviewer", Membership.WorkspaceRole.MEMBER);
@@ -2484,7 +2657,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(@Autowired DiscussionEntries entries) {
+    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(
+            @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var other = caseWork();
         var ownIssue = new Entry(Kind.LINKED_ISSUE, linkedIssue(work));
@@ -2745,24 +2919,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 runId);
     }
 
-    /**
-     * The attempt after the crash sealed the staged results without a sandbox and handed them on: its review run ended
-     * handed off, and the run that composed their feedback ended. No practice started again.
-     */
-    private void assertComposedWithoutMeasurement(UUID reviewId, Work work) {
+    /** The next claim writes feedback without opening another practice. */
+    private void assertFinishedWithoutAnotherMeasurement(UUID reviewId, Work work) {
         assertThat(jdbc.queryForList(
                         "SELECT kind || '/' || state || '/' || coalesce(stop_reason, '') FROM agent_run"
                                 + " WHERE workspace_id = ? ORDER BY created_at",
                         String.class,
                         work.workspace().getId()))
                 .as(sandbox.calls.toString())
-                .containsExactly("REVIEW/ENDED/HANDED_OFF", "REVIEW_COMPOSE/ENDED/COMPLETED");
+                .containsExactly("REVIEW/ENDED/COMPLETED");
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("feedback"));
         assertThat(sandbox.calls)
-                .as("the attempt after the crash stops at its preparation")
-                .anySatisfy(
-                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
-                .noneSatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"))
-                .filteredOn(call -> call.path().equals("start-practice"))
+                .filteredOn(call -> call.path().equals("completions"))
                 .hasSize(1);
         assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id = ?", String.class, reviewId))
                 .containsExactly("MET");
@@ -2771,10 +2939,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 + " JOIN agent_run r ON r.workspace_id = j.workspace_id AND r.kind = 'REVIEW'"
                                 + " WHERE j.review_id = ?",
                         reviewId))
-                .as("the attempt after the crash spent no retry: only the crash did")
+                .as("the saved answer means its attempt spends no retry")
                 .containsEntry("job", "COMPLETED")
                 .containsEntry("error_message", null)
-                .containsEntry("spent", 1);
+                .containsEntry("spent", 0);
     }
 
     private static PracticeReadSource read(String source) {
@@ -2814,7 +2982,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         PullRequest pull = work.pull();
         User developer = work.developer();
         Practice practice = practice(workspace, reads);
-        if (reads == Reads.THE_WORK_ON_CONTRACT_3_0_0) pin(practice.getId(), "3.0.0");
         // A review can start while the discussion sync still runs: the mirror has not read the whole discussion yet.
         if (between == Between.THE_DISCUSSION_SYNC_FINISHES)
             jdbc.update("UPDATE issue SET discussion_read_whole=FALSE WHERE id=?", pull.getId());
@@ -2879,6 +3046,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID requestedBy(User requester, Work work, Practice... practices) {
+        return requestedBy(requester, work, null, practices);
+    }
+
+    private UUID requestedBy(
+            User requester, Work work, ReviewRequest.@Nullable CommentAnswer commentAnswer, Practice... practices) {
         var pinned = itemSources.stream()
                 .filter(source -> source.supports(work.item()))
                 .findFirst()
@@ -2897,10 +3069,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 Arrays.stream(practices).map(Practice::getId).toList(),
-                false,
                 Set.of(),
                 Set.of(),
-                null,
+                commentAnswer,
                 null,
                 null,
                 null,
@@ -2995,16 +3166,20 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private PullRequest pullRequest(Repository repository, User author) {
+        return pullRequest(repository, author, 31);
+    }
+
+    private PullRequest pullRequest(Repository repository, User author, int issueNumber) {
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
-        issue.setNumber(31);
+        issue.setNumber(issueNumber);
         issue.setTitle("A linked issue");
         issue.setBody("What the change resolves.");
         issue.setState(Issue.State.OPEN);
         issue.setAuthor(author);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/31");
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/" + issueNumber);
         issue.setCreatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue.setUpdatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue = issues.saveAndFlush(issue);
@@ -3012,12 +3187,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNumber(32);
+        pull.setNumber(issueNumber + 1);
         pull.setTitle("A quiet change");
         pull.setBody("Nothing happens on this pull request after its review starts.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/32");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + (issueNumber + 1));
         pull.setCreatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setUpdatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setHeadRefOid("e".repeat(40));
@@ -3030,19 +3205,21 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return pull;
     }
 
-    private void remark(PullRequest pull, User author, String body, String at) {
+    private long remark(PullRequest pull, User author, String body, String at) {
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         jdbc.update(
                 """
                 INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
                 VALUES (?,?,?,?,?,'MEMBER',?,?)
                 """,
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                nativeId,
                 pull.getProviderId(),
                 pull.getId(),
                 body,
                 pull.getHtmlUrl() + "#" + UUID.randomUUID(),
                 Timestamp.from(Instant.parse(at)),
                 author.getId());
+        return nativeId;
     }
 
     private Practice practice(Workspace workspace, Reads reads) {
@@ -3084,7 +3261,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewOn(),
                 appliesWhen,
                 about,
-                new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(), reads),
+                new PracticeReads(reads),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

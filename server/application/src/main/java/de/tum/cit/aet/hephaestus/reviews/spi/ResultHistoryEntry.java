@@ -37,7 +37,7 @@ public record ResultHistoryEntry(
         @Nullable String explanation,
         @Nullable JsonNode evidence,
         @Nullable JsonNode example,
-        @Nullable JsonNode coverage,
+        @Nullable JsonNode facts,
         @Nullable JsonNode criteria,
         short evidenceVersion,
         List<UUID> sourceJobIds,
@@ -53,7 +53,7 @@ public record ResultHistoryEntry(
         repositoryIds = List.copyOf(repositoryIds);
         evidence = evidence == null ? null : evidence.deepCopy();
         example = example == null ? null : example.deepCopy();
-        coverage = coverage == null ? null : coverage.deepCopy();
+        facts = facts == null ? null : facts.deepCopy();
         criteria = criteria == null ? null : criteria.deepCopy();
     }
 
@@ -78,8 +78,8 @@ public record ResultHistoryEntry(
     }
 
     @Override
-    public @Nullable JsonNode coverage() {
-        return coverage == null ? null : coverage.deepCopy();
+    public @Nullable JsonNode facts() {
+        return facts == null ? null : facts.deepCopy();
     }
 
     @Override

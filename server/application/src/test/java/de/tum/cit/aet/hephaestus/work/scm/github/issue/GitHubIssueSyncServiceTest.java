@@ -102,12 +102,12 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 tail,
                 writes,
                 properties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 classifier,
                 coordinator);
         assertThat(sync.syncForRepository(42L, 21L, null, null).result()).isEqualTo(SyncResult.completed(1));
         assertThat(calls).containsExactly("GetRepositoryIssueCount", "GetRepositoryIssues", "GetIssueComments");
-        verify(comments).process(any(), eq(1), any());
+        verify(comments).process(any(), eq(1), any(), any());
         verify(manager, times(2)).commit(any());
     }
 
@@ -140,7 +140,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),
                 properties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class));
 

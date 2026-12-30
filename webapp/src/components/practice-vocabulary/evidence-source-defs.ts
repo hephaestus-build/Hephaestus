@@ -11,9 +11,9 @@ import {
 	LinkIcon,
 	ListChecksIcon,
 	MailCheckIcon,
-	MessageCircleIcon,
 	MessageSquareCodeIcon,
 	MessageSquareIcon,
+	MessageSquareQuoteIcon,
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
 } from "lucide-react";
@@ -89,7 +89,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 	},
 	"slack.conversation.thread": {
 		label: "The conversation",
-		icon: MessageCircleIcon,
+		icon: MessagesSquareIcon,
 		badgeVariant: "outline",
 		description: "The chat thread under review, message by message.",
 		locator: "object",
@@ -110,7 +110,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 	},
 	"scm.general-review-comments": {
 		label: "Review comments",
-		icon: MessagesSquareIcon,
+		icon: MessageSquareQuoteIcon,
 		badgeVariant: "outline",
 		description: "Reviewers’ remarks about the change overall.",
 		locator: "object",

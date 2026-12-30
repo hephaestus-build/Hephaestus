@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
@@ -95,7 +95,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return new ActionExecutor(
                 store,
                 context.getBean(ObjectMapper.class),
-                context.getBean(WorkspaceSummaryQuery.class),
+                context.getBean(Workspaces.class),
                 List.copyOf(context.getBeansOfType(ActionAdapter.class).values()),
                 new SimpleMeterRegistry());
     }
@@ -113,31 +113,6 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.claim(first, LEASE, ActionTestSupport.untyped()))
                 .hasValueSatisfying(claim ->
                         assertThat(claim.deliveryKey()).isEqualTo(DeliveryKeys.fromIdempotencyKey("email", null, key)));
-    }
-
-    @Test
-    void shouldQueueOneMentorEffectByItsStableKey() {
-        String key = "request:" + UUID.randomUUID() + ":terminal";
-        String effectId = UUID.randomUUID().toString();
-        var request = ActionRequest.keyedByIdempotency(
-                ActionKind.MENTOR_EFFECT,
-                workspace(),
-                key,
-                key,
-                JsonNodeFactory.instance.objectNode().put("effectId", effectId),
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
-
-        UUID id = actions.enqueue(request);
-        assertThat(actions.enqueue(request)).isEqualTo(id);
-        var withoutMentorProof = new ActionAdmission(context.getBean(ObjectMapper.class)
-                .writeValueAsString(Map.of(
-                        ActionKind.MENTOR_EFFECT.name(), ActionVariants.none().path())));
-        assertThat(store.claim(id, LEASE, withoutMentorProof)).isEmpty();
-        var claim = claimOwn(List.of(id)).getFirst();
-        assertThat(claim.kind()).isEqualTo(ActionKind.MENTOR_EFFECT);
-        assertThat(context.getBean(ObjectMapper.class).readTree(claim.payload()))
-                .isEqualTo(request.payload());
-        store.settle(claim, new ActionResult.Done("1712345678.000001"), ActionStoreIntegrationTest::ignore);
     }
 
     @Test
@@ -798,13 +773,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClaimOnlyTheDueLaneHeadEvenWhenCalledById() {
         String lane = "owned:" + UUID.randomUUID();
-        UUID head = actions.enqueueNew(request(lane, lane + ":1", null, 3), Duration.ofDays(1))
-                .orElseThrow();
+        UUID head = actions.enqueue(request(lane, lane + ":1", null, 3));
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 day' WHERE id = ?", head);
         UUID next = actions.enqueue(request(lane, lane + ":2", null, 3));
 
-        assertThat(actions.enqueueNew(request(lane, lane + ":1", null, 3), Duration.ZERO))
-                .as("the key is already enqueued")
-                .isEmpty();
+        assertThat(actions.enqueue(request(lane, lane + ":1", null, 3)))
+                .as("the existing action keeps its key")
+                .isEqualTo(head);
         assertThat(store.claim(next, LEASE, admission()))
                 .as("it waits for its lane")
                 .isEmpty();

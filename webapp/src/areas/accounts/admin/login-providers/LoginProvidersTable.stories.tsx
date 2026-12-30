@@ -10,6 +10,7 @@ import {
 	standInRequest,
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
+import { expectTableFitsItsScroller } from "@/stories/reflow";
 
 import { LoginProvidersTable, type ProviderConfirm } from "./LoginProvidersTable";
 
@@ -17,6 +18,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "github",
 		type: "GITHUB",
+		use: "SIGN_IN",
 		displayName: "GitHub",
 		baseUrl: "https://github.com",
 		scopes: "read:user user:email",
@@ -29,6 +31,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "gitlab-acme",
 		type: "GITLAB",
+		use: "SIGN_IN",
 		displayName: "ACME GitLab",
 		baseUrl: "https://gitlab.acme.test",
 		scopes: "read_user",
@@ -41,6 +44,7 @@ const providers: LoginProviderView[] = [
 	{
 		registrationId: "outline-acme",
 		type: "OUTLINE",
+		use: "LINK_ONLY",
 		displayName: "ACME Outline",
 		baseUrl: "https://outline.acme.test",
 		scopes: "read",
@@ -122,6 +126,14 @@ export const Default = meta.story({
 		} finally {
 			write.mockRestore();
 		}
+	},
+});
+
+/** The redirect field shrinks so the copy button stays in reach at 320 px. */
+export const Narrow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expectTableFitsItsScroller(canvas.getByRole("table", { name: "Sign-in providers" }));
 	},
 });
 
@@ -405,6 +417,7 @@ export const FigmaCallback = meta.story({
 			{
 				registrationId: "figma",
 				type: "FIGMA",
+				use: "SIGN_IN",
 				displayName: "Figma",
 				enabled: true,
 				seededFromEnv: true,

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.manifest;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
@@ -42,8 +42,9 @@ public class OutlineManifest implements IntegrationManifest {
         return new ReviewContribution(
                 Set.of(DocumentEvents.DOCUMENT),
                 Map.of(
-                        DocumentEvents.DOCUMENT,
-                        Set.of(DocumentEvents.PUBLISHED, DocumentEvents.UPDATED, DocumentEvents.ARCHIVED)),
+                        DocumentEvents.PUBLISHED, Set.of("document"),
+                        DocumentEvents.UPDATED, Set.of("document"),
+                        DocumentEvents.ARCHIVED, Set.of("document")),
                 Map.of());
     }
 }

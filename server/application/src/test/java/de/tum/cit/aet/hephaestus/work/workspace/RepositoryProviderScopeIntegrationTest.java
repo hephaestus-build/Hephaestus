@@ -19,11 +19,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -68,6 +69,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -79,10 +81,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -261,20 +263,17 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         CompletableFuture<String> held = new CompletableFuture<>();
         when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(heldProjectClient(
-                        requested,
-                        held,
-                        source.getServerUrl(),
-                        issueResponse(source.getServerUrl(), "shared-org/healthy-sibling", 99002)));
+                        requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var scopeSync = scopeSyncWithIssuesOnly(stopped, sibling);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> scopeSync.syncIfActive(own.getId(), null, SyncJobType.INITIAL));
+            var result = executor.submit(() -> scopeSync.afterDiscovery(own.getId(), mock(SyncExecutionHandle.class)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS))
                         .as("provider read began before Stop")
                         .isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
                 if (reinclude) monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
-                held.complete(issueResponse(source.getServerUrl(), NAME, 99001));
+                held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS))
                         .as("the scope could sync")
@@ -307,7 +306,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                                 .lastIssuesSyncedAt())
                         .isNotNull();
             } finally {
-                held.complete(issueResponse(source.getServerUrl(), NAME, 99001));
+                held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
                 result.cancel(true);
             }
         }
@@ -336,10 +335,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         CompletableFuture<String> held = new CompletableFuture<>();
         when(clients.forScope(eq(own.getId()), any()))
                 .thenReturn(heldProjectClient(
-                        requested,
-                        held,
-                        source.getServerUrl(),
-                        issueResponse(source.getServerUrl(), "shared-org/healthy-sibling", 99002)));
+                        requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var backfill = backfillWithIssuesOnly();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var result = executor.submit(() -> backfill.runBackfillPass(own.getId(), null));
@@ -347,7 +343,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
                 monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME);
-                held.complete(issueResponse(source.getServerUrl(), NAME, 99001));
+                held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(1);
                 assertThat(issues.findAllIssuesByRepositoryId(stopped.getId())).isEmpty();
@@ -362,7 +358,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(fresh.lastFullSyncAt()).isNull();
                 assertThat(replacement.getHistoricalBackfillSyncError()).isNull();
             } finally {
-                held.complete(issueResponse(source.getServerUrl(), NAME, 99001));
+                held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
                 result.cancel(true);
             }
         }
@@ -883,19 +879,26 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .build();
     }
 
-    private static String issueResponse(String origin, String path, long nativeId) {
+    private static String issueResponse(String origin, Repository project, long nativeId) {
+        String path = project.getNameWithOwner();
         boolean excluded = NAME.equals(path);
         String author = excluded ? """
                 {"id":"gid://gitlab/User/88001","username":"late-excluded-author","name":"Late author",
                  "avatarUrl":"https://example.test/avatar.png","webUrl":"https://example.test/late-author","bot":false}
                 """ : "null";
         return """
-                {"data":{"project":{"issues":{"count":1,"nodes":[
+                {"data":{"project":{"id":"gid://gitlab/Project/%s","issues":{"count":1,"nodes":[
                   {"id":"gid://gitlab/Issue/%s","iid":"1","title":"%s","state":"opened","confidential":false,
                    "webUrl":"%s/%s/-/issues/1","createdAt":"2026-10-14T10:00:00Z","updatedAt":"2026-10-14T10:00:00Z",
                    "author":%s,"userNotesCount":0,"labels":{"nodes":[],"count":0},"assignees":{"nodes":[],"count":0}}
                 ],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}
-                """.formatted(nativeId, excluded ? "Withdrawn issue" : "Healthy sibling issue", origin, path, author);
+                """.formatted(
+                        project.getNativeId(),
+                        nativeId,
+                        excluded ? "Withdrawn issue" : "Healthy sibling issue",
+                        origin,
+                        path,
+                        author);
     }
 
     @Test
@@ -1528,10 +1531,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 syncTargets,
                 repositories,
                 mock(GitLabGraphQlClientProvider.class),
-                beans.getBean(WorkspaceActorSelector.class),
+                beans.getBean(RepositorySources.class),
                 projectSync,
                 beans.getBean(ActivityLedgerRepair.class),
                 projectAdmission,
+                beans.getBean(GitLabReadProgress.class),
                 null,
                 null,
                 issueSync,

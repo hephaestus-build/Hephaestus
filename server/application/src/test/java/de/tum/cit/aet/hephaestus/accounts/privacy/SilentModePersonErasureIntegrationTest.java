@@ -126,7 +126,7 @@ class SilentModePersonErasureIntegrationTest extends BaseIntegrationTest {
         var request = personData.get(id).request();
         var frozen = new DataOwner.Frozen(personData.scope(request), personData.selections(request));
         return owners.stream()
-                .filter(owner -> owner.stores().contains(STORE))
+                .filter(owner -> owner.stores().containsKey(STORE))
                 .flatMap(owner -> owner.export(frozen).stream())
                 .filter(section -> section.name().equals(STORE))
                 .findFirst()

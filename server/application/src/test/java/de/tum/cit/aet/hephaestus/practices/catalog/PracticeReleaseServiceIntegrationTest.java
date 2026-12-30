@@ -25,13 +25,11 @@ import de.tum.cit.aet.hephaestus.practices.practice.StalePracticesException;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
@@ -41,7 +39,6 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -149,13 +146,12 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var practice = service.getPractice(ctx, source.slug());
         var definition = versions.definitionOf(practice.getCurrentVersion());
-        var files = new HashMap<>(DefinitionTestFixtures.workflowFiles(
-                "Keep this text private.", practice.getKind().value()));
+        var files = new HashMap<>(DefinitionTestFixtures.workflowFiles("Keep this text private."));
         files.put("lib/check.ts", "export {};\n");
         long first = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(first, "names-issue"), null);
         files.remove("lib/check.ts");
-        files.put("prompts/check.md", "Keep this change private.");
+        files.put("prompts/check.ts", "Keep this change private.");
         files.put("lib/next.ts", "export {};\n");
         long second = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(second, "names-issue"), null);
@@ -183,8 +179,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var loss = Objects.requireNonNull(preview.packageChanges());
         assertThat(Objects.requireNonNull(loss.before()).version()).isEqualTo(2);
         assertThat(loss.after()).isNull();
-        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.md", "workflow.json", "workflow.ts");
-        assertThat(mapper.writeValueAsString(preview)).doesNotContain("Keep this change private.");
+        assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.ts", "workflow.ts");
+        assertThat(mapper.writeValueAsString(loss)).doesNotContain("Keep this change private.");
         if (!reset) {
             var pending = releases.get(ctx, source.slug(), false);
             assertThat(pending.workflowChoice()).isEqualTo(PracticeReleaseChoice.CURRENT);
@@ -207,11 +203,12 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(entries.getFirst().packageChanges()).isEqualTo(loss);
         var edit = Objects.requireNonNull(entries.get(1).packageChanges());
         assertThat(edit.added()).containsExactly("lib/next.ts");
-        assertThat(edit.changed()).containsExactly("prompts/check.md");
+        assertThat(edit.changed()).containsExactly("prompts/check.ts");
         assertThat(edit.removed()).containsExactly("lib/check.ts");
         assertThat(Objects.requireNonNull(entries.get(2).packageChanges()).added())
-                .containsExactly("lib/check.ts", "prompts/check.md", "workflow.json", "workflow.ts");
-        assertThat(mapper.writeValueAsString(entries))
+                .containsExactly("lib/check.ts", "prompts/check.ts", "workflow.ts");
+        assertThat(mapper.writeValueAsString(
+                        entries.stream().map(entry -> entry.packageChanges()).toList()))
                 .doesNotContain("Keep this text private.", "Keep this change private.");
     }
 
@@ -342,24 +339,17 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(reset.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
     }
 
-    /**
-     * Before this release an edit moved the pin of a catalog copy to 3.1.0, and the bundled catalog still pins 3.0.0.
-     * The pin alone is no edit and no offer, and a reset or an accepted release keeps it, so the results stay current.
-     */
     @Test
     @WithAdminUser
-    void shouldKeepTheMovedPinOfAnEditedCopyWhenItIsResetOrTakesARelease() {
+    void shouldKeepTheDigestAfterResetAndALineNotesRelease() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("release-moved-pin", "Release", "moved-pin-org", AccountType.ORG, owner);
+        var workspace = createWorkspace("release-line-notes", "Release", "line-notes-org", AccountType.ORG, owner);
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var source = catalog.effectiveCatalog().installablePractices().getFirst();
         var bundled = source.effective().definition();
-        assertThat(bundled.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
-        var onCurrent = DefinitionTestFixtures.onCurrentContract(bundled);
         var practice = service.getPractice(ctx, source.slug());
-        movePin(practice, onCurrent);
 
         var origin = presenter.present(workspace.getId(), practice).catalogOrigin();
         assertThat(origin.state()).isEqualTo(CatalogEntryState.FROM_HEPHAESTUS);
@@ -370,10 +360,10 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 new PreviewPracticeReleaseRequestDTO(
                         Map.of(), PracticeReleaseChoice.OFFERED, List.of(target(practice)), true));
         assertThat(unchanged.fields()).isEmpty();
-        assertThat(unchanged.offered()).isEqualTo(onCurrent);
+        assertThat(unchanged.offered()).isEqualTo(bundled);
 
         var reset = releases.reset(ctx, target(practice), tag(unchanged.etag()), Channel.WEB);
-        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(onCurrent);
+        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(bundled);
 
         var renamed = DefinitionTestFixtures.withLineNotes(bundled, !bundled.lineNotes());
         customization.updatePractice(
@@ -384,6 +374,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         DefinitionTestFixtures.authoring(renamed),
                         source.position()),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
+        assertThat(presenter.present(workspace.getId(), reset).catalogOrigin().state())
+                .isEqualTo(CatalogEntryState.UPDATE_WAITING);
         var offer = releases.get(ctx, source.slug(), false);
         assertThat(offer.fields())
                 .extracting(PracticeReleaseFieldDTO::field)
@@ -400,21 +392,10 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         Channel.WEB)
                 .getFirst();
 
-        assertThat(versions.definitionOf(accepted.getCurrentVersion()))
-                .isEqualTo(DefinitionTestFixtures.onCurrentContract(renamed));
-        assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(onCurrent));
+        assertThat(versions.definitionOf(accepted.getCurrentVersion())).isEqualTo(renamed);
+        assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(bundled));
         assertThat(releases.list(ctx, false))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
-    }
-
-    /** Stores the current version as an earlier release saved it. */
-    private void movePin(Practice practice, PracticeDefinition definition) {
-        var number = practice.getCurrentVersion().getNumber() + 1;
-        var before = practice.getCurrentVersion();
-        var moved = history.saveAndFlush(new PracticeVersion(
-                practice, number, mapper.valueToTree(definition), null, false, before.getWorkflow()));
-        practice.setCurrentVersion(moved);
-        practices.saveAndFlush(practice);
     }
 
     @Test
@@ -675,7 +656,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     private static CatalogPracticeUpdateDTO sharedPackage(String check, String prompt) {
         var definition = DefinitionTestFixtures.definition(check, "Explain the change.");
-        var files = DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request");
+        var files = DefinitionTestFixtures.workflowFiles(prompt);
         return new CatalogPracticeUpdateDTO(
                 "scm.pull_request",
                 null,

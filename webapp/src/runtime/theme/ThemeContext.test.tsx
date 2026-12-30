@@ -5,7 +5,7 @@ import { runInThisContext } from "node:vm";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readThemeCookie } from "./theme-cookie";
+import { readThemeCookie, themeCookie } from "./theme-cookie";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 
 function clearThemeCookie() {
@@ -40,6 +40,7 @@ function paintedTheme(): string | undefined {
 
 describe("ThemeProvider", () => {
 	afterEach(() => {
+		vi.restoreAllMocks();
 		clearThemeCookie();
 		document.documentElement.className = "";
 	});
@@ -85,22 +86,18 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
-	// A host that no instance host contains can hold no shared cookie, so the stored choice stays as it is.
-	it("does not write a stored choice again where no shared cookie can exist", () => {
+	it("writes a stored choice again on mount, so that a visit renews it", () => {
 		setThemeCookie("dark");
-		const writes: string[] = [];
-		vi.spyOn(document, "cookie", "set").mockImplementation((cookie) => {
-			writes.push(cookie);
-		});
+		const write = vi.spyOn(document, "cookie", "set");
 
 		render(<ThemeProvider defaultTheme="light" />);
 
-		expect(writes).toStrictEqual([]);
-		vi.restoreAllMocks();
+		expect(write).toHaveBeenCalledExactlyOnceWith(themeCookie("dark", false));
 	});
 
 	it("neither reads nor writes the cookie when it is not persistent", () => {
 		setThemeCookie("dark");
+		const write = vi.spyOn(document, "cookie", "set");
 
 		render(
 			<ThemeProvider defaultTheme="light" persistent={false}>
@@ -110,6 +107,7 @@ describe("ThemeProvider", () => {
 
 		expect(paintedTheme()).toBe("light");
 		fireEvent.click(screen.getByRole("button", { name: "System" }));
+		expect(write).not.toHaveBeenCalled();
 		expect(readThemeCookie(document.cookie)).toBe("dark");
 	});
 });
@@ -152,6 +150,7 @@ describe("theme-init.js", () => {
 	it.each([
 		["hephaestus-theme=dark", "dark", "dark"],
 		["a=1; hephaestus-theme=light; b=2", "light", "light"],
+		["hephaestus-theme=light; hephaestus-theme=dark", "dark", "dark"],
 		["hephaestus-theme=solarized; hephaestus-theme=dark", "dark", "dark"],
 		["hephaestus-theme=", undefined, "light"],
 		["other-hephaestus-theme=dark", undefined, "light"],

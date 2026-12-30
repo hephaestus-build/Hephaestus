@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -33,6 +34,7 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
     private final OrganizationFilter organizations;
     private final PeopleRegistry people;
     private final EntityManager entityManager;
+    private final WorkspaceTransitions transitions;
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
@@ -96,7 +98,7 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
     @Override
     public boolean close(long workspaceId) {
         var workspace = lock(workspaceId);
-        boolean changed = workspace.close();
+        boolean changed = transitions.close(workspace);
         workspaces.save(workspace);
         return changed;
     }

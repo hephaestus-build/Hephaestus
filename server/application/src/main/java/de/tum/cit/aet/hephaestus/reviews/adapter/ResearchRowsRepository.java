@@ -23,7 +23,7 @@ interface ResearchRowsRepository extends Repository<Result, UUID> {
 
     @Query(value = """
         SELECT r.id, r.review_id AS reviewId, r.practice_id AS practiceId, r.practice_version_id AS practiceVersionId, r.item_id AS itemId, r.person_account_id AS developerId,
-               r.outcome, r.severity, r.evidence_version AS evidenceVersion, r.item_version IS NOT NULL AS itemVersionRecorded, r.coverage IS NOT NULL AS coverageRecorded,
+               r.outcome, r.severity, r.evidence_version AS evidenceVersion, r.item_version IS NOT NULL AS itemVersionRecorded, r.facts IS NOT NULL AS coverageRecorded,
                r.recorded_at AS recordedAt, r.ended_at AS endedAt, r.end_reason AS endReason,
                (SELECT m.kind FROM result_mark m
                  WHERE m.workspace_id = :workspaceId AND m.result_id = r.id AND m.removed_at IS NULL

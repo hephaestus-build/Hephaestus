@@ -29,28 +29,15 @@ export const WITHOUT_A_ROW: Reasons = {
 		"agent_action",
 		"board_feedback",
 		"board_feedback_source",
-		"composer_transcript_part",
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
 		"thread_message",
 		"llm_usage_event",
-		"mentor_attempt",
-		"mentor_attempt_basis",
-		"mentor_attempt_basis_edge",
 		"mentor_board_owner",
-		"mentor_effect",
-		"mentor_event",
-		"mentor_message",
-		"mentor_owner",
-		"mentor_place",
-		"mentor_request",
-		"mentor_source",
 		"person_evidence_copy",
 		"problem_lineage",
-		"reply_coverage",
 		"review_attempt_input",
-		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
 		"review_step",
@@ -100,7 +87,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"research_disclosure_subject",
 		"result_mark",
 		"silent_mode",
-		"support_share",
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
@@ -108,9 +94,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"The mentor removes its own posts in Slack: MentorRetractWaitIntegrationTest.": [
-		"person_data_external_removal",
-	],
 	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
 		"person_data_reply_deletion",
 	],
@@ -126,10 +109,7 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
-	"An agent fills it, and none runs on this server.": [
-		"composer_transcript_part.answer",
-		"review_attempt_input.content",
-	],
+	"An agent fills it, and none runs on this server.": ["review_attempt_input.content"],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
 };
 

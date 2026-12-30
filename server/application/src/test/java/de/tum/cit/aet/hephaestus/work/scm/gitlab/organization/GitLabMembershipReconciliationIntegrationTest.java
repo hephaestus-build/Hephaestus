@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,16 +24,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepositoryTarget;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -86,6 +92,12 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelec
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -95,15 +107,14 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import graphql.language.NonNullType;
+import graphql.language.OperationDefinition;
+import graphql.parser.Parser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -114,11 +125,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -289,7 +300,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private WorkspaceRepositoryMonitors monitorPort;
 
     @Autowired
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Autowired
     private AutowireCapableBeanFactory beanFactory;
@@ -383,7 +394,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
-                workspaceLookup, providerAccounts, syncStates, monitorPort, connectionLocks, sources, actorSelector);
+                workspaceLookup,
+                providerAccounts,
+                syncStates,
+                monitorPort,
+                connectionLocks,
+                beanFactory.getBean(SyncRunFence.class),
+                sources,
+                repositorySources);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
@@ -1399,7 +1417,51 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
     }
 
+    @Test
+    void shouldStopBeforeChangingWorkspaceMembersWhenTheJobIsLostAfterTheRosterCommits() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        long id = workspace.getId();
+        var connection = connections.findActive(id, IntegrationKind.GITLAB).orElseThrow();
+        var request = new SyncJobRequest(
+                id,
+                connection.getId(),
+                IntegrationKind.GITLAB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null);
+        var handoff = mock(WorkspaceOrganizationMembershipAdapter.class);
+        doAnswer(call -> {
+                    assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
+                    assertThat(jdbc.update(
+                                    "UPDATE sync_job SET held_by = ? WHERE workspace_id = ? AND connection_id = ? AND status = 'RUNNING'",
+                                    UUID.randomUUID(),
+                                    id,
+                                    connection.getId()))
+                            .isOne();
+                    organizationMembershipListener.onOrganizationMembershipsSynced(call.getArgument(0));
+                    return null;
+                })
+                .when(handoff)
+                .onOrganizationMembershipsSynced(any());
+        var sync = memberSync(erased, handoff);
+        var stopped = new AtomicBoolean();
+        beanFactory.getBean(SyncJobService.class).run(request, handle -> {
+            assertThatThrownBy(() -> sync.syncGroupMemberships(id, COURSE, course))
+                    .isInstanceOf(SyncRunLostException.class);
+            stopped.set(true);
+        });
+
+        assertThat(stopped).isTrue();
+        assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
+        assertThat(workspaceRoleOf(STUDENT)).isEmpty();
+    }
+
     private GitLabGroupMemberSyncService memberSync(ErasedScmPeople erasure) {
+        return memberSync(erasure, organizationMembershipListener);
+    }
+
+    private GitLabGroupMemberSyncService memberSync(
+            ErasedScmPeople erasure, WorkspaceOrganizationMembershipAdapter listener) {
         return new GitLabGroupMemberSyncService(
                 clients,
                 responseHandler,
@@ -1408,9 +1470,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 users,
                 erasure,
                 organizationLinkService,
-                actorSelector,
+                repositorySources,
                 gitLabProperties,
-                organizationMembershipListener,
+                listener,
                 sourceWrites);
     }
 
@@ -2328,7 +2390,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private HttpGraphQlClient gitLabClient() {
-        Pattern operation = Pattern.compile("query (\\w+)");
         WebClient.Builder webClient = WebClient.builder().exchangeFunction(request -> {
             Optional.ofNullable(whileAnswering.remove(lastRequest)).ifPresent(Runnable::run);
             String answer = Optional.ofNullable(answers.get(lastRequest))
@@ -2345,10 +2406,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         GraphQlClientInterceptor recordRequest = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
-                Matcher name = operation.matcher(request.getDocument());
-                lastRequest = (name.find() ? name.group(1) : "")
-                        + " "
-                        + request.getVariables().get("fullPath");
+                var operation = Parser.parse(request.getDocument())
+                        .getDefinitionsOfType(OperationDefinition.class)
+                        .getFirst();
+                lastRequest = operation.getName() + " " + request.getVariables().get("fullPath");
+                for (var variable : operation.getVariableDefinitions()) {
+                    if (variable.getType() instanceof NonNullType) {
+                        assertThat(request.getVariables().get(variable.getName()))
+                                .as("%s requires $%s", lastRequest, variable.getName())
+                                .isNotNull();
+                    }
+                }
                 Object relations = request.getVariables().get("relations");
                 if (relations != null) {
                     relationsAsked.put(lastRequest, relations);

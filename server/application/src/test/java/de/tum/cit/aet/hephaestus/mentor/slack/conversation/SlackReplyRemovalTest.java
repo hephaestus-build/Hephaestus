@@ -38,8 +38,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Matc
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -91,9 +91,9 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         replies,
                         mock(ConversationSlackMessages.class),
                         mock(ConversationTurnCompletion.class),
-                        mock(ModelLinkHosts.class),
+                        mock(LinkHosts.class),
                         mapper,
-                        mock(WorkspaceSummaryQuery.class),
+                        mock(Workspaces.class),
                         EgressGuards.open(),
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),

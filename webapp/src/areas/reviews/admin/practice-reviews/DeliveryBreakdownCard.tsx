@@ -1,5 +1,6 @@
 import { SplitIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
@@ -231,11 +232,12 @@ function BreakdownTable<T>({
 		);
 	} else if (state.status === "loading") {
 		body = (
-			<div aria-busy="true" className="flex flex-col gap-1">
-				<span className="sr-only">Loading {what}…</span>
-				<Skeleton className="h-4 w-full" />
-				<Skeleton className="h-4 w-40" />
-			</div>
+			<LoadingRegion label={`Loading ${what}…`}>
+				<div className="flex flex-col gap-1">
+					<Skeleton className="h-4 w-full" />
+					<Skeleton className="h-4 w-40" />
+				</div>
+			</LoadingRegion>
 		);
 	} else {
 		const shown = rows(state.counts);
@@ -338,10 +340,11 @@ function RateLine({
 	}
 	if (state.status === "loading") {
 		return (
-			<div aria-busy="true" className="col-span-2">
-				<span className="sr-only">Loading {rate.what}…</span>
-				<Skeleton className="h-4 w-48" />
-			</div>
+			<LoadingRegion label={`Loading ${rate.what}…`}>
+				<div className="col-span-2">
+					<Skeleton className="h-4 w-48" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	const failed = exactCount(state.total);

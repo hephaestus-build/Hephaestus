@@ -63,7 +63,7 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 12. **The page names no "top helpers".** `PublicActivityDTO` and `ActivityHighlightsDTO` have no `highlights.mostPeopleHelped` ([#4155](https://github.com/hephaestus-build/Hephaestus/pull/4155)). Not enforced.
 13. **A repository is public on the page only while it is confirmed.** Its stored visibility must be public, read within `repository-visibility-max-age` (48 hours by default). A sync that records access loss stops publication at once.
     Enforced by: `ActivityControllerIntegrationTest#shouldExcludeUnconfirmedExpiredAndUnavailableRepositoriesAndRestoreAfterSync` and `#shouldStopPublicationAtOnceWhenTheSyncProviderRecordsAccessLoss`.
-14. **A hidden, erased or deleted person leaves the page and every total.** Positions are computed after the removal. Admins see only how many people the page leaves out, never who hid themselves.
+14. **A hidden, erased or deleted person leaves the page and every total.** Positions are computed after the removal. Admins see on **Members** who chose to hide.
     Enforced by: `ActivityControllerIntegrationTest#shouldApplyAccountOptOutAndWorkspaceHideToRowsAndTotals`, `#shouldKeepLinkedWorkHiddenAfterAccountPurge` and `#shouldListOnlyWhatAnAdminHidAndNeverAPersonWhoHidThemselves`.
 15. **One controller is the anonymous activity surface.** `PublicActivityController` serves three `GET` routes: the page, a person and a person's work. Every other workspace handler refuses an anonymous caller.
     Enforced by: `SecurityFilterChainRuntimeIntegrationTest#shouldRejectEveryAnonymousHandlerOutsideTheExplicitAllowlist` with `AnonymousEndpointAllowlist`, and `AdvancedArchitectureTest#shouldNameOnlyExistingClassesInTheAnonymousEndpointAllowlist`.

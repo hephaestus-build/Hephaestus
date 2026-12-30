@@ -223,19 +223,9 @@ class SlackConversationPostsTest extends BaseUnitTest {
                         > The tests cover the cache.
 
                         What do you make of it?""");
-        // Only shown prepared feedback is delivery; a result link is discussion.
-        assertThat(reply.shownIn(reply.text()).whole()).containsExactly(feedbackId);
-        assertThat(reply.shownIn(reply.text()).partly()).isEmpty();
-        assertThat(reply.shownIn(reply.text().substring(0, 40)).whole()).isEmpty();
-        assertThat(reply.shownIn(reply.text().substring(0, 40)).partly())
-                .as("the cut falls inside the feedback's quote")
-                .containsExactly(feedbackId);
-        assertThat(reply.shownIn(reply.text().substring(0, 21)).partly())
-                .as("the cut falls before the quote")
-                .isEmpty();
     }
 
-    /** B29: Slack quotes nothing of a link that the reader can no longer read, and counts it as not shown. */
+    /** B29: Slack quotes nothing of a link that the reader can no longer read, and records that it withheld a source. */
     @Test
     void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
         UUID gone = UUID.randomUUID();
@@ -251,10 +241,6 @@ class SlackConversationPostsTest extends BaseUnitTest {
                         Here is what I saw.
 
                         > The tests cover the cache.""");
-        assertThat(reply.shown())
-                .extracting(SlackConversationPosts.Reply.Shown::id)
-                .doesNotContain(gone);
-        assertThat(reply.shownIn(reply.text()).whole()).isEmpty();
         assertThat(reply.withheld()).isTrue();
     }
 
@@ -268,26 +254,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());
 
         assertThat(reply.text()).isBlank();
-        assertThat(reply.shown()).isEmpty();
         assertThat(reply.withheld()).isTrue();
-    }
-
-    @Test
-    void shouldShowFeedbackOnlyPartlyWhenSlackCutsTheSecondOfItsTwoQuotes() {
-        UUID feedbackId = UUID.randomUUID();
-        ConversationLinkDTO first = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Your description says what changed.", null, 421L);
-        ConversationLinkDTO again = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Say why you chose it, too.", null, 421L);
-        SlackConversationPosts.Reply reply =
-                SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", first, again)), Set.of());
-
-        // Slack shows the first quote whole and the second one only in part.
-        SlackConversationPosts.Reply.Seen seen =
-                reply.shownIn(reply.text().substring(0, reply.text().length() - 5));
-
-        assertThat(seen.whole()).isEmpty();
-        assertThat(seen.partly()).containsExactly(feedbackId);
     }
 
     @Test

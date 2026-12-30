@@ -3,11 +3,8 @@
 async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
-disk de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints | Captured source and runtime files.
 disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.
 disk de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.FolderArchive | Conversation context files.
 disk de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | Conversation context files.
@@ -16,7 +13,7 @@ disk de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog |
 disk de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders | Review evidence or attempt files.
@@ -25,7 +22,7 @@ disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles | Review evidenc
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptMeasurements | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptPreparation | Review evidence or attempt files.
+disk de.tum.cit.aet.hephaestus.reviews.job.AttemptProvenance | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions$Session | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier | Review evidence or attempt files.

@@ -1,12 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Who the stored sources of some item kinds name. The module that holds a kind's sources answers, and each kind has one
@@ -14,7 +18,23 @@ import java.util.Set;
  * out would show a removed person's source. A holder also finds the sources of a person, so that no kind can be
  * withheld for a removed person and be missing from the removal.
  */
-public interface SourcePeople extends PersonSourceIdentityContributor {
+public interface SourcePeople {
+    PersonSourceScope scope();
+
+    Set<String> itemKinds();
+
+    /** Instance-wide source ids, selected only through verified native identities or stable user keys. */
+    List<Long> sourceIds(PersonScope person);
+
+    /**
+     * A source can refuse copied words after the originals are gone. Only a source with separate consent reads the
+     * copy. Before capture the supplier returns an empty optional. A copy can itself name nobody.
+     */
+    default boolean withholdsCopy(
+            long workspaceId, Instant requestedAt, Supplier<Optional<List<PersonCopyIdentity>>> people) {
+        return false;
+    }
+
     /**
      * Native attribution on the current source, with requesting-workspace ownership checked in SQL.
      */

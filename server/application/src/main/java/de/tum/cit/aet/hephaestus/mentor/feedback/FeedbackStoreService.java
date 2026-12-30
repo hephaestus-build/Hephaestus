@@ -4,15 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
-import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,11 +15,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -40,7 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 @RequiredArgsConstructor
 @ConditionalOnServerRole
-public class FeedbackStoreService implements FeedbackStore {
+public class FeedbackStoreService {
     private @Nullable EvaluationObservations evaluation;
 
     @Autowired(required = false)
@@ -54,56 +46,11 @@ public class FeedbackStoreService implements FeedbackStore {
     private final MarkedComments markedComments;
     private final FeedbackResponseService responses;
     private final FeedbackVisibilityService visibility;
-    private final FeedbackCompositionContextService composition;
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
-    private final FeedbackPreparationStore prepared;
     private final AuditLog audit;
     private final FoundCopies found;
 
-    @Override
-    @Transactional(readOnly = true)
-    public FeedbackCompositionContext compositionContext(
-            long workspaceId, UUID reviewId, List<UUID> admittedResultIds) {
-        return composition.read(workspaceId, reviewId, admittedResultIds);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public FeedbackCompositionContext compositionContext(
-            long workspaceId,
-            UUID reviewId,
-            List<UUID> admittedResultIds,
-            Set<UUID> answeredResultIds,
-            Instant answerAsOf) {
-        return composition.read(workspaceId, reviewId, admittedResultIds, answeredResultIds, answerAsOf);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PrivateFeedbackProgress privateProgress(
-            long workspaceId, UUID reviewId, long developerId, Collection<UUID> admittedResultIds) {
-        return prepared.privateProgress(workspaceId, reviewId, developerId, admittedResultIds);
-    }
-
-    public PreparedPackage prepareAll(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepared.prepareAll(workspaceId, reviewId, drafts, null);
-    }
-
-    @Override
-    public PreparedPackage prepareAll(
-            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        return prepared.prepareAll(workspaceId, reviewId, drafts, window);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public void checkPackage(
-            long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window) {
-        prepared.checkPackage(workspaceId, reviewId, drafts, window);
-    }
-
-    @Override
     public void respond(
             long workspaceId,
             UUID feedbackId,
@@ -114,7 +61,6 @@ public class FeedbackStoreService implements FeedbackStore {
         responses.respond(workspaceId, feedbackId, developerId, resolution, usefulness, comment);
     }
 
-    @Override
     public void retry(long workspaceId, UUID feedbackId, long actorId) {
         if (actorId <= 0) throw new IllegalArgumentException("A retry requires an authenticated account.");
         var row = lock(workspaceId, feedbackId);
@@ -126,9 +72,9 @@ public class FeedbackStoreService implements FeedbackStore {
         }
         var marked = markedComments.onWork(row, children, markedComments.of(row));
         if (row.getDestination() == FeedbackDestination.ON_WORK && !marked.isEmpty()) {
-            // Accepted also while a send runs: a refusal would tell staff of a send that the developer's request
-            // queued. When that send ends, a comment that is still posted gets another try. A comment whose restore was
-            // not confirmed gets one only if the developer asked for its removal; otherwise it needs a later retry.
+            // Accepted also while a send runs. When that send ends, a comment that is still posted gets another try.
+            // A comment whose restore was not confirmed gets one only if the developer asked for its removal.
+            // Otherwise it needs a later retry.
             copies.askCorrectionAgain(workspaceId, feedbackId, marked);
             if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
             return;
@@ -153,10 +99,7 @@ public class FeedbackStoreService implements FeedbackStore {
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
     }
 
-    /**
-     * One answer for each reason. The reasons differ when the developer asked to remove a comment, and staff must not
-     * learn that.
-     */
+    /** One answer for each reason, because the feedback detail does not show a removal that the developer asked for. */
     private static ResponseStatusException notRetryable() {
         return conflict("This feedback cannot be retried.");
     }

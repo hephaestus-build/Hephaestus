@@ -9,18 +9,18 @@ import org.jspecify.annotations.Nullable;
 public record McpVersionStatus(
         String state,
         String testState,
-        @Nullable String ownTrialId,
+        @Nullable String trialId,
         Workflow workflow,
         @Nullable String blockedReason) {
     static final String SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["state", "testState", "ownTrialId", "workflow", "blockedReason"],
+             "required": ["state", "testState", "trialId", "workflow", "blockedReason"],
              "properties": {
                "state": {"type": "string", "enum": ["DRAFT", "PUBLISHED", "IN_USE"],
                  "description": "IN_USE: new reviews use it, unless the practice is stopped. PUBLISHED: use_practice_version can choose it, also a version that was in use before. DRAFT: saved only, such as a save from the time when the practice was a draft. publish_practice comes first"},
                "testState": {"type": "string", "enum": ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
                  "description": "TESTED: a trial of what this version checks gave an answer. NOT_NEEDED: the check comes from the catalog unchanged, or the version changed nothing that Hephaestus checks"},
-               "ownTrialId": {"type": ["string", "null"], "format": "uuid", "description": "Your newest trial of the same check, for get_practice_trial"},
+               "trialId": {"type": ["string", "null"], "format": "uuid", "description": "The newest trial of the same check, for get_practice_trial, which can refuse the details of a trial that another admin ran"},
                "workflow": {"type": "object", "additionalProperties": false, "required": ["kind", "package"],
                  "properties": {
                    "kind": {"type": "string", "enum": ["STANDARD", "PACKAGE", "MANUAL", "GUIDE"],

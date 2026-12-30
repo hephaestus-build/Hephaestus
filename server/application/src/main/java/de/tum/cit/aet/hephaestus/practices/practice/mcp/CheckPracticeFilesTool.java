@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeFileController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeFileService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -92,6 +93,6 @@ class CheckPracticeFilesTool implements McpTool {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each file needs a path and text content.");
             folder.put(path, content);
         }
-        return McpTools.result(files.check(slug, folder));
+        return McpTools.result(files.check(WorkspaceContextHolder.getContext().id(), slug, folder));
     }
 }

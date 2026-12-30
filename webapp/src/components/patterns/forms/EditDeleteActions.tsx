@@ -33,7 +33,7 @@ export function EditDeleteActions({
 	const edit = `Edit ${name}`;
 	const remove = `Delete ${name}`;
 	return (
-		<div className="flex items-center justify-end gap-1">
+		<div className="flex items-center justify-end gap-1 pointer-coarse:gap-3">
 			{children}
 			<Tooltip type="label">
 				<TooltipTrigger

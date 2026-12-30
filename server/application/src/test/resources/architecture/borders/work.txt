@@ -1,10 +1,7 @@
 # debt: shrink-only
-Connections ConnectableTool
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
-Connections GitHubEventResources
-Connections GitHubInstallationAction
 Connections GitHubTokenAccounts
 Connections InstallationConnections
 Connections InstallationNotFoundException
@@ -12,14 +9,10 @@ Connections InstallationRefusedException
 Connections LockedConnection
 Connections RecordedConnection
 Connections RecordedConnections
-Connections RepositorySelection
 Connections SyncConnections
-Connections connection database-reads
 Mentor ConversationContextFence
 Mentor ConversationEntryService
 Mentor ConversationService
-Mentor MentorWorkspaceErasure
-Mentor Producer
 Mentor SlackChannelMessageHandler
 Mentor SlackIngestService
 Mentor SlackMessageService
@@ -27,9 +20,3 @@ Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException
-Reviews ReviewCompleted
-Reviews ReviewRepositoryScope
-Reviews ReviewRepositoryTarget
-Reviews ReviewService
-Reviews ReviewSnapshot
-Reviews review reads

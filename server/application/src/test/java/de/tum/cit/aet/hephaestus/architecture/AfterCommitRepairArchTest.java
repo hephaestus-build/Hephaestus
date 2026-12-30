@@ -47,13 +47,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "aimodels.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
-                    "workspaces.WorkspaceActivationService.onResumed",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "A start that is lost or skipped costs freshness. The scheduled sync reads the work again, and the next server start compares the repositories.",
-                            "workspaces.WorkspaceActivationService.activateWorkspaces",
-                            false)),
-            Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,
@@ -68,25 +61,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "accounts.auth.audit.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "mentor.job.CompositionInputsRelease.ended",
-                    new Repair(
-                            RepairKind.DURABLE,
-                            "The publication registry and NotificationRedeliveryJob redeliver the release; ReviewCompositionContinuation.forget removes only what is still there.",
-                            "delivery.notification.NotificationRedeliveryJob.resubmitFailed",
-                            true)),
-            Map.entry(
                     "mentor.conversation.ConversationTurnWaits.publishWaits",
                     new Repair(
                             RepairKind.RECONCILE,
                             "ConversationTimeline reads recompute waits from committed turn rows; the next SlotsChanged event republishes claimable turns across workspaces.",
                             "mentor.conversation.ConversationTimeline.conversation",
-                            false)),
-            Map.entry(
-                    "reviews.handler.ReviewProducerSignals.on",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "The producer remains on the review when a count or log record is lost. Each later seal reads it.",
-                            "reviews.review.ReviewProducerPinService.pinned",
                             false)),
             Map.entry(
                     "reviews.review.ReviewWakes.run",
@@ -131,12 +110,19 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
+                    "work.sync.SyncRuns.onSourceAdded",
+                    new Repair(
+                            RepairKind.POLL,
+                            "SyncRuns checks for sources that still wait on each tick.",
+                            "work.sync.SyncRuns.tick",
+                            true)),
+            Map.entry(
                     "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
-                            "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
+                            "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"
                                     + " with pending or failed metadata reads.",
-                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
+                            "work.sync.SyncRuns.tick",
                             true)));
 
     @Test

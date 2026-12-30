@@ -31,20 +31,21 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
-import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewFeedbackController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -298,7 +299,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             AccountController.class,
             AccountAiChoiceController.class,
             // Who runs the server and its support resources: instance values that every signed-in person reads,
-            // also before they join a workspace (ADR 0125 decision 10).
+            // also before they join a workspace.
             OperatorStatementController.class,
             // The caller's own account or membership: their notification choices across their memberships, their own
             // product feedback reports (to read them, and to count them for the rate limit of a new one), and their own
@@ -317,6 +318,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
+            // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).
+            WorkspaceJoinController.class,
             WorkspaceCreationController.class,
             GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
@@ -330,9 +333,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // proves a run of another workspace is no route on every run endpoint.
             AgentNextController.class,
             AgentRunController.class,
-            CompositionController.class,
+            ReviewFeedbackController.class,
             ReviewSandboxController.class,
             ReviewStepController.class,
+            ReviewAnswersController.class,
             ConversationTurnController.class,
             TurnContextController.class,
             // The editor host session (ADR 0175): the account's own workspaces, so the host can choose one, and the
@@ -348,14 +352,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
             LlmProxyController.class,
-            ResultAdmissionController.class,
             // Anonymous public pages of a workspace. Each read needs the instance switch on, and one query must
             // find the slug opted in and ACTIVE; every read then binds that workspace's id.
             // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never
             // see each other's rows.
             PublicActivityController.class,
-            // Hephaestus in numbers: instance totals that passed the disclosure rules of ADR 0153, read from the global
-            // usage_release table. PublicUsageControllerIntegrationTest proves the switch and the withdrawals.
+            // The Statistics page: three totals of the instance.
             PublicUsageController.class);
 
     @Nested
@@ -539,6 +541,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             boolean hasWorkspaceAwareDependency = dependencies.contains("SyncTargetProvider")
                                     || dependencies.contains("SyncContextProvider")
                                     || dependencies.contains("WorkspaceLookup")
+                                    || dependencies.contains("Workspaces")
                                     || dependencies.contains("ActiveWorkspaceIds")
                                     || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
@@ -553,7 +556,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         String.format(
                                                 "SCHEDULED JOB CONTEXT: %s has @Scheduled methods but no workspace"
                                                         + " iteration dependencies. Add SyncTargetProvider,"
-                                                        + " WorkspaceLookup, ActiveWorkspaceIds or"
+                                                        + " WorkspaceLookup, Workspaces or"
                                                         + " WorkspaceProviderAccounts to iterate workspaces and set"
                                                         + " context, or mark it @WorkspaceAgnostic if truly system-wide.",
                                                 javaClass.getSimpleName())));

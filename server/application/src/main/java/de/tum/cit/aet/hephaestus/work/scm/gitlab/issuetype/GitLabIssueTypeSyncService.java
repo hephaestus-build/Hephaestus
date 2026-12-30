@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -14,7 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -52,7 +53,7 @@ public class GitLabIssueTypeSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
     private final SourceWrites sourceWrites;
-    private final WorkspaceActorSelector actorSelector;
+    private final RepositorySources repositorySources;
 
     public GitLabIssueTypeSyncService(
             IssueTypeRepository issueTypeRepository,
@@ -61,14 +62,14 @@ public class GitLabIssueTypeSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
             SourceWrites sourceWrites,
-            WorkspaceActorSelector actorSelector) {
+            RepositorySources repositorySources) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.sourceWrites = sourceWrites;
-        this.actorSelector = actorSelector;
+        this.repositorySources = repositorySources;
     }
 
     /**
@@ -82,8 +83,8 @@ public class GitLabIssueTypeSyncService {
         String safeGroupPath = sanitizeForLog(groupPath);
 
         // ADR 0012: a group path is unique only on its own GitLab instance.
-        Organization organization = actorSelector
-                .connectedProviderId(scopeId)
+        Organization organization = repositorySources
+                .providerId(scopeId)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(groupPath, providerId))
                 .orElse(null);
         if (organization == null) {
@@ -131,7 +132,7 @@ public class GitLabIssueTypeSyncService {
         } catch (ConnectionEndedException e) {
             log.info("Stopped issue type sync: reason=connectionEnded, scopeId={}", scopeId);
             return 0;
-        } catch (DataAccessException | TransactionException e) {
+        } catch (SyncRunLostException | DataAccessException | TransactionException e) {
             // A failed write is not a GitLab error: the caller sees it, as it did when the sync ran in one transaction.
             throw e;
         } catch (Exception e) {

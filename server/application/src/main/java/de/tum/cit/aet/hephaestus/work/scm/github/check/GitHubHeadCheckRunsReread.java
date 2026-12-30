@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -39,11 +40,12 @@ public class GitHubHeadCheckRunsReread {
     private final HeadCheckRunsRecorder recorder;
     private final Clock clock;
 
-    /** Reads the heads of one repository again. A failure is logged and leaves the scope's sync running. */
+    /** Reads the heads again and stops the sync if the job or the connection ends. */
     public void reread(long scopeId, String nameWithOwner) {
         try {
             rereadHeads(scopeId, nameWithOwner);
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             log.warn(
                     "Check run re-read failed: repoName={}, error={}",
                     sanitizeForLog(nameWithOwner),
@@ -74,7 +76,8 @@ public class GitHubHeadCheckRunsReread {
                     scopeId,
                     nameWithOwner,
                     sha,
-                    runs -> recorder.observe(repository.getId(), runs, context, EventSteps.untracked()));
+                    runs -> recorder.observe(repository.getId(), runs, context, EventSteps.untracked()),
+                    true);
         }
     }
 }

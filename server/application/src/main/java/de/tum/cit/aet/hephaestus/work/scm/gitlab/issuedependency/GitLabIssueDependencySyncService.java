@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -108,6 +109,8 @@ public class GitLabIssueDependencySyncService {
             } catch (ConnectionEndedException ended) {
                 log.info("GitLab dependency sync stopped, its connection ended: project={}", safeProjectPath);
                 return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 unread++;
                 log.debug(

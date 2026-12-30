@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
 import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
@@ -20,7 +20,6 @@ import { useAuth } from "@/runtime/auth/AuthContext";
  */
 export function BrowserPageTools() {
 	const navigate = useNavigate();
-	const { href } = useLocation();
 	const { isAppAdmin } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
@@ -33,7 +32,6 @@ export function BrowserPageTools() {
 		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
 		showConversation,
-		returnTo: href,
 	});
 	const workspaceSlug = access.chromeWorkspaceSlug;
 	const pages = openablePages(commands, workspaceSlug);

@@ -42,7 +42,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, List<String>> EXPLAINED = Map.of(
             WORKSPACE,
-            List.of("ProxyBudgetGate.headroomByWorkspace", "WorkspaceElevationAuditAdapter.recordedWindows"),
+            List.of("ProxyBudgetGate.headroomByWorkspace", "WorkspaceElevationRecorder.recordedWindows"),
             ONE_OWNER,
             List.of(
                     "ConnectionActivityRecorder.lastWriteAtByConnection",
@@ -77,6 +77,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "ProviderEventErrorHandler.retryCounters",
                     "ProviderLimits.observed",
                     "ProviderLimits.unnamed",
+                    "PublicUsageService.counted",
                     "RevocationAwareJwtDecoder.cache",
                     "ReviewPoolAdmission.held",
                     "ReviewPoolAdmission.startingAge",

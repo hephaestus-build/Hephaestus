@@ -29,8 +29,9 @@ import org.springframework.modulith.core.ApplicationModules;
 /**
  * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
  * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
- * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Only
- * {@link #SHARED_ERASURE} counts once, in a list of its own.
+ * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Two
+ * kinds differ: {@link #SHARED_ERASURE} counts once, in a list of its own, and a higher module can call the {@link
+ * #CONTRACTS} of a lower one.
  *
  * <p>It does not see:
  *
@@ -72,6 +73,14 @@ final class TableUses {
             "mentoring_plan",
             "mentoring_plan_person",
             "review_feedback");
+
+    /**
+     * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts
+     * as every other call. {@link #wrongContracts} proves that a function here belongs to its module, uses only the tables
+     * of that module and calls no other function.
+     */
+    static final Map<String, String> CONTRACTS =
+            Map.of("scm_credential_is_active", "Connections", "forget_feedback_calls", "Reviews");
 
     /**
      * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and
@@ -220,15 +229,18 @@ final class TableUses {
 
     /**
      * What each trigger, and each class that calls a function, reads and writes in functions, also in the functions
-     * that those call.
+     * that those call. It stops at a contract of a lower module.
      *
      * @param triggers the functions that the triggers of each table run
      * @param bodies the source of each function
+     * @param contracts the module that offers each function to the modules above it, as {@link #CONTRACTS}
      */
     static Map<String, Set<Use>> inFunctions(
             Map<String, Set<String>> triggers,
             Map<String, String> bodies,
             Map<String, List<String>> statements,
+            Map<String, String> contracts,
+            TargetModules modules,
             Schema schema) {
         var normalized = new TreeMap<String, String>();
         bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
@@ -242,16 +254,42 @@ final class TableUses {
         var reads = new HashSet<Use>();
         var writes = new HashSet<Use>();
         roots.forEach((place, functions) -> {
+            String module =
+                    modules.moduleOf(schema.tables().getOrDefault(place, place)).orElse("");
             var open = new ArrayList<>(functions);
             var seen = new HashSet<>(functions);
             while (!open.isEmpty()) {
-                String body = normalized.getOrDefault(open.removeLast(), "");
+                String function = open.removeLast();
+                String owner = contracts.get(function);
+                if (owner != null && modules.isBelow(owner, module)) continue;
+                String body = normalized.getOrDefault(function, "");
                 for (String called : calls(body, bodies.keySet())) if (seen.add(called)) open.add(called);
                 for (Named table : tables(body, schema.tables().keySet()))
                     (table.written() ? writes : reads).add(new Use(place, table.table()));
             }
         });
         return Map.of(DATABASE_READS, reads, DATABASE_WRITES, writes);
+    }
+
+    /**
+     * The contracts that hide more than the tables of their own module: one that is gone, that names a table of another
+     * module, or that calls a further function.
+     */
+    static Set<String> wrongContracts(
+            Map<String, String> contracts, Map<String, String> bodies, TargetModules modules, Schema schema) {
+        var wrong = new TreeSet<String>();
+        contracts.forEach((function, owner) -> {
+            String body = SourceSql.normalized(bodies.getOrDefault(function, ""));
+            var called = calls(body, bodies.keySet());
+            called.remove(function);
+            var tables = tables(body, schema.tables().keySet());
+            boolean own = tables.stream()
+                    .allMatch(table -> modules.moduleOf(schema.tables().getOrDefault(table.table(), ""))
+                            .filter(owner::equals)
+                            .isPresent());
+            if (tables.isEmpty() || !own || !called.isEmpty()) wrong.add(function);
+        });
+        return wrong;
     }
 
     /** The tables that a function writes itself. */

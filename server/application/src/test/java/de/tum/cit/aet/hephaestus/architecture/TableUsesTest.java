@@ -171,6 +171,8 @@ class TableUsesTest {
                                 Map.of("feedback", Set.of("owner")),
                                 Map.of("owner", "SELECT 1 FROM account", "status", "SELECT 2 FROM account"),
                                 Map.of(name("mentor.A"), List.of("SELECT status(?)")),
+                                Map.of(),
+                                modules,
                                 SCHEMA),
                         modules,
                         SCHEMA)))
@@ -228,12 +230,70 @@ class TableUsesTest {
                                 Map.of("account", Set.of("erase")),
                                 bodies,
                                 Map.of(name("practices.A"), List.of("SELECT answers(?)")),
+                                Map.of(),
+                                MODULES,
                                 SCHEMA),
                         MODULES,
                         SCHEMA)))
                 .isEqualTo(Map.of(
                         "Accounts", Map.of("Mentor feedback database-writes", 1),
                         "Practices", Map.of("Mentor answer database-reads", 1)));
+    }
+
+    @Test
+    void shouldCallAContractOfALowerModuleOnlyFromAbove() {
+        var bodies = Map.of(
+                "raise",
+                "UPDATE account SET x = 1",
+                "deliver",
+                "UPDATE feedback SET x = 1",
+                "changed",
+                "BEGIN PERFORM raise(OLD.id); UPDATE account SET x = 2; END",
+                "ended",
+                "BEGIN PERFORM raise(OLD.id); END",
+                "left",
+                "BEGIN PERFORM deliver(OLD.id); END");
+        var contracts = Map.of("raise", "Accounts", "deliver", "Mentor");
+        assertThat(sizes(TableUses.refused(
+                        TableUses.inFunctions(
+                                Map.of(
+                                        "feedback",
+                                        Set.of("ended"),
+                                        "answer",
+                                        Set.of("changed"),
+                                        "account",
+                                        Set.of("left")),
+                                bodies,
+                                Map.of(
+                                        name("mentor.A"), List.of("SELECT raise(?)"),
+                                        name("practices.A"), List.of("SELECT deliver(?)")),
+                                contracts,
+                                MODULES,
+                                SCHEMA),
+                        MODULES,
+                        SCHEMA)))
+                .as("a call from below, from a trigger and from a class, and what the caller writes beside the call")
+                .isEqualTo(Map.of(
+                        "Accounts", Map.of("Mentor feedback database-writes", 1),
+                        "Practices", Map.of("Mentor feedback database-writes", 1),
+                        "Mentor", Map.of("Accounts account database-writes", 1)));
+    }
+
+    @Test
+    void shouldFindAContractThatHidesMoreThanItsOwnTables() {
+        var bodies = Map.of(
+                "raise", "UPDATE account SET x = 1",
+                "both", "UPDATE account SET x = (SELECT 1 FROM feedback)",
+                "through", "BEGIN PERFORM raise(1); UPDATE account SET x = 1; END");
+        assertThat(TableUses.wrongContracts(
+                        Map.of("raise", "Accounts", "both", "Accounts", "through", "Accounts", "gone", "Accounts"),
+                        bodies,
+                        MODULES,
+                        SCHEMA))
+                .containsExactly("both", "gone", "through");
+        assertThat(TableUses.wrongContracts(Map.of("raise", "Mentor"), bodies, MODULES, SCHEMA))
+                .as("a wrong owner")
+                .containsExactly("raise");
     }
 
     @Test

@@ -29,35 +29,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final Set<String> SHARED_WORKSPACE_TABLES =
             Set.of("captured_work", "comment_placement", "practice_version_use", "thread_message");
     private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
-    private static final String PERSONAL_POLICY =
-            "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";
-    private static final String BOARD_POLICY = "(((owner_kind)::text = 'BOARD'::text)"
-            + " AND (workspace_id = current_owner_workspace()) AND (board_id = current_owner_board()))";
-
-    private static final String WORK_PLACE_POLICY = "(((owner_kind)::text = 'WORK_PLACE'::text)"
-            + " AND (workspace_id = current_owner_workspace()) AND (work_place_id = current_owner_work_place()))";
-
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
-
-    /** The mentor's rows that only a person owns. */
-    private static final List<Policy> PERSON_POLICIES = List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY));
-
-    /** A person's rows answer to the bound account, and a board's to the bound workspace and board. */
-    private static final List<Policy> PERSON_OR_BOARD_POLICIES =
-            List.of(new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY), new Policy("*", BOARD_POLICY, BOARD_POLICY));
-
-    /**
-     * A sealed review's event, request and attempts may also be a work place's (ADR 0160, amendment of 2026-12-08):
-     * they answer to the bound workspace and work place, and no person's or board's binding shows them.
-     */
-    private static final List<Policy> PERSON_BOARD_OR_WORK_PLACE_POLICIES = List.of(
-            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
-            new Policy("*", BOARD_POLICY, BOARD_POLICY),
-            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY));
-
-    private static final Set<String> WORK_PLACE_TABLES = Set.of("mentor_attempt", "mentor_event", "mentor_request");
-
-    private static final Set<String> PERSON_ONLY_TABLES = Set.of("mentor_effect", "mentor_source");
 
     @Autowired
     private EntityManagerFactory entities;
@@ -96,7 +68,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                     continue;
                 }
                 switch (scope) {
-                    case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
+                    case PERSON -> assertSecurity(table);
                     case WORKSPACE -> assertWorkspaceSecurity(table);
                     case INSTANCE_OR_WORKSPACE -> {
                         assertThat(table).isEqualTo("llm_budget");
@@ -121,7 +93,32 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
     }
 
+    /**
+     * The people of a review are read by their workspace and by themselves, and only they erase themselves. Without a
+     * workspace, an account names people only in the trials that it asked for.
+     */
+    private void assertReviewPeopleSecurity() {
+        assertPolicies(
+                "review_person",
+                List.of(
+                        new Policy("r", "(" + WORKSPACE_POLICY + " OR " + OWNER_POLICY + ")", null),
+                        new Policy("d", OWNER_POLICY, null),
+                        new Policy(
+                                "a",
+                                null,
+                                "(" + WORKSPACE_POLICY + " OR ((current_owner_workspace() IS NULL) AND (EXISTS ( SELECT"
+                                        + " FROM review v WHERE ((v.workspace_id = review_person.workspace_id)"
+                                        + " AND (v.id = review_person.review_id)"
+                                        + " AND ((v.kind)::text = 'TRIAL'::text)"
+                                        + " AND (v.requested_by_id = current_owner_account()))))))")));
+        assertInvokerViews("review_person");
+    }
+
     private void assertWorkspaceSecurity(String table) {
+        if (table.equals("review_person")) {
+            assertReviewPeopleSecurity();
+            return;
+        }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
@@ -220,14 +217,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertSecurity(String table) {
-        var expected = WORK_PLACE_TABLES.contains(table)
-                ? PERSON_BOARD_OR_WORK_PLACE_POLICIES
-                : PERSON_ONLY_TABLES.contains(table)
-                        ? PERSON_POLICIES
-                        : TableScope.PERSON_OR_AUDIENCE.tables().contains(table)
-                                ? PERSON_OR_BOARD_POLICIES
-                                : ACCOUNT_POLICIES;
-        assertPolicies(table, expected);
+        assertPolicies(table, ACCOUNT_POLICIES);
         assertThat(jdbc.queryForObject("""
             SELECT EXISTS (
                 SELECT FROM pg_index i
@@ -249,7 +239,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
                         THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
                         ELSE 'unenforced' END AS command,
-                   pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
+                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\\s+', ' ', 'g') AS qual,
+                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
             FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
             WHERE c.oid = to_regclass(?)
             """,

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.resource;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
@@ -18,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * Who on the provider can see a monitored resource, as far as Hephaestus has proven it, and how far the proof got.
  *
  * <p>An answer that narrows who can see the resource (not public, gone from the provider, a different resource behind
- * the same monitor) always applies. An answer that widens it (public, a complete listing of readers) applies only if no
+ * the same monitor) always applies. An answer that widens it (public, team access or a list of readers) applies only if no
  * other answer applied since its provider read started: the read captures {@link #getProofGeneration()} first, and every
  * applied answer moves the generation on. So a slow or overlapping read never undoes a newer answer, whatever the
  * replicas' clocks say. The caller holds the resource's row lock while it applies an answer.
@@ -75,12 +74,27 @@ public class ResourceReaders {
      * @return whether the answer applied; it does not if another answer applied since the read started
      */
     public boolean confirmedPublic(long generation, Instant requestedAt) {
+        return confirm(generation, requestedAt, VisibilityClass.WORKSPACE, ProofReason.PUBLIC_ON_PROVIDER);
+    }
+
+    /** A reader must also prove current membership of the team that owns the resource. */
+    public boolean confirmedOpenToTeam(long generation, Instant requestedAt) {
+        return confirm(generation, requestedAt, VisibilityClass.PROVIDER_TEAM, ProofReason.OPEN_TO_TEAM);
+    }
+
+    private boolean confirm(long generation, Instant requestedAt, VisibilityClass visibility, ProofReason reason) {
         if (generation != proofGeneration) {
             return false;
         }
-        move(VisibilityClass.WORKSPACE, ProofReason.PUBLIC_ON_PROVIDER);
+        move(visibility, reason);
         readersSyncedAt = requestedAt;
         return true;
+    }
+
+    /** Also invalidate a reply still in flight when no earlier proof exists. */
+    public void withdrawTeamAccess() {
+        move(VisibilityClass.UNPROVEN, ProofReason.AWAITING_READERS);
+        readersSyncedAt = null;
     }
 
     /** The provider answered without proving the resource public, so a class from a public confirmation no longer holds. */

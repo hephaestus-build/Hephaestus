@@ -26,12 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescr
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -51,7 +46,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
-    private final MemberAiReadiness ai = mock(MemberAiReadiness.class);
+    private final MemberReviewAiReadiness ai = mock(MemberReviewAiReadiness.class);
     // The registered descriptors: readiness reads the same offered events and roles as the gate.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
@@ -61,7 +56,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
                     practices,
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build())),
             coverage,
             selection,
             ai,

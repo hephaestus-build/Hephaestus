@@ -25,9 +25,8 @@ final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
-        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
+            String redaction) {
+        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction);
         this.reports = reports;
         this.jdbc = jdbc;
     }
@@ -35,16 +34,12 @@ final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         var rows = querySelected(
-                "jsonb_build_object('workspaceId',t.workspace_id,'resultId',t.result_id)::text",
-                "review_item t",
+                "jsonb_build_object('workspaceId',t.workspace_id,'resultId',r.id)::text",
+                "review_item t JOIN result r ON (t.workspace_id,t.review_id,t.practice_id,t.item_id)=(r.workspace_id,r.review_id,r.practice_id,r.item_id)",
                 selection);
         var withResult =
                 rows.stream().filter(row -> !row.path("resultId").isNull()).toList();
-        lockReviews(
-                selection,
-                withResult.stream()
-                        .map(row -> UUID.fromString(row.path("resultId").asString()))
-                        .toArray());
+        lockReviews(selection);
         var byWorkspace = withResult.stream()
                 .collect(Collectors.groupingBy(row -> row.path("workspaceId").longValue()));
         long erased = 0;
@@ -60,19 +55,16 @@ final class ScanReportReferencePersonDataStore extends CopyingPersonDataStore {
 
     /**
      * Locks the review of each row that this step deletes, in ID order and before the first delete. Such a row has no
-     * result when its review did not finish it, and another review can reuse a selected result.
+     * result when its review did not finish it.
      */
-    private void lockReviews(PersonDataSelection selection, Object[] results) {
+    private void lockReviews(PersonDataSelection selection) {
         var reviews = selection.rows().stream()
                 .map(row -> UUID.fromString(Objects.requireNonNull(row.columns().get("review_id"))))
                 .distinct()
                 .toArray();
         jdbc.query(
-                "SELECT r.id FROM review r WHERE r.id=ANY(:reviews) OR r.id IN(SELECT i.review_id FROM review_item i"
-                        + " WHERE i.result_id=ANY(:results)) ORDER BY r.id FOR UPDATE",
-                Map.of(
-                        "reviews", new SqlArrayValue("uuid", reviews),
-                        "results", new SqlArrayValue("uuid", results)),
+                "SELECT r.id FROM review r WHERE r.id=ANY(:reviews) ORDER BY r.id FOR UPDATE",
+                Map.of("reviews", new SqlArrayValue("uuid", reviews)),
                 row -> {});
     }
 }

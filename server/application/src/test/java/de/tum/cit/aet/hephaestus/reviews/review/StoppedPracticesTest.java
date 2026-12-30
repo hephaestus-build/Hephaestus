@@ -6,10 +6,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Clock;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +63,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                     mock(ReviewPracticeQueries.class),
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build())),
             items,
             models,
             workflows);
@@ -92,11 +92,11 @@ class StoppedPracticesTest extends BaseUnitTest {
 
         var first = practice(1, "first", REVIEWED);
         var second = practice(2, "second", REVIEWED);
-        var workflow = new PinnedWorkflow.Workflow(
-                1, "check", 1, "Check", "a".repeat(64), true, List.of(), Map.of("check", List.of()));
-        when(workflows.pinned(
+        var workflow = new WorkflowContentDTO(
+                "check", "a".repeat(64), Map.of(), new WorkflowMetaDTO("Check", List.of(), List.of()));
+        when(workflows.forVersions(
                         WORKSPACE, Set.of(first.current().id(), second.current().id())))
-                .thenReturn(Map.of(first.current().id(), new PinnedWorkflow("check", workflow)));
+                .thenReturn(Map.of(first.current().id(), workflow));
         assertThat(stopped.problems(WORKSPACE, List.of(first, second)))
                 .containsExactly(problem(Code.NO_MODEL, Severity.CRITICAL, "second"));
     }
@@ -213,8 +213,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                         REVIEWED.reads().sources().stream(),
                         Stream.of(new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL)))
                 .toList();
-        return definition(
-                REVIEWED.reviewOn(), new PracticeReads(REVIEWED.reads().contract(), sources), REVIEWED.reviewedBy());
+        return definition(REVIEWED.reviewOn(), new PracticeReads(sources), REVIEWED.reviewedBy());
     }
 
     private static PracticeDefinition reviewedByNobody() {

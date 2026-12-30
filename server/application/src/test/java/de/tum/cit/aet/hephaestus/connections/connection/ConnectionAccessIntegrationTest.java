@@ -107,6 +107,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/slack/scopes"),
             read(WORKSPACE + "/slack/channels"),
             read(WORKSPACE + "/slack/channels/candidates"),
+            read(WORKSPACE + "/slack/channels/opt-outs"),
             write(HttpMethod.POST, WORKSPACE + "/slack/channels", "{\"slackChannelId\": \"C012345678\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/channels/{slackChannelId}", "{\"consentState\": \"PAUSED\"}"),
             read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"));
@@ -139,6 +140,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final List<Operation> SIGNED_IN = List.of(
             read("/user/slack/preferences"),
             write(HttpMethod.POST, "/workspaces", null),
+            write(HttpMethod.POST, "/workspaces/providers/without-source", null),
             write(HttpMethod.POST, "/workspaces/gitlab/token-validation", null),
             write(HttpMethod.POST, "/workspaces/gitlab/groups", null),
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
@@ -224,7 +226,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rulesOf(SIGNED_IN))
                 .allSatisfy((name, rule) -> assertThat(rule)
                         .isEqualTo(
-                                name.equals("POST /workspaces")
+                                (name.equals("POST /workspaces")
+                                                || name.equals("POST /workspaces/providers/without-source"))
                                         ? "isAuthenticated() and @workspaceSecure.canCreate()"
                                         : "isAuthenticated()"));
         assertThat(rulesOf(OWN_CHOICE))

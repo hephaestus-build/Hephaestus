@@ -27,7 +27,7 @@ function Label({ className, ...props }: LabelProps) {
 			// disabled carries only `aria-disabled`, which `:disabled` cannot match, so a label beside one
 			// needs the ARIA hook to dim with it.
 			className={cn(
-				"flex min-w-0 items-center gap-2 text-sm leading-snug font-medium wrap-anywhere select-none group-data-disabled:pointer-events-none group-data-disabled:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50",
+				"flex min-w-0 items-center gap-2 text-sm font-medium wrap-anywhere select-none group-data-disabled:pointer-events-none group-data-disabled:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50",
 				className,
 			)}
 			{...props}

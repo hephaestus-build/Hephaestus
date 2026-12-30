@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
@@ -14,34 +12,26 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.Assert;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -52,122 +42,50 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @NamedInterface(name = "admission", propagate = false)
 public class ResultAdmissionService {
-    public static final String INADMISSIBLE_REASON_CODE = "inadmissible_results";
-    public static final String INTERRUPTED_AFTER_ADMISSION =
-            "The review stopped after its observations were admitted. The recorded observations are kept.";
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
-    private final AdmittedResultQuery proof;
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final ReviewWriteGuard writeGuard;
-    private final PracticeResultStaging staging;
+    private final ReviewCompletion completion;
 
     public ResultAdmissionService(
             ReviewJobRepository jobs,
-            AdmittedResultQuery proof,
             ReviewJobAssignments assignments,
             AttemptCopyReceipts receipts,
             ObjectMapper mapper,
             PlatformTransactionManager manager,
             ReviewWriteGuard writeGuard,
-            PracticeResultStaging staging,
+            ReviewCompletion completion,
             AgentRuns runs) {
         this.jobs = jobs;
         this.runs = runs;
-        this.proof = proof;
         this.assignments = assignments;
         this.receipts = receipts;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
         this.writeGuard = writeGuard;
-        this.staging = staging;
+        this.completion = completion;
     }
 
-    /**
-     * Starts one practice if the sources its capture read still hold. The check reads only this server's mirror, so the
-     * mirror is synced first, with no transaction: another server may have captured the work. The check reads the
-     * item's record and holds no lock; the locked start only checks the claim and records its verdict
-     * (docs/contributor/agent-runs.mdx § Locks and slow work). If the provider
-     * cannot be reached, the check finds the sources unverifiable and withholds the practice as
-     * {@code READINESS_REFUSED}, which is true. That reason is carried, so the item's next readiness edge measures the
-     * practice again, also an edge whose occasions do not select it.
-     */
-    public PracticeStartResponseDTO start(AdmissionIdentity identity, PracticeStartRequestDTO request) {
-        Assert.state(
-                !TransactionSynchronizationManager.isActualTransactionActive(),
-                "A practice start syncs its sources with no transaction");
-        // A start of an attempt that no longer runs, or that already admitted its results, is refused before the slow
-        // work, as the locked check would refuse it.
-        // Read with no lock; the locked start repeats these checks.
-        var claimed = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                .orElseThrow(StaleAttemptException::new);
-        if (!claimed.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
-        if (isAdmitted(claimed)) throw new AdmissionConflictException();
-        try {
-            assignments.syncSources(claimed, request.practiceSlug());
-        } catch (RuntimeException unreachable) {
-            log.warn(
-                    "Practice start could not sync its sources: jobId={}, practiceSlug={}, errorType={}",
-                    identity.jobId(),
-                    request.practiceSlug(),
-                    unreachable.getClass().getName());
-        }
-        var checked = assignments.startCurrentness(claimed, request.practiceSlug());
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var job = ownedJob(identity);
-            if (isAdmitted(job)) throw new AdmissionConflictException();
-            return new PracticeStartResponseDTO(
-                    request.practiceSlug(), assignments.start(job, request.practiceSlug(), checked));
-        }));
-    }
-
-    /**
-     * Reads one submitted result as staging would, and answers what a correction can repair. It locks no job and stores
-     * nothing: the runner limits a review of a practice to one correction, and staging checks the result again.
-     */
-    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
-        receipts.ensureAttemptFolder(identity);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
-            var job = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                    .orElseThrow(StaleAttemptException::new);
-            if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
-            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
-            if (isAdmitted(job)
-                    || request.results().size() != 1
-                    || !request.nonResults().isEmpty()) throw new AdmissionConflictException();
-            // An ended version stores nothing; the seal ends the practice.
-            var refusals = writeGuard.holdsEndedVersion(identity.workspaceId(), job.getReviewId())
-                    ? List.<ReviewOutputService.Refused>of()
-                    : staging.check(job, request);
-            return new ResultCheckResponseDTO(
-                    request.results().getFirst().practiceSlug(),
-                    refusals.stream()
-                            .map(refused -> new ResultCheckResponseDTO.Refusal(
-                                    refused.reason().wireValue(), refused.message()))
-                            .toList());
-        }));
-    }
-
-    /**
-     * Verifies and durably stages one completed practice. A lost acknowledgement can repeat only the same body. Staging
-     * always reads the attempt's folder, so this server builds it first, with no transaction or lock held.
-     */
-    public StageResponseDTO stage(AdmissionIdentity identity, AdmissionRequestDTO request) {
-        receipts.ensureAttemptFolder(identity);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var open = open(identity, false);
+    public void finishAnswers(
+            AdmissionIdentity identity,
+            Runnable requireAuthority,
+            Predicate<ReviewJob> handOn,
+            Consumer<ReviewJob> complete) {
+        withSeal(identity, open -> {
             var job = open.job();
-            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
-            // An ended version stores nothing; the seal ends the practice.
-            if (open.ended()) return staging.unstored(request);
-            var receipt = staging.stage(job, identity, request, () -> ownedJob(identity));
-            jobs.saveAndFlush(job);
-            return receipt;
-        }));
+            requireAuthority.run();
+            if (receipts.writerRefusesAiHeld(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                throw new StaleAttemptException();
+            if (!open.ended() && handOn.test(job)) return job;
+            var sealed = seal(
+                    open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+            complete.accept(sealed);
+            return sealed;
+        });
     }
 
     /**
@@ -175,34 +93,24 @@ public class ResultAdmissionService {
      * the seal.
      */
     public ReviewJob seal(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, open -> seal(open, identity, request))
-                .job();
+        return withSeal(identity, open -> seal(open, identity, request));
     }
 
-    /**
-     * Seals an attempt that measured nothing, as {@link #seal} does, with no runtime to answer. The answer would read
-     * the attempt's copied evidence, which an attempt that captured nothing does not have.
-     *
-     * @return whether the seal admitted a result that an earlier attempt staged, whose feedback is then composed; false
-     *     when it refused every staged copy. A repeated seal answers as the first one did, so a retry after a failed
-     *     hand-on still composes.
-     */
-    public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, open -> seal(open, identity, request))
-                .tookStaged();
+    /** Finishes an attempt that measured nothing. Its saved results can still need a separate writer. */
+    public void finishUnmeasured(AdmissionIdentity identity, Predicate<ReviewJob> handOn) {
+        withSeal(identity, open -> {
+            var job = open.job();
+            if (!isAdmitted(job) && !open.ended() && handOn.test(job)) return job;
+            return seal(
+                    open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+        });
     }
-
-    /** @param tookStaged whether this seal admitted a result that an earlier attempt staged */
-    private record Sealed(ReviewJob job, boolean tookStaged) {}
-
-    /** The capture key that keeps {@link Sealed#tookStaged} of the attempt's seal. */
-    static final String ADMITTED_STAGED = "admittedStaged";
 
     /**
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
      * holds for its board.
      */
-    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.BoardHold board) {}
+    record Opened(ReviewJob job, boolean ended, BoardReviewSeal.BoardHold board) {}
 
     /**
      * The first step of every transaction that stores results: the copy fence, then a seal's board, then the submitted
@@ -212,14 +120,13 @@ public class ResultAdmissionService {
     Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var board = seals
-                ? staging.holdBoard(identity.workspaceId(), call.reviewId())
-                : FeedbackProducerSelection.BoardHold.NONE;
+        var board =
+                seals ? completion.holdBoard(identity.workspaceId(), call.reviewId()) : BoardReviewSeal.BoardHold.NONE;
         boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
         return new Opened(ownedJob(identity), ended, board);
     }
 
-    private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
+    private ReviewJob seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
         String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
         ReviewJob owned = open.job();
         requireIdentity(owned, request.reviewId(), request.jobId(), request.attempt());
@@ -227,47 +134,28 @@ public class ResultAdmissionService {
         if (isAdmitted(owned)) {
             if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
                 throw new AdmissionConflictException();
-            return new Sealed(
-                    owned,
-                    Objects.requireNonNull(owned.getCapture())
-                            .path(ADMITTED_STAGED)
-                            .asBoolean(false));
+            return owned;
         }
         if (open.ended()) {
-            staging.sealEnded(identity, owned, digest, open.board());
+            receipts.adoptWriters(identity, completion.savedCopies(owned));
+            completion.sealEnded(identity, owned, digest);
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
-            return new Sealed(owned, false);
+            return owned;
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
-        var staged = staging.staged(owned);
-        for (var entry : staged) {
-            if (entry.candidate() == null) continue;
-            var copy = UUID.fromString(entry.evidence().path("copyId").asString());
-            if (!receipts.vouchesForOriginalCopy(copy, owned.getId(), owned.getWorkspaceId(), entry.attempt())
-                    || !Instant.parse(entry.evidence().path("expiresAt").asString())
-                            .isAfter(Instant.now())) staging.refuseCopy(owned, entry);
-        }
-        staged = staging.staged(owned);
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
-        ownedJob(identity);
-        var receipt = staging.sealResults(owned, staged);
-        var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
+        var receipt = completion.receipt(owned);
+        // The receipt can admit an applicability result whose evidence belongs to an earlier capture.
+        receipts.adoptWriters(identity, completion.savedCopies(owned));
+        var retained = completion.copyCapture(owned);
         retained.set("admission", mapper.valueToTree(receipt));
-        var nonResults = new LinkedHashMap<String, JsonNode>();
-        retained.path("nonResults")
-                .forEach(value -> nonResults.put(value.path("practiceSlug").asString(), value));
-        staged.forEach(value -> value.evidence()
-                .path("nonResults")
-                .forEach(nonResult ->
-                        nonResults.put(nonResult.path("practiceSlug").asString(), nonResult)));
-        retained.set("nonResults", mapper.valueToTree(nonResults.values()));
+        retained.remove("program");
+        if (retained.path(ReviewJob.FEEDBACK_ATTEMPT) instanceof ObjectNode feedbackAttempt)
+            feedbackAttempt.remove("program");
         var slugs = assignments.load(owned).stream()
                 .collect(Collectors.toMap(value -> value.id(), value -> value.practiceSlug()));
         var reasons = new LinkedHashMap<ReviewAssignmentId, String>();
-        staged.stream()
-                .filter(value -> value.reason() != null)
-                .forEach(value -> reasons.put(value.assignment(), Objects.requireNonNull(value.reason())));
         receipt.withheldItems()
                 .forEach(value -> reasons.put(
                         new ReviewAssignmentId(owned.getReviewId(), value.practiceId(), value.itemId()),
@@ -280,26 +168,13 @@ public class ResultAdmissionService {
                                 Long.toString(value.getKey().itemId()),
                                 value.getValue()))
                         .toList()));
-        // The receipt also holds the Does-not-apply results that capture recorded, so it cannot say alone whether a
-        // staged result was taken. The seal withholds a staged candidate by its practice and item, for example for
-        // its processing policy, and admits every other one.
-        var withheld = receipt.withheldItems().stream()
-                .map(value -> List.of(value.practiceId(), value.itemId()))
-                .collect(Collectors.toSet());
-        boolean tookStaged = staged.stream().anyMatch(value -> {
-            var candidate = value.candidate();
-            return candidate != null && !withheld.contains(List.of(candidate.practiceId(), candidate.itemId()));
-        });
-        // Kept with the seal: the staged copies can expire before a repeated seal, which must answer the same.
-        retained.put(ADMITTED_STAGED, tookStaged);
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
-        staging.finishSeal(identity, owned, digest, staged, open.board());
-        // The results are final, and what composition reads is stored above, in this transaction.
+        completion.finishSeal(owned, digest, open.board());
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
-        return new Sealed(owned, tookStaged);
+        return owned;
     }
 
     /**
@@ -308,9 +183,8 @@ public class ResultAdmissionService {
      * The record holds neither result text, which can quote the reviewed work, nor the slug, which an admin words.
      */
     private void logWithheld(ReviewJob sealed) {
-        JsonNode capture = sealed.getCapture();
-        if (capture == null || capture.path("withheld").isEmpty()) return;
-        JsonNode withheld = capture.path("withheld");
+        JsonNode withheld = Objects.requireNonNull(sealed.getCapture()).path("withheld");
+        if (withheld.isEmpty()) return;
         var practices = assignments.load(sealed).stream()
                 .collect(Collectors.toMap(
                         value -> value.practiceSlug(), value -> value.id().practiceId(), (a, b) -> a));
@@ -332,11 +206,11 @@ public class ResultAdmissionService {
      * A retry with every practice ended seals without capturing or starting a sandbox. An ended version is sealed at
      * once: its sources are not read, and its practices end with that cause. A practice still open stays open for the
      * next attempt, whose start withholds it if its own sources moved. If that attempt cannot read the reviewed version,
-     * it seals what this attempt staged and owes the rest. The review's combined sources would not do: they include the
+     * it seals what this attempt saved and owes the rest. The review's combined sources would not do: they include the
      * discussion, so one new comment would stop practices whose own sources never changed.
      */
     public boolean sealIfComplete(AdmissionIdentity identity) {
-        return withAttemptFolder(identity, open -> {
+        return withSeal(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return false;
             if (!open.ended() && !assignments.open(job).isEmpty()) return false;
@@ -345,69 +219,47 @@ public class ResultAdmissionService {
         });
     }
 
-    public boolean hasStaged(ReviewJob job) {
-        return staging.hasStaged(job);
+    public boolean restartAfterCopyLoss(AdmissionIdentity identity) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var opened = open(identity, false);
+            var job = opened.job();
+            if (opened.ended() || isAdmitted(job)) return false;
+            job.setCapture(null);
+            jobs.saveAndFlush(job);
+            return true;
+        }));
     }
 
-    public int endedPractices(ReviewJob job) {
-        return staging.endedPractices(job);
+    public boolean hasSavedResults(ReviewJob job) {
+        return completion.hasSavedResults(job);
     }
 
     /** At the retry limit, preserve completed practices and record why the remaining work stopped. */
     public void finishInterrupted(AdmissionIdentity identity, ReviewStopReason reason) {
-        withAttemptFolder(identity, open -> {
+        withSeal(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return job;
-            if (!open.ended()) staging.failOpen(job, reason);
+            if (!open.ended()) completion.failOpen(job, reason);
             var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
-            return seal(open, identity, request).job();
+            return seal(open, identity, request);
         });
     }
 
-    /**
-     * Opens the attempt in one transaction and runs a seal, which reads the attempt's folder only to keep its
-     * composition inputs. When this server lacks the folder, the transaction rolls back, the folder is built with no
-     * transaction or lock held, and the seal runs once more. A folder that is gone again is retryable
-     * ({@link AttemptFolderBusyException}).
-     */
-    private <T> T withAttemptFolder(AdmissionIdentity identity, Function<Opened, T> seal) {
-        Supplier<T> once =
-                () -> Objects.requireNonNull(transactions.execute(status -> seal.apply(open(identity, true))));
+    private <T> T withSeal(AdmissionIdentity identity, Function<Opened, T> operation) {
+        Supplier<T> seal =
+                () -> Objects.requireNonNull(transactions.execute(status -> operation.apply(open(identity, true))));
         try {
-            return once.get();
+            return seal.get();
         } catch (AttemptFolderBusyException missing) {
             receipts.ensureAttemptFolder(identity);
-            return once.get();
+            return seal.get();
         }
     }
 
-    /**
-     * The job that a run drives and the identity its writes are fenced on, read under the run's current lease. The
-     * job's {@code run_id} is its current run, and its attempt is the claim's epoch less one, for either run kind.
-     *
-     * @throws StaleAttemptException when the run no longer holds its lease or drives no job
-     */
-    public Composing composing(AgentRunFence fence) {
+    public AdmissionIdentity identity(AgentRunFence fence) {
         UUID jobId = jobs.findIdByRun(fence.runId(), fence.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var identity =
-                new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
-        var job = Objects.requireNonNull(transactions.execute(status -> ownedJob(identity)));
-        var deadline = runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
-                .map(AgentRunFacts::deadline)
-                .orElse(null);
-        return new Composing(job, identity, deadline);
+        return new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
     }
-
-    /**
-     * A run's job, and the identity its writes are fenced on.
-     *
-     * @param deadline when the run ends whatever its lease; null for none
-     */
-    @NamedInterface(name = "admission", propagate = false)
-    public record Composing(
-            ReviewJob job,
-            AdmissionIdentity identity,
-            @Nullable Instant deadline) {}
 
     public ReviewJob ownedJob(AdmissionIdentity identity) {
         var retained = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
@@ -415,6 +267,11 @@ public class ResultAdmissionService {
         var job = jobs.findByIdAndWorkspaceIdForUpdate(identity.jobId(), identity.workspaceId())
                 .orElseThrow(StaleAttemptException::new);
         if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
+        requireCurrentRun(identity);
+        return job;
+    }
+
+    void requireCurrentRun(AdmissionIdentity identity) {
         // The job row first, then its run, as every writer of both takes them; the lease holds until this commits.
         try {
             runs.requireCurrent(new AgentRunFence(
@@ -422,7 +279,6 @@ public class ResultAdmissionService {
         } catch (StaleRunException lost) {
             throw new StaleAttemptException(lost);
         }
-        return job;
     }
 
     static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
@@ -432,13 +288,6 @@ public class ResultAdmissionService {
 
     public static boolean isAdmitted(ReviewJob job) {
         return job.getAdmissionAttempt() != null && job.getAdmissionDigest() != null;
-    }
-
-    /** Whether the job's seal admitted a result, whose feedback its composition then decides. */
-    public boolean admittedResults(ReviewJob job) {
-        return isAdmitted(job)
-                && !proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job))
-                        .isEmpty();
     }
 
     public static int citationAttempt(ReviewJob job) {
@@ -454,9 +303,13 @@ public class ResultAdmissionService {
     }
 
     @NamedInterface(name = "admission", propagate = false)
-    public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {}
+    public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {
+        public AfterReview.Attempt feedback() {
+            return new AfterReview.Attempt(jobId, workspaceId, attempt, runId);
+        }
+    }
 
-    /** A practice that an attempt's seal or staging withheld, as the job's capture keeps it for the answer. */
+    /** A practice that an attempt's seal or completion withheld, as the job's capture keeps it for the answer. */
     public record Withheld(String practiceSlug, String itemId, String reason) {}
 
     @NamedInterface(name = "admission", propagate = false)
@@ -473,17 +326,18 @@ public class ResultAdmissionService {
         }
     }
 
-    @NamedInterface(name = "admission", propagate = false)
-    public static class PublicHistoryRefusedException extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
+    /**
+     * Whether somebody who wrote what the review's sealed captures hold refuses AI now
+     * ({@link AttemptCopyReceipts#writerRefusesAi}). It is asked before each call to a model that reads the results.
+     */
+    public boolean writerRefusesAi(long workspaceId, UUID reviewId) {
+        return jobs.findAdmitted(reviewId, workspaceId).stream()
+                .anyMatch(job -> receipts.writerRefusesAi(
+                        job.id(), workspaceId, Objects.requireNonNull(job.admissionAttempt())));
+    }
 
-        public PublicHistoryRefusedException(String message) {
-            super(message);
-        }
-
-        public PublicHistoryRefusedException(String message, Throwable cause) {
-            super(message, cause);
-        }
+    /** The current database time, including time spent waiting for a row lock in the caller's transaction. */
+    public Instant databaseClock() {
+        return jobs.databaseClock();
     }
 }

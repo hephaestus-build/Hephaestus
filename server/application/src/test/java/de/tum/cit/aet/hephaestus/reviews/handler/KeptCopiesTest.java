@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
@@ -41,13 +44,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.ResourceAccessException;
 
 /** When a new attempt goes on with the copy of an earlier one: each check alone sends it to a new capture. */
 class KeptCopiesTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private static final int WORK_SECONDS = 600;
-    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+    private static final UUID COPY_ID = UUID.randomUUID();
+    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.GATEWAY_GRACE);
     private static final PersonCopyIdentity WRITER =
             new PersonCopyIdentity("GITLAB", "https://gitlab.example", "42", null);
 
@@ -55,12 +60,14 @@ class KeptCopiesTest extends BaseUnitTest {
     private final AttemptInputs inputs = mock(AttemptInputs.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final PersonAiChoices choices = mock(PersonAiChoices.class);
+    private final ReviewStepQuery journal = mock(ReviewStepQuery.class);
     private final KeptCopies kept = new KeptCopies(
             receipts,
             inputs,
             assignments,
             choices,
             RuntimeReviewTestData.models(WORK_SECONDS),
+            journal,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final ReviewJob job = RuntimeReviewTestData.job();
@@ -80,7 +87,34 @@ class KeptCopiesTest extends BaseUnitTest {
                 .hasValueSatisfying(found -> assertThat(found.inputs()).isEqualTo(captured));
     }
 
-    /** The recorded files go at the expiry, and until its last upload the attempt can need them on another server. */
+    @Test
+    void keepsTheSavedAnswersCopyWhenTheSourceHasSinceMoved() {
+        when(assignments.hasSavedResults(job)).thenReturn(true);
+        when(assignments.startCurrentness(job, open.practiceSlug()))
+                .thenThrow(new AssertionError("This result belongs to the captured version"));
+
+        assertThat(kept.usable(job, List.of(open)))
+                .hasValueSatisfying(found -> assertThat(found.inputs()).isEqualTo(captured));
+    }
+
+    @Test
+    void recapturesWhenTheCopyHasNoInputs() {
+        when(inputs.captured(job)).thenReturn(Optional.empty());
+
+        assertCapturedAgain();
+    }
+
+    @Test
+    void shouldKeepTheJournalAnswersCopyBeforeAnyPracticeHasSaved() {
+        ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(true);
+
+        assertThat(kept.usable(job, List.of(open))).isPresent();
+
+        verify(assignments, never()).syncSources(any(), anyString());
+    }
+
+    /** The recorded files go at the expiry, and until its last gateway request the attempt can need them on another server. */
     @Test
     void shouldCaptureAgainWhenTheCopyExpiresBeforeTheAttemptMustHaveReturnedItsResult() {
         copy(LAST_USE.minusSeconds(1), Set.of(open.practice().practiceId()));
@@ -134,7 +168,9 @@ class KeptCopiesTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = Currentness.class, names = "CURRENT", mode = EnumSource.Mode.EXCLUDE)
-    void shouldCaptureAgainWhenTheSourcesOfAnOpenPracticeAreNotCurrent(Currentness currentness) {
+    void shouldCaptureAgainWhenAnUnansweredCopyIsNotCurrent(Currentness currentness) {
+        ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(false);
         when(assignments.startCurrentness(job, open.practiceSlug()))
                 .thenReturn(new PracticeStartCheck(currentness, "unread"));
 
@@ -171,7 +207,7 @@ class KeptCopiesTest extends BaseUnitTest {
     private void copy(Instant expiresAt, Set<Long> practices) {
         when(receipts.currentCopy(job))
                 .thenReturn(Optional.of(new KeptCopy(
-                        UUID.randomUUID(),
+                        COPY_ID,
                         new CopyContents("c".repeat(64), Set.of(), expiresAt, List.of(), Map.of(), Map.of()),
                         List.of(WRITER),
                         practices)));
@@ -183,7 +219,7 @@ class KeptCopiesTest extends BaseUnitTest {
                 Map.of(),
                 NOW,
                 new AutomatedReviewReadinessReport(
-                        new SourceContractVersion("3.3.0"),
+                        new SourceContractVersion("3.4.0"),
                         "a".repeat(64),
                         "docs.document",
                         NOW,
@@ -196,7 +232,7 @@ class KeptCopiesTest extends BaseUnitTest {
                                         List.of(),
                                         List.of(new SourceReadinessCheck(
                                                 new SourceKind("docs.document.core"),
-                                                new SourceContractVersion("3.3.0"),
+                                                new SourceContractVersion("3.4.0"),
                                                 NOW,
                                                 NOW,
                                                 true,

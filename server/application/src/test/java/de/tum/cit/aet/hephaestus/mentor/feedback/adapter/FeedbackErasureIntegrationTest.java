@@ -25,8 +25,6 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -65,9 +63,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OwnerScope owners;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldDenyAllPlacementAccessOutsideTheBoundWorkspace(boolean workPlace) {
+    @Test
+    void shouldDenyAllPlacementAccessOutsideTheBoundWorkspace() {
         long local = scenario.workspace().getId();
         long foreign = other.workspace().getId();
         UUID owner = feedback(other, result(other));
@@ -75,8 +72,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         String read = "SELECT count(*) FROM public.comment_receipts(?,ARRAY[?]::uuid[])";
         assertThat(jdbc.queryForObject(read, Long.class, foreign, id)).isOne();
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
-                    if (workPlace) owners.ofWorkPlaceJob(local, 1L);
-                    else owners.ofWorkspaceJob(local);
+                    owners.ofWorkspaceJob(local);
                     assertThat(jdbc.queryForObject("SELECT current_user", String.class))
                             .isEqualTo("hephaestus_app");
                     assertThat(jdbc.queryForObject(read, Long.class, foreign, id))

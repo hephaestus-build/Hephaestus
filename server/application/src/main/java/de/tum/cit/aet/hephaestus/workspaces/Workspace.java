@@ -162,9 +162,8 @@ public class Workspace {
 
     // Git Provider Account
 
-    @Column(name = "account_login", nullable = false, length = ACCOUNT_LOGIN_MAX_LENGTH)
-    @NotBlank(message = "Account login is required")
-    private String accountLogin;
+    @Column(name = "account_login", length = ACCOUNT_LOGIN_MAX_LENGTH)
+    private @Nullable String accountLogin;
 
     /**
      * When a person erasure replaced this purged workspace's provider namespace with {@code erased-<id>}. Set once, so
@@ -182,9 +181,8 @@ public class Workspace {
 
     /** Whether the git provider account is an organization/group or individual user */
     @Enumerated(EnumType.STRING)
-    @Column(name = "account_type", nullable = false, length = 10)
-    @NotNull(message = "Account type is required")
-    private AccountType accountType;
+    @Column(name = "account_type", length = 10)
+    private @Nullable AccountType accountType;
 
     @Column(name = "organization_id", unique = true)
     private @Nullable Long organizationId;
@@ -208,7 +206,11 @@ public class Workspace {
     }
 
     /** Builds an active team workspace. Public activity stays off until an admin turns it on. */
-    public static Workspace create(String slug, String displayName, String accountLogin, AccountType accountType) {
+    public static Workspace create(
+            String slug, String displayName, @Nullable String accountLogin, @Nullable AccountType accountType) {
+        if ((accountLogin == null) != (accountType == null) || (accountLogin != null && accountLogin.isBlank())) {
+            throw new IllegalArgumentException("Invalid workspace source account");
+        }
         var workspace = new Workspace();
         workspace.workspaceSlug = slug;
         workspace.displayName = displayName;
@@ -220,6 +222,10 @@ public class Workspace {
 
     /** Records the admin pause, also of a closed workspace. Returns whether status changed. */
     public boolean suspend() {
+        return pause();
+    }
+
+    private boolean pause() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
         if (suspendedByAdminAt == null) suspendedByAdminAt = Instant.now();
         return changed;
@@ -308,7 +314,7 @@ public class Workspace {
      */
     boolean requestDeletion(Instant now) {
         if (deletionRequestedAt != null) return false;
-        suspend();
+        pause();
         deletionRequestedAt = now;
         return true;
     }

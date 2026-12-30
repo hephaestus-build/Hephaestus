@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -37,14 +38,16 @@ import org.springframework.stereotype.Component;
  *
  * <p>A conflict on the bookkeeping of a collection fails a delivery, and the inbox gives it again. In a pass that a
  * delivery started, a conflict on the result of a collection makes that collection PENDING instead. If PENDING loses
- * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no job of the waiting collections would take it. A job goes
- * on without the write, because the next full pass writes it again.
+ * twice too, the delivery fails: a collection that was COMPLETE would stay so, and no job of the waiting collections would take it.
+ * A job can skip a status write. A catalog write can withdraw access, so its failure stops the job too.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 public class OutlineMirrorWriter {
+
+    static final String CATALOG = "catalog.";
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorWriter.class);
 
@@ -99,7 +102,7 @@ public class OutlineMirrorWriter {
                     },
                     collectionId);
         } catch (ObjectOptimisticLockingFailureException stillContended) {
-            if (attempt.eventReceipt() != null) throw stillContended;
+            if (purpose.startsWith(CATALOG) || attempt.eventReceipt() != null) throw stillContended;
             log.warn("outline.sync: collection {} lost the optimistic-lock retry too — skipping", collectionId);
         }
     }
@@ -114,18 +117,13 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void clearDocument(
-            Delivery proof,
-            String documentId,
-            @Nullable Instant deletedAt,
-            @Nullable String collectionId,
-            EventSteps attempt) {
+    public void clearDocument(Removal proof, EventSteps attempt) {
         retryOnce(
                 () -> {
-                    transactions.clearDocument(proof, documentId, deletedAt, collectionId, attempt);
+                    transactions.clearDocument(proof, attempt);
                     return null;
                 },
-                documentId);
+                proof.id());
     }
 
     /**

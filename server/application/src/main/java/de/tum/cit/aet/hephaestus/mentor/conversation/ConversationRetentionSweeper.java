@@ -1,11 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.DueEntry;
@@ -117,15 +114,13 @@ public class ConversationRetentionSweeper {
 
     /** The two limits of a conversation entry. */
     enum Rule {
-        ENTRIES("entries", Job.CONVERSATION_RETENTION),
-        COPIES("copies", Job.CONVERSATION_COPY_RETENTION);
+        ENTRIES("entries"),
+        COPIES("copies");
 
         private final String tag;
-        private final Job job;
 
-        Rule(String tag, Job job) {
+        Rule(String tag) {
             this.tag = tag;
-            this.job = job;
         }
     }
 
@@ -136,7 +131,6 @@ public class ConversationRetentionSweeper {
     private final TransactionTemplate transaction;
     private final FeedbackRetentionProperties properties;
     private final Supplier<List<CopyingSourceRetention>> copyingSources;
-    private final PrivacyJobMetrics metrics;
     private final Clock clock;
     private volatile @Nullable CopyLimits copyLimits;
     private final Sweep entriesSweep;
@@ -153,7 +147,7 @@ public class ConversationRetentionSweeper {
             PlatformTransactionManager transactionManager,
             FeedbackRetentionProperties properties,
             ObjectProvider<CopyingSourceRetention> copyingSources,
-            PrivacyJobMetrics metrics,
+            CleanupRuns runs,
             MeterRegistry meters,
             Clock clock) {
         this(
@@ -164,7 +158,7 @@ public class ConversationRetentionSweeper {
                 transactionManager,
                 properties,
                 () -> copyingSources.orderedStream().toList(),
-                metrics,
+                runs,
                 meters,
                 clock,
                 BATCH,
@@ -180,7 +174,7 @@ public class ConversationRetentionSweeper {
             PlatformTransactionManager transactionManager,
             FeedbackRetentionProperties properties,
             Supplier<List<CopyingSourceRetention>> copyingSources,
-            PrivacyJobMetrics metrics,
+            CleanupRuns runs,
             MeterRegistry meters,
             Clock clock,
             int batch,
@@ -192,12 +186,11 @@ public class ConversationRetentionSweeper {
         this.transaction = new TransactionTemplate(transactionManager);
         this.properties = properties;
         this.copyingSources = copyingSources;
-        this.metrics = metrics;
         this.clock = clock;
         this.batch = batch;
         this.maxPages = maxPages;
-        this.entriesSweep = new Sweep(Rule.ENTRIES, meters);
-        this.copiesSweep = new Sweep(Rule.COPIES, meters);
+        this.entriesSweep = new Sweep(Rule.ENTRIES, runs.cleanup("conversation_retention"), meters);
+        this.copiesSweep = new Sweep(Rule.COPIES, runs.cleanup("conversation_copy_retention"), meters);
     }
 
     @Scheduled(cron = "0 */15 * * * *")
@@ -214,12 +207,12 @@ public class ConversationRetentionSweeper {
 
     /** One bounded run of {@link Rule#ENTRIES}. */
     public Run sweepNow() {
-        return run(Rule.ENTRIES);
+        return entriesSweep.run();
     }
 
     /** One bounded run of {@link Rule#COPIES}. */
     public Run sweepCopiesNow() {
-        return run(Rule.COPIES);
+        return copiesSweep.run();
     }
 
     /**
@@ -231,27 +224,6 @@ public class ConversationRetentionSweeper {
     public void sampleDeadlineMargin() {
         entriesSweep.sample();
         copiesSweep.sample();
-    }
-
-    /**
-     * One bounded run of a rule. {@link Outcome#INCOMPLETE} means a person's erasure failed, or a workspace's due
-     * entries could not be read: due work that this run could not do. A run that spends its budget leaves the rest to
-     * the next run, which is the design, so it is a success; the deadline margin shows a sweep that falls behind.
-     */
-    private Run run(Rule rule) {
-        Progress progress = new Progress();
-        try {
-            Run run = (rule == Rule.ENTRIES ? entriesSweep : copiesSweep).run(progress);
-            metrics.record(
-                    rule.job,
-                    run.failedOwners() > 0 || run.failedWorkspaces() > 0 ? Outcome.INCOMPLETE : Outcome.SUCCESS);
-            return run;
-        } catch (RuntimeException e) {
-            metrics.record(rule.job, Outcome.FAILURE);
-            throw e;
-        } finally {
-            metrics.recordAffected(rule.job, progress.erased);
-        }
     }
 
     /** The age at which an entry with this limit becomes due, at the start of a retention week. */
@@ -434,6 +406,7 @@ public class ConversationRetentionSweeper {
     private final class Sweep {
 
         private final Rule rule;
+        private final CleanupRuns.Cleanup cleanup;
         private final AtomicReference<Double> deadlineMargin = new AtomicReference<>(Double.NaN);
         private final Counter samplerFailures;
 
@@ -443,8 +416,9 @@ public class ConversationRetentionSweeper {
         /** The people whose erasure failed and that a run did not get back to yet: tried after everyone else. */
         private volatile Set<Owner> failedLastRun = Set.of();
 
-        Sweep(Rule rule, MeterRegistry meters) {
+        Sweep(Rule rule, CleanupRuns.Cleanup cleanup, MeterRegistry meters) {
             this.rule = rule;
+            this.cleanup = cleanup;
             Gauge.builder(ConversationMetrics.RETENTION_DEADLINE_MARGIN, deadlineMargin, AtomicReference::get)
                     .description("Seconds until the oldest due conversation entry of the rule reaches its retention"
                             + " limit; +Inf when no entry is due, NaN before the first read; a failed read keeps the"
@@ -490,7 +464,20 @@ public class ConversationRetentionSweeper {
             }
         }
 
-        Run run(Progress progress) {
+        /** Spending the budget is a success. The deadline margin shows a sweep that falls behind. */
+        Run run() {
+            Progress progress = new Progress();
+            try {
+                Run run = run(progress);
+                cleanup.ended(progress.erased, run.failedOwners() == 0 && run.failedWorkspaces() == 0);
+                return run;
+            } catch (RuntimeException e) {
+                cleanup.failed(progress.erased);
+                throw e;
+            }
+        }
+
+        private Run run(Progress progress) {
             DueSource source = source(true);
             Instant deadline = clock.instant().plus(RUN_BUDGET);
             Set<Owner> deferred = failedLastRun;

@@ -13,17 +13,19 @@ import { identityProviders, linkedIdentities } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 const slackProvider: IdentityProviderView = {
 	registrationId: "slack",
 	displayName: "Slack",
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 };
 
 const slackIdentity: Wire<IdentityView> = {
 	id: 3,
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 	subject: "U0OCTO",
 	displayName: "Octo in Slack",
 };
@@ -82,7 +84,7 @@ const SWITCH = { name: "Use my personal context in Slack DMs with Alpha Slack" }
 
 /** The page once it shows the workspace. */
 async function openSettings() {
-	renderRouteAt("/settings");
+	renderRouteAt("/settings/privacy");
 	await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 }
 

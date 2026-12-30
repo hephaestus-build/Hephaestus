@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -309,11 +309,9 @@ public class GitHubDeletionSweepService {
             SweepOutcome outcome;
             try {
                 outcome = sweepRepository(scopeId, repository, handle);
-            } catch (ConnectionEndedException e) {
-                throw e;
             } catch (RuntimeException e) {
-                // sweepRepository is not expected to throw, but a sweep failure must never abort the
-                // reconciliation job — this is drift repair, not the sync itself.
+                rethrowIfStopped(e);
+                // A failure confined to one repository does not prevent drift repair in the others.
                 log.warn(
                         "Deletion sweep failed for repository, continuing: repoName={}, scopeId={}, message={}",
                         sanitizeForLog(repository.getNameWithOwner()),
@@ -572,6 +570,7 @@ public class GitHubDeletionSweepService {
                         .variable("first", SWEEP_PAGE_SIZE)
                         .variable("after", cursor));
             } catch (RuntimeException e) {
+                rethrowIfStopped(e);
                 // Includes an outage that the client's repeats did not pass, and the end of its time. Whatever the
                 // cause, the set is short — refuse it.
                 log.warn(

@@ -26,18 +26,6 @@ public final class MentorMetrics {
     public static final String PROVIDER_UNAVAILABLE = "mentor.request.provider.unavailable";
 
     /**
-     * A person's question that ended {@code ALREADY_ANSWERED} because its commit or claim found that another Slack post
-     * already answers its source.
-     */
-    public static final String ALREADY_ANSWERED = "mentor.requests.already.answered";
-
-    /**
-     * An answer effect whose committed answer text was missing at the proof. The proof refuses it and never renders it.
-     * The commit writes the text with the effect, so any count is a defect.
-     */
-    public static final String ANSWER_TEXT_MISSING = "mentor.effect.answer.missing";
-
-    /**
      * A board seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
      * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID}, {@code TOO_LARGE} or {@code OUTPUT_LIMIT}.
      */

@@ -4,8 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -23,8 +21,7 @@ import org.springframework.validation.annotation.Validated;
  * <p>The system has two distinct sync modes:
  * <ul>
  *   <li><b>Incremental Sync:</b> Syncs recent data including repositories, issues, PRs,
- *       labels, milestones, and teams. Controlled by
- *       {@code run-on-startup} and {@code cron}.</li>
+ *       labels, milestones, and teams. The {@code cron} setting sets the schedule.</li>
  *   <li><b>Historical Backfill:</b> Fills historical issues/PRs older than the initial
  *       sync window. Controlled by {@code backfill.enabled}. Runs on separate schedule
  *       after incremental sync completes.</li>
@@ -34,7 +31,6 @@ import org.springframework.validation.annotation.Validated;
  * <pre>{@code
  * hephaestus:
  *   sync:
- *     run-on-startup: true
  *     timeframe-days: 7
  *     cron: "0 0 3 * * *"
  *     cooldown-minutes: 15
@@ -50,7 +46,6 @@ import org.springframework.validation.annotation.Validated;
  *         - "my-org/specific-repo"
  * }</pre>
  *
- * @param runOnStartup whether to trigger a sync run immediately when the application starts
  * @param timeframeDays number of days to look back when synchronizing pull requests
  * @param cron cron expression for scheduled sync execution
  * @param cooldownMinutes minimum minutes between consecutive sync operations
@@ -62,7 +57,6 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.sync")
 public record SyncSchedulerProperties(
-        @DefaultValue("true") boolean runOnStartup,
         @Min(1) @Max(365) @DefaultValue("7") int timeframeDays,
         @NotBlank @DefaultValue("0 0 3 * * *") String cron,
         @Min(1) @Max(1440) @DefaultValue("15") int cooldownMinutes,
@@ -115,23 +109,13 @@ public record SyncSchedulerProperties(
         }
     }
 
-    /**
-     * Whether work that last succeeded at {@code succeededAt} is still within the cooldown, so that syncing it again
-     * now would repeat it.
-     */
-    public boolean withinCooldown(@Nullable Instant succeededAt, Instant now) {
-        return succeededAt != null && succeededAt.isAfter(now.minus(Duration.ofMinutes(cooldownMinutes)));
-    }
-
     /** Compact constructor ensuring nested records are never null. */
     public SyncSchedulerProperties(
-            boolean runOnStartup,
             int timeframeDays,
             String cron,
             int cooldownMinutes,
             @Nullable BackfillProperties backfill,
             @Nullable FilterProperties filters) {
-        this.runOnStartup = runOnStartup;
         this.timeframeDays = timeframeDays;
         this.cron = cron;
         this.cooldownMinutes = cooldownMinutes;

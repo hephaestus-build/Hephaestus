@@ -17,7 +17,7 @@ enum TableScope {
     PERSON,
     INSTANCE_OR_WORKSPACE,
     INSTANCE_WORKSPACE_OR_PERSON,
-    PERSON_OR_AUDIENCE;
+    ;
 
     Set<String> tables() {
         return switch (this) {
@@ -66,7 +66,6 @@ enum TableScope {
                         "operator_statement",
                         "organization",
                         "organization_membership",
-                        "person_data_external_removal",
                         "person_data_reply_deletion",
                         "person_data_request",
                         "personal_model_assignment",
@@ -97,7 +96,6 @@ enum TableScope {
                         "team",
                         "team_membership",
                         "team_repository_permission",
-                        "usage_release",
                         "user",
                         "workspace",
                         "workspace_slug_history",
@@ -111,8 +109,6 @@ enum TableScope {
                         "activity_automation",
                         "activity_event",
                         "card_command",
-                        "composer_transcript_part",
-                        "composition_record",
                         "connection",
                         "connection_activity",
                         "connection_audit",
@@ -130,6 +126,7 @@ enum TableScope {
                         "review_settings",
                         "feedback_thread_resolution",
                         "thread_message",
+                        "gitlab_item_retry",
                         "item",
                         "item_event",
                         "llm_model_workspace_grant",
@@ -163,9 +160,9 @@ enum TableScope {
                         "review_attempt_input",
                         "review_batch",
                         "review_batch_target",
-                        "review_composition_basis",
                         "review_feedback",
                         "review_item",
+                        "review_person",
                         "review_item_copied_identity",
                         "review_job",
                         "review_occasion",
@@ -182,6 +179,7 @@ enum TableScope {
                         "sync_job",
                         "work_copy_generation",
                         "workflow_version",
+                        "workspace_join_link",
                         "workspace_llm_connection",
                         "workspace_llm_model",
                         "workspace_model_assignment",
@@ -191,7 +189,14 @@ enum TableScope {
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings",
                         "workspace_team_settings");
-            case BOARD -> Set.of("mentor_board_owner");
+            case BOARD ->
+                Set.of(
+                        "mentor_board_owner",
+                        "mentor_attempt",
+                        "mentor_attempt_basis",
+                        "mentor_attempt_basis_edge",
+                        "mentor_event",
+                        "mentor_request");
             case PERSON ->
                 Set.of(
                         "account_export",
@@ -209,9 +214,6 @@ enum TableScope {
                         "issued_jwt",
                         "mentor_check_in",
                         "mentor_contact_settings",
-                        "mentor_message",
-                        "mentor_owner",
-                        "mentor_place",
                         "mentoring_plan_person_milestone",
                         "notification_subscription",
                         "passkey_challenge",
@@ -219,9 +221,7 @@ enum TableScope {
                         "passkey_recovery_code",
                         "personal_goal",
                         "product_feedback_consent",
-                        "reply_coverage",
-                        "slack_personal_context_grant",
-                        "support_share");
+                        "slack_personal_context_grant");
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",
@@ -231,15 +231,6 @@ enum TableScope {
                         "product_feedback",
                         "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
-            case PERSON_OR_AUDIENCE ->
-                Set.of(
-                        "mentor_attempt",
-                        "mentor_attempt_basis",
-                        "mentor_attempt_basis_edge",
-                        "mentor_effect",
-                        "mentor_event",
-                        "mentor_request",
-                        "mentor_source");
         };
     }
 

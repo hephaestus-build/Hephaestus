@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -38,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -48,11 +51,14 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** An Outline disconnect ends the access first. Then each owner erases its rows in its own transaction. */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
@@ -100,6 +106,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private OutlineCollectionRepository collections;
 
     @Autowired
+    private OutlineCollectionAdminService admin;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     // A fixture changes the schema as its owner: the application role cannot.
@@ -135,6 +147,22 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
+        var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            if (remove) admin.delete(workspaceId, COLLECTION);
+            else admin.updateState(workspaceId, COLLECTION, OutlineCollection.MirrorState.PAUSED);
+            collections.flush();
+        });
+        var ending = CompletableFuture.runAsync(this::disconnect);
+        edit.commitAfter(ending, () -> assertThat(ending).isNotDone());
+        ending.get(30, TimeUnit.SECONDS);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(rows("outline_collection")).isZero();
+    }
+
     @Test
     void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
         long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
@@ -167,6 +195,11 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
+        var collection = collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
+                .orElseThrow();
+        collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(collection);
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -179,7 +212,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline_document")).isOne();
-        assertThat(rows("outline_collection")).isOne();
+        assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+                    assertThat(kept.getReaders().getReadersSyncedAt()).isNull();
+                });
         assertThat(facts()).containsExactly("CONNECTION_REMOVED");
         assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
                 .isInstanceOf(ConnectionDataKeptException.class);

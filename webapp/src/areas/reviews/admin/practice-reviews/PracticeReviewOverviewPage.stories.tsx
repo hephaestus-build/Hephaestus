@@ -334,8 +334,8 @@ export const Loading = meta.story({
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toEqual(["Queue", "What the reviews did", "Delivery", "Practices"]);
 		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeEnabled();
-		canvas.getByText("Loading the queue…");
-		canvas.getByText("Loading the review time…");
+		await canvas.findByText("Loading the queue…");
+		await canvas.findByText("Loading the review time…");
 		for (const stages of ["Stages", "Delivery"]) {
 			await expect(canvas.getByRole("list", { name: stages })).toHaveAttribute("aria-busy", "true");
 		}

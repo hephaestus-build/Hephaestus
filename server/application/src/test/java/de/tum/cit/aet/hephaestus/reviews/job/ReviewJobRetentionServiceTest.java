@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -44,9 +43,6 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
     private ReviewJobRepository jobRepository;
 
     @Mock
-    private ReviewCompositionBasisRepository basisRepository;
-
-    @Mock
     private EvidenceFolderPersonDataCatalog evidenceCopies;
 
     @Mock
@@ -69,26 +65,12 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
         });
         service = new ReviewJobRetentionService(
                 jobRepository,
-                basisRepository,
-                mock(PracticeStagingStore.class),
                 evidenceCopies,
                 AGENT_PROPS,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 transactionTemplate,
                 meterRegistry,
                 runs);
-    }
-
-    @Test
-    @DisplayName("original composition inputs are removed first, batch by batch, before any job payload pass")
-    void removesUnusableCompositionInputsBeforeJobPayloads() {
-        when(basisRepository.deleteUnusable(any(), anyInt())).thenReturn(BATCH_SIZE, 3);
-
-        service.runRetention();
-
-        var order = inOrder(basisRepository, jobRepository);
-        order.verify(basisRepository, times(2)).deleteUnusable(any(), eq(BATCH_SIZE));
-        order.verify(jobRepository).stripTerminalPayloads(any(), eq(BATCH_SIZE));
     }
 
     @Test

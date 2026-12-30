@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
@@ -11,27 +12,29 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class RepositorySourceQuery implements RepositorySources {
     private final ActiveConnections sources;
+    private final IdentityProviderLookup identityProviders;
+
+    @Override
+    public Optional<Long> providerId(long workspaceId) {
+        return sources.findActive(workspaceId)
+                .flatMap(source -> identityProviders.findId(source.kind().scmProviderType(), source.serverUrl()));
+    }
 
     @Override
     public Optional<Grant> renewed(Grant start) {
-        return source(start.connection().workspaceId(), Use.REQUEST)
-                .map(Source::grant)
+        return requestGrant(start.connection().workspaceId())
                 .filter(next -> next.connection().equals(start.connection())
                         && next.lifecycleGeneration() == start.lifecycleGeneration()
                         && next.credentialGeneration() > start.credentialGeneration());
     }
 
     @Override
-    public Optional<Source> source(long workspaceId, Use use) {
-        var selected = switch (use) {
-            case ACTIVE -> sources.findActive(workspaceId);
-            case REQUEST -> sources.findForRequests(workspaceId);
-        };
-        return selected.map(source -> {
+    public Optional<Grant> requestGrant(long workspaceId) {
+        return sources.findForRequests(workspaceId).map(source -> {
             var fence = source.fencingToken();
             var connection = new Connection(
                     workspaceId, source.connectionId(), source.kind().path(), source.providerAccountId());
-            return new Source(new Grant(connection, fence.lifecycleGeneration(), fence.credentialGeneration()));
+            return new Grant(connection, fence.lifecycleGeneration(), fence.credentialGeneration());
         });
     }
 }

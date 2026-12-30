@@ -180,7 +180,7 @@ function recorded(
 		notRead: null,
 		problems: [],
 		example: null,
-		coverage: null,
+		facts: null,
 		endedAt: null,
 		endReason: null,
 		feedback: [],

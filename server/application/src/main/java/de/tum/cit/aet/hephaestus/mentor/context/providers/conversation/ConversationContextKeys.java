@@ -24,7 +24,6 @@ public final class ConversationContextKeys {
             ConversationContextPaths.MERGE_READINESS,
             ReviewAttemptsContentSource.OUTPUT_KEY,
             ContentSource.OUTPUT_PREFIX + "slack_conversations.json",
-            PreparedConversationFeedbackContentSource.OUTPUT_KEY,
             ContentSource.OUTPUT_PREFIX + "outline_docs.json");
 
     private ConversationContextKeys() {}

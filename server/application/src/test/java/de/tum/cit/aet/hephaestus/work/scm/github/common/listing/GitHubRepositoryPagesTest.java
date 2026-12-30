@@ -46,9 +46,9 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
 
     private Optional<GitHubReads.Listing<GHLabel>> read() {
         var sources = mock(RepositorySources.class);
-        when(sources.source(42L, RepositorySources.Use.REQUEST)).thenAnswer(call -> {
+        when(sources.requestGrant(42L)).thenAnswer(call -> {
             assertThat(selections.incrementAndGet()).isOne();
-            return Optional.of(new RepositorySources.Source(grant));
+            return Optional.of(grant);
         });
         var pages = new GitHubReads(
                 sources,
@@ -72,9 +72,9 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     void shouldDiscardThePrefixAndKeepTheFinalThrottlePath(String field) {
         var times = new ArrayDeque<Instant>();
         var sources = mock(RepositorySources.class);
-        when(sources.source(42L, RepositorySources.Use.REQUEST)).thenAnswer(call -> {
+        when(sources.requestGrant(42L)).thenAnswer(call -> {
             times.add(Instant.now());
-            return Optional.of(new RepositorySources.Source(grant));
+            return Optional.of(grant);
         });
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
         var pages = new GitHubReads(
@@ -105,9 +105,9 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     void shouldTakeTheObservationAfterSelectionAndBeforeTheFirstRequest() {
         var times = new ArrayDeque<Instant>();
         var sources = mock(RepositorySources.class);
-        when(sources.source(42L, RepositorySources.Use.REQUEST)).thenAnswer(call -> {
+        when(sources.requestGrant(42L)).thenAnswer(call -> {
             times.add(Instant.now());
-            return Optional.of(new RepositorySources.Source(grant));
+            return Optional.of(grant);
         });
         var pages = new GitHubReads(
                 sources,
@@ -128,8 +128,7 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     @Test
     void shouldSignalADecodeFailureAndReturnNoList() {
         var sources = mock(RepositorySources.class);
-        when(sources.source(42L, RepositorySources.Use.REQUEST))
-                .thenReturn(Optional.of(new RepositorySources.Source(grant)));
+        when(sources.requestGrant(42L)).thenReturn(Optional.of(grant));
         var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
         var pages = new GitHubReads(
                 sources,
@@ -255,6 +254,53 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         } else {
             assertThat(listing).isEmpty();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "repository.pullRequest.comments,end",
+        "repository.pullRequest.comments,more",
+        "repository.pullRequest.comments,retry",
+        "node.closingIssuesReferences,end",
+        "node.closingIssuesReferences,more",
+        "node.closingIssuesReferences,retry"
+    })
+    void shouldCountTheEmbeddedPageAndEveryRetryAgainstTheLimit(String field, String last) {
+        var requests = new AtomicInteger();
+        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
+        if (last.equals("retry"))
+            when(coordinator.handleGraphQlClassification(any())).thenReturn(true);
+        boolean comments = field.endsWith(".comments");
+        var reads = GitHubRepositoryPagesFixture.reads(
+                (source, document, args, waiter) -> {
+                    int page = requests.incrementAndGet();
+                    if (page == 999 && last.equals("retry"))
+                        return new GitHubContent.Failed(GitHubContent.Failure.RETRYABLE);
+                    var list = """
+                    {"nodes":[{"name":"item"}],"pageInfo":{"hasNextPage":%b,"endCursor":"page-%d"}}
+                    """.formatted(page < 999 || last.equals("more"), page);
+                    return new GitHubContent.Data(
+                            comments
+                                    ? "{\"repository\":{\"pullRequest\":{\"comments\":" + list + "}}}"
+                                    : "{\"node\":{\"closingIssuesReferences\":" + list + "}}",
+                            List.of());
+                },
+                coordinator);
+        var args = new GitHubContent.Arguments(Map.of("after", "embedded"), Map.of(), null);
+        var result = reads.collect(
+                grant,
+                "Read",
+                args,
+                GitHubContent.Waiter.SYNC,
+                field,
+                GHLabel.class,
+                comments ? Coverage.KEEP_PARTIAL : Coverage.REQUIRE_COMPLETE,
+                null);
+
+        assertThat(requests.get()).isEqualTo(999);
+        assertThat(result.complete()).isEqualTo(last.equals("end"));
+        if (comments) assertThat(result.nodes()).hasSize(last.equals("retry") ? 998 : 999);
+        else assertThat(result.nodes()).hasSize(last.equals("end") ? 999 : 0);
     }
 
     @Test

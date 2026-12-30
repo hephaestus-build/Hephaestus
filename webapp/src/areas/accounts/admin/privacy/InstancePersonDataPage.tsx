@@ -1,5 +1,6 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -30,6 +31,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import {
@@ -320,10 +322,9 @@ export function InstancePersonDataPage({
 				/>
 			)}
 			{state.status === "loading" && (
-				<div aria-busy="true">
+				<LoadingRegion label="Loading preview">
 					<Skeleton className="h-64 w-full" />
-					<span className="sr-only">Loading preview</span>
-				</div>
+				</LoadingRegion>
 			)}
 			<AlertRegion>{loadConflict && loadError}</AlertRegion>
 			{!loadConflict && loadError}
@@ -404,9 +405,8 @@ function RequestCard({
 	const storeCount = `${request.stores.length} ${request.stores.length === 1 ? "store" : "stores"}`;
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
 	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
-	// The other waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
 	const waitingForSlack =
-		request.state === "ERASING" && request.waitingFor !== undefined && !waitingForWrites;
+		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);
@@ -430,9 +430,7 @@ function RequestCard({
 					{request.state === "PREVIEW" && (
 						<>
 							A delivery covers only records that this preview found. An erasure searches for the
-							data again. The page does not show how much each store holds, because that would tell
-							you how the person uses Hephaestus. This preview expires{" "}
-							<RelativeTime value={request.expiresAt} upcoming />.
+							data again. This preview expires <RelativeTime value={request.expiresAt} upcoming />.
 						</>
 					)}
 					{waitingForWrites &&
@@ -533,6 +531,7 @@ function RequestCard({
 							<TableHeader>
 								<TableRow>
 									<TableHead>Store</TableHead>
+									<TableHead numeric>Records</TableHead>
 									{processed && <TableHead>State</TableHead>}
 								</TableRow>
 							</TableHeader>
@@ -542,6 +541,7 @@ function RequestCard({
 										<TableCell>
 											<code>{store.name}</code>
 										</TableCell>
+										<TableCell numeric>{formatNumber(store.records)}</TableCell>
 										{processed && <TableCell>{STORE_STATE_LABELS[store.state]}</TableCell>}
 									</TableRow>
 								))}

@@ -14,18 +14,11 @@ public interface WorkspaceQueries {
 
     long countActiveTeamWorkspaces(List<Long> workspaceIds);
 
-    List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
-
     @Nullable
     IdentityProviderType scmProviderType(long workspaceId);
 
-    Optional<PublishedWorkspace> publicActivityWorkspace(String slug);
-
     /** The organization whose teams and members the workspace shows. */
     Optional<Long> organizationId(long workspaceId);
-
-    record PublishedWorkspace(
-            long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
 
     record ReviewWorkspace(WorkspaceContext context, boolean active, ReviewFeatures features) {
         public long id() {
@@ -42,10 +35,4 @@ public interface WorkspaceQueries {
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
             boolean boardReviewsEnabled) {}
-
-    record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
-        public RepositoryTarget {
-            baseBranches = List.copyOf(baseBranches);
-        }
-    }
 }

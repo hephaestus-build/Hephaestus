@@ -35,14 +35,6 @@ public interface PiRunnerProfile {
     /** Runner script filename under {@code resources/agent/}. */
     String runnerScript();
 
-    /**
-     * Sibling ES-module files the runner imports relatively (e.g. {@code ./pi-result-normalize.js}).
-     * Each is staged at the workspace root next to the runner so the import resolves. Empty by default.
-     */
-    default List<String> sidecarScripts() {
-        return List.of();
-    }
-
     /** Flags for the {@code node} invocation. */
     default List<String> runtimeFlags() {
         return BASE_RUNTIME_FLAGS;

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
@@ -76,7 +75,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @NamedInterface(name = "evidence", propagate = false)
-public class JobEvidenceFiles implements SandboxResultListener {
+public class JobEvidenceFiles {
     private static final Logger log = LoggerFactory.getLogger(JobEvidenceFiles.class);
 
     /** The most bytes of a checkout that a search proof reads: {@code PROOF_BYTES} in {@code pi-verified-search.ts}. */
@@ -119,7 +118,6 @@ public class JobEvidenceFiles implements SandboxResultListener {
     private final EvidenceReceipts receipts;
     private final EvidenceCaptures captures;
     private final AttemptInputs attemptInputs;
-    private final AttemptTranscripts transcripts;
     private final AttemptFolderSweep sweep;
 
     public JobEvidenceFiles(
@@ -137,7 +135,6 @@ public class JobEvidenceFiles implements SandboxResultListener {
         this.receipts = receipts;
         this.captures = captures;
         this.attemptInputs = attemptInputs;
-        this.transcripts = new AttemptTranscripts(layout, jobs, clock, receipts);
         this.sweep = new AttemptFolderSweep(layout, jobs, clock, personCopies);
     }
 
@@ -152,10 +149,9 @@ public class JobEvidenceFiles implements SandboxResultListener {
     /** Called under the preparation cluster lock, before any provider read or new capture. */
     public Preparation preparation(ReviewJob job) {
         JsonNode capture = job.getCapture();
-        boolean published = capture != null
+        if (capture != null
                 && capture.path("attempt").asInt(-1) == job.getAttempt()
-                && job.getRunId().toString().equals(capture.path("runId").asString(null));
-        if (published && capture != null)
+                && job.getRunId().toString().equals(capture.path("runId").asString(null)))
             return recorded(job)
                             && !expired(capture)
                             && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt())
@@ -566,6 +562,14 @@ public class JobEvidenceFiles implements SandboxResultListener {
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");
     }
 
+    /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
+    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
+        return attemptInputs.list(job).stream()
+                .filter(file -> file.path().equals(path))
+                .findFirst()
+                .map(file -> attemptInputs.content(job, file.path(), maxBytes));
+    }
+
     private boolean live(ReviewJob job) {
         return job.getStatus() == ReviewJobStatus.RUNNING
                 && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt());
@@ -746,12 +750,6 @@ public class JobEvidenceFiles implements SandboxResultListener {
         }
     }
 
-    /** See {@link AttemptTranscripts#bind}. */
-    @Override
-    public Consumer<Map<String, byte[]>> bind(UUID jobId, int attempt, String image) {
-        return transcripts.bind(jobId, attempt, image);
-    }
-
     public void cleanAfterRestart() {
         cleanEndedAttempts();
     }
@@ -761,10 +759,10 @@ public class JobEvidenceFiles implements SandboxResultListener {
         return sweep.cleanEndedAttempts();
     }
 
-    /** Gateway archives belong to the same durable receipt and folder lease as the frozen attempt. */
-    public Path archiveDirectory(ReviewJob job) {
+    /** The measurement archive belongs to its frozen folder. A feedback claim stages its program in a new folder. */
+    public Path archiveDirectory(ReviewJob job, boolean feedbackOnly) {
         Path root = directory(jobsRoot, job);
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+        if (!feedbackOnly && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
             throw new UncheckedIOException(new NoSuchFileException(root.toString()));
         return root.resolve(".archives");
     }

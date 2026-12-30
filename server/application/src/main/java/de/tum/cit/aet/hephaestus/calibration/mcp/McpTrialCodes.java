@@ -163,7 +163,6 @@ final class McpTrialCodes {
     private static Step withholding(String code) {
         return switch (code) {
             case ReviewWithholdings.ROLE_UNAVAILABLE,
-                    ReviewWithholdings.ROLE_AMBIGUOUS,
                     ReviewWithholdings.BOT_AUTHOR,
                     ReviewWithholdings.BOT_REVIEWER,
                     ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
@@ -177,7 +176,7 @@ final class McpTrialCodes {
             case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
             case ReviewWithholdings.MODEL_PURPOSE_UNKNOWN -> Step.UNKNOWN_MODEL_PURPOSE;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
-            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
+            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE, ReviewWithholdings.EARLIER_RESULT -> Step.TRY_AGAIN;
             default -> Step.OTHER;
         };
     }
@@ -189,10 +188,6 @@ final class McpTrialCodes {
         return Map.copyOf(steps);
     }
 
-    /**
-     * The step of a stored withheld reason, as the trial service gives it to staff. A consent that is not in place
-     * already reads as {@code ROLE_UNAVAILABLE}, and it would get the same step if it did not.
-     */
     static Step step(String withheldReason) {
         var step = STORED_STEPS.get(withheldReason);
         return step != null ? step : withholding(withheldReason);

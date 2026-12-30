@@ -23,7 +23,10 @@ const NAMES: Readonly<Record<string, string>> = {
 	comparisonId: "comparisonId",
 	practiceVersionIds: "practiceVersion",
 	accountIds: "account",
+	callId: "call",
 	expectedVersionId: "practiceVersion",
+	feedbackId: "feedback",
+	resultId: "workResult",
 	groupSlug: "group",
 	itemId: "item",
 	itemUrl: "address",
@@ -32,10 +35,10 @@ const NAMES: Readonly<Record<string, string>> = {
 	repositoryItemId: "repositoryItem",
 	reviewId: "review",
 	slug: "practice",
-	stepId: "step",
 	trialId: "trial",
 	versionId: "draftVersion",
-	"get_review_step reviewId": "workReview",
+	"get_review_call reviewId": "workReview",
+	"list_reviews reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
 	"publish_practice expectedVersionId": "draftVersion",
 	"publish_practice practiceSlug": "draft",
@@ -58,6 +61,10 @@ const NAMES: Readonly<Record<string, string>> = {
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
 		"list_practice_cases cursor",
+	],
+	"A position in the version of the detail that the caller can read.": [
+		"get_review_feedback cursor",
+		"get_review_result cursor",
 	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
@@ -113,8 +120,8 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 const isRemoval = ({ name }: Operation) =>
 	name.startsWith("remove_") || name === "delete_practice_case";
 
-/** Only who saved a case or started a trial has it, and an admin outside the team does not read the steps of its review. */
-const isForOnePerson = ({ name }: Operation) => /case|comparison|trial|^try_|step/u.test(name);
+/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls of its review. */
+const isForOnePerson = ({ name }: Operation) => /case|comparison|trial|^try_|_call/u.test(name);
 
 /** An update ends the version that other calls name, and a removal the thing, so they come last. */
 const turnOf = (operation: Operation) =>

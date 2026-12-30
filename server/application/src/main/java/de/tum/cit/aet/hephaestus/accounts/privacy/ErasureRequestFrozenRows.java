@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -64,6 +65,20 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
             });
         }
         return new Held(everyRow, frozen);
+    }
+
+    @Override
+    public List<Unfinished> unfinished() {
+        return jdbc.query(
+                """
+                SELECT scope_json, selections_json, completed_json FROM person_data_request
+                WHERE state IN ('ERASING','FAILED') AND selections_json IS NOT NULL
+                ORDER BY id
+                """,
+                (rs, row) -> new Unfinished(
+                        mapper.readValue(Objects.requireNonNull(rs.getString(1)), PersonScope.class),
+                        mapper.readValue(rs.getString(2), new TypeReference<Map<String, PersonDataSelection>>() {}),
+                        PersonDataStoreReceipt.read(mapper, rs.getString(3)).keySet()));
     }
 
     private record Request(String selections, String completed, boolean selectsAgain) {}

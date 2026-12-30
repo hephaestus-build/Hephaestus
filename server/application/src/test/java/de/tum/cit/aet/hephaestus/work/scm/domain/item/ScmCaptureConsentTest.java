@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -350,9 +349,9 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 List.of(),
                 Clock.systemUTC());
         var service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
-                mock(RepositoryRepository.class),
                 lookup,
                 mock(IssueEvidenceVersion.class),
                 mock(ScmGitTree.class),
@@ -366,14 +365,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var core = PullRequestContentSource.CORE;
         var diff = PullRequestContentSource.DIFF;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(core), "3.3.0", 3, null, Set.of(core, diff));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(core), "3.4.0", 3, null, Set.of(core, diff));
         var captured = service.capture(pinned, request);
         assertThat(captured.files())
                 .containsKey("context/metadata.json")
                 .doesNotContainKey(PullRequestContentSource.COMMITS_FILE);
         verify(preparer, never()).prepare(any());
         verifyNoInteractions(git);
-        var diffRequest = new CaptureRequest(request.reviewId(), request.jobId(), 0, Set.of(diff), "3.3.0", 3);
+        var diffRequest = new CaptureRequest(request.reviewId(), request.jobId(), 0, Set.of(diff), "3.4.0", 3);
         assertThatThrownBy(() -> service.capture(pinned, diffRequest))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,

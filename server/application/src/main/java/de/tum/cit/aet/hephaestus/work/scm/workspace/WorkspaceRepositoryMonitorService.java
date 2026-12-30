@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -40,7 +42,6 @@ import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -80,12 +81,12 @@ public class WorkspaceRepositoryMonitorService {
     private final WorkspaceScopeFilter workspaceScopeFilter;
 
     private final InstallationRepositoryListing installationRepositories;
-    private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
     private final ActiveConnections sources;
     private final RecordedConnections recorded;
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
     private final ActiveGitLabStops stops;
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
@@ -104,10 +105,10 @@ public class WorkspaceRepositoryMonitorService {
             ActiveConnections sources,
             RecordedConnections recorded,
             ConnectionLocks locks,
+            SyncRunFence fence,
             ActiveGitLabStops stops,
             InstallationConnections installations,
             InstallationRepositoryListing installationRepositories,
-            List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
             ManualRepositoryMonitorService manualAdds,
@@ -127,6 +128,7 @@ public class WorkspaceRepositoryMonitorService {
         this.sources = sources;
         this.recorded = recorded;
         this.locks = locks;
+        this.fence = fence;
         this.stops = stops;
         this.installations = installations;
         this.installationRepositories = installationRepositories;
@@ -135,12 +137,6 @@ public class WorkspaceRepositoryMonitorService {
         this.readTransactionTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
-
-        Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
-        for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
-            triggerMap.put(t.kind(), t);
-        }
-        this.dataSyncTriggers = triggerMap;
     }
 
     public void addRepositoryToMonitor(String slug, String nameWithOwner)
@@ -452,6 +448,7 @@ public class WorkspaceRepositoryMonitorService {
                 discardedEnumeration(installationId, workspaceId, authority, "connectionChanged");
                 return false;
             }
+            fence.check();
             reconcileInstallationRepositories(
                     workspace, installationId, reads, snapshots, protectedRepositories, deferSync);
             return true;
@@ -564,22 +561,11 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        Optional<IntegrationKind> source =
-                sources.findActive(monitor.getWorkspaceId()).map(ActiveConnection::kind);
-        if (workspaceScopeFilter.mayMonitor(workspace.accountLogin(), source.orElse(null), monitor)) {
-            // Sync the just-persisted target through the bound kind's trigger (async, looked up
-            // by monitor id). No trigger for the active kind = no sync wiring, not an error.
-            source.ifPresent(kind -> {
-                WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
-                if (trigger != null) {
-                    trigger.syncSingleSyncTarget(monitor.getId());
-                } else {
-                    log.debug(
-                            "Skipped single-target sync: reason=noTriggerForKind," + " repoName={}, kind={}",
-                            LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()),
-                            kind);
-                }
-            });
+        var source = sources.findActive(monitor.getWorkspaceId());
+        if (workspaceScopeFilter.mayMonitor(
+                workspace.accountLogin(), source.map(ActiveConnection::kind).orElse(null), monitor)) {
+            source.ifPresent(connection -> eventPublisher.publishEvent(
+                    new SyncRuns.SourceAdded(monitor.getWorkspaceId(), connection.connectionId(), connection.kind())));
         } else {
             log.debug(
                     "Persisted repository without sync: reason=filteredByScope, repoName={}",

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,6 +31,7 @@ public class PracticeFileService {
     private final PracticeService practices;
     private final PracticeFiles files;
     private final StoredWorkflows workflows;
+    private final WorkflowVersionService versions;
     private final JsonMapper json;
 
     /** The files of the practice's current version, by path relative to its folder. */
@@ -66,20 +68,17 @@ public class PracticeFileService {
     }
 
     /** Parses and validates a folder as the practice {@code slug}. Saves nothing and calls no model. */
-    public PracticeFileCheckDTO check(String slug, Map<String, String> folder) {
+    public PracticeFileCheckDTO check(long workspaceId, String slug, Map<String, String> folder) {
         var read = files.read(slug, folder);
         var document = read.document();
         var workflow = read.workflow();
         if (document != null && workflow != null) {
             try {
                 workflows.requireFit(document.kind(), document.definition(), workflow);
+                versions.check(workspaceId, workflow);
             } catch (InvalidInputException invalid) {
                 return new PracticeFileCheckDTO(
-                        false,
-                        null,
-                        null,
-                        null,
-                        List.of(PracticeFiles.workflowProblem(Objects.toString(invalid.getMessage(), ""))));
+                        false, null, null, null, List.of(PracticeFiles.workflowProblem(invalid)));
             }
         }
         return document == null

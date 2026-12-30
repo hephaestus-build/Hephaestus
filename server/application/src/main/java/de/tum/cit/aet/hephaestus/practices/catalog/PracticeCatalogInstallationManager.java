@@ -8,7 +8,8 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettings;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsRepository;
-import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
@@ -60,22 +61,25 @@ public class PracticeCatalogInstallationManager {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Transactional(propagation = Propagation.MANDATORY)
     public void onWorkspaceCreated(WorkspaceCreatedEvent event) {
-        installCatalog(event.workspaceId());
+        installCatalog(event.workspaceId(), true);
     }
 
     @Transactional
     public void install(Long workspaceId) {
-        installCatalog(workspaceId);
+        installCatalog(workspaceId, false);
     }
 
-    private void installCatalog(Long workspaceId) {
+    private void installCatalog(Long workspaceId, boolean newWorkspace) {
         lock.acquire();
-        var workspace = workspaces.findByIdForUpdate(workspaceId).orElseThrow();
+        var context = workspaces.findByIdForUpdate(workspaceId).orElseThrow().context();
         owners.ofWorkspaceJob(workspaceId);
+        boolean newTeamWorkspace = newWorkspace && context.kind() == WorkspaceKind.TEAM;
         var stored = settings.findByWorkspaceId(workspaceId)
-                .orElseGet(() -> settings.save(new PracticeSettings(workspaceId)));
+                .orElseGet(() -> settings.save(
+                        newTeamWorkspace
+                                ? PracticeSettings.forNewTeamWorkspace(workspaceId)
+                                : new PracticeSettings(workspaceId)));
         if (stored.getCatalogInstalledAt() != null) return;
-        var context = workspace.context();
         var offered = catalog.effectiveCatalog();
         for (var group : offered.installableGroups()) {
             if (!groupRepository.existsByWorkspaceIdAndSlug(workspaceId, group.slug()))

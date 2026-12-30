@@ -4,12 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,20 +37,23 @@ public class PersonBindings {
     private final PersonIdentityResolver identities;
     private final AccountMembershipWorkspaces memberships;
     private final ItemIndexService items;
-    private final List<PersonSourceIdentityContributor> sources;
+    private final List<SourcePeople> sources;
     private final BoardReviewRequesters boardReviews;
+    private final RecordedScmWork work;
 
     public PersonBindings(
             PersonIdentityResolver identities,
             AccountMembershipWorkspaces memberships,
             ItemIndexService items,
-            List<PersonSourceIdentityContributor> sources,
-            BoardReviewRequesters boardReviews) {
+            List<SourcePeople> sources,
+            BoardReviewRequesters boardReviews,
+            RecordedScmWork work) {
         this.identities = identities;
         this.memberships = memberships;
         this.items = items;
         this.sources = List.copyOf(sources);
         this.boardReviews = boardReviews;
+        this.work = work;
     }
 
     PersonIdentityResolver identities() {
@@ -72,6 +76,14 @@ public class PersonBindings {
                         "text",
                         person.names().stream().map(PersonBindings::asWord).toArray()));
         return bindings;
+    }
+
+    Map<String, Object> forTrials(PersonScope person, ObjectMapper mapper) {
+        var parameters = of(person, mapper);
+        parameters.put(
+                "repositories",
+                new SqlArrayValue("bigint", work.commitRepositoriesOf(person).toArray()));
+        return parameters;
     }
 
     /** The board reviews that the person asked for: their results name nobody. */

@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentor.conversation.DueWorkKind;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -638,6 +638,7 @@ class OwnerFunctionsDatabaseTest {
             app.queryForObject("SELECT set_config('hephaestus.sweep_admission', 'forged', false)", String.class);
             assertRefused(() -> sweep(app, RowSweepRule.WORKSPACE_PURGE, 1L, null));
             assertRefused(() -> sweep(app, RowSweepRule.ACCOUNT_ABSORB, 12L, 11L));
+            assertRefused(() -> app.queryForObject("SELECT public.reassign_review_people(11, 12)", Integer.class));
 
             connection.setAutoCommit(false);
             String proof = RowSweepAdmissionDatabaseFixture.admit(

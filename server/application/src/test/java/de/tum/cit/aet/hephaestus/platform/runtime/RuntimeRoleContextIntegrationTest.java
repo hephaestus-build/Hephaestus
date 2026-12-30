@@ -9,12 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -64,6 +66,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.Filter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -169,11 +172,14 @@ class RuntimeRoleContextIntegrationTest {
         runner.run(application -> {
             assertThat(application).hasNotFailed();
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
+            assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
             assertThat(application).hasSingleBean(AgentRunReaper.class);
             assertThat(application).hasSingleBean(ReviewJobCompletionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
+            assertThat(application).hasSingleBean(AuditLog.class);
+            assertThat(application).hasSingleBean(ElevatedAccess.class);
             assertThat(application).hasSingleBean(AccountReferenceService.class);
             assertThat(application).hasSingleBean(ResearchParticipationQuery.class);
             assertThat(application).hasSingleBean(MonitoredRepositoryQuery.class);
@@ -207,6 +213,32 @@ class RuntimeRoleContextIntegrationTest {
             assertDatabaseConnections(application, database, maximum);
             assertSlackIngress(application);
         });
+    }
+
+    /** The alert needs a series even for a job that never runs. */
+    private static void assertPrivacyJobsStartAtZero(MeterRegistry meters) {
+        var jobs = List.of(
+                "account_erasure",
+                "auth_event_retention",
+                "board_result_cleanup",
+                "captured_work_expiry",
+                "connection_erasure",
+                "conversation_copy_retention",
+                "conversation_retention",
+                "export_generation",
+                "export_retention",
+                "llm_usage_retention",
+                "saved_case_retention");
+        for (String outcome : List.of("success", "incomplete", "failure")) {
+            var counters =
+                    meters.find("privacy.job.completed").tag("outcome", outcome).counters();
+            assertThat(counters)
+                    .as("privacy jobs with outcome %s", outcome)
+                    .extracting(counter -> counter.getId().getTag("job"))
+                    .containsExactlyInAnyOrderElementsOf(jobs);
+            assertThat(counters)
+                    .allSatisfy(counter -> assertThat(counter.count()).isZero());
+        }
     }
 
     /** The same server must recognize its sandbox credential and refuse it on both application routes. */

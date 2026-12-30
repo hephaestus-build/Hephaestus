@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
@@ -52,6 +53,7 @@ public class GitLabRepositoryMonitors {
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceSyncStates states;
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
     private final ActiveGitLabStops stops;
     private final SyncTargetProvider syncTargetProvider;
     private final IdentityProviderLookup providers;
@@ -65,6 +67,7 @@ public class GitLabRepositoryMonitors {
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceSyncStates states,
             ConnectionLocks locks,
+            SyncRunFence fence,
             ActiveGitLabStops stops,
             SyncTargetProvider syncTargetProvider,
             IdentityProviderLookup providers,
@@ -76,6 +79,7 @@ public class GitLabRepositoryMonitors {
         this.providerAccounts = providerAccounts;
         this.states = states;
         this.locks = locks;
+        this.fence = fence;
         this.stops = stops;
         this.syncTargetProvider = syncTargetProvider;
         this.providers = providers;
@@ -118,6 +122,7 @@ public class GitLabRepositoryMonitors {
         if (connection == null || policy == null || origin.isEmpty()) {
             return 0;
         }
+        fence.check();
         String group = policy.accountLogin();
         boolean selected = states.followsSelectedOnly(workspaceId);
         List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId));

@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosure.Closure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureSubject.RemovalReason;
-import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -57,10 +57,10 @@ public class ResearchDisclosureController {
 
     private final ResearchDisclosureService service;
     private final AdminPasskeyAccess passkeys;
-    private final WorkspaceContextResolver workspaces;
+    private final Workspaces workspaces;
 
     public ResearchDisclosureController(
-            ResearchDisclosureService service, AdminPasskeyAccess passkeys, WorkspaceContextResolver workspaces) {
+            ResearchDisclosureService service, AdminPasskeyAccess passkeys, Workspaces workspaces) {
         this.service = service;
         this.passkeys = passkeys;
         this.workspaces = workspaces;
@@ -97,7 +97,6 @@ public class ResearchDisclosureController {
             @NonNull List<ResearchRemovalObligationDTO> removals) {}
 
     public record ResearchRemovalReceiptDTO(
-            @PeopleCount(exactBecause = "Participant keys that the caller just submitted")
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int recorded) {}
 
@@ -177,8 +176,7 @@ public class ResearchDisclosureController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESEARCH_DATASET_RELEASED")
     public ResponseEntity<byte[]> release(@Valid @RequestBody ReleaseResearchDatasetDTO request) {
         long admin = requireActor();
-        long workspaceId = parseWorkspaceId(request.workspaceId());
-        workspaces.requireTeamWorkspace(workspaceId);
+        long workspaceId = requireTeamWorkspaceId(request.workspaceId());
         var released = service.release(workspaceId, request.firstDay(), request.lastDay(), request.useUntil(), admin);
         String disposition = ContentDisposition.attachment()
                 .filename("hephaestus-research-" + released.datasetId() + ".json")
@@ -268,8 +266,7 @@ public class ResearchDisclosureController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESEARCH_RESERVED_DAYS_CHANGED")
     public ResponseEntity<Void> reserveDays(@Valid @RequestBody ReserveResearchDaysDTO request) {
         long admin = requireActor();
-        long workspaceId = parseWorkspaceId(request.workspaceId());
-        workspaces.requireTeamWorkspace(workspaceId);
+        long workspaceId = requireTeamWorkspaceId(request.workspaceId());
         service.reserveDays(workspaceId, request.days().toDays(), admin);
         return noStore(HttpStatus.NO_CONTENT).build();
     }
@@ -299,6 +296,14 @@ public class ResearchDisclosureController {
     private long requireActor() {
         passkeys.requireFresh();
         return CurrentAccount.requireId();
+    }
+
+    private long requireTeamWorkspaceId(String value) {
+        long id = parseWorkspaceId(value);
+        if (workspaces.find(id).filter(workspace -> !workspace.personal()).isEmpty()) {
+            throw new EntityNotFoundException("Workspace", id);
+        }
+        return id;
     }
 
     private static long parseWorkspaceId(String value) {

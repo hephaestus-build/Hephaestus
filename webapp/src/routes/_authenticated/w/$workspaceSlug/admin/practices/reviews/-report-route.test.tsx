@@ -1,4 +1,3 @@
-import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -130,50 +129,6 @@ describe("review report route", () => {
 		}
 	});
 
-	it("reads a finished report again on focus, and enables the export once a sync confirmed the repository", async () => {
-		let visibility: ScanReport["availability"]["repositoryVisibility"] = "UNCONFIRMED";
-		const reads = serveReport({
-			review: () => reviewIn("COMPLETE"),
-			report: (current) => {
-				const report = wireReport(current);
-				return {
-					...report,
-					availability: { ...report.availability, repositoryVisibility: visibility },
-				};
-			},
-		});
-
-		renderRouteAtWithRouter(REPORT_URL);
-		const unconfirmed = await screen.findByRole(
-			"button",
-			{ name: "Export SARIF" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(unconfirmed).toHaveProperty("disabled", true);
-		screen.getByText(/has not confirmed recently that this repository is public/u);
-		const loaded = reads.report;
-
-		visibility = "PUBLIC";
-		try {
-			await act(async () => {
-				focusManager.setFocused(false);
-				focusManager.setFocused(true);
-			});
-			await waitFor(
-				() =>
-					expect(screen.getByRole("button", { name: "Export SARIF" })).toHaveProperty(
-						"disabled",
-						false,
-					),
-				ROUTE_RENDER_WAIT,
-			);
-			expect(reads.report).toBeGreaterThan(loaded);
-			expect(screen.queryByText(/has not confirmed recently/u)).toBeNull();
-		} finally {
-			focusManager.setFocused(undefined);
-		}
-	});
-
 	it("asks for no report, problem or file of a team's review, and shows where it stands", async () => {
 		const reads = serveReport({ review: () => withheldReview(reviewIn("COMPLETE"), "HIDDEN") });
 
@@ -197,8 +152,7 @@ describe("review report route", () => {
 		const counts = await screen.findByRole("region", { name: "Counts" }, ROUTE_RENDER_WAIT);
 		expect(figure(counts, "Files")).toBe("3");
 		expect(figure(counts, "Practice and file pairs")).toBe("6");
-		expect(figure(counts, "Reviewed")).toBe("3");
-		expect(figure(counts, "Reused")).toBe("1");
+		expect(figure(counts, "Reviewed")).toBe("4");
 		expect(figure(counts, "Withheld")).toBe("1");
 		expect(figure(counts, "Not reviewed")).toBe("1");
 		expect(counts.textContent).toContain(

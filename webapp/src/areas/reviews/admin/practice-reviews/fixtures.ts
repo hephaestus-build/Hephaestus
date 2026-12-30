@@ -79,10 +79,7 @@ import {
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
-import {
-	adminWithheldText,
-	type FEEDBACK_DESTINATION_DEFS,
-} from "@/components/practice-vocabulary/feedback-destination-defs";
+import type { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import type { KnownReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
 import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -161,7 +158,7 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 	}),
 );
 
@@ -492,7 +489,7 @@ interface ResultSpec {
 	problems?: ProblemSpec[];
 	openQuestions?: OpenQuestion[];
 	example?: ResultExample;
-	coverage?: ReviewResultDetail["coverage"];
+	facts?: ReviewResultDetail["facts"];
 	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
 	marks?: MarkSpec[];
 }
@@ -614,9 +611,7 @@ const LONG_BODY = [
 	"without HTTP.",
 ].join("\n");
 
-// Include private practice-page text to prove admin surfaces withhold it.
-export const PRIVATE_FEEDBACK_TEXT =
-	"Private to Barbara: the runbook's first step is the one a tired reader most needs.";
+export const PRACTICE_PAGE_TEXT = "The runbook's first step is the one a tired reader most needs.";
 
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
@@ -686,21 +681,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:39:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: true,
-					reads: 4,
-					failedReads: 0,
-					truncatedReads: 0,
-					omitted: [],
-					receipts: [
-						{
-							sourceKind: "scm.pull-request.diff",
-							path: "ReviewQueryService.java",
-							status: "COMPLETE",
-							version: HEAD_COMMIT,
-						},
-					],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				evidence: [
 					cited(
@@ -794,14 +778,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				practiceSlug: "tests-name-the-behaviour",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-28T13:38:00Z",
-				coverage: {
-					source: "HostCoverage",
-					complete: false,
-					reads: 2,
-					truncatedReads: 0,
-					failedReads: 0,
-					receipts: [],
-					omitted: [{ reason: "budget", what: "test files", count: 1 }],
+				facts: {
+					read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+					agents: { asked: 1, failed: 0 },
+					notCaptured: [],
 				},
 				marks: [
 					{
@@ -936,7 +916,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The description could say what was slow before the cache went in.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOT_SENT_AGAIN",
+				stopReason: "REACTED_DISAGREE",
 				composedAt: "2026-07-28T13:41:00Z",
 				from: ["88888888-8888-8888-8888-888888888888"],
 			},
@@ -1255,9 +1235,8 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				from: ["11111111-5555-5555-5555-555555555555"],
 			},
 			{
-				// Supply private text deliberately; the story must prove it stays hidden.
 				id: "44444444-5555-5555-5555-555555555555",
-				body: PRIVATE_FEEDBACK_TEXT,
+				body: PRACTICE_PAGE_TEXT,
 				destination: "PRACTICE_PAGE",
 				state: "DELIVERED",
 				composedAt: "2026-07-25T11:33:00Z",
@@ -1396,7 +1375,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "Each retry test is named for the rule it pins down, so a red build points at which of the four broke.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOT_SENT_AGAIN",
+				stopReason: "REACTED_DISAGREE",
 				composedAt: "2026-07-29T08:19:00Z",
 				from: ["55555555-7777-7777-7777-777777777777"],
 			},
@@ -1579,7 +1558,7 @@ const BODY_PREVIEW_LENGTH = 320;
 const MINUTE = 60_000;
 
 function adminBody(spec: FeedbackSpec): string | null {
-	return adminWithheldText(spec.destination) === undefined ? (spec.body ?? null) : null;
+	return spec.destination === "CONVERSATION" ? null : (spec.body ?? null);
 }
 
 function preview(spec: FeedbackSpec) {
@@ -1587,7 +1566,7 @@ function preview(spec: FeedbackSpec) {
 	return {
 		bodyPreview: body?.slice(0, BODY_PREVIEW_LENGTH) ?? null,
 		bodyTruncated: (body?.length ?? 0) > BODY_PREVIEW_LENGTH,
-		textHidden: adminWithheldText(spec.destination) !== undefined,
+		textHidden: false,
 		unverifiedHistory: false,
 	};
 }
@@ -2061,6 +2040,8 @@ export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
 
 const ALLOWED_FACTS: FeedbackCheckFacts = {
 	inScope: true,
+	modelAllowed: true,
+	deliveryEnabled: true,
 	evidenceAllowed: true,
 	incorrectBasis: false,
 	currentVersion: true,
@@ -2069,10 +2050,6 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 };
 
 function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
-	// The server lists no checks for feedback whose reason staff do not read.
-	if (spec.stopReason === "NOT_SENT_AGAIN") {
-		return [];
-	}
 	const composed = new Date(spec.composedAt);
 	const check = (
 		stage: FeedbackCheck["stage"],
@@ -2118,8 +2095,7 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
-		// Only feedback on the work names its developer, as the work does (ADR 0125).
-		person: spec.destination === "ON_WORK" ? developerOfFeedback(review) : null,
+		person: spec.destination === "CONVERSATION" ? null : developerOfFeedback(review),
 		destination: spec.destination,
 		state: spec.state,
 		stopReason: spec.stopReason ?? null,
@@ -2166,6 +2142,7 @@ export function feedbackDetail(
 	return {
 		...toFeedback(review, item),
 		body: adminBody(item),
+		response: null,
 		basis,
 		copies,
 		sends: sendsOf(item, copies),
@@ -2260,7 +2237,7 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		evidenceVersion: spec.unknownProof === true ? 0 : 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
-		coverage: hidden ? null : (spec.coverage ?? null),
+		facts: hidden ? null : (spec.facts ?? null),
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
@@ -2320,14 +2297,12 @@ export function coverageOf(practices: ReviewPractice[]): ReviewCoverage[] {
 		const sum = byLevel.get(level) ?? {
 			listed: 0,
 			reviewed: 0,
-			reused: 0,
 			withheld: 0,
 			notReviewed: 0,
 		};
 		byLevel.set(level, {
 			listed: sum.listed + itemCounts.listed,
 			reviewed: sum.reviewed + itemCounts.reviewed,
-			reused: sum.reused + itemCounts.reused,
 			withheld: sum.withheld + itemCounts.withheld,
 			notReviewed: sum.notReviewed + itemCounts.notReviewed,
 		});
@@ -2355,7 +2330,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 			itemCounts: {
 				listed: Math.max(items, 1),
 				reviewed: items,
-				reused: 0,
 				withheld: 0,
 				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
 			},
@@ -2370,7 +2344,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
+		itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
 		level: levelOf(review),
 	}));
@@ -2544,13 +2518,6 @@ function processingOf(status: ReviewJob["status"]): ReviewJob["processingStatus"
 	return status === "COMPLETED" ? "DONE" : "NONE";
 }
 
-function exitCodeOf(status: ReviewJob["status"]): number | null {
-	if (status === "RUNNING" || status === "QUEUED") {
-		return null;
-	}
-	return status === "FAILED" ? 1 : 0;
-}
-
 function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 	const started = summary.createdAt.getTime();
 	const status = definitionFor(JOB_STATUS_OF, summary.status, "CANCELLED");
@@ -2568,7 +2535,6 @@ function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 			availableAt: summary.createdAt,
 			startedAt: jobStatus === "QUEUED" ? null : startedAt,
 			completedAt: ended ? new Date(startedAt.getTime() + 60_000) : null,
-			exitCode: exitCodeOf(jobStatus),
 			errorMessage:
 				jobStatus === "FAILED"
 					? "Cannot compute diff: all resolution strategies failed for commit 27f4e88c."
@@ -2614,6 +2580,7 @@ function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetai
 	const usage = usageOf(jobs ?? []);
 	return {
 		...summary,
+		requestedBy: null,
 		runtime: jobs === null ? null : { firstStartedAt: null, jobs },
 		cost: costOf(usage),
 		usage,
@@ -2770,7 +2737,7 @@ export const reviewDetailBackingOff: ReviewDetail = standaloneReview(
 			throw new Error("A backing-off review needs two jobs");
 		}
 		return [
-			{ ...first, errorMessage: "Runner exited with code 137 (out of memory).", exitCode: 137 },
+			{ ...first, errorMessage: "The agent ran out of memory." },
 			{ ...retry, id: `${retry.id.slice(0, -1)}1`, attempt: 1, availableAt: minutesAfter(3) },
 		];
 	},
@@ -2783,7 +2750,6 @@ export const reviewDetailTimedOut: ReviewDetail = standaloneReview(
 		jobsOf({ ...summary, status: "FAILED" }, 1).map((job) => ({
 			...job,
 			status: "TIMED_OUT",
-			exitCode: 124,
 			errorMessage: "The agent exceeded the 1200s timeout and was stopped.",
 		})),
 );
@@ -2802,7 +2768,7 @@ export const reviewDetailProcessingFailed: ReviewDetail = standaloneReview(
 export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	"0a0a0a0a-1111-4111-8111-000000000005",
 	{ status: "CANCELLED", stopReason: "BUDGET" },
-	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null, exitCode: null })),
+	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null })),
 );
 
 /** It failed while preparing, before any model call, so it recorded no result and spent nothing. */

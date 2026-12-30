@@ -103,7 +103,7 @@ export const recipes = [
 			{ label: "Settings sections", href: patternDocs("page", "SettingsSections") },
 			{
 				label: "Account settings",
-				href: "./?path=/docs/product-accounts-settings-settingspage--docs",
+				href: "./?path=/docs/product-accounts-settings-settingsdialog--docs",
 			},
 		],
 	},
@@ -141,7 +141,7 @@ export const recipes = [
 			{ label: "Time zone select", href: patternDocs("forms", "TimeZoneSelect") },
 			{
 				label: "Time zone setting",
-				href: "./?path=/docs/product-accounts-settings-timezonesection--docs",
+				href: "./?path=/docs/product-accounts-settings-timezonesetting--docs",
 			},
 		],
 	},

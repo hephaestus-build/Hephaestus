@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import io.micrometer.core.instrument.Counter;
@@ -15,11 +16,13 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -41,6 +44,31 @@ final class ReviewJobTelemetry {
         Duration.ofHours(2),
         Duration.ofHours(4)
     };
+
+    record StoppedCalls(long workspaceId, List<ReviewJobRepository.StoppedCallCount> counts) {}
+
+    void countStoppedAfterCommit(List<ReviewJobRepository.StoppedCallCount> counts) {
+        if (!counts.isEmpty()) TransactionCallbacks.afterCommit(() -> count(counts));
+    }
+
+    @EventListener
+    void countStopped(StoppedCalls stopped) {
+        countStoppedAfterCommit(stopped.counts());
+    }
+
+    private void count(List<ReviewJobRepository.StoppedCallCount> counts) {
+        for (var count : counts) {
+            registry.counter(
+                            PracticeMetrics.REVIEW_STEPS_ENDED,
+                            "kind",
+                            count.getKind().toLowerCase(Locale.ROOT),
+                            "status",
+                            "stopped",
+                            "reason",
+                            count.getReason().toLowerCase(Locale.ROOT))
+                    .increment((double) count.getCalls());
+        }
+    }
 
     enum Phase {
         QUEUE("queue"),
@@ -85,8 +113,6 @@ final class ReviewJobTelemetry {
     private final Tracer tracer;
     private final MeterRegistry registry;
     private final ReviewStageTelemetry stages;
-    // Both counters are registered at start, so an alert on a count that is still zero has a series to read.
-    private final Counter compositionUnconfirmed;
 
     private final Counter occasionFailures;
     private final Counter settlementFailures;
@@ -95,11 +121,6 @@ final class ReviewJobTelemetry {
         this.tracer = tracer;
         this.registry = registry;
         stages = new ReviewStageTelemetry(registry, tracer);
-        compositionUnconfirmed = Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
-                .description("Admitted reviews whose runs ended before they confirmed each destination")
-                .tag("cause", "retries_exhausted")
-                .tag("outcome", "unrecorded")
-                .register(registry);
         occasionFailures = Counter.builder(PracticeMetrics.REVIEW_OCCASION_FAILURES)
                 .description("Failed checks of pending review occasions")
                 .register(registry);
@@ -186,14 +207,19 @@ final class ReviewJobTelemetry {
         Objects.requireNonNull(durations.get(phase)).record(duration);
     }
 
+    void executed(ReviewJob job) {
+        Instant start = job.getExecutionStartedAt();
+        Instant end = Instant.now();
+        if (start != null && !end.isBefore(start)) record(Phase.EXECUTION, Duration.between(start, end));
+    }
+
     void terminal(ReviewJob job, ReviewJobStatus status, Duration duration) {
         ResultOutcome outcome = ResultOutcome.terminal(status);
         transition(job, "agent.job.terminal", Phase.TOTAL, outcome, duration);
         Objects.requireNonNull(terminalCounters.get(outcome)).increment();
     }
 
-    void preparationFailed(ReviewJob job, PreparationFailure stored, String result) {
-        var failure = stored.shownToStaff();
+    void preparationFailed(ReviewJob job, PreparationFailure failure, String result) {
         var code = failure.captureCode();
         log.atWarn()
                 .addKeyValue("event.name", "agent.job.preparation_failed")
@@ -226,22 +252,6 @@ final class ReviewJobTelemetry {
         if (createdAt == null) return Duration.ZERO;
         Duration age = Duration.between(createdAt, Instant.now());
         return age.isNegative() ? Duration.ZERO : age;
-    }
-
-    /**
-     * A composition whose review spent every attempt before it confirmed each destination: its results stay, and the
-     * review closes as Partial with {@code COMPOSITION_UNCONFIRMED}.
-     */
-    void compositionUnconfirmed(ReviewJob job, AgentRunFence claim) {
-        compositionUnconfirmed.increment();
-        log.atWarn()
-                .addKeyValue("event.name", "practice_review.composition.unconfirmed")
-                .addKeyValue(StructuredLogKeys.REVIEW_ID, job.getReviewId())
-                .addKeyValue(StructuredLogKeys.JOB_ID, job.getId())
-                .addKeyValue(StructuredLogKeys.RUN_ID, claim.runId())
-                .addKeyValue("composition.cause", "retries_exhausted")
-                .log(
-                        "A review's composition spent every attempt before it confirmed each destination; its results stay");
     }
 
     void occasionFailed() {

@@ -14,6 +14,7 @@ import { expectTouchTarget } from "@/test/controls";
 import { REMOVE_COMMENT_CHOICE } from "./comment-removal";
 import type { CopySummary } from "./copy-on-the-work";
 import { text, work } from "./feedback-text";
+import { ADMINS_CAN_READ } from "./FeedbackResponseForm";
 import {
 	isCopyOnly,
 	PracticeFeedbackCard,
@@ -686,13 +687,13 @@ export const Ratings = meta.story({
 	},
 });
 
-/** Only the reader can see the reason for a disagreement. */
+/** The field for the reason says who reads it. */
 export const DisagreeOpen = meta.story({
-	args: { card: { ...card, state: "open" }, openForm: "disagreement" },
+	args: { card: { ...card, state: "open" }, openForm: "disagreement", adminsCanRead: true },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(field).not.toHaveAccessibleDescription(/admin/u);
+		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
 		await userEvent.click(field);
 		await userEvent.paste("#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));

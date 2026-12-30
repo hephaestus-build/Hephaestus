@@ -32,11 +32,6 @@ class ConfiguredOrganizationFilterTest {
 
     private static ConfiguredOrganizationFilter filter(Set<String> organizations) {
         return new ConfiguredOrganizationFilter(new SyncSchedulerProperties(
-                true,
-                7,
-                "0 0 3 * * *",
-                15,
-                null,
-                new SyncSchedulerProperties.FilterProperties(organizations, Set.of())));
+                7, "0 0 3 * * *", 15, null, new SyncSchedulerProperties.FilterProperties(organizations, Set.of())));
     }
 }

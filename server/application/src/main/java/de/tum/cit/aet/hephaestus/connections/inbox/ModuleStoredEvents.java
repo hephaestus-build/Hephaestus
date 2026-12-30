@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -32,9 +34,9 @@ class ModuleStoredEvents implements StoredEvents {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteForDisconnect(long workspaceId, IntegrationKind provider, String producer) {
+    public int deleteForDisconnect(long workspaceId, IntegrationKind provider) {
         if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
-        var erased = events.deleteForDisconnect(workspaceId, provider.path(), producer);
+        var erased = events.deleteForDisconnect(workspaceId, provider.path());
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
@@ -45,6 +47,17 @@ class ModuleStoredEvents implements StoredEvents {
         if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
         long handled = ProviderEventDispatch.handledEvent().orElse(0);
         return events.endAbout(workspaceId, provider.path(), resource, handled);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int endNaming(
+            long workspaceId, IntegrationKind provider, Collection<String> names, Predicate<byte[]> matches) {
+        List<Long> ids = events.unhandledNaming(workspaceId, provider.path(), names.toArray(String[]::new)).stream()
+                .filter(event -> matches.test(event.getPayload()))
+                .map(ProviderEventRepository.ContentRow::getId)
+                .toList();
+        return ids.isEmpty() ? 0 : events.endUnhandled(workspaceId, provider.path(), ids);
     }
 
     @Override

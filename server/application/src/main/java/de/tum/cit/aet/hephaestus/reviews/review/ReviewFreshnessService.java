@@ -2,22 +2,18 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Clock;
-import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,20 +30,16 @@ public class ReviewFreshnessService implements ReviewFreshness {
     private static final Logger log = LoggerFactory.getLogger(ReviewFreshnessService.class);
 
     private final ReviewRepository reviews;
-    private final ReviewItemRepository items;
     private final ReviewPracticeRepository practices;
-    private final ReviewInvocationFence fence;
-    private final Clock clock;
     private final JsonMapper json;
     private final ResultFreshness freshness;
-    private final ResultRepository results;
     private final ProductItemQuery work;
 
     @Override
     @Transactional(readOnly = true)
     public Currentness capturedCurrentness(long workspaceId, UUID reviewId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (review.getKind() == ReviewKind.SCAN) return Currentness.CURRENT;
+        if (readsCommit(review)) return Currentness.CURRENT;
         var combined = json.createObjectNode();
         var fingerprints = combined.putObject(ReviewCaptureDecision.SOURCE_FINGERPRINTS);
         for (var assignment : practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId)) {
@@ -71,7 +63,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     public PracticeStartCheck startCurrentness(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
         // A saved trial checked its own immutable bytes at preparation. ReviewPermission checks its access.
-        if (review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return PracticeStartCheck.current();
+        if (readsCommit(review) || review.isSavedTrial()) return PracticeStartCheck.current();
         var assignment = practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
@@ -96,49 +88,9 @@ public class ReviewFreshnessService implements ReviewFreshness {
     }
 
     @Override
-    @Transactional
-    public boolean start(long workspaceId, ReviewAssignmentId id, UUID jobId, int attempt, PracticeStartCheck checked) {
-        var review = fence.lock(workspaceId, id.reviewId(), jobId, attempt);
-        var assignment = practices.lockAssignments(workspaceId, id.reviewId()).stream()
-                .filter(row -> row.getPracticeId() == id.practiceId())
-                .findFirst()
-                .orElseThrow();
-        var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        if (!jobId.equals(member.getJobId()))
-            throw new IllegalArgumentException("The invocation does not own this practice");
-        if (member.getState() != ReviewItemState.LISTED) return false;
-        if (review.getKind() == ReviewKind.SCAN) return true;
-        var state = checked.currentness();
-        if (state == Currentness.CURRENT) {
-            assignment.start();
-            return true;
-        }
-        // REPLACED only when a newer review measured this practice or can still measure it; otherwise its own sources
-        // moved. Either way the last review of the version to end asks for its follow-up: see ReviewFollowUp.
-        var reason = state != Currentness.STALE
-                ? ReviewStopReason.READINESS_REFUSED
-                : reviews.existsNewerReviewTakingOverPractice(workspaceId, review.getId(), id.practiceId())
-                        ? ReviewStopReason.REPLACED
-                        : ReviewStopReason.SOURCES_MOVED;
-        member.withhold(
-                reason.name(),
-                switch (reason) {
-                    case REPLACED -> "A newer review of the work replaces this practice.";
-                    case SOURCES_MOVED -> "A source that this practice reads changed before it started.";
-                    default ->
-                        "The current sources could not be verified before this practice started: "
-                                + checked.unreadReason() + ".";
-                },
-                clock.instant());
-        assignment.withhold(reason.name());
-        return false;
-    }
-
-    @Override
     public void syncSources(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElse(null);
-        if (review == null || review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return;
+        if (review == null || readsCommit(review) || review.isSavedTrial()) return;
         practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
@@ -146,10 +98,9 @@ public class ReviewFreshnessService implements ReviewFreshness {
                         freshness.sync(workspaceId, id.itemId(), occasion(review), assignment.getCaptureDecision()));
     }
 
-    @Override
-    public void syncResults(long workspaceId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return;
-        freshness.sync(workspaceId, results.findByWorkspaceIdAndIdIn(workspaceId, resultIds));
+    /** A scan, or a trial of a repository: the commit that it reads never changes, so no source can move. */
+    private boolean readsCommit(Review review) {
+        return review.getKind() == ReviewKind.SCAN || work.isScanScope(new ItemKind(review.getItemKind()));
     }
 
     private static @Nullable UUID occasion(Review review) {

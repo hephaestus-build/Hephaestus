@@ -350,7 +350,6 @@ void test("a turn whose model fails ends failed, sends none of its entries, and 
 		entries: [],
 		reason: "ERROR",
 		detail: "model_error",
-		lastPartial: worker.partials.at(-1) ?? null,
 	});
 });
 
@@ -381,7 +380,6 @@ void test("a failed turn names its kind of failure to the worker and in its log,
 		entries: [],
 		reason: "ERROR",
 		detail: "model_error",
-		lastPartial: worker.partials.at(-1) ?? null,
 	});
 	assert.ok(!JSON.stringify(end).includes(canary) && !JSON.stringify(end).includes(quoted));
 	const log = written.join("");
@@ -874,7 +872,6 @@ void test("an app turn offers folder tools, feedback links and conversation sear
 					...CONTEXT_FOLDER_TOOL_NAMES,
 					"link_result",
 					"link_problem",
-					"show_feedback",
 					"search_conversation",
 				]) {
 					assert.ok(offers(request, tool), tool);
@@ -898,7 +895,6 @@ void test("a developer without a repository gets no tool that loads one and keep
 					"link_result",
 					"read",
 					"search_conversation",
-					"show_feedback",
 				]);
 				assert.doesNotMatch(JSON.stringify(request), /load_context|loaded repositories/u);
 				return faux.fauxAssistantMessage("answer");
@@ -1225,17 +1221,11 @@ const LINK_CALLS = [
 			text: "This one is the missing rollback.",
 		},
 	],
-	[
-		"show_feedback",
-		{ feedbackId: "c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87", text: "Name why, not only what." },
-	],
 ] as const;
 
 const SHOWN = {
 	link_result: "Shown to the developer: feedback on result 0b6c1f0e-8d3a-4c51-9a4e-2f7d5c9e1a33",
 	link_problem: "Shown to the developer: feedback on problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16",
-	show_feedback:
-		"Shown to the developer: feedback on prepared feedback c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87",
 } as const;
 
 /** A model that calls every tool that shows feedback in one message, and then answers. */
@@ -1271,7 +1261,7 @@ void test("Hephaestus has the tools to read its context folder, show feedback an
 	assert.deepEqual([...CONTEXT_FOLDER_TOOL_NAMES], ["read", "bash", "load_context"]);
 	assert.deepEqual(
 		[...CONVERSATION_TOOL_NAMES],
-		["link_result", "link_problem", "show_feedback", "search_conversation"],
+		["link_result", "link_problem", "search_conversation"],
 	);
 });
 
@@ -1296,10 +1286,7 @@ void test("a tool whose id the worker refuses fails, and nothing is shown", asyn
 		contextOf([], "what did the review say?"),
 		undefined,
 		undefined,
-		async (tool) =>
-			tool === "show_feedback"
-				? { admitted: false, reason: "That feedback was already shown elsewhere." }
-				: { admitted: false, reason: null },
+		async () => ({ admitted: false, reason: null }),
 	);
 
 	const end = await runTurn(worker, linkingModels());
@@ -1316,25 +1303,18 @@ void test("a tool whose id the worker refuses fails, and nothing is shown", asyn
 			text: "link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16",
 			isError: true,
 		},
-		{
-			name: "show_feedback",
-			text:
-				"show_feedback: nothing was shown, the server did not admit prepared feedback " +
-				"c3e8a5b2-71d4-4f9a-8e60-2d5b9f1c4a87: That feedback was already shown elsewhere.",
-			isError: true,
-		},
 	]);
 });
 
 void test("a refused feedback link reaches the worker only once per turn, even in one batch", async () => {
-	const [name, args] = LINK_CALLS[2];
+	const [name, args] = LINK_CALLS[1];
 	const worker = fakeWorker(contextOf([], "Anything new?"), undefined, undefined, async (tool) =>
 		tool === name ? { admitted: false, reason: null } : { admitted: true },
 	);
 	const first = () => faux.fauxToolCall(name, { ...args });
 	const repeat = () =>
 		faux.fauxToolCall(name, {
-			feedbackId: args.feedbackId.toUpperCase(),
+			problemId: args.problemId.toUpperCase(),
 			text: "A second wording.",
 		});
 	const end = await runTurn(
@@ -1350,7 +1330,7 @@ void test("a refused feedback link reaches the worker only once per turn, even i
 	);
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.linked, [
-		[name, args.feedbackId],
+		[name, args.problemId],
 		["link_result", LINK_CALLS[0][1].resultId],
 	]);
 	assert.deepEqual(
@@ -1363,7 +1343,7 @@ void test("a refused feedback link reaches the worker only once per turn, even i
 		next,
 		thenEmpty(() => faux.fauxAssistantMessage([first()], { stopReason: "toolUse" })),
 	);
-	assert.deepEqual(next.linked, [[name, args.feedbackId]]);
+	assert.deepEqual(next.linked, [[name, args.problemId]]);
 });
 
 void test("a link can retry after a connection failure but stops after admission", async () => {
@@ -1399,7 +1379,7 @@ void test("a link can retry after a connection failure but stops after admission
 
 void test("a tool that shows feedback refuses a text that is not a string, and nothing is shown", async () => {
 	const worker = fakeWorker(contextOf([], "what did the review say?"));
-	const [name, args] = LINK_CALLS[2];
+	const [name, args] = LINK_CALLS[1];
 
 	const end = await runTurn(
 		worker,
@@ -1415,7 +1395,7 @@ void test("a tool that shows feedback refuses a text that is not a string, and n
 	assert.equal(end.outcome, "DONE");
 	assert.deepEqual(worker.linked, []);
 	assert.deepEqual(toolResults(worker), [
-		{ name, text: "show_feedback: feedbackId and text must be strings", isError: true },
+		{ name, text: "link_problem: problemId and text must be strings", isError: true },
 	]);
 });
 
@@ -1619,10 +1599,9 @@ void test("a turn that passes the working budget with its answer and link is not
 	const worker = fakeWorker(
 		contextOf(earlier, "what feedback did I get recently?"),
 		Object.fromEntries(
-			[
-				"inputs/context/prepared_conversation_feedback.json",
-				"inputs/context/results_history.json",
-			].map((path) => [path, `${path} ${"r".repeat(20_000)}`]),
+			["inputs/context/delivered_feedback.json", "inputs/context/results_history.json"].map(
+				(path) => [path, `${path} ${"r".repeat(20_000)}`],
+			),
 		),
 	);
 
@@ -1633,7 +1612,7 @@ void test("a turn that passes the working budget with its answer and link is not
 				faux.fauxAssistantMessage(
 					[
 						faux.fauxToolCall("read", {
-							path: "inputs/context/prepared_conversation_feedback.json",
+							path: "inputs/context/delivered_feedback.json",
 						}),
 						faux.fauxToolCall("read", { path: "inputs/context/results_history.json" }),
 					],
@@ -2123,7 +2102,6 @@ const DOCUMENT_NAMES = [
 	"review_attempts",
 	"results_history",
 	"delivered_feedback",
-	"prepared_conversation_feedback",
 	"practice_profile",
 	"practice_catalog",
 	"slack_conversations",
@@ -2148,7 +2126,7 @@ void test("every context document and tool has one stage label, and anything els
 	assert.equal(turnStage("search_conversation", { query: "x" }), "conversation.stage.search");
 	assert.equal(turnStage("link_result", {}), THINKING_STAGE);
 	assert.equal(turnStage("link_problem", {}), THINKING_STAGE);
-	assert.equal(turnStage("show_feedback", {}), THINKING_STAGE);
+	assert.equal(turnStage("link_problem", {}), THINKING_STAGE);
 	assert.equal(fetching("../etc/passwd"), THINKING_STAGE);
 	assert.equal(fetching("INDEX.md"), THINKING_STAGE);
 	assert.equal(fetching("/workspace/inputs/context/activity.json"), "conversation.stage.work");
@@ -2704,7 +2682,6 @@ void test("a stop at the deadline ends the turn failed and sends none of its ent
 		entries: [],
 		reason: "DEADLINE",
 		detail: "deadline",
-		lastPartial: worker.partials.at(-1) ?? null,
 	});
 });
 

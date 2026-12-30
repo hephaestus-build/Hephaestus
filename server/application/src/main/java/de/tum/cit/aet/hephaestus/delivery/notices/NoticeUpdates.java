@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 class NoticeUpdates {
     private final ConnectionNotices notices;
-    private final ActiveWorkspaceIds workspaces;
+    private final Workspaces workspaces;
     private final ApplicationEventPublisher events;
 
     @ApplicationModuleListener
@@ -66,7 +66,9 @@ class NoticeUpdates {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void reconcile(CheckDue event) {
         int failed = 0;
-        for (long workspaceId : workspaces.activeTeamWorkspaceIds()) {
+        for (var workspace : workspaces.active()) {
+            if (workspace.personal()) continue;
+            long workspaceId = workspace.id();
             try {
                 notices.refresh(workspaceId);
             } catch (RuntimeException failure) {

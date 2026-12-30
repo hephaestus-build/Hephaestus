@@ -17,7 +17,7 @@ import { STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
 	finishedWorkReview,
-	storedStep,
+	storedCall,
 	teamAtProvider,
 	type TeamWorkspace,
 } from "./state.ts";
@@ -25,14 +25,13 @@ import {
 const DAY = 86_400_000;
 
 /** The file of a practice on a board. */
-const practiceFile = (contract: string) => `---
+const practiceFile = `---
 format: hephaestus.practice/1
 name: Draft
 kind: design.board
 reviewOn: { events: [] }
 about: null
 reads:
-  contract: ${contract}
   sources: [{ source: design.work.elements, need: REQUIRED }]
 reviewedBy: { by: HEPHAESTUS }
 ---
@@ -193,7 +192,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const drafted = async (slug: string) => {
 		const [saved] = asArray(
 			await owner.json("PUT", `${place}/practice-drafts/${slug}`, {
-				files: { "practice.md": practiceFile(ids.contract) },
+				files: { "practice.md": practiceFile },
 			}),
 			"drafts",
 		);
@@ -223,7 +222,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardReview: board.review,
 		boardVersion: board.version,
 		connection: workspace.connectionId,
-		contract: ids.contract,
 		draft,
 		draftVersion,
 		entry: ids.entryId,
@@ -272,13 +270,18 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 /** The same with an AI client of the owner, on a server that has the tools for one. An address finds the work here. */
 export async function everyRecordWithClient() {
 	const base = await everyRecord({ gitlab: GITLAB });
-	const { owner } = base.people;
+	const { owner, developer } = base.people;
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	const values: Values = {
 		...base.values,
 		grant: idOf(asRecord(grant, "grant")),
-		step: await storedStep(asString(base.values.workReview, "work review")),
+		call: await storedCall(asString(base.values.workReview, "work review")),
+		privateCall: await storedCall(asString(base.values.review, "developer's review"), {
+			reader: await accountOf(developer),
+			result: asString(base.values.result, "developer's result"),
+			text: base.secrets.practicePage,
+		}),
 	};
 	return { ...base, values, client };
 }

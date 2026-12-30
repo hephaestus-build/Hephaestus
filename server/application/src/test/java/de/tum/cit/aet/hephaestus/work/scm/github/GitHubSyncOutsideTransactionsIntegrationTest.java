@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
@@ -169,6 +171,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private final Queue<String> answers = new ConcurrentLinkedQueue<>();
 
     private long workspaceId;
+    private SourceGrant grant;
     private long repositoryId;
     private long repositoryNativeId;
 
@@ -192,6 +195,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         WorkspaceTestFixtures.installationWorkspace(installation, "outside-" + unique),
                         installation)
                 .getId());
+        grant = SourceWritesFixture.grant(workspaceId, IntegrationKind.GITHUB);
         long providerId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() ->
@@ -1169,7 +1173,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator(login, 1)));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
         int synced = collaborators().storeCollaborators(repositoryId, listing);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
@@ -1193,7 +1197,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
                 collaborator(login, 1) + "," + collaborator(login, 1)));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
@@ -1203,7 +1207,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldNotProveTheReadersWhenAPageOmitsItsCountAndPageFlag() {
         serve(collaboratorsPage(repositoryNativeId, "\"pageInfo\":{}", ""));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
@@ -1216,7 +1220,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null},\"totalCount\":2",
                 collaborator(login, 1)));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
@@ -1234,7 +1238,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 collaborator(login, 1)));
 
         var sync = collaborators();
-        var listing = sync.listCollaborators(workspaceId, repositoryId, monitorId);
+        var listing = sync.listCollaborators(grant, repositoryId, monitorId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
         assertThat(listing.collaborators()).isEmpty();
@@ -1259,7 +1263,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 collaborator(login + "-second", 2)));
 
         var sync = collaborators();
-        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var listing = sync.listCollaborators(grant, repositoryId, repositoryNativeId);
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
         assertThat(sync.storeCollaborators(repositoryId, listing)).isEqualTo(2);
         assertThat(readersListed()).isTrue();
@@ -1274,7 +1278,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 {"data":{%s,"repository":null},"errors":[{"type":"RESOURCE_LIMITS_EXCEEDED",
                 "message":"Query resource limit exceeded"}]}
                 """.formatted(RATE_LIMIT));
-        var interrupted = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var interrupted = sync.listCollaborators(grant, repositoryId, repositoryNativeId);
         assertThat(interrupted.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
         assertThat(sync.storeCollaborators(repositoryId, interrupted)).isZero();
         assertThat(readersListed()).isFalse();
@@ -1289,7 +1293,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "INTERNAL",
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator(login, 1)));
-        var refreshed = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var refreshed = sync.listCollaborators(grant, repositoryId, repositoryNativeId);
         assertThat(refreshed.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
         assertThat(sync.storeCollaborators(repositoryId, refreshed)).isOne();
         assertThat(jdbc.queryForObject(
@@ -1306,7 +1310,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "message":"Query resource limit exceeded"}]}
                 """.formatted(RATE_LIMIT));
 
-        var listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
@@ -1318,7 +1322,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "message":"Could not resolve to a Repository with the name 'outside/repo'."}]}
                 """.formatted(RATE_LIMIT));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.REPOSITORY_MISSING);
         String former = storedReader("former-" + repositoryId);
@@ -1380,7 +1384,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(RATE_LIMIT, databaseId, pageInfo, edge, errors));
 
         var sync = collaborators();
-        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(grant, repositoryId, repositoryNativeId));
 
         boolean completes = shape.equals("lastPage");
         assertThat(storedLogins()).as(shape).containsExactly(completes ? "reader-" + repositoryId : former);
@@ -1408,7 +1412,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(RATE_LIMIT, repositoryNativeId));
 
         var sync = collaborators();
-        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(grant, repositoryId, repositoryNativeId));
 
         assertThat(storedLogins()).containsExactly(former);
         assertThat(readersListed()).isFalse();
@@ -1459,7 +1463,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             return false;
         });
 
-        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var listing = sync.listCollaborators(grant, repositoryId, repositoryNativeId);
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
         sync.storeCollaborators(repositoryId, listing);
 
@@ -1470,7 +1474,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 repositoryNativeId,
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator("remaining-" + repositoryId, 2)));
-        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(grant, repositoryId, repositoryNativeId));
         assertThat(storedLogins()).containsExactly("remaining-" + repositoryId);
         assertThat(readersListed()).isTrue();
     }
@@ -1545,7 +1549,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 erased + "," + collaborator(login, 1)));
 
         var sync = collaborators();
-        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var listing = sync.listCollaborators(grant, repositoryId, repositoryNativeId);
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
         assertThat(listing.collaborators())
                 .extracting(collaborator -> collaborator.user().databaseId())
@@ -1604,7 +1608,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 repositoryNativeId,
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator(login, 1)));
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        CollaboratorListing listing = collaborators().listCollaborators(grant, repositoryId, repositoryNativeId);
 
         var deletion = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager),

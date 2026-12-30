@@ -1,7 +1,7 @@
 /**
  * Builds the webapp, checks the committed route tree, and holds the bundle budget against the build
- * of the commit this change merges onto: `BUNDLE_BASE`, which a merge group sets to where it leaves
- * main, or the merge base with `origin/main`. A merge group judges each entry from there against the
+ * of the commit this change merges onto: `BUNDLE_BASE`, which CI sets to the base of the pull request or
+ * to where a merge group leaves main, or the merge base with `origin/main`. A merge group judges each entry from there against the
  * entry before it (`bundleChanges`). The builds use one install, so neither a stale install nor
  * growth that landed earlier counts against a change.
  */

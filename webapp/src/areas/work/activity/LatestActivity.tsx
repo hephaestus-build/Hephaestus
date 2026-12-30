@@ -2,6 +2,7 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { ItemGroup } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import { type ActivityWorkLogState, WorkLogRow, WorkLogRowsSkeleton } from "./ActivityWorkLog";
@@ -26,12 +27,9 @@ export function LatestActivity({ state, providerType }: LatestActivityProps) {
 	return (
 		<Section size="lg" title="Latest activity">
 			{state.status === "loading" && (
-				<div aria-busy="true">
-					<span className="sr-only">Loading recent activity…</span>
-					<div aria-hidden>
-						<WorkLogRowsSkeleton rows={ROWS} />
-					</div>
-				</div>
+				<LoadingRegion label="Loading recent activity…">
+					<WorkLogRowsSkeleton rows={ROWS} />
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

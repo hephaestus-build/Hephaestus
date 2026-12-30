@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** The review tools say what a read does not show, so an empty practice list never reads as a review of nothing. */
 @Tag("unit")
 class ReviewToolsContentStateTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final long WORKSPACE = 10L;
     private static final long ACCOUNT = 20L;
     private static final Instant AT = Instant.parse("2026-11-29T10:00:00Z");
@@ -50,7 +51,8 @@ class ReviewToolsContentStateTest {
     @Test
     void shouldGiveEachListedReviewItsContentState() {
         for (var state : ReviewContentState.values())
-            assertThat(ListReviewsTool.row(summary(state)).contentState()).isEqualTo(state.name());
+            assertThat(ListReviewsTool.row(JSON, summary(state)).get("contentState"))
+                    .isEqualTo(state.name());
     }
 
     @Test
@@ -65,14 +67,14 @@ class ReviewToolsContentStateTest {
                         .subject(Long.toString(ACCOUNT))
                         .build()));
         when(reviews.detailForRequester(WORKSPACE, hidden.id(), ACCOUNT)).thenReturn(hidden);
-        var tool = new GetReviewTool(reviews, JsonMapper.builder().build());
+        var tool = new GetReviewTool(reviews, JSON);
 
-        var result = (GetReviewTool.Result) Objects.requireNonNull(
+        var result = (Map<?, ?>) Objects.requireNonNull(
                 tool.call(Map.of("reviewId", hidden.id().toString())).structuredContent());
 
-        assertThat(result.contentState()).isEqualTo("HIDDEN");
-        assertThat(result.practices()).isEmpty();
-        assertThat(result.linkedIssueNotes()).isEmpty();
+        assertThat(result.get("contentState")).isEqualTo("HIDDEN");
+        assertThat(result.get("practices")).isEqualTo(List.of());
+        assertThat(result.get("linkedIssueNotes")).isEqualTo(List.of());
     }
 
     /** A closed board review as the summaries build it: no practices and no outcome counts unless it is shown. */
@@ -119,6 +121,7 @@ class ReviewToolsContentStateTest {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
+                null,
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),
@@ -138,7 +141,7 @@ class ReviewToolsContentStateTest {
                 s.audience(),
                 s.coverage(),
                 s.change(),
-                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),
+                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
                 List.of());
     }
 }

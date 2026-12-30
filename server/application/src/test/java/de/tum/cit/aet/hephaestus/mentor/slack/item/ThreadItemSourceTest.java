@@ -375,6 +375,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static SlackThreadMessageRow turn(String text, String author, @Nullable Long accountId) {
         return new SlackThreadMessageRow(
+                1L,
                 Set.of("Second", "Bot reply").contains(text) ? "1700000001.000000" : "1700000000.000000",
                 "T1",
                 author,
@@ -499,6 +500,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
     }
 }

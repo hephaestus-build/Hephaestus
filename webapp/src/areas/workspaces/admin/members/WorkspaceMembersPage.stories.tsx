@@ -145,3 +145,21 @@ export const MobileReflow = meta.story({
 		await expectTablesScrollInPlace();
 	},
 });
+
+const invitation = { status: "ready", pending: false, replace: fn(), revoke: fn() } as const;
+export const NoInvitation = meta.story({ args: { invitation } });
+export const InvitationLoading = meta.story({ args: { invitation: { status: "loading" } } });
+export const InvitationError = meta.story({
+	args: { invitation: { status: "error", retry: fn() } },
+});
+export const InvitationPending = meta.story({
+	args: { invitation: { ...invitation, pending: true } },
+});
+const copy = fn();
+export const InvitationReady = meta.story({
+	args: { invitation: { ...invitation, copy } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Copy link" }));
+		await expect(copy).toHaveBeenCalledOnce();
+	},
+});

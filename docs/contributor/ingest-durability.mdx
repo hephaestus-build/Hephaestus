@@ -10,23 +10,27 @@ For an admitted delivery, it writes to `provider_event` and answers `202` after 
 For a queued delivery, `handler_key` identifies the provider and the event type that the subject parser resolved.
 
 A module can implement `EventAdmission` for one tool to decide about an event before the receiver answers.
-The module reads the content from the `Event`. The `Receipt` identifies the connection and the row.
-Its `earlierAuthor` looks for a handled message of the same workspace, tool, producer and resource.
+The module reads the content, workspace and time of receipt from the `Event`.
 The inbox first stores the row without its content, and then asks in the same transaction. The answer says what stays:
 
 | Answer | What the inbox does |
 | --- | --- |
 | `StoreNothing` | It deletes the row, so nothing says that the provider sent the event. |
-| `Handled` | It keeps the row as done, with or without the content. The queue never sees it. |
-| `Later` | It queues the row for the handler, with the content or with a reduced form of it. |
+| `Consumed` | It keeps the empty row as done. The queue never sees it. |
+| `Later` | It queues the row for the handler, with the original content or with the supplied JSON text. |
 
-An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel, and for questions to Hephaestus.
+An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel and the choice of their author, and for button presses.
+A channel message is a message in a public or private Slack channel. The receiver stores no message of a group direct message, because no handler reads it.
+For a new channel message or an edit, `SlackMessageAdmission` checks the choice of the author first, and then the channel.
+It holds the choice until the event is stored. If it cannot read the choice, it stores nothing, and Slack sends the message again.
+It stores nothing if a channel message or its edit names no author and no app.
+For a channel message or its edit, it keeps only the fields that `SlackChannelMessageHandler` reads and the kind of the channel. For a deletion, it keeps only which message it was.
 An admission with an `onlyEvent` takes precedence over the general admission of the tool. That event needs no handler of the queue.
 When a person presses a button in Slack, the withdrawal commits with the row before Slack gets the answer.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
 The receiver stores the exact URL of the connection in `source_server_url`. Older events can have no URL.
-Person erasure compares this URL with the source of the identity. For Slack, it also checks the verified `author` of a message.
-The `producer` identifies the copies that the mentor keeps. The `trace_context` column carries the trace across the queue.
+Person erasure compares this URL with the source of the identity.
+The `trace_context` column carries the trace across the queue.
 
 The `provider` column names the tool. The subject gives the event kind. The time of receipt stays in `received_at`.
 For GitLab, `sender` names the connection and the webhook that the receiver verified. For Outline, it names the route of the subscription.
@@ -231,6 +235,7 @@ The other is the review of a Slack thread. No event starts it: `SlackThreadEvent
 
 A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endAbout`.
 Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
+An opt-out from the use of channel messages does the same for the channel messages and edits of that person, through `SlackChannelEvents.endWaiting`. Their direct messages stay.
 The deletion first waits for an open step that stores the message. It then finds the message and erases it.
 A GitHub deletion does the same through `GitHubWaitingEvents`. The resources include the repositories and each issue and comment that the event contains in full. A pinned comment of an issue is one of them. The `issues.opened` event of a transferred issue does not name the old issue, because the new one has the same words.
 So the deletion of an issue also ends the waiting events of its comments. The deletion of a repository ends all its events, but no other deletion.
@@ -256,9 +261,9 @@ A handler that needs content later stores it in its own table before the event e
 After the handler succeeds and the event ends, the inbox publishes `Event.Processed` once for a workspace event.
 It sends no notice for a skipped event or an installation event.
 A failure of the reader leaves the event complete.
-`complete` does not run for a row that an admission stores as handled. `Answer.Handled` decides if such a row keeps the content.
+`Answer.Consumed` keeps the handled row with its empty payload without calling `complete`.
 A person erasure finds a handled direct message of Slack, or an edit that names its author, by the person's ID in its subject.
-It does not find a handled event whose subject and author do not name the person, such as a channel message or the deletion of a direct message. Such a row holds no content.
+It does not find a handled event whose subject does not name the person, such as a channel message or the deletion of a direct message. Such a row holds no content.
 
 ### Failed events
 
@@ -386,7 +391,7 @@ Do not carry an inbox step into a later job by thread-local context.
 | `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionResultErasure.onAccessEnded` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
 | `ActivityEventListener` | Its `BEFORE_COMMIT` methods write the act in the publisher's transaction and inbox step. A failed write rolls both back. The inbox or the sync then handles it as a change that was not stored. A missing workspace, a repository that the workspace does not follow and an erased person get no act and no failure. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
-| `ConnectionUpkeep.onActivated`, `SlackDataSyncScheduler` and `WorkspaceActivationService.onResumed` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
+| `ConnectionUpkeep.onActivated` and `SlackDataSyncScheduler` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
 | `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |
 | `ActivityScmMirrorErasureListener` and `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated scoped deletes or evidence removal retain the erased state. |
 
@@ -408,9 +413,10 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | `ReviewJobCompletionService.cancel` | Cancels only queued or running jobs, under the job lifecycle's state guard. |
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
-| `SlackThreadEventScheduler.onReviewCompleted` | A version check advances the reviewed watermark to the same thread timestamp. |
+| `ReviewedItemListener.onReviewCompleted` | Slack advances the thread watermark only if the current version still matches the reviewed version. |
 | `ActivationChecks.on` | Asks the tool of the connection to read its provider again. GitHub reads the current state of the installation, and the other tools read nothing. A repeat applies the same state again, and an ended connection is skipped. |
 | `ConnectionUpkeep.onCredentialsReplaced` | Asks the provider only while a webhook check is due, so a repeat after a complete check does nothing. It logs a failure of the check and completes: the check every 5 minutes asks again. If the old credential stopped the syncs, it then requests a read that starts after the check. A repeat requests a later read. |
+| `WorkspaceActivationService.onResumed` | Checks that the workspace is still active and in scope. A stored job of the requested type can continue. If a different job occupies the connection, the registry retries the request for up to ten attempts in all. |
 | `ConnectionSync.on` | Starts the first sync or reads the changes that a gap in access or webhook deliveries hid. It checks the lifecycle generation under the connection lock. It skips the read if one of the same type started since the change and ended successfully. While another sync runs, the event waits for its next delivery. For a tool whose jobs continue after a restart, it ends as soon as the job is stored. |
 | `SharedTokenChecks.on` | Compares the tokens that are stored now, so a repeat writes nothing new. It logs a failure and completes: `ConnectionUpkeep.checkAll` and each rotation compare again. |
 | `ConnectionProviderResourceCleanup.on` | The connection lock, the ended state and the pending removal on the row fence the work. Provider resource cleanup calls retain their external-effect limitation. |

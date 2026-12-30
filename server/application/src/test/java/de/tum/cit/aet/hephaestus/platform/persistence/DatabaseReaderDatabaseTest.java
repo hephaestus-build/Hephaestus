@@ -89,18 +89,6 @@ class DatabaseReaderDatabaseTest {
                         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '{}',
                         '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
                     """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
-            statement.execute("""
-                    INSERT INTO public.composition_record (id, workspace_id, review_id, public_review_at)
-                    SELECT gen_random_uuid(), workspace_id, review_id, '2026-01-01 10:00+00'
-                    FROM public.review_job WHERE id = '%s'
-                    """.formatted(JOB_ID));
-            statement.execute("""
-                    INSERT INTO public.composition_record (id, workspace_id, review_id, job_id,
-                        practice_page_prepared_at, conversation_prepared_at, public_review_digest)
-                    SELECT gen_random_uuid(), workspace_id, review_id, id,
-                        '2026-01-01 10:01+00', '2026-01-01 10:02+00', repeat('a', 64)
-                    FROM public.review_job WHERE id = '%s'
-                    """.formatted(JOB_ID));
             // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
             // workspace conversation and a mentor attempt, which never pass.
             statement.execute("""
@@ -129,18 +117,6 @@ class DatabaseReaderDatabaseTest {
                             CONVERSATION_TURN_ID,
                             ITEM_ID,
                             MENTOR_ATTEMPT_ID));
-            // A composition basis whose paths and bytes name learner content: only class sizes may pass.
-            statement.execute("""
-                    INSERT INTO public.review_composition_basis (job_id, workspace_id, admission_attempt,
-                        basis_digest, basis_version, copy_id, expires_at, copies, tools, payload)
-                    VALUES ('%s', %d, 0, 'reader-probe', 1, gen_random_uuid(), now() + interval '1 day', '[]', '[]',
-                        '{"meta": "LEARNER meta",
-                          "files": {"INDEX.json": "QUJD", "INDEX.md": "QUJDRA==",
-                                    "context/LEARNER-name.json": "TEVBUk5FUg==",
-                                    "context/staged/LEARNER-cited.txt": "Y2l0ZWQ=",
-                                    "inputs/practices/small-commits.md": "eA==", "inputs/history/a.json": "eQ==",
-                                    "repos/reviewed/HEAD": "eg==", "LEARNER-other": "eg=="}}')
-                    """.formatted(JOB_ID, ITEM_ID));
             statement.execute(
                     "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + ITEM_ID + ", 42)");
             statement.execute(
@@ -202,33 +178,6 @@ class DatabaseReaderDatabaseTest {
                                     + " AND recorded_at > now() - interval '7 days' GROUP BY practice_id",
                             Long.class))
                     .isNotNull();
-        }
-    }
-
-    @Test
-    void shouldReadCompositionTimesWithoutTheDigest() throws SQLException {
-        try (Connection connection = connect(asReader())) {
-            var reader = jdbc(connection);
-            assertThat(reader.queryForObject("""
-                    SELECT r.public_review_at = '2026-01-01 10:00+00'
-                       AND j.practice_page_prepared_at = '2026-01-01 10:01+00'
-                       AND j.conversation_prepared_at = '2026-01-01 10:02+00'
-                    FROM diagnosis.review_composition_times() j
-                    JOIN diagnosis.review_composition_times() r USING (workspace_id, review_id)
-                    WHERE j.job_id = ? AND r.job_id IS NULL
-                    """, Boolean.class, JOB_ID)).isTrue();
-            assertThat(reader.queryForList(
-                            "SELECT * FROM diagnosis.review_composition_times() WHERE job_id = ?", JOB_ID))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row)
-                            .containsOnlyKeys(
-                                    "workspace_id",
-                                    "review_id",
-                                    "job_id",
-                                    "public_review_at",
-                                    "practice_page_prepared_at",
-                                    "conversation_prepared_at"));
-            assertRefused(reader, "SELECT count(*) FROM public.composition_record", "42501");
         }
     }
 
@@ -298,32 +247,6 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
-    /** A composition basis: its sizes by class of file pass, and no path or byte of its content. */
-    @Test
-    void shouldReturnOnlyTheSizesOfACompositionBasis() throws SQLException {
-        try (Connection connection = connect(asReader())) {
-            var asReader = jdbc(connection);
-            var sizes = asReader.queryForMap(
-                    "SELECT *, payload_bytes > 0 AS stored FROM diagnosis.review_composition_basis_sizes()"
-                            + " WHERE job_id = ?",
-                    JOB_ID);
-            assertThat(sizes)
-                    .containsEntry("sealed", false)
-                    .containsEntry("stored", true)
-                    .containsEntry("files", 8L)
-                    .containsEntry("manifest_bytes", 4L)
-                    .containsEntry("index_bytes", 8L)
-                    .containsEntry("context_bytes", 12L)
-                    .containsEntry("cited_text_bytes", 8L)
-                    .containsEntry("practice_bytes", 4L)
-                    .containsEntry("history_bytes", 4L)
-                    .containsEntry("checkout_bytes", 4L)
-                    .containsEntry("other_bytes", 4L);
-            assertThat(sizes.toString()).doesNotContain("LEARNER");
-            assertRefused(asReader, "SELECT payload FROM public.review_composition_basis", "42501");
-        }
-    }
-
     /**
      * The model calls of review jobs and their practice scripts: the reader gets their token counts and closed failure
      * codes. The calls of conversations and mentor attempts never pass, and the table itself stays closed.
@@ -379,9 +302,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_runner_timing()",
                 "SELECT * FROM diagnosis.review_job_limits()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
-                "SELECT * FROM diagnosis.review_composition_basis_sizes()",
                 "SELECT * FROM diagnosis.review_occasions()",
-                "SELECT * FROM diagnosis.review_composition_times()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
                 "SELECT * FROM diagnosis.feedback_sending()",
                 "SELECT * FROM diagnosis.review_settings()",
@@ -410,8 +331,6 @@ class DatabaseReaderDatabaseTest {
                     .containsExactly(
                             "feedback_sending",
                             "model_connection_hosts",
-                            "review_composition_basis_sizes",
-                            "review_composition_times",
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",
@@ -446,7 +365,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.personal_goal",
                 "SELECT count(*) FROM public.account_export",
-                "SELECT count(*) FROM public.mentor_owner",
+                "SELECT count(*) FROM public.mentor_board_owner",
                 "SELECT count(*) FROM public.account",
             })
     void shouldRefuseTheReaderWhenItReadsAColumnOutsideTheAllowlist(String statement) throws SQLException {

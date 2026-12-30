@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PreDestroy;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -146,8 +145,8 @@ public class SlackInteractivityHandler implements EventAdmission {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Answer receive(Event event, Receipt receipt) {
-        var payload = mapper.readValue(event.content().getBytes(StandardCharsets.UTF_8), JsonNode.class);
+    public Answer receive(Event event) {
+        var payload = mapper.readValue(event.content(), JsonNode.class);
         long workspaceId = Objects.requireNonNull(event.workspaceId());
         String teamId = payload.path("team").path("id").asString("");
         String slackUserId = payload.path("user").path("id").asString("");
@@ -178,7 +177,7 @@ public class SlackInteractivityHandler implements EventAdmission {
                 default -> log.debug("slack.interactivity: unhandled action");
             }
         }
-        return new Answer.Handled(null, null, null, false);
+        return new Answer.Consumed();
     }
 
     private void handleChannelMessageOptOut(

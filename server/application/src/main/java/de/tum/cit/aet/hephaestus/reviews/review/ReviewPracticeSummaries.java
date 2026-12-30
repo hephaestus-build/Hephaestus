@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,8 +36,8 @@ class ReviewPracticeSummaries {
     private final ReviewItemRepository members;
 
     /** Reads each kind of fact in one query for all of the reviews, in the caller's transaction. */
-    Reads read(long workspaceId, List<UUID> reviewIds, boolean onMemberRoutes) {
-        return new Reads(workspaceId, reviewIds, onMemberRoutes);
+    Reads read(long workspaceId, List<UUID> reviewIds, boolean onMemberRoutes, Set<Long> reportVersionIds) {
+        return new Reads(workspaceId, reviewIds, onMemberRoutes, reportVersionIds);
     }
 
     /** What one page of reviews reads about its practices. */
@@ -50,7 +50,7 @@ class ReviewPracticeSummaries {
         /** The reason of each done practice whose run produced only refused candidates. */
         private final Map<UUID, Map<Long, String>> candidateRefusals;
 
-        private Reads(long ws, List<UUID> ids, boolean onMemberRoutes) {
+        private Reads(long ws, List<UUID> ids, boolean onMemberRoutes, Set<Long> reportVersionIds) {
             assignmentsByReview =
                     assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(ws, ids).stream()
                             .collect(Collectors.groupingBy(ReviewPractice::getReviewId));
@@ -64,12 +64,19 @@ class ReviewPracticeSummaries {
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
                     .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
+                    .collect(Collectors.toCollection(HashSet::new));
+            versionIds.addAll(reportVersionIds);
             versionById = practices.versions(ws, versionIds);
             candidateRefusals = members.candidateRefusals(ws, ids, null);
             members.practiceCounts(ws, ids)
                     .forEach(row -> counts.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
                             .put(row.getPracticeId(), row));
+        }
+
+        Map<String, String> reviewDigests() {
+            return versionById.values().stream()
+                    .collect(Collectors.toMap(
+                            version -> Long.toString(version.id()), PracticeVersionFacts::reviewDigest));
         }
 
         /** Every practice of the review. */
@@ -94,6 +101,7 @@ class ReviewPracticeSummaries {
                         var v = PracticeVersionFacts.pinned(versionById, a.getPracticeId(), a.getPracticeVersionId());
                         var count = stored.get(a.getPracticeId());
                         var stage = stage(review, a, count);
+                        var reason = a.shownReason(refusals.get(a.getPracticeId()));
                         return new ReviewPracticeDTO(
                                 slug,
                                 practiceName(v),
@@ -102,9 +110,8 @@ class ReviewPracticeSummaries {
                                         : a.getPracticeVersionId().toString(),
                                 v == null ? null : v.number(),
                                 stage,
-                                ReviewWithholdings.shownToStaff(
-                                        review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
-                                itemCounts(review, stage, count),
+                                reason,
+                                itemCounts(review, count),
                                 results.apply(a.getPracticeId()),
                                 a.getLevel());
                     })
@@ -120,24 +127,18 @@ class ReviewPracticeSummaries {
             Review review, ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
         if (stored == null || !review.getKind().checksOneItem() || !stored.getEnded())
             return ReviewPracticeStage.of(practice.getStatus(), false, false);
-        return ReviewPracticeStage.of(practice.getStatus(), true, stored.getPending() == 0 && stored.getReviewed() > 0);
+        return ReviewPracticeStage.of(practice.getStatus(), true, stored.getReviewed() > 0);
     }
 
     /**
-     * One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. While
-     * the practice's result is pending, a withheld pair would tell a practice without a result from one with a result.
-     */
-    static ReviewItemCountsDTO itemCounts(
-            Review review, ReviewPracticeStage stage, ReviewItemRepository.@Nullable PracticeCounts stored) {
-        if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0, 0);
-        return stage == ReviewPracticeStage.RESULT_PENDING
-                ? new ReviewItemCountsDTO(Math.toIntExact(stored.getListed()), 0, 0, 0, 0)
-                : new ReviewItemCountsDTO(
-                        Math.toIntExact(stored.getListed()),
-                        Math.toIntExact(stored.getReviewed()),
-                        Math.toIntExact(stored.getReused()),
-                        Math.toIntExact(stored.getWithheld()),
-                        review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
+     * One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. */
+    static ReviewItemCountsDTO itemCounts(Review review, ReviewItemRepository.@Nullable PracticeCounts stored) {
+        if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0);
+        return new ReviewItemCountsDTO(
+                Math.toIntExact(stored.getListed()),
+                Math.toIntExact(stored.getReviewed()),
+                Math.toIntExact(stored.getWithheld()),
+                review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
     }
 
     /** The name of the practice version that a review pinned. */

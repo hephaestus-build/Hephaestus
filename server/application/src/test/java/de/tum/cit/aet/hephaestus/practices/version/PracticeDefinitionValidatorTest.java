@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.CompletenessPolicy;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -27,12 +26,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +50,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         descriptor = mock(ItemDescriptor.class);
         var event = mock(ItemEventDefinition.class);
         lenient().when(sources.current()).thenReturn(catalog);
-        lenient().when(catalog.version()).thenReturn(new SourceContractVersion("3.3.0"));
         lenient()
                 .when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
@@ -64,7 +60,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), false));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -73,7 +69,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void shouldAcceptARetiredSeedPracticeAsNobodyAndAgainAsHephaestus() throws Exception {
         var mapper = JsonMapper.builder().build();
         var real = new PracticeDefinitionValidator(
-                new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()),
+                new ClasspathSourceCatalogRegistry(mapper),
                 new ItemDescriptorRegistry(
                         List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
         JsonNode seeded;
@@ -84,8 +80,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var kind = new ItemKind("scm.pull_request");
         for (var entry : seeded.properties()) {
             var restored = (ObjectNode) entry.getValue().deepCopy();
-            // The seeds pin the contract of release 1.0. Bringing one back is an edit, which saves the current one.
-            ((ObjectNode) restored.path("reads")).put("contract", "3.3.0");
+            ((ObjectNode) restored.path("reads")).remove("contract");
             if (entry.getKey().equals("review-thoroughness")) {
                 // It listens for an event of another kind of work, so it never ran. Bringing it back needs a valid
                 // event.
@@ -218,7 +213,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldValidateTheScanSourcesSeparatelyFromTheItemSources() {
         enableScan(true);
-        var definition = withScan(scanReads("3.3.0", ReadNeed.COMPLETE));
+        var definition = withScan(scanReads(ReadNeed.COMPLETE));
         validator.validate(new ItemKind("scm.pull_request"), definition);
         assertThat(definition.reads().sources())
                 .extracting(PracticeReadSource::source)
@@ -238,18 +233,9 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRequireTheCurrentContractForTheScanSources() {
-        enableScan(true);
-        var definition = withScan(scanReads("1.3.0", ReadNeed.COMPLETE));
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("current source contract");
-    }
-
-    @Test
     void shouldRejectCompleteScanReadsWhenTheSourceSupportsOnlyPartialCapture() {
         enableScan(false);
-        var definition = withScan(scanReads("3.3.0", ReadNeed.COMPLETE));
+        var definition = withScan(scanReads(ReadNeed.COMPLETE));
         assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("complete capture");
@@ -258,7 +244,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldRejectAnAutomatedScanWithOnlyOptionalContext() {
         enableScan(true);
-        var definition = withScan(scanReads("3.3.0", ReadNeed.OPTIONAL));
+        var definition = withScan(scanReads(ReadNeed.OPTIONAL));
         assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("required read source");
@@ -270,14 +256,12 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), false));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
         var readsCheckout = withReads(
                 DefinitionTestFixtures.definition(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
-                                new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
+                        new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
 
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), readsCheckout));
     }
@@ -286,18 +270,16 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void shouldRefuseAScriptOnEveryDefinition() {
         var kind = new ItemKind("scm.pull_request");
         var scripted = DefinitionTestFixtures.withScript(DefinitionTestFixtures.definition(), "export default {};");
-        for (ThrowingCallable save : List.<ThrowingCallable>of(
-                () -> validator.validate(kind, scripted), () -> validator.validateBundled(kind, scripted)))
-            assertThatThrownBy(save)
-                    .isInstanceOf(InvalidInputException.class)
-                    .hasMessage("Practice scripts are now workflows. Save a workflow folder with this practice."
-                            + " The guide \"Practice files\" has two examples.");
+        assertThatThrownBy(() -> validator.validate(kind, scripted))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessage("Practice scripts are now workflows. Save a workflow folder with this practice."
+                        + " The guide \"Practice files\" has two examples.");
     }
 
     private void enableScan(boolean supportsComplete) {
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), false));
+                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file"))));
         lenient().when(catalog.sourcesFor("scm.file")).thenReturn(Set.of(new SourceKind("scm.repository.tree")));
         var source = mock(SourceContract.class);
         lenient()
@@ -306,9 +288,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         lenient().when(source.completenessPolicy()).thenReturn(new CompletenessPolicy(supportsComplete, true, true));
     }
 
-    private static PracticeReads scanReads(String contract, ReadNeed need) {
-        return new PracticeReads(
-                contract, List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), need)));
+    private static PracticeReads scanReads(ReadNeed need) {
+        return new PracticeReads(List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), need)));
     }
 
     private static PracticeDefinition withReads(PracticeDefinition original, PracticeReads reads) {

@@ -117,7 +117,7 @@ class SourceContractValueTest {
                 Set.of(SourceAbsenceState.NOT_COLLECTED),
                 RetentionPolicy.AGENT_EVIDENCE_RETENTION,
                 ErasurePolicy.WORKSPACE_AND_PERSON_ERASURE,
-                Set.of("use-example"),
+                List.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW),
                 new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN));
     }
 
@@ -137,7 +137,7 @@ class SourceContractValueTest {
                 Set.of(SourceAbsenceState.NOT_COLLECTED),
                 RetentionPolicy.AGENT_EVIDENCE_RETENTION,
                 ErasurePolicy.WORKSPACE_AND_PERSON_ERASURE,
-                Set.of("use-example"),
+                List.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW),
                 new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN));
     }
 

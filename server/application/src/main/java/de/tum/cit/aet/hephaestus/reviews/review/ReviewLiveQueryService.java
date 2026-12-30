@@ -9,11 +9,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
@@ -38,8 +39,10 @@ public class ReviewLiveQueryService {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository items;
+    private final WorkReadAccess access;
     private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
+    private final ReviewReaderOutcomes feedbackOutcomes;
 
     /** The read of a review. Each has its own rule on who sees what. */
     public enum Route {
@@ -77,7 +80,7 @@ public class ReviewLiveQueryService {
     @Transactional(readOnly = true, noRollbackFor = EntityNotFoundException.class)
     public ReviewLiveDTO require(Reader reader) {
         var review = find(reader);
-        return review.flatMap(found -> admit(reader, found).map(grant -> project(found, grant)))
+        return review.flatMap(found -> admit(reader, found).map(grant -> project(found, grant, reader.accountId())))
                 .orElseThrow(() ->
                         new EntityNotFoundException("Review", reader.reviewId().toString()));
     }
@@ -94,7 +97,7 @@ public class ReviewLiveQueryService {
     }
 
     private Optional<Grant> staff(Reader reader, Review review) {
-        if (review.hiddenFromReviewHistory(reader.accountId())) return Optional.empty();
+        if (!access.permitsInHistory(review, reader.accountId())) return Optional.empty();
         if (!BoardAudience.shown(review)) return grant(Scope.STATUS);
         return grant(review.getAudience() == ReviewAudience.PERSONAL ? Scope.PRACTICES : Scope.PRACTICES_AND_COUNTS);
     }
@@ -135,12 +138,12 @@ public class ReviewLiveQueryService {
 
     public record OwnState(ReviewLiveDTO live, Set<Long> practices) {}
 
-    /** Use the same grant for progress and for observations, including those reused from an earlier review. */
+    /** Use the same grant for progress and for observations, scoped to this review. */
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
                 .flatMap(review ->
-                        own(reader, review).map(grant -> new OwnState(project(review, grant), grant.named())))
+                        own(reader, review).map(grant -> new OwnState(project(review, grant, account), grant.named())))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
     }
 
@@ -148,12 +151,21 @@ public class ReviewLiveQueryService {
         return Optional.of(new Grant(scope, Set.of()));
     }
 
-    private ReviewLiveDTO project(Review review, Grant grant) {
+    private ReviewLiveDTO project(Review review, Grant grant, long accountId) {
+        var writing = switch (grant.scope()) {
+            case STATUS -> null;
+            case OWN ->
+                review.getFeedbackWriting() == null
+                        ? null
+                        : feedbackOutcomes.forPerson(review.getWorkspaceId(), review.getId(), accountId);
+            case PRACTICES, PRACTICES_AND_COUNTS -> review.getFeedbackWriting();
+        };
         return new ReviewLiveDTO(
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
                 grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN ? null : review.getStopReason(),
-                practices(review, grant));
+                practices(review, grant),
+                writing);
     }
 
     private List<ReviewLivePracticeDTO> practices(Review review, Grant grant) {
@@ -172,7 +184,7 @@ public class ReviewLiveQueryService {
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var ids = List.of(review.getId());
-        // Staff see only RESULT_WITHHELD for a personal refusal. The person's own route stays scoped to their work.
+        // A refusal can belong to another person's part of the work, so the person's own route names none.
         Map<Long, String> refusals = grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL
                 ? Map.of()
                 : items.candidateRefusals(workspaceId, ids, null).getOrDefault(review.getId(), Map.of());
@@ -183,22 +195,31 @@ public class ReviewLiveQueryService {
                 .map(row -> {
                     var count = counts.get(row.getPracticeId());
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
+                    var stored = row.shownReason(refusals.get(row.getPracticeId()));
+                    var reason = grant.scope() == Scope.OWN ? ownReason(stored) : stored;
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
-                    // Every item of an ended practice is finished, whether a result waits for it or not.
-                    long pending =
-                            count == null || stage == ReviewPracticeStage.RESULT_PENDING ? 0 : count.getPending();
+                    long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId()))
                                     .slug(),
                             name(row, versions),
                             stage,
-                            ReviewWithholdings.shownToStaff(
-                                    review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
+                            reason,
                             counted ? Math.toIntExact(listed) : null,
                             counted ? Math.toIntExact(listed - pending) : null);
                 })
                 .toList();
+    }
+
+    /**
+     * The reason on a person's own page. It can come from another person's part of the work, so it names neither a missing
+     * consent nor what a refused candidate tried to record.
+     */
+    private static @Nullable String ownReason(@Nullable String stored) {
+        return CandidateRefusal.isWireValue(stored)
+                ? ReviewStopReason.RESULT_WITHHELD.name()
+                : ReviewWithholdings.outsideAdministration(stored);
     }
 
     /** The name in the version that the review reads, as the read beside it names the practice. */

@@ -10,8 +10,7 @@ BEGIN
                    ('wanted-and-seen:EDIT_FEEDBACK', 'PRESENT'), ('wanted-and-seen:RETRACT_FEEDBACK', 'PRESENT'),
                    ('wanted-and-seen:RESOLVE_FEEDBACK_THREAD', 'PRESENT'), ('wanted-and-seen:SLACK_POST', 'PRESENT'),
                    ('wanted-and-seen:SLACK_NOTICE', 'PRESENT'), ('wanted-and-seen:SLACK_JOIN', 'PRESENT'),
-                   ('wanted-and-seen:SLACK_CONSENT', 'PRESENT'),
-                   ('wanted-and-seen:MENTOR_EFFECT', 'PRESENT'), ('retract:wanted-and-seen:MENTOR_EFFECT', 'GONE')),
+                   ('wanted-and-seen:SLACK_CONSENT', 'PRESENT')),
         disposition (state, started, seen) AS (
             VALUES ('ADMITTED', false, 'NOTHING'), ('EXECUTING', false, 'NOTHING'), ('EXECUTING', true, 'UNKNOWN'),
                    ('DONE', false, 'WANTED'), ('DONE', true, 'WANTED'),

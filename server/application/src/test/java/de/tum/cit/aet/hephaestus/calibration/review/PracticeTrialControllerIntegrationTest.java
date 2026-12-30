@@ -216,8 +216,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheAnswerAfterTheReportExpiredAndShowTheTrialToItsRequesterOnly() {
-        long workspace = scenario.workspace().getId();
+    void shouldKeepTheAnswerAfterTheReportExpired() {
         long version = currentVersion();
         var trial = trialEnded("COMPLETE", "DONE", Instant.now().minus(Duration.ofDays(40)));
 
@@ -227,10 +226,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
                 .isTrue();
         assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
-        assertThat(history.tried(workspace, Set.of(version), requester() + 1))
-                .containsExactly(Map.entry(version, new Tried(PracticeTrialState.ANSWERED, null)));
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
-        assertThat(history.tried(other, Set.of(version), requester())).isEmpty();
+        assertThat(history.tried(other, Set.of(version))).isEmpty();
     }
 
     /** The two parts of the rule that only the database can show: which rows are trials, and which digests are equal. */
@@ -241,10 +238,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         for (var same : List.of(
                 versionWith("{guidance,whatGoodLooksLike}", "\"The description names the purpose.\""),
                 versionWith("{lineNotes}", "false"),
-                versionWith("{reviewOn,events}", "[\"scm.pull_request.merged\"]"),
-                // The earlier accepted pins of the same sources.
-                versionWith("{reads,contract}", "\"3.0.0\""),
-                versionWith("{reads,contract}", "\"3.1.0\"")))
+                versionWith("{reviewOn,events}", "[\"scm.pull_request.merged\"]")))
             assertThat(tried(same)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
     }
 
@@ -257,7 +251,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"contract\":\"3.3.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
+        var reads = "{\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
@@ -298,8 +292,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private Tried tried(long version) {
-        return Objects.requireNonNull(history.tried(scenario.workspace().getId(), Set.of(version), requester())
-                .get(version));
+        return Objects.requireNonNull(
+                history.tried(scenario.workspace().getId(), Set.of(version)).get(version));
     }
 
     private long requester() {
@@ -379,7 +373,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         admissions.withheld(pending, ReviewStopReason.NOT_RUN.name());
         var id = pending.review().getId();
 
-        assertThat(reads.find(workspace, id).orElseThrow().requestedById())
+        assertThat(reads.find(workspace, id, requester()).orElseThrow().requestedById())
                 .isEqualTo(scenario.account().getId());
         var practices = reads.practices(workspace, id);
         assertThat(practices)
@@ -392,7 +386,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .extracting(TrialReviews.TrialItem::state)
                 .containsExactly(ReviewItemState.LISTED, ReviewItemState.WITHHELD);
 
-        assertThat(reads.find(other, id)).isEmpty();
+        assertThat(reads.find(workspace, id, admin())).isEmpty();
+        assertThat(reads.find(other, id, requester())).isEmpty();
         assertThat(reads.practices(other, id)).isEmpty();
         assertThat(reads.items(other, id)).isEmpty();
     }
@@ -427,11 +422,11 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0110, update of 2026-12-23: the admin who started a trial reads its full result through an MCP client, whoever
+     * ADR 0110, update of 2026-12-23: an admin who may read a trial reads its full result through an MCP client, whoever
      * the work is about and whatever that person chose.
      */
     @Test
-    void shouldLetAnMcpClientReadTheFullResultOnlyOfTheAdminsOwnTrial() {
+    void shouldLetAnMcpClientReadTheFullResultOfATrial() {
         long admin = Objects.requireNonNull(scenario.account().getId());
         long person =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
@@ -444,21 +439,25 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
             choose(admin, choice);
             choose(person, choice);
             for (var trial : List.of(own, ofAnother, unattributed)) {
-                assertThat(trials.mayReadDetail(workspaceId, trial, admin))
+                var loaded = trials.get(workspaceId, trial, admin);
+                assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail())
                         .as(choice.name())
                         .isTrue();
-                // Neither another admin nor the person started this trial.
-                assertThat(trials.mayReadDetail(workspaceId, trial, person)).isFalse();
+                // This person did not start the trial and may not read the repository.
+                assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
+                        .isInstanceOf(EntityNotFoundException.class);
             }
         }
         // A review of another origin is no trial.
         var request = admissions.pending(scenario, Instant.now(), admin);
-        assertThat(trials.mayReadDetail(workspaceId, request.review().getId(), admin))
-                .isFalse();
+        assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
+                .isInstanceOf(EntityNotFoundException.class);
         // The report stays after its source no longer shows the work.
         jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
-        assertThat(trials.mayReadDetail(workspaceId, ofAnother, admin)).isTrue();
-        assertThat(trials.mayReadDetail(workspaceId, ofAnother, person)).isFalse();
+        var loaded = trials.get(workspaceId, ofAnother, admin);
+        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
+        assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     private UUID pendingTrial(@Nullable Long developer) {
@@ -470,7 +469,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "/trace", "/coverage", "/feedback-checks"})
-    void shouldAnswerATrialToAnotherAdminAsAnUnknownReview(String path) {
+    void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
@@ -491,7 +490,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveATrialOutOfTheLineageThatAnotherAdminReads() {
+    void shouldLeaveATrialOutOfTheLineageOfAnAdminWithoutAccessToTheRepository() {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
@@ -535,9 +534,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(listed(Map.of("kind", "TRIAL"))).contains(id);
     }
 
-    /** The MCP review tools answer another admin as the routes do: the trial is not listed and reads as unknown. */
+    /** The scenario's work has no repository that anybody is confirmed to read. */
     @Test
-    void shouldLeaveATrialOutOfTheReviewToolsForAnotherAdmin() {
+    void shouldListATrialForAnotherAdminButOpenItOnlyWithAccessToTheRepository() {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
@@ -554,10 +553,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(call("get_review", theTrial).get("id").asString()).isEqualTo(trial.toString());
 
         asTheToolsCaller(admin());
-        assertThat(listed(ofTheItem))
-                .isEqualTo(started.stream()
-                        .filter(id -> !id.equals(trial.toString()))
-                        .toList());
+        assertThat(listed(ofTheItem)).isEqualTo(started);
         var unknown = catchThrowable(
                 () -> call("get_review", Map.of("reviewId", UUID.randomUUID().toString())));
         assertThat(unknown).isInstanceOf(EntityNotFoundException.class);
@@ -567,21 +563,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveATrialOutOfTheItemTraceThatAnotherAdminReads() {
-        String path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/items/"
-                + scenario.item().getId() + "/trace";
-        String otherAdmin = "mock-jwt-member-" + admin();
-        var withoutTrial = getJson(path, otherAdmin);
-
+    void shouldListATrialInTheItemTraceThatAnotherAdminReads() {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
                 .review()
                 .getId();
 
-        assertThat(getJson(path, otherAdmin)).isEqualTo(withoutTrial);
-        var requester = getJson(path, ReviewIntegrationData.memberToken(scenario));
-        assertThat(requester
-                        .get("reviews")
+        var trace = getJson(
+                "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/items/"
+                        + scenario.item().getId() + "/trace",
+                "mock-jwt-member-" + admin());
+
+        assertThat(trace.get("reviews")
                         .valueStream()
                         .map(review -> review.get("id").asString()))
                 .contains(trial.toString());

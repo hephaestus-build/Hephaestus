@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAut
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.mockito.Answers;

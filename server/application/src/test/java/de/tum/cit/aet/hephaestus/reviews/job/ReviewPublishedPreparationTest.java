@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -100,7 +101,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private final AttemptTokenIssuer issuer = mock(AttemptTokenIssuer.class);
     private final AttemptInputs inputs = mock(AttemptInputs.class);
     private final AtomicInteger captures = new AtomicInteger();
-    private final AtomicInteger ended = new AtomicInteger(2);
     private final Map<String, byte[]> frozen = new LinkedHashMap<>();
     private final List<Instant> tokenDeadlines = new ArrayList<>();
     private final AtomicReference<PracticeSandboxSpec> program = new AtomicReference<>(program("original"));
@@ -164,7 +164,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                     tokenDeadlines.add(invocation.getArgument(4));
                     return "attempt-token";
                 });
-        when(admission.endedPractices(job)).thenAnswer(_ -> ended.get());
         when(handler.prepareInputs(job)).thenAnswer(_ -> capture());
         doAnswer(invocation -> {
                     Map<String, Path> paths = invocation.getArgument(3);
@@ -225,8 +224,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private PreparedJobInputs capture() {
         captures.incrementAndGet();
         var snapshot = snapshots.readTreeSnapshot(KEY, head, head);
-        var evidence = new JobFolderIndexBuilder(
-                        new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC())
+        var evidence = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC())
                 .build(
                         new ItemKind("scm.pull_request"),
                         Map.of(new SourceKind("scm.repository.tree"), CaptureContribution.empty()));
@@ -258,12 +256,12 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 adapter,
                 issuer,
                 SandboxTestLimits.REVIEW,
-                transactions,
-                mapper,
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
-                RunModelPortFixtures.frozenModels(mapper));
+                RunModelPortFixtures.frozenModels(mapper),
+                mock(ReviewInputFiles.class));
     }
 
     private ReviewAttemptPreparation.PreparedSandbox prepare(JobEvidenceFiles files) {
@@ -274,7 +272,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         fence,
                         RunModelPortFixtures.frozenModels(mapper)
                                 .read(snapshot().toJson(mapper)),
-                        new AtomicReference<>(PreparationFailure.Stage.INPUTS));
+                        new AtomicReference<>(PreparationFailure.Stage.INPUTS),
+                        ignored -> false);
     }
 
     @Test
@@ -294,12 +293,10 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
         when(handler.endedEveryPractice(job)).thenReturn(true);
-        when(admission.sealUnmeasured(any(), any())).thenReturn(true);
 
         var prepared = prepare(first);
 
         assertThat(prepared.spec()).isNull();
-        assertThat(prepared.sealedStaged()).isTrue();
         assertThat(captures).hasValue(0);
         assertThat(tokenDeadlines).isEmpty();
     }
@@ -318,13 +315,12 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRestoreARealCheckoutAndKeepTheOriginalDeadlineAndProgressBaseline() throws Exception {
+    void shouldRestoreARealCheckoutAndKeepTheOriginalDeadline() throws Exception {
         var initial = prepare(first);
         var original = initial.stagedInputs();
         try (original) {
             JsonNode published = Objects.requireNonNull(job.getCapture()).deepCopy();
             Instant started = Objects.requireNonNull(job.getExecutionStartedAt());
-            ended.set(3);
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
                 assertThat(Files.readString(
@@ -332,7 +328,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         .isEqualTo("Original repository\n");
                 SandboxSpec spec = Objects.requireNonNull(next.spec());
                 assertThat(ProvenanceDigest.inputsDigestHex(
-                                spec.inputFiles(), restored.filesOnDisk(), restored.directories(), job.getId()))
+                                spec.inputFiles(), restored.filesOnDisk(), spec.inputDirectories(), job.getId()))
                         .as("physical Git metadata differs while the portable snapshot is unchanged")
                         .isNotEqualTo(published.path("inputsDigest").asString());
                 assertThat(job.getCapture()).isEqualTo(published);
@@ -341,7 +337,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         .isEqualTo(
                                 started.plusSeconds(snapshot().timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS));
                 assertThat(tokenDeadlines).containsExactly(spec.workDeadline(), spec.workDeadline());
-                assertThat(ReviewAttemptPreparation.endedBefore(job)).isEqualTo(2);
                 assertThat(captures).hasValue(1);
             }
         }
@@ -383,13 +378,11 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var original = initial.stagedInputs();
         try (original) {
             var published = Objects.requireNonNull(job.getCapture()).deepCopy();
-            ended.set(3);
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
-                preparation(files("second"))
-                        .persistPreparedEvidence(job.getId(), fence, job.getWorkspaceId(), job.getAttempt(), restored);
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class))
+                        .recordUnmeasured(job, fence, restored);
                 assertThat(job.getCapture()).isEqualTo(published);
-                assertThat(ReviewAttemptPreparation.endedBefore(job)).isEqualTo(2);
             }
         }
     }

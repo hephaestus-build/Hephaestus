@@ -6,6 +6,8 @@
 
 **Supersedes:** ADR [0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md), [0125](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md) and [0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)
 
+**Amends:** [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (its limits of 2026-12-07 on counts and on `explain_review` end)
+
 ## Context
 
 The old rule was that no staff route can tell anything about one person.
@@ -25,7 +27,7 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
    This covers each review, result, step, feedback text, reason, failure, time, token count and cost.
    It also covers who turned AI off, who disagreed and why, and who uses the Mentor and at what cost.
 2. **One thing is private: a person's conversation with the Mentor, and what they write for themselves there.**
-   Examples are goals, plans and private notes. Notes on feedback from before this decision ships also stay closed.
+   Examples are goals, plans and private notes. An answer to feedback from before this decision ships also stays closed, with its rating and note. An edit does not open it. An answer that starts later is open.
 3. **Hephaestus is never a performance instrument.** It has no score, ranking or comparison of people.
    An admin can filter a list by person. A person's own practice standing stays with that person.
 4. **Access follows the workspace and the work.** Workspaces are separate. A repository has the readers that it has on the provider. Hephaestus reads a Slack channel only after consent.
@@ -34,9 +36,10 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
 A minimum count applies only where numbers leave a workspace: 5 people on the public usage page, and 20 in a research dataset.
 The product does not explain what it hides.
 
-**The code on 2026-12-28 still follows the old rule in many places.** The pages for users and admins describe that code.
-For a board review, admins see only the status, the cost, the coverage and the day.
-[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and the branch `feat/admins-see-plain-facts` changes the other admin pages. A later pull request removes the rest. Each one changes the pages that describe its part.
+**The code on 2026-12-28 still follows the old rule in some places.** The pages for users and admins describe that code.
+For a board review, admins see only who asked for it, the status, the cost, the coverage and the day. They do not see the board, its title or its results.
+
+[#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) changes the other admin pages. Each one changes the pages that describe its part.
 
 ## Consequences
 
@@ -48,10 +51,10 @@ For a board review, admins see only the status, the cost, the coverage and the d
 
 ## Confirmation
 
-`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal. It still guards more than rule 2.
+`StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal.
 `DataIsolationArchitectureTest` guards the separate workspaces of rule 4.
 
-Rule 3 gets one short test with the branch `feat/admins-see-plain-facts`: it fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.
+Rule 3 gets one short test with the pull request that opens personal reviews to admins. It fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.
 
 Not enforced: rule 1. Review catches a hidden fact.
 

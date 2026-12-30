@@ -10,12 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -30,13 +26,10 @@ class PublicActivityServiceTest extends BaseUnitTest {
     private static final ActivityWorkFilterParams PAGE = new ActivityWorkFilterParams(null, null, null);
 
     @Mock
-    WorkspaceRepository repositories;
+    WorkspaceQueries workspaces;
 
     @Mock
-    WorkspaceQueryService metadata;
-
-    @Mock
-    PublicActivityPolicy policy;
+    PublicActivity publicActivity;
 
     @Mock
     ActivityPeopleService people;
@@ -45,26 +38,17 @@ class PublicActivityServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void configureAnOptedInWorkspaceWithConflictingProviders() {
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        workspace.setWorkspaceSlug("public");
-        workspace.setDisplayName("Public");
-        workspace.setPublicActivityContributorsWithoutAccount(true);
-        when(repositories.findPublicActivityWorkspace("public")).thenReturn(Optional.of(workspace));
-        lenient().when(repositories.findById(7L)).thenReturn(Optional.of(workspace));
+        when(publicActivity.published("public"))
+                .thenReturn(Optional.of(new PublicActivity.Published(7L, "Public", true, false)));
         lenient()
-                .when(metadata.scmProviderType(workspace))
+                .when(workspaces.scmProviderType(7L))
                 .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
-        when(policy.allowed()).thenReturn(true);
-        service = new PublicActivityService(
-                new WorkspaceQueriesAdapter(repositories, mock(ReviewScopeRepositoryRepository.class), metadata),
-                policy,
-                people);
+        service = new PublicActivityService(workspaces, publicActivity, people);
     }
 
     @Test
     void shouldKeepTheUniformNotFoundResponseWhenPublicationIsOffAndProvidersConflict() {
-        when(policy.allowed()).thenReturn(false);
+        when(publicActivity.published("public")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.page("public", RANGE, Set.of()))
                 .isInstanceOfSatisfying(ResponseStatusException.class, unavailable -> {
                     assertThat(unavailable.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

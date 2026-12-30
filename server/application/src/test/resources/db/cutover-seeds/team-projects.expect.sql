@@ -26,9 +26,9 @@ BEGIN
         IS DISTINCT FROM ARRAY['16/PERSONAL/BOARD_REVIEWS_OFF/MENTOR'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the reviews of the members and only those';
     END IF;
-    IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome, feedback_producer_reason) ORDER BY id)
+    IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome) ORDER BY id)
         FROM review_job WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE'] THEN
+        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the jobs of the members, or their codes have the earlier names';
     END IF;
     IF (SELECT array_agg(right(id::text, 2) ORDER BY id) FROM result WHERE workspace_id = 979800)
@@ -56,12 +56,12 @@ BEGIN
         RAISE EXCEPTION 'The upgrade left the evidence of a removed review';
     END IF;
     IF EXISTS (SELECT FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id IN (979801, 979803)
-        AND concat_ws('/', p.kind, v.definition #>> '{reads,contract}', v.definition #> '{reads,sources}')
-            <> 'design.board/3.3.0/[{"need": "REQUIRED", "source": "design.work.elements"}]') THEN
+        AND concat_ws('/', p.kind, v.definition #> '{reads,sources}')
+            <> 'design.board/[{"need": "REQUIRED", "source": "design.work.elements"}]') THEN
         RAISE EXCEPTION 'A practice for a board does not read the board under the contract of this release';
     END IF;
-    IF (SELECT v.definition #>> '{reads,contract}' FROM practice_version v WHERE v.id = 979802) <> '3.1.0' THEN
-        RAISE EXCEPTION 'The practice for a pull request got another contract';
+    IF EXISTS (SELECT FROM practice_version v WHERE v.workspace_id = 979800 AND v.definition #> '{reads,contract}' IS NOT NULL) THEN
+        RAISE EXCEPTION 'A stored practice still names a source contract';
     END IF;
     IF NOT (SELECT board_reviews_enabled FROM workspace WHERE id = 979800) THEN
         RAISE EXCEPTION 'The workspace lost its choice about boards';

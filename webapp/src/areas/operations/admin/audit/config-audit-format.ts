@@ -33,7 +33,7 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	PROJECT_SELECTION: "Followed GitLab projects",
 	STOPPED_PROJECT_WORK: "Work of a stopped GitLab project",
 	WORKSPACE_STATUS: "Workspace status",
-	WORKSPACE_TOKEN: "Access token",
+	WORKSPACE_TOKEN: "Access token or invitation link",
 	WORKSPACE_VISIBILITY: "Visibility",
 	PRACTICE_USAGE: "Practice review participation",
 	PRACTICE_DEFINITION: "Practice",
@@ -157,8 +157,11 @@ export function fieldChanges(entry: ConfigAuditEntryView): FieldChange[] {
 }
 
 export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint?: string } {
-	const type = entityTypeLabel(entry.entityType);
 	const snapshot = parseSnapshot(entry.newValue) ?? parseSnapshot(entry.oldValue);
+	if (entry.entityType === "WORKSPACE_TOKEN") {
+		return { label: typeof snapshot?.expiresAt === "string" ? "Invitation link" : "Access token" };
+	}
+	const type = entityTypeLabel(entry.entityType);
 	const name =
 		snapshot && typeof snapshot.name === "string" && snapshot.name ? snapshot.name : undefined;
 	const id = entry.entityId;
@@ -173,7 +176,7 @@ export function subjectLabel(entry: ConfigAuditEntryView): { label: string; hint
 
 /**
  * The one row that the removal of Per-person results for admins wrote for each workspace that had them
- * on (ADR 0125). Its old value is the setting, and nothing replaces it.
+ * on. Its old value is the setting, and nothing replaces it.
  */
 function isPerPersonResultsRemoval(entry: ConfigAuditEntryView): boolean {
 	return (

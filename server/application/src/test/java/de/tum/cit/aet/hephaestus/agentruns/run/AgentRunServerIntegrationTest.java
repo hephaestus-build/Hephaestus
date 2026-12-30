@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -19,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -183,19 +180,14 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                 "place:" + UUID.randomUUID(),
                 deadline);
         var lease = claimServer(answer).orElseThrow();
-        UUID cancelledCall = personalCall(account, lease.fence());
-        UUID retainedCall =
-                personalCall(other, claimServer(retained).orElseThrow().fence());
+        assertThat(claimServer(retained)).isPresent();
+        UUID removedCall = personalCall(account);
+        UUID retainedCall = personalCall(other);
         transactions.executeWithoutResult(status -> runs.cancelPersonalAnswers(account));
         assertThat(column(answer.id(), "stop_reason")).isEqualTo("CANCELLED");
         assertThat(column(retained.id(), "state")).isEqualTo("LEASED");
         String state = "SELECT call_state FROM llm_usage_event WHERE id = ?";
-        assertThat(jdbc.queryForObject(state, String.class, cancelledCall)).isEqualTo("SETTLED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT cost_bound_usd FROM llm_usage_event WHERE id = ? AND pricing_state = 'UNPRICED' AND measurement_verification = 'UNVERIFIABLE'",
-                        BigDecimal.class,
-                        cancelledCall))
-                .isEqualByComparingTo("1");
+        assertThat(jdbc.queryForObject(state, String.class, removedCall)).isEqualTo("OPEN");
         assertThat(jdbc.queryForObject(state, String.class, retainedCall)).isEqualTo("OPEN");
         var renewed = transactions.execute(status -> runs.renew(lease.fence()));
         assertThat(renewed).isEmpty();
@@ -454,33 +446,26 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetireOrForgetAServerRunOnlyUnderItsOwnerLock() {
+    void shouldForgetAServerRunOnlyUnderItsOwnerLock() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
-        AgentRunRef retired =
-                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:retired", deadline);
         AgentRunRef forgotten =
                 enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:forgotten", deadline);
         AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
                 status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:forgotten", null)));
-        transactions.executeWithoutResult(status -> runs.cancel(retired));
 
         handler.locked = false;
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> runs.retire(retired)))
-                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.executeWithoutResult(
                         status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id()))))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(column(retired.id(), "state")).isEqualTo("ENDED");
         assertThat(column(forgotten.id(), "state")).isEqualTo("QUEUED");
         assertThat(column(sandbox.id(), "state"))
                 .as("the erasure rolled back whole")
                 .isEqualTo("QUEUED");
 
         handler.locked = true;
-        transactions.executeWithoutResult(status -> runs.retire(retired));
         Integer deleted = transactions.execute(status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id())));
         assertThat(deleted).isEqualTo(2);
-        for (AgentRunRef run : List.of(retired, forgotten, sandbox))
+        for (AgentRunRef run : List.of(forgotten, sandbox))
             assertThat(column(run.id(), "state")).isNull();
     }
 
@@ -598,16 +583,15 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> runs.claimServer(run)));
     }
 
-    private UUID personalCall(long account, AgentRunFence fence) {
-        UUID attempt = ServerAnswerFixture.mentorAttempt(
-                PostgreSQLTestContainer.ownerJdbc(), account, workspace, null, fence.runId());
+    private UUID personalCall(long account) {
+        UUID attempt = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
-                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, ?, ?, ?, 'CHAT', 'INSTANCE', ?,
+                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
                     'OPEN', 1, now() + interval '1 minute', now(), now())
-                """, call, attempt, fence.epoch(), fence.runId(), fence.epoch(), account);
+                """, call, attempt, account);
         return call;
     }
 

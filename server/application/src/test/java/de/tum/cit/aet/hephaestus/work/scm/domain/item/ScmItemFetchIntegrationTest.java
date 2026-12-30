@@ -108,6 +108,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
@@ -362,9 +363,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 List.of(diffVersions),
                 Clock.systemUTC());
         var service = new ScmItemService(
+                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
-                repositories,
                 workLookup,
                 issueVersions,
                 tree,
@@ -442,7 +443,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         : Mono.error(new IllegalStateException("Provider unavailable")));
         var selected = ScmDiscussionSource.PULL_REQUEST;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, null, selected, event);
+                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.4.0", 3, null, selected, event);
         var pinned = sources.pinOccasion(item, version, event);
 
         var captured = sources.capture(pinned, request);
@@ -475,7 +476,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = pullRequestItem(fixture());
         when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
         try (var read = new LogCapture(GitLabDiscussionSyncService.class);
                 var outcome = new LogCapture(ScmWorkLookup.class)) {
             sources.capture(sources.pin(item, null), request);
@@ -500,7 +501,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(clients.forScope(eq(item.workspaceId()), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(limited)));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
         try (var logs = new LogCapture(ScmWorkLookup.class)) {
             var captured = sources.capture(sources.pin(item, null), request);
 
@@ -578,7 +579,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         long id = Objects.requireNonNull(item.sourceId());
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
         var pinned = sources.pin(item, null);
         var captured = sources.capture(pinned, request);
 
@@ -686,7 +687,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         Map.of("project", Map.of("issue", Map.of("id", parent, "notes", page))), List.of())));
         var selected = Set.of(IssueContentSource.COMMENTS);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.3.0", 3, null, selected, event);
+                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.4.0", 3, null, selected, event);
 
         var captured = sources.capture(sources.pinOccasion(item, version, event), request);
 
@@ -945,7 +946,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 actors,
                 null,
                 mergeRequests,
-                new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 mock(),
                 pulls,
                 issues,
@@ -991,7 +992,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var kind = mergeRequest ? GeneralReviewCommentContentSource.KIND : IssueContentSource.COMMENTS;
         var captured = sources.capture(
                 sources.pin(item, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.3.0", 3));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.4.0", 3));
         assertThat(captured.captureLimitations()).containsEntry(kind, List.of(reason));
         assertThat(captured.completeness()).containsEntry(kind, SourceCompleteness.PARTIAL);
         assertThat(transactionAtProvider).containsExactly(false);
@@ -1010,7 +1011,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         var repository = sources.pin(root, null);
         var pinnedFile = sources.pin(file, null);
-        sources.capture(repository, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.3.0", 3));
+        sources.capture(repository, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.4.0", 3));
 
         assertThat(repository.version().value()).isEqualTo(COMMIT);
         assertThat(pinnedFile.version().baseVersion()).isEqualTo(COMMIT);
@@ -1024,6 +1025,25 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> sources.pin(root, null)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(transactionAtProvider).isEmpty();
+    }
+
+    @Test
+    void shouldPinACommitOfTheMirrorWithoutAFetchWhenTheCallerHoldsATransaction() {
+        var root = repositoryItem(fixture());
+        var version = new ItemVersion(COMMIT, null);
+        when(git.isRepositoryCloned(any())).thenReturn(true);
+        when(git.commitExists(any(), eq(COMMIT))).thenReturn(true);
+
+        var pinned = new TransactionTemplate(transactions).execute(status -> sources.pin(root, version));
+
+        assertThat(pinned).isNotNull();
+        assertThat(pinned.version()).isEqualTo(version);
+        assertThat(sources.pin(root, version).version()).isEqualTo(version);
+        assertThat(transactionAtProvider).isEmpty();
+
+        when(git.commitExists(any(), eq(COMMIT))).thenReturn(false);
+        sources.pin(root, version);
+        assertThat(transactionAtProvider).isNotEmpty().containsOnly(false);
     }
 
     @Test
@@ -1044,7 +1064,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                     throw unavailable;
                 });
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.4.0", 3);
         assertThatThrownBy(() -> sources.capture(pinned, request)).isSameAs(unavailable);
         assertThat(transactionAtProvider).containsExactly(false, false, false);
     }
@@ -1063,7 +1083,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(
                 pinned,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.3.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.4.0", 3));
 
         assertThat(captured.stateOverrides().get(LinkedWorkItemContentSource.KIND))
                 .isEqualTo(new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
@@ -1079,7 +1099,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var path = other.repository().getNameWithOwner();
         jdbc.update("UPDATE issue SET body=? WHERE id=?", "Closes " + path + "#12", pullRef.sourceId());
         var kind = LinkedWorkItemContentSource.KIND;
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.3.0", 3);
+        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.4.0", 3);
         var capture = sources.capture(sources.pin(pullRef, null), request);
         assertThat(capture.stateFor(kind, Instant.EPOCH))
                 .isInstanceOfSatisfying(
@@ -1125,7 +1145,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(transactionAtProvider).containsExactly(false, false);
         var captured = sources.capture(
                 sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.3.0", 3));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.4.0", 3));
         assertThat(afterSync)
                 .containsEntry(
                         LinkedWorkItemContentSource.KIND,
@@ -1164,7 +1184,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var kinds = Set.of(LinkedWorkItemContentSource.KIND);
         var captured = sources.capture(
                 sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.3.0", 3));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.4.0", 3));
         var recorded = new HashMap<SourceKind, String>();
         var fingerprint = SourceFingerprint.of(mapper, LinkedWorkItemContentSource.KIND, captured);
         if (fingerprint != null) recorded.put(LinkedWorkItemContentSource.KIND, fingerprint);
@@ -1191,7 +1211,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var source = pipeline(git, snapshots).sources();
         var pinned = source.pin(pull, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.4.0", 3);
         var layout = new FabricLayout(root.toString());
         try (var copy = EvidenceSpoolFixtures.directory(layout.spool(), pull.workspaceId())) {
             Path staging = copy.path();
@@ -1254,7 +1274,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var pullRef = pullRequestItem(fixture());
         var pinned = sources.pin(pullRef, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.4.0", 3);
 
         assertThatThrownBy(
                         () -> new TransactionTemplate(transactions).execute(status -> sources.capture(pinned, request)))

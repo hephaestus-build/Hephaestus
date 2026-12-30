@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -24,7 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostPairing;
 import java.util.ArrayDeque;
@@ -63,8 +62,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(MentorAttempt.State.QUEUED),
                         Set.of(MentorAttempt.State.ENDED)),
                 new Contract<>(
-                        MentorSource.State.class, Set.of(MentorSource.State.LIVE), Set.of(MentorSource.State.DELETED)),
-                new Contract<>(
                         MentorCheckIn.State.class,
                         EnumSet.allOf(MentorCheckIn.State.class),
                         EnumSet.allOf(MentorCheckIn.State.class)),
@@ -81,11 +78,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ReviewItemState.class,
                         Set.of(ReviewItemState.LISTED, ReviewItemState.WITHHELD),
-                        Set.of(
-                                ReviewItemState.JUDGED,
-                                ReviewItemState.REUSED,
-                                ReviewItemState.WITHHELD,
-                                ReviewItemState.TRIED)),
+                        Set.of(ReviewItemState.JUDGED, ReviewItemState.WITHHELD, ReviewItemState.TRIED)),
                 new Contract<>(
                         ReviewBatchStatus.class,
                         Set.of(ReviewBatchStatus.AWAITING_CONFIRMATION, ReviewBatchStatus.RUNNING),
@@ -106,10 +99,13 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(ReviewJobStatus.QUEUED),
                         Set.of(ReviewJobStatus.FAILED, ReviewJobStatus.TIMED_OUT, ReviewJobStatus.CANCELLED)),
                 new Contract<>(
+                        ReviewStepView.State.class,
+                        Set.of(ReviewStepView.State.RUNNING),
+                        Set.of(ReviewStepView.State.SUCCEEDED)),
+                new Contract<>(
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
-                new Contract<>(ReviewStepStatus.class, Set.of(ReviewStepStatus.RUNNING), Set.of()),
                 new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         PersonDataRequest.State.class,

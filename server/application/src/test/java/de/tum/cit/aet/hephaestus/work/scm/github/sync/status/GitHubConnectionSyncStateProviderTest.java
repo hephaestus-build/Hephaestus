@@ -101,7 +101,6 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private static SyncSchedulerProperties schedulerProperties(boolean backfillEnabled) {
         return new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,
@@ -215,7 +214,6 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         void nextScheduledSyncAt_invalidCron_isNull() {
             active(githubAppConnection());
             SyncSchedulerProperties broken = new SyncSchedulerProperties(
-                    true,
                     7,
                     "not a cron",
                     15,
@@ -302,6 +300,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setRecentSyncError("Issue sync: ABORTED_ERROR");
+            rtm.setRepositorySyncedAt(Instant.now());
             rtm.setHistoricalBackfillSyncError("Historical issue backfill aborted");
             Instant issuesSyncedAt = Instant.now().minusSeconds(60);
             Instant prsSyncedAt = Instant.now().minusSeconds(30);

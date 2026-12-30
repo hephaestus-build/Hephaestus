@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
@@ -50,7 +51,6 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -73,7 +73,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static final ActiveConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
 
     private final RepositorySyncScope recorded = mock(RepositorySyncScope.class);
-    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock());
+    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock(), mock());
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -93,7 +93,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources);
+        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, mock());
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(anyString(), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
@@ -111,7 +111,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 mock(Removals.class),
                 filter,
                 sources,
-                mock(WorkspaceCommands.class),
+                mock(RepositoryMonitorReplacement.class),
                 mock(ApplicationEventPublisher.class),
                 meters,
                 mock(PrivacyJournal.class),
@@ -121,12 +121,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static WorkspaceScopeFilter syncOnly(
             Set<String> organizations, List<WorkspaceRepositoryExclusion> exclusions) {
         var properties = new SyncSchedulerProperties(
-                true,
-                7,
-                "0 0 3 * * *",
-                15,
-                null,
-                new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
+                7, "0 0 3 * * *", 15, null, new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
         return new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), exclusions);
     }
 
@@ -273,7 +268,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
         var filter = syncOnly(Set.of("acme/platform"), List.of());
-        provider = new RepositorySyncTargets(scope(filter), sources);
+        provider = new RepositorySyncTargets(scope(filter), sources, mock());
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor = monitor(nested);

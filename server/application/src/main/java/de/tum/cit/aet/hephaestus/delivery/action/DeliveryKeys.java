@@ -11,8 +11,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.util.function.SingletonSupplier;
 
 /**
  * The one home of the delivery key and marker formats (ADR 0151 decision 1). A key derives from source facts only,
@@ -78,6 +81,22 @@ public final class DeliveryKeys {
     /** The marker that ends each native part of a copy on the work. */
     public static String workMarker(String lane, int gen, String key, String part) {
         return "<!-- hephaestus:v1 lane=" + lane + " gen=" + gen + " key=" + key + " part=" + part + " -->";
+    }
+
+    public static String reviewCommandKey(long workspaceId, String tool, String comment) {
+        return "review-command:" + workspaceId + ":" + tool + ":" + comment;
+    }
+
+    /** Derive the possible keys once, and only if a comment actually ends with a reply marker. */
+    public static Predicate<String> commandAnswers(long workspaceId, String tool, List<Long> commentIds) {
+        var keys = SingletonSupplier.of(() -> commentIds.stream()
+                .map(id -> fromIdempotencyKey(
+                        Kind.REPLY.tag(), workspaceId, reviewCommandKey(workspaceId, tool, id.toString())))
+                .collect(Collectors.toSet()));
+        return body -> trailingWorkMarkers(body).stream()
+                .anyMatch(marker -> marker.lane() == null
+                        && marker.part().equals("reply")
+                        && keys.obtain().contains(marker.key()));
     }
 
     /** The marker of a reply on the work, which has no lane and no generation. */

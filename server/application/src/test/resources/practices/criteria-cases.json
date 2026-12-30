@@ -3284,19 +3284,19 @@
 			"context/commits.json": "{\"commits\": [{\"sha\": \"9c5956cc0cf62c9055cdf284fdf7f461ee209769\", \"message\": \"Merge branch 'main' into feature/onboarding\\n\", \"parents\": [\"0000000000000000000000000000000000000000\", \"028bfcb59eebf98469fd5a953debbba21ffae656\"], \"files\": [{\"status\": \"M\", \"path\": \"App/OnboardingView.swift\", \"additions\": 3, \"deletions\": 3}]}]}\n",
 			"repo/App/OnboardingView.swift": "import SwiftUI\n\nstruct OnboardingView: View {\n    @State private var page = 0\n\n    var body: some View {\n        TabView(selection: $page) {\n            Text(\"Welcome\").tag(0)\n            Text(\"Track habits\").tag(1)\n        }\n        .tabViewStyle(.page)\n    }\n}\n"
 		},
-		"reason": "Only an automatic merge commit remains after exclusion, so no authored subject was written.",
+		"reason": "The only commit has two parents, so there is no subject to assess.",
 		"workType": "pull_request"
 	},
 	{
 		"id": "ev-commit-subjects-explain-each-change-19",
 		"expected": {
-			"commit-subjects-explain-each-change": "DOES_NOT_APPLY"
+			"commit-subjects-explain-each-change": "MET"
 		},
 		"files": {
 			"context/commits.json": "{\"commits\": [{\"sha\": \"aa42146d7bfd9677c6b09df3bbe7117e75c50b10\", \"message\": \"Merge pull request #14 from alex/recipe-list\\n\", \"parents\": [\"0000000000000000000000000000000000000000\", \"4b9160948bd2fc2740ba5715382a9d5594bb42ac\"], \"files\": [{\"status\": \"M\", \"path\": \"App/RecipeListView.swift\", \"additions\": 8, \"deletions\": 0}]}, {\"sha\": \"c981e7730e8e9982885e08be19abed55eda06188\", \"message\": \"Merge remote-tracking branch 'origin/main' into recipe-list\\n\", \"parents\": [\"aa42146d7bfd9677c6b09df3bbe7117e75c50b10\"], \"files\": [{\"status\": \"M\", \"path\": \"App/RecipeListView.swift\", \"additions\": 1, \"deletions\": 1}]}]}\n",
 			"repo/App/RecipeListView.swift": "import SwiftUI\n\nstruct RecipeListView: View {\n    let recipes: [Recipe]\n\n    var body: some View {\n        List(recipes) { Text($0.title) }\n    }\n}\n"
 		},
-		"reason": "Both commits are named merge shapes (\"Merge pull request ...\", \"Merge remote-tracking branch ...\"); no authored subject remains.",
+		"reason": "The first commit has two parents. The second has one parent, and its subject names the action and both branches.",
 		"workType": "pull_request"
 	},
 	{

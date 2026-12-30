@@ -12,7 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSuppor
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
@@ -275,7 +275,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
                     // The practice version stays as migration retained it; only capture-contract fields go.
-                    "UPDATE result SET evidence_version=0,item_version=NULL,coverage=NULL,"
+                    "UPDATE result SET evidence_version=0,item_version=NULL,facts=NULL,"
                             + "evidence=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
                     "{\"citations\":[{\"quote\":\"SENTINEL_EVIDENCE_QUOTE ghp_SENTINELSECRETTOKEN\","
                             + "\"url\":\"https://sentinel.example/pr/1\"}]}",
@@ -355,13 +355,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE result_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
         // A member who never agreed, in the same workspace and review.
         var outsider = data.member(workspace);
-        Result outsiderResult = data.result(
+        data.result(
                 forPractice(outsider),
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(120),
                 at.plusSeconds(120),
                 Objects.requireNonNull(current.getItemVersion()));
-        reuse(current, outsiderResult);
         // A consenting person in another workspace.
         Scenario other = data.scenario();
         decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
@@ -472,13 +471,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
         var outsider = data.member(workspace);
-        Result other = data.result(
+        data.result(
                 forPractice(outsider),
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
                 Objects.requireNonNull(own.getItemVersion()));
-        reuse(own, other);
 
         ResearchSnapshot snapshot = snapshot(workspace);
 
@@ -501,13 +499,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(first, true, at.minus(10, ChronoUnit.DAYS));
         decide(other, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        Result shared = data.result(
+        data.result(
                 forPractice(second),
                 ResultOutcome.MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
                 Objects.requireNonNull(own.getItemVersion()));
-        reuse(own, shared);
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         var file = mapper.readTree(released.bytes());
@@ -701,38 +698,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return new Scenario(course.workspace(), developer, practice, course.item());
     }
 
-    private void copyPracticeAssignment(Result own, Long practiceId, Long versionId) {
-        jdbc.update(
-                "INSERT INTO"
-                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,capture_decision,method,level)"
-                        + " SELECT review_id,workspace_id,?,?,status,items_listed,listing_complete,capture_decision,method,level"
-                        + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                practiceId,
-                versionId,
-                own.getWorkspaceId(),
-                own.getReviewId(),
-                own.getPracticeId());
-    }
-
-    private void reuse(Result own, Result prior) {
-        copyPracticeAssignment(own, prior.getPracticeId(), Objects.requireNonNull(prior.getPracticeVersionId()));
-        jdbc.update(
-                "INSERT INTO"
-                        + " review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,detail)"
-                        + " VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
-                own.getWorkspaceId(),
-                own.getReviewId(),
-                prior.getPracticeId(),
-                prior.getItemId(),
-                prior.getItemId(),
-                own.getWorkspaceId(),
-                prior.getItemId(),
-                own.getWorkspaceId(),
-                prior.getItemVersion(),
-                prior.getId(),
-                prior.getDeveloperId());
-    }
-
     @Test
     void shouldOweNoRemovalForADeveloperWhoseOnlyResultLiesOutsideTheWindow() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
@@ -742,14 +707,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         decide(a, true, at.minus(10, ChronoUnit.DAYS));
         decide(b, true, at.minus(10, ChronoUnit.DAYS));
         Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        Result earlier = data.result(
+        data.result(
                 forPractice(second),
                 ResultOutcome.MET,
                 at.minus(30, ChronoUnit.DAYS),
                 at.minus(30, ChronoUnit.DAYS),
                 Objects.requireNonNull(own.getItemVersion()));
-        // B's earlier result supports a reused assignment; its immutable facts stay on the original review.
-        reuse(own, earlier);
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         assertThat(released.keys()).containsOnlyKeys(a);
@@ -891,7 +854,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    private PersonDataRegistry personData;
+    private List<PersonDataCatalog> personDataCatalogs;
 
     @Test
     void shouldKeepAProtectedRecoveryReceiptWhenAClosedReleaseDisappearsFromAnExistingPreview() {
@@ -902,7 +865,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
-        var journalStore = personData.stores().stream()
+        var journalStore = TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(store -> store.store().equals("privacy_journal"))
                 .findFirst()
                 .orElseThrow();
@@ -1025,7 +988,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         write(() -> recorder.recordRemoved(dataset, List.of(withdrawnKey), withdrawing, Instant.now())))
                 .isInstanceOf(ResponseStatusException.class);
         var purge = new ResearchDisclosureWorkspacePurge(disclosures);
-        assertThatThrownBy(() -> purge.verifyQuiescent(workspace)).isInstanceOf(WorkspacePurgeBlockedException.class);
+        assertThat(purge.reasonToWait(workspace))
+                .contains(
+                        "This workspace has a released research dataset that is not closed. Record that the researchers"
+                                + " deleted or anonymized it, then try again.");
 
         var closedAt = Instant.now();
         write(() -> {
@@ -1042,7 +1008,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(subjects.findForDisclosure(workspace, dataset)).isEmpty();
         assertThat(disclosures.findById(dataset).orElseThrow().getClosure())
                 .isEqualTo(ResearchDisclosure.Closure.DESTROYED);
-        purge.verifyQuiescent(workspace);
+        assertThat(purge.reasonToWait(workspace)).isEmpty();
         assertThat(write(() -> recorder.detectRemovals(Instant.now()))).isEmpty();
     }
 

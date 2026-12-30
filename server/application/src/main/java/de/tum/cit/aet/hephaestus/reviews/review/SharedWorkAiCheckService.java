@@ -43,11 +43,12 @@ class SharedWorkAiCheckService implements SharedWorkAiCheck, BoardReviewUse {
         return switch (held ? members.mayServeHeld(work) : members.mayServe(work)) {
             case ServingAnswer.Go(var models) -> new Allowed(models);
             case ServingAnswer.Wait ignored -> Refused.WAIT;
-            case ServingAnswer.PrivateEnd ignored -> Refused.CONSENT_CHANGED;
             case ServingAnswer.Ended(var reason) ->
-                reason == ServingAnswer.EndReason.BOARD_REVIEWS_OFF
-                        ? Refused.BOARD_REVIEWS_OFF
-                        : Refused.AUTHORIZATION_CHANGED;
+                switch (reason) {
+                    case NO_AI, CHOOSE_FIRST -> Refused.CONSENT_CHANGED;
+                    case BOARD_REVIEWS_OFF -> Refused.BOARD_REVIEWS_OFF;
+                    default -> Refused.AUTHORIZATION_CHANGED;
+                };
         };
     }
 }

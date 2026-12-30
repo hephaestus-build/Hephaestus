@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.subissue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
@@ -9,8 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -287,12 +286,8 @@ public class GitHubSubIssueSyncService {
 
             try {
                 totalLinked += syncSubIssuesForRepository(grant, client, repoOpt.get(), scopeId);
-            } catch (ConnectionEndedException e) {
-                throw e;
-            } catch (InstallationNotFoundException e) {
-                log.warn("Installation not found for scope {}, skipping sub-issue sync", scopeId);
-                return 0;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 failedRepoCount++;
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 graphQlSyncHelper.handleFinalGraphQlFailure(
@@ -449,10 +444,8 @@ public class GitHubSubIssueSyncService {
 
                 linkedCount +=
                         sourceWrites.write(pageGrant, () -> processIssueNodes(issueConnection, repository, scopeId));
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
-                // Re-throw to abort the entire sync operation
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,

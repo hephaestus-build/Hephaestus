@@ -912,7 +912,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                         ConversationLedgerFixtures.piId(), "call-fetch", "fetch_context", "{}", false),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "That is all I saw.")),
-                        null,
                         null));
 
         get("/entries")
@@ -966,7 +965,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                 f.result("call-search", "search_conversation", false),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "Your last review found no test.")),
-                        null,
                         null));
 
         get("/entries")
@@ -1013,7 +1011,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                 f.result("read", "read", false),
                                 ConversationLedgerFixtures.answer(
                                         ConversationLedgerFixtures.piId(), "I checked your observations.")),
-                        null,
                         null));
 
         var answers = entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
@@ -1060,7 +1057,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                                 .put("feedbackId", feedbackId.toString())
                                                 .put("text", "Feedback the tool refused.")),
                                 f.result("refused", "show_feedback", true)),
-                        null,
                         null));
 
         var answers = entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
@@ -1105,7 +1101,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                                 .put("text", "Feedback with a padded ID.")),
                                 f.result("link", "show_feedback", false),
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "I checked.")),
-                        null,
                         null));
 
         get("/entries")
@@ -1186,7 +1181,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null));
     }
 
     /** One opening call and its result, as the host stores them. */
@@ -1254,7 +1249,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                                         "show_feedback",
                                         "Result",
                                         refused)),
-                        null,
                         null));
     }
 
@@ -1297,7 +1291,6 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.FAILED,
                         List.of(),
-                        null,
                         "Hephaestus could not finish this reply. Try again."));
 
         get("/entries")
@@ -1650,7 +1643,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * B12: hiding one's public activity takes away no access (ADR 0051, ADR 0093), so a hidden member's stream opens and
+     * B12: hiding one's public activity takes away no access (ADR 0093), so a hidden member's stream opens and
      * sends their frames, as the reads answer them.
      */
     @Test

@@ -13,10 +13,12 @@ import {
 	listSlackChannelCandidatesOptions,
 	listSlackChannelConsentEventsQueryKey,
 	listSlackChannelsOptions,
+	listSlackOptOutsOptions,
 	registerSlackChannelMutation,
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 
+import type { SlackOptOutsCardProps } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
@@ -69,8 +71,7 @@ export function useSlackIntegration(
 		connectionReads: [catalogQuery],
 		resourceNoun: "channel",
 		resourceNounPlural: "channels",
-		// Slack sends no message counts: in a quiet channel, a falling count would tell who opted out.
-		expectedClassKeys: [],
+		expectedClassKeys: ["messages"],
 	});
 
 	// Slack answers this from the token itself. A failed read claims nothing, also over an earlier answer.
@@ -96,6 +97,19 @@ export function useSlackIntegration(
 		slackChannelsQuery.error,
 	);
 	const channels = retainedRead(slackChannelsQuery);
+
+	const slackOptOutsQueryOptions = listSlackOptOutsOptions({ path: { workspaceSlug } });
+	const slackOptOutsQuery = useQuery({
+		...slackOptOutsQueryOptions,
+		enabled: isConnectionActive,
+		refetchInterval: syncPollInterval(false),
+	});
+	useQueryReadRefusal(
+		slackOptOutsQueryOptions.queryKey,
+		slackOptOutsQuery.isError,
+		slackOptOutsQuery.error,
+	);
+	const optOuts = retainedRead(slackOptOutsQuery);
 
 	// The channels Slack lists for the picker are a separate read: its failure stays in the picker,
 	// and the monitored channels and the pasted-reference path do not depend on it.
@@ -331,6 +345,9 @@ export function useSlackIntegration(
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		connectionSettingsProps: connectionSettings(),
+		optOutsProps: isConnectionActive
+			? ({ optOuts: optOuts.data ?? [], state: optOuts.state } satisfies SlackOptOutsCardProps)
+			: undefined,
 		channelsSettingsProps: {
 			hasSlackConnection: isConnectionActive,
 			channels: isConnectionActive ? (channels.data ?? []) : [],

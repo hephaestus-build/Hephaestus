@@ -19,7 +19,6 @@ accounts	Accounts
 accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
-accounts.privacy.spi.RestoredPersonalContextGrants	Mentor
 agentruns	AI
 aimodels	AI
 calibration	Reviews
@@ -54,7 +53,6 @@ connections.provider.gitlab.GitLabCalls	Connections	published
 connections.provider.gitlab.GitLabGraphQlModel	Connections	published
 connections.provider.slack.SlackCalls	Connections	published
 delivery	Delivery
-delivery.review	Mentor
 delivery.scm.feedback	Delivery
 delivery.spi.FeedbackCopyInput	Mentor
 delivery.spi.FeedbackCopyKind	Mentor
@@ -69,6 +67,7 @@ mentor	Mentor
 mentor.slack.capture	Work
 mentor.slack.channel	Work
 mentor.slack.domain	Work
+mentor.slack.domain.EarlierConnection	Mentor
 mentor.slack.domain.SlackPersonalContextGrant	Mentor
 mentor.slack.domain.SlackPersonalContextGrantRepository	Mentor
 mentor.slack.item	Work
@@ -80,22 +79,14 @@ platform	platform
 practices	Practices
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
-reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.FeedbackProducerSelection	Mentor
-reviews.job.CompositionAttemptEnded	Mentor
-reviews.job.FeedbackProducerReason	Mentor
-reviews.job.KeptCompositionInputs	Mentor
-reviews.job.ReviewCompositionBasis	Mentor
-reviews.job.ReviewCompositionBasisRepository	Mentor
-reviews.result.DeterministicGroupGuidanceComposer	Mentor
+reviews.handler.BoardReviewSeal	Reviews
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
 reviews.result.ResultFeedback	Mentor
 reviews.result.SealedFeedbackMode	Mentor
-reviews.result.dto.FeedbackSourceCountDTO	Mentor
 reviews.review.CompositionTrace	Mentor
 reviews.review.CopyAssignment	Mentor
 reviews.review.CopyAssignments	Mentor
@@ -104,25 +95,21 @@ reviews.review.DeliveryTarget	Mentor
 reviews.review.FeedbackReviews	Mentor
 reviews.review.FeedbackReviewsService	Mentor
 reviews.review.ReviewCommandListener	Mentor
-reviews.review.ReviewFeedbackCounts	Mentor
 reviews.review.ReviewFeedbackTabCount	Mentor
 reviews.review.model.ReviewCommand	Mentor
 reviews.spi.ConversationFeedbackErasure	Mentor
 reviews.spi.FeedbackErasure	Mentor
-reviews.spi.FeedbackProducer	Mentor
 reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedBoardReviewHandoff	Mentor
-reviews.spi.BoardFeedbackPort	Mentor
+reviews.spi.SealedBoardReviewHandoff	Reviews
+reviews.spi.BoardFeedbackPort	Reviews
 work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
 workspaces.authority.spi.PersonalContextGrants	Mentor
 workspaces.resource	Work
-workspaces.settings	Reviews
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews
-workspaces.spi.ReviewRepositoryScope	Reviews

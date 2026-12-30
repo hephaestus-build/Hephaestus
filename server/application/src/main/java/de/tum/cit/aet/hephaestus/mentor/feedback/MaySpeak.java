@@ -130,13 +130,11 @@ final class MaySpeak {
                 switch (reason) {
                     case WORKSPACE_GONE, SWITCHED_OFF -> FeedbackStopReason.WORKSPACE_DISABLED;
                     case PERSON_GONE, NOT_ACTIVE -> FeedbackStopReason.RECIPIENT_UNAVAILABLE;
-                    case NOT_A_MEMBER, LEFT_SINCE, NOT_REVIEWED -> FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
-                    case BOARD_REVIEWS_OFF -> FeedbackStopReason.NO_AI;
+                    case UNATTRIBUTED, NOT_A_MEMBER, LEFT_SINCE, NOT_REVIEWED ->
+                        FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
+                    case BOARD_REVIEWS_OFF, NO_AI -> FeedbackStopReason.NO_AI;
+                    case CHOOSE_FIRST -> destination == FeedbackDestination.ON_WORK ? FeedbackStopReason.NO_AI : null;
                 };
-            case ServingAnswer.PrivateEnd end ->
-                end.reason() == ServingAnswer.PrivateReason.NO_AI || destination == FeedbackDestination.ON_WORK
-                        ? FeedbackStopReason.NO_AI
-                        : null;
         };
     }
 

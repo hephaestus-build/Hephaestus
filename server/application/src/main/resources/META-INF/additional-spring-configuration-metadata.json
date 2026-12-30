@@ -2,7 +2,7 @@
   "groups": [
     {
       "name": "hephaestus.sync",
-      "description": "Provider-agnostic sync scheduler settings (run-on-startup, cron, cooldown, backfill, filters)"
+      "description": "Sync schedule, cooldown, backfill and filters"
     },
     {
       "name": "hephaestus.integration.github.sync",
@@ -167,13 +167,13 @@
     {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
-      "description": "Turns on Hephaestus in numbers, the public page of instance totals released once each half-year, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
+      "description": "Turns on the Statistics page, the public page with the current totals of the instance, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
       "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
     },
     {
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
-      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages and for a scan of it to export as SARIF. Must be positive. Accepts 48h, 2d, PT48H.",
+      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages. Must be positive. Accepts 48h, 2d, PT48H.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
     },
     {
@@ -258,7 +258,7 @@
       "name": "hephaestus.auth.login-providers.figma.allow-account-creation",
       "type": "java.lang.Boolean",
       "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in User settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
+      "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in Settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-secret",

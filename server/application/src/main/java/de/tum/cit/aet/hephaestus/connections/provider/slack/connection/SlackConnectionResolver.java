@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Mess
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.AccountWorkspace;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
@@ -17,7 +18,9 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -105,6 +108,15 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                 .collect(Collectors.groupingBy(
                         AccountWorkspace::providerAccountId,
                         Collectors.mapping(AccountWorkspace::workspaceId, Collectors.toList())));
+    }
+
+    @Override
+    public Set<String> findTeamIds(long workspaceId) {
+        return stored.findEver(workspaceId, IntegrationKind.SLACK).stream()
+                .map(ConnectionView::providerAccountId)
+                .filter(Objects::nonNull)
+                .filter(teamId -> !teamId.isBlank())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

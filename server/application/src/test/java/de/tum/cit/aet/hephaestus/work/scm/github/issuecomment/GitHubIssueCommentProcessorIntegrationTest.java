@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -269,12 +271,14 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldMoveAReplayedCommentToTheStoredPullRequestWithoutAnEvent() {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "On the pull request");
-            IssueComment first = Objects.requireNonNull(processor.process(dto, 42, createContext()));
+            IssueComment first =
+                    Objects.requireNonNull(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED));
             assertThat(parentOf(first)).isEqualTo(testIssue.getId());
             PullRequest pr = storedPullRequest(testRepository, 42, TEST_ISSUE_ID + 1);
             eventListener.clear();
 
-            IssueComment replayed = Objects.requireNonNull(processor.process(dto, 42, createContext()));
+            IssueComment replayed =
+                    Objects.requireNonNull(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED));
 
             assertThat(replayed.getId()).isEqualTo(first.getId());
             assertThat(reloaded(replayed).getNativeId()).isEqualTo(TEST_COMMENT_ID);
@@ -321,7 +325,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                                     createCommentDTO(5L, "Comment 5"),
                                     42,
                                     ProcessingContext.forSync(
-                                            testWorkspace.getId(), gitlabRepository, IdentityProviderType.GITLAB)))
+                                            testWorkspace.getId(), gitlabRepository, IdentityProviderType.GITLAB),
+                                    CommentRead.UNCONFIRMED))
                             .getIssue())
                     .isNotNull()
                     .extracting(Issue::getId)
@@ -427,7 +432,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "This is a test comment.");
             ProcessingContext context = createContext();
 
-            IssueComment result = processor.process(dto, testIssue.getNumber(), context);
+            IssueComment result = processor.process(dto, testIssue.getNumber(), context, CommentRead.UNCONFIRMED);
 
             assertNotNull(result);
             assertThat(result.getNativeId()).isEqualTo(TEST_COMMENT_ID);
@@ -448,7 +453,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleNullDTO() {
-            IssueComment result = processor.process(null, testIssue.getNumber(), createContext());
+            IssueComment result =
+                    processor.process(null, testIssue.getNumber(), createContext(), CommentRead.UNCONFIRMED);
 
             assertThat(result).isNull();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -459,7 +465,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldHandleMissingIssue() {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Test");
 
-            IssueComment result = processor.process(dto, 999999, createContext());
+            IssueComment result = processor.process(dto, 999999, createContext(), CommentRead.UNCONFIRMED);
 
             assertThat(result).isNull();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -486,7 +492,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Updated body");
             ProcessingContext context = createContext();
 
-            IssueComment result = processor.process(dto, testIssue.getNumber(), context);
+            IssueComment result = processor.process(dto, testIssue.getNumber(), context, CommentRead.UNCONFIRMED);
 
             assertNotNull(result);
             assertThat(result.getBody()).isEqualTo("Updated body");
@@ -519,7 +525,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Process with same data
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Same body");
 
-            processor.process(dto, testIssue.getNumber(), createContext());
+            processor.process(dto, testIssue.getNumber(), createContext(), CommentRead.UNCONFIRMED);
 
             // No events should be published for unchanged data
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
@@ -590,6 +596,19 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null // subIssuesSummary
                     );
+        }
+
+        @Test
+        void shouldKeepTheReplyMarkerFromTheWebhookBody() {
+            String body = "Already running.\n"
+                    + DeliveryKeys.replyMarker(
+                            DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "webhook fixture"));
+            var comment = createCommentDTO(TEST_COMMENT_ID, body);
+            var pull = createIssueDTOForNewIssue(NEW_PR_ID, true);
+
+            assertThat(processor.storeDelivery(comment, pull, createContext())).isEqualTo(body);
+            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                    .hasValueSatisfying(stored -> assertThat(stored.getBody()).isEqualTo(body));
         }
 
         @Test
@@ -856,24 +875,34 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldNotStoreADeletedItemAgain(boolean storedBefore) {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Deleted on GitHub");
             if (storedBefore)
-                assertThat(processor.process(dto, 42, createContext())).isNotNull();
+                assertThat(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED))
+                        .isNotNull();
             processor.delete(dto, createContext());
             eventListener.clear();
 
-            assertThat(processor.process(dto, 42, createContext())).isNull();
+            assertThat(processor.process(dto, 42, createContext(), CommentRead.UNCONFIRMED))
+                    .isNull();
 
             assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
                     .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
                     .isEmpty();
-            assertThat(processor.process(createCommentDTO(TEST_COMMENT_ID + 1, "Still there"), 42, createContext()))
+            assertThat(processor.process(
+                            createCommentDTO(TEST_COMMENT_ID + 1, "Still there"),
+                            42,
+                            createContext(),
+                            CommentRead.UNCONFIRMED))
                     .isNotNull();
         }
 
         @Test
         void shouldDeleteTheCommentThatASyncStoresAtTheSameTime() {
             CompletableFuture<Void> deletion = transactionTemplate.execute(status -> {
-                processor.process(createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext());
+                processor.process(
+                        createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
+                        42,
+                        createContext(),
+                        CommentRead.UNCONFIRMED);
                 var waiting = CompletableFuture.runAsync(
                         () -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()));
                 awaitSessionThatWaitsForThisOne();
@@ -890,7 +919,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
                 processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext());
                 var waiting = CompletableFuture.supplyAsync(() -> processor.process(
-                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext())
+                                createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
+                                42,
+                                createContext(),
+                                CommentRead.UNCONFIRMED)
                         == null);
                 awaitSessionThatWaitsForThisOne();
                 return waiting;
@@ -939,11 +971,14 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         detachedIssue.setNumber(testIssue.getNumber());
         detachedIssue.setRepository(detachedRepository);
 
+        String body = "Already running.\n"
+                + DeliveryKeys.replyMarker(
+                        DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "sync fixture"));
         var cursors = new ArrayList<@Nullable String>();
         var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             assertThat(document).isEqualTo("GetIssueComments");
             cursors.add(args.text().get("after"));
-            return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1, missingNode);
+            return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1, missingNode, body);
         });
         var service = new GitHubIssueCommentSyncService(
                 processor, repositoryRepository, SourceWritesFixture.over(transactionTemplate), reads);
@@ -959,21 +994,29 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         Issue parent = comment.getIssue();
                         assertNotNull(parent);
                         assertThat(parent.getId()).isEqualTo(testIssue.getId());
+                        assertThat(comment.getBody()).isEqualTo(body);
                     });
         }
         assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, testRepository.getId()))
                 .hasSize(2);
     }
 
-    private GitHubContent.Data commentPage(long nativeId, boolean hasNext, boolean missingNode) {
+    private GitHubContent.Data commentPage(long nativeId, boolean hasNext, boolean missingNode, String body) {
         String prefix = hasNext && missingNode ? "null," : "";
         return new GitHubContent.Data(
                 """
                 {"repository":{"issue":{"comments":{"nodes":[%4$s{"id":"IC_%1$d","fullDatabaseId":"%1$d",
-                "url":"https://github.com/%2$s/issues/42#issuecomment-%1$d","body":"Captured pagination fixture",
+                "url":"https://github.com/%2$s/issues/42#issuecomment-%1$d","body":%6$s,
                 "createdAt":"2026-10-17T12:00:00Z","updatedAt":"2026-10-17T12:00:00Z"}],"totalCount":%5$d,
                 "pageInfo":{"hasNextPage":%3$b,"endCursor":"next-page"}}}}}
-                """.formatted(nativeId, TEST_REPO_FULL_NAME, hasNext, prefix, missingNode ? 3 : 2), List.of());
+                """.formatted(
+                        nativeId,
+                        TEST_REPO_FULL_NAME,
+                        hasNext,
+                        prefix,
+                        missingNode ? 3 : 2,
+                        tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(body)),
+                List.of());
     }
 
     private Long githubProviderId() {

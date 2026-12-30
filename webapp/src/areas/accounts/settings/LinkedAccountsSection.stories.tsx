@@ -9,6 +9,7 @@ import { LinkedAccountsSection } from "./LinkedAccountsSection";
 const github: IdentityView = {
 	id: 1,
 	providerType: "GITHUB",
+	use: "SIGN_IN",
 	subject: "12345",
 	username: "octocat",
 	displayName: "The Octocat",
@@ -18,6 +19,7 @@ const github: IdentityView = {
 const gitlab: IdentityView = {
 	id: 2,
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	subject: "67890",
 	username: "tux",
 	displayName: "Tux",
@@ -27,6 +29,7 @@ const gitlab: IdentityView = {
 const outline: IdentityView = {
 	id: 3,
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	subject: "o-1",
 	username: "octocat",
 	displayName: "Octo Docs",
@@ -35,6 +38,7 @@ const outline: IdentityView = {
 const slack: IdentityView = {
 	id: 4,
 	providerType: "SLACK",
+	use: "LINK_ONLY",
 	subject: "U-1",
 	displayName: "Octo in Slack",
 };
@@ -43,17 +47,20 @@ const githubProvider: IdentityProviderView = {
 	registrationId: "github",
 	displayName: "GitHub",
 	providerType: "GITHUB",
+	use: "SIGN_IN",
 };
 const gitlabProvider: IdentityProviderView = {
 	registrationId: "gitlab",
 	displayName: "GitLab",
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	baseUrl: "https://gitlab.com",
 };
 const lrzGitlabProvider: IdentityProviderView = {
 	registrationId: "gitlab-lrz",
 	displayName: "LRZ GitLab",
 	providerType: "GITLAB",
+	use: "SIGN_IN",
 	baseUrl: "https://gitlab.lrz.de",
 };
 
@@ -68,12 +75,14 @@ const outlineProvider: IdentityProviderView = {
 	registrationId: "outline-acme",
 	displayName: "ACME Outline",
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	baseUrl: "https://outline.acme.test",
 };
 const secondOutlineProvider: IdentityProviderView = {
 	registrationId: "outline-research",
 	displayName: "Research Outline",
 	providerType: "OUTLINE",
+	use: "LINK_ONLY",
 	baseUrl: "https://docs.research.test",
 };
 
@@ -150,7 +159,7 @@ export const MultipleIdentities = meta.story({
 				row.getBoundingClientRect().right - padding,
 			);
 		}
-		await expect(canvas.queryByText(/only sign-in method/iu)).toBeNull();
+		await expect(canvas.queryByText(/only way to sign in/u)).toBeNull();
 		await expect(canvas.queryByText("OUTLINE")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("GITHUB")).not.toBeInTheDocument();
 		// Outline is already linked → no Outline connect CTA is offered.
@@ -164,7 +173,7 @@ export const SingleIdentity = meta.story({
 	play: async ({ args, canvas }) => {
 		// The lockout reason is always-visible text (not a disabled button), so SR/keyboard users
 		// can read why disconnect is unavailable. No other sign-in account is offered to connect.
-		canvas.getByText("This is your only sign-in method. You cannot disconnect it.");
+		canvas.getByText("This is your only way to sign in, so it stays connected.");
 		await expect(canvas.queryByRole("button", { name: /^disconnect /iu })).toBeNull();
 		await expect(args.onUnlink).not.toHaveBeenCalled();
 	},
@@ -178,12 +187,29 @@ export const OnlySignInBesideLinkOnly = meta.story({
 		linkedProviders: [githubLinked, outlineLinked],
 	},
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText(/only sign-in method/iu)).toBeVisible();
+		await expect(canvas.getByText(/only way to sign in/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Disconnect Octo Docs" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Octo in Slack" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await expect(args.onUnlink).toHaveBeenCalledWith(4);
+	},
+});
+
+export const UnknownIdentity = meta.story({
+	args: {
+		identities: [
+			github,
+			{ id: 8, providerType: "UNKNOWN", subject: "8", displayName: "Old account" },
+		],
+		providers: [githubProvider],
+		linkedProviders: [githubLinked],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Old account" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Old account?" });
+		await expect(dialog).not.toHaveTextContent(/sign in|attributing/iu);
 	},
 });
 
@@ -193,9 +219,7 @@ export const WithLinkableProvider = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: /connect gitlab/iu });
 		await expect(
-			canvas.getByText(
-				"This is your only sign-in method. Connect another one before you disconnect this account.",
-			),
+			canvas.getByText("This is your only way to sign in. Connect another one to disconnect it."),
 		).toBeVisible();
 	},
 });
@@ -210,7 +234,7 @@ export const UnavailableSignInProvider = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /connect gitlab/iu })).toBeDisabled();
 		await expect(
-			canvas.getByText("This is your only sign-in method. You cannot disconnect it."),
+			canvas.getByText("This is your only way to sign in, so it stays connected."),
 		).toBeVisible();
 	},
 });
@@ -219,7 +243,9 @@ export const UnavailableSignInProvider = meta.story({
 export const ConnectFigma = meta.story({
 	args: {
 		identities: [github],
-		providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+		providers: [
+			{ registrationId: "figma", providerType: "FIGMA", use: "SIGN_IN", displayName: "Figma" },
+		],
 	},
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Connect Figma" }));
@@ -230,18 +256,18 @@ export const ConnectFigma = meta.story({
 /** Figma is the only sign-in method. */
 export const OnlyFigma = meta.story({
 	args: {
-		identities: [{ id: 5, providerType: "FIGMA", subject: "private-subject" }],
+		identities: [{ id: 5, providerType: "FIGMA", use: "SIGN_IN", subject: "private-subject" }],
 		providers: [],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/This is your only sign-in method/u)).toBeVisible();
+		await expect(canvas.getByText(/only way to sign in/u)).toBeVisible();
 		await expect(
-			canvas.queryByRole("button", { name: "Disconnect Figma account" }),
+			canvas.queryByRole("button", { name: "Disconnect Figma" }),
 		).not.toBeInTheDocument();
 	},
 });
 
-/** If Figma supplies no display name, the row shows “Figma account” and keeps the private identifier hidden. */
+/** If Figma supplies no display name, the row shows “Figma” and keeps the private identifier hidden. */
 export const ConnectedFigma = meta.story({
 	args: {
 		identities: [
@@ -249,6 +275,7 @@ export const ConnectedFigma = meta.story({
 			{
 				id: 5,
 				providerType: "FIGMA",
+				use: "SIGN_IN",
 				subject: "private-subject",
 				linkedAt: new Date("2026-10-24T11:00:00Z"),
 			},
@@ -256,8 +283,8 @@ export const ConnectedFigma = meta.story({
 		providers: [],
 	},
 	play: async ({ canvas }) => {
-		canvas.getByRole("button", { name: "Disconnect Figma account" });
-		canvas.getByText("Figma account");
+		canvas.getByRole("button", { name: "Disconnect Figma" });
+		canvas.getByText("Figma");
 		canvas.getByText(/^Connected (?!accounts)/u);
 		await expect(canvas.queryByText("private-subject")).not.toBeInTheDocument();
 	},
@@ -305,6 +332,7 @@ export const OneOutlineOfTwoConnected = meta.story({
 const schoolLogin: IdentityView = {
 	id: 5,
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	subject: "3f6c2a1e-9b1d-4f0e-a2c4-5d6e7f8a9b0c",
 	// The server names an OIDC identity by its login provider: no mirror names it, and its subject is an opaque key.
 	displayName: "School Login",
@@ -314,12 +342,14 @@ const schoolLoginProvider: IdentityProviderView = {
 	registrationId: "school",
 	displayName: "School Login",
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	baseUrl: "https://login.school.test/realms/students",
 };
 const staffLoginProvider: IdentityProviderView = {
 	registrationId: "school-staff",
 	displayName: "Staff Login",
 	providerType: "OIDC",
+	use: "SIGN_IN",
 	baseUrl: "https://login.school.test/realms/staff",
 };
 const schoolLoginLinked = { type: "OIDC", serverUrl: "https://login.school.test/realms/students" };
@@ -342,7 +372,10 @@ export const SingleSignOnBesideGitHub = meta.story({
 /** When the provider is gone, the row shows the provider type and keeps the private identifier hidden. */
 export const SingleSignOnWithoutItsProvider = meta.story({
 	args: {
-		identities: [github, { id: 5, providerType: "OIDC", subject: schoolLogin.subject }],
+		identities: [
+			github,
+			{ id: 5, providerType: "OIDC", use: "SIGN_IN", subject: schoolLogin.subject },
+		],
 		providers: [githubProvider],
 		linkedProviders: [githubLinked, schoolLoginLinked],
 	},
@@ -360,7 +393,7 @@ export const OnlySingleSignOn = meta.story({
 		linkedProviders: [schoolLoginLinked],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/only sign-in method/iu)).toBeVisible();
+		await expect(canvas.getByText(/only way to sign in/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Disconnect School Login" })).toBeNull();
 	},
 });
@@ -374,8 +407,8 @@ export const Disconnecting = meta.story({
 export const Empty = meta.story({
 	args: { identities: [], linkedProviders: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText(/no connected accounts yet/iu);
-		canvas.getByRole("button", { name: /connect github/iu });
+		await expect(canvas.getByRole("button", { name: "Connect GitHub" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
 	},
 });
 
@@ -384,7 +417,6 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Loading connected accounts…" })).toBeVisible();
-		await expect(canvas.queryByText(/no connected accounts yet/iu)).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

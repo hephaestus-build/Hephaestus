@@ -99,7 +99,7 @@ public class OutlineMirrorRetentionService {
     public void applyDeletion(Removal deletion, EventSteps attempt) {
         if (deletion.type() == Resource.DOCUMENT) {
             mirrorWriter.endEvents(deletion, Resource.DOCUMENT, deletion.id(), attempt);
-            mirrorWriter.clearDocument(deletion, deletion.id(), deletion.at(), null, attempt);
+            mirrorWriter.clearDocument(deletion, attempt);
             return;
         }
         clearDeletedCollection(deletion, deletion.id(), attempt);
@@ -107,17 +107,11 @@ public class OutlineMirrorRetentionService {
 
     /**
      * Clears each document of a collection that Outline deleted. Outline cannot restore a collection, so no copy is too
-     * new for this. The mark comes first, because it is what stops a sync that already read a document. A second call
-     * clears what an interrupted one left.
+     * new for this. The mark and the documents are one transaction.
      */
     public void clearDeletedCollection(Delivery proof, String collectionId, EventSteps attempt) {
         if (!mirrorWriter.markCollectionDeleted(proof, collectionId, attempt)) return;
         mirrorWriter.endEvents(proof, Resource.COLLECTION, collectionId, attempt);
-        var source = proof.source();
-        for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
-                source.workspaceId(), source.connectionId(), collectionId)) {
-            if (!doc.isDeleted()) mirrorWriter.clearDocument(proof, doc.documentId(), null, collectionId, attempt);
-        }
     }
 
     static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {

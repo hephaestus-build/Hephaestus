@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -211,7 +213,7 @@ public class GitLabNoteSyncService {
                     break;
                 }
             } while (true);
-        } catch (ConcurrencyFailureException conflict) {
+        } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
             // A local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
@@ -315,7 +317,9 @@ public class GitLabNoteSyncService {
                 updatedAt);
 
         // Handled, not skipped: the writer withholds an erased person's note and a note that GitLab deleted.
-        return issueCommentProcessor.processFromSync(syncData, parent, providerId, scopeId) != null
+        return issueCommentProcessor.processFromSync(
+                                syncData, parent, providerId, scopeId, null, CommentRead.UNCONFIRMED)
+                        != null
                 || issueCommentProcessor.isErasedAuthor(syncData, providerId)
                 || issueCommentProcessor.isDeleted(
                         Objects.requireNonNull(parent.getRepository()).getId(), noteId);

@@ -99,7 +99,7 @@ export const Search = meta.story({
 export const Loading = meta.story({
 	args: { choices: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading projects…")).toBeVisible();
+		await expect(await canvas.findByText("Loading projects…")).toBeVisible();
 		await expect(canvas.queryByRole("checkbox")).toBeNull();
 	},
 });

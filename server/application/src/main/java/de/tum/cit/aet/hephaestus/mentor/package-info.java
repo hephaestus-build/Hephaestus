@@ -23,6 +23,7 @@
             "accounts::person-data",
             "agentruns",
             "agentruns::catalog",
+            "agentruns::contract",
             "agentruns::gateway",
             "agentruns::history",
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
@@ -84,10 +85,9 @@
             "workspaces::authority-spi",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::event",
-            "workspaces::events",
             "workspaces::resource",
-            "workspaces::settings",
             "workspaces::spi",
         })
 @NullMarked

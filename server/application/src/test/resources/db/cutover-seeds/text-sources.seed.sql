@@ -17,11 +17,12 @@ INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
 VALUES(976804,976801,'native-practice','scm.pull_request',976805,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
 VALUES(976805,976801,976804,1,
- '{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
+ (SELECT CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1')
+        THEN d #- '{reads,contract}' ELSE d END FROM (VALUES ('{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
    "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
-   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
+   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice(d)));
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='review' AND column_name='item_kind');
 EXECUTE format($seed$
@@ -42,11 +43,14 @@ $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='result' AND column_name='item_kind');
 EXECUTE format($seed$
-INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at%s)
+INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,%s,recorded_at%s)
 VALUES('00000000-0000-0000-0000-000000976821',976801,'00000000-0000-0000-0000-000000976811',976804,976805,976806,
  'native-v1',976803,'MET','The change explains its purpose.',
  '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now()%s)
-$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+$seed$, CASE WHEN EXISTS (SELECT FROM information_schema.columns
+                          WHERE table_schema='public' AND table_name='result' AND column_name='facts')
+             THEN 'facts' ELSE 'coverage' END,
+        CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
         CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');

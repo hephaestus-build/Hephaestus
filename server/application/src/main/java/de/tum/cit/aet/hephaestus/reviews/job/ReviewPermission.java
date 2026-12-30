@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -88,11 +89,17 @@ public class ReviewPermission {
         }
     }
 
-    /** @param cause what every reader may learn, or null */
+    /** @param cause the reason of the workspace or of a person of the review, or null when {@code why} says it all */
     public record Never(Why why, @Nullable EndReason cause) implements Decision {
         @Override
         public RunOwner.Answer answer() {
-            return new RunOwner.End(cause);
+            // The run owner needs these causes to cancel the job and writes a generic stop message.
+            return new RunOwner.End(
+                    switch (why) {
+                        case ERASED -> EndReason.PERSON_GONE;
+                        case UNATTRIBUTED -> EndReason.UNATTRIBUTED;
+                        default -> cause;
+                    });
         }
     }
 
@@ -109,7 +116,7 @@ public class ReviewPermission {
         /** The member who asked for the board review is a member no more. */
         REQUESTER_LEFT,
         BOARD_REVIEWS_OFF,
-        /** What a person chose for AI, or that they chose nothing. It is private. */
+        /** What a person chose for AI, or that they chose nothing. */
         AI_CHOICE,
         /** An admin hid each person whose work the review would read, before the review started. */
         HIDDEN,
@@ -125,14 +132,6 @@ public class ReviewPermission {
     public Decision ask(AgentRunRef run) {
         return timed(
                 "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, policy::permitsSharedWork)));
-    }
-
-    /**
-     * As {@link #ask}, for a step of a claim that only withholds feedback. The claim calls no model, so what keeps the
-     * models from the work does not end it: that is the cause that it records. Every other reason still ends it.
-     */
-    Decision askToWithhold(AgentRunRef run) {
-        return timed("plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, null)));
     }
 
     /**
@@ -196,7 +195,11 @@ public class ReviewPermission {
         // A job under erasure is refused before its assignments are read: erasure can remove its review first.
         if (reads.jobHeld().test(job.id())) return new Never(Why.ERASED, null);
         var state = assignments.caseState(job.workspaceId(), job.reviewId());
-        if (state == SavedTrialInputs.State.PAUSED) return new Later(WaitReason.PAUSED);
+        // The claim applies the time limit for a refused tool. A running job cannot send work while it is refused.
+        if (state == SavedTrialInputs.State.PAUSED
+                || state == SavedTrialInputs.State.LIVE_PAUSED
+                || (state == SavedTrialInputs.State.REFUSED && job.status() != ReviewJobStatus.QUEUED))
+            return new Later(WaitReason.PAUSED);
         if (state == SavedTrialInputs.State.GONE) return new Never(Why.GONE, null);
         List<ReviewAssignmentSnapshot> assigned;
         try {
@@ -233,28 +236,25 @@ public class ReviewPermission {
                 yield allowed.isEmpty() ? new Never(Why.AI_CHOICE, null) : new May(Set.copyOf(allowed));
             }
             case ServingAnswer.Wait(var reason) -> new Later(reason);
-            case ServingAnswer.End end -> never(end);
+            case ServingAnswer.Ended end -> never(end);
         };
     }
 
-    private static Never never(ServingAnswer.End end) {
-        return switch (end) {
-            case ServingAnswer.PrivateEnd _ -> new Never(Why.AI_CHOICE, null);
-            case ServingAnswer.Ended(var reason) ->
-                new Never(
-                        switch (reason) {
-                            case BOARD_REVIEWS_OFF -> Why.BOARD_REVIEWS_OFF;
-                            case NOT_REVIEWED -> Why.HIDDEN;
-                            default -> Why.NOT_SERVED;
-                        },
-                        reason);
-        };
+    private static Never never(ServingAnswer.Ended end) {
+        return new Never(
+                switch (end.reason()) {
+                    case BOARD_REVIEWS_OFF -> Why.BOARD_REVIEWS_OFF;
+                    case NOT_REVIEWED -> Why.HIDDEN;
+                    case NO_AI, CHOOSE_FIRST -> Why.AI_CHOICE;
+                    default -> Why.NOT_SERVED;
+                },
+                end.reason());
     }
 
     /** The answer of {@link Members}, less what it says about models. */
     private static Decision withoutModels(
             ServingAnswer served, ReviewedPerson review, long workspaceId, Function<Members.Work, ServingAnswer> ask) {
-        boolean aboutModels = served instanceof ServingAnswer.End end
+        boolean aboutModels = served instanceof ServingAnswer.Ended end
                 && (never(end).why() == Why.AI_CHOICE || never(end).why() == Why.BOARD_REVIEWS_OFF);
         // An end about models stands before a pause or a closing of the workspace, and after every reason of a person.
         var answer = aboutModels
@@ -264,7 +264,7 @@ public class ReviewPermission {
         return switch (answer) {
             case ServingAnswer.Go(var models) -> new May(models);
             case ServingAnswer.Wait(var reason) -> new Later(reason);
-            case ServingAnswer.End end -> never(end);
+            case ServingAnswer.Ended end -> never(end);
         };
     }
 

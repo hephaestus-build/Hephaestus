@@ -196,9 +196,9 @@ export const Loading = meta.story({
 		failedDeliveries: { state: { status: "loading" }, list: FAILED_DELIVERIES },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading delivered feedback by where it appeared…");
-		canvas.getByText("Loading withheld feedback by reason…");
-		canvas.getByText("Loading feedback that failed to deliver…");
+		await canvas.findByText("Loading delivered feedback by where it appeared…");
+		await canvas.findByText("Loading withheld feedback by reason…");
+		await canvas.findByText("Loading feedback that failed to deliver…");
 	},
 });
 
@@ -219,7 +219,7 @@ export const Stale = meta.story({
 		failedDeliveries: { state: counted(1, true), list: FAILED_DELIVERIES, of: 15 },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading delivered feedback by where it appeared…");
+		await canvas.findByText("Loading delivered feedback by where it appeared…");
 		await expect(canvas.queryByRole("table", { name: "Delivered" })).toBeNull();
 		await expect(rateOf(canvas, /^Feedback failed to deliver/u)).toHaveAttribute(
 			"aria-busy",
@@ -232,8 +232,8 @@ export const Stale = meta.story({
 export const RangeUpdating = meta.story({
 	args: { overview: { status: "ready", overview: practiceReviewOverview, stale: true } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading withheld feedback by reason…");
-		canvas.getByText("Loading delivered feedback by where it appeared…");
+		await canvas.findByText("Loading withheld feedback by reason…");
+		await canvas.findByText("Loading delivered feedback by where it appeared…");
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
 });

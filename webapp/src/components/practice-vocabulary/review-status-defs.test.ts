@@ -61,19 +61,16 @@ describe("legacy withholding reasons", () => {
 			"WORKFLOW_FAILED",
 			"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
 		],
+		["EARLIER_RESULT", "An earlier review of this work has the result."],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
 		["BOT_REVIEWER", "Hephaestus does not review work by bots."],
 		[
 			"ROLE_UNAVAILABLE",
-			"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
+			"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",
 		],
 		[
 			"RESULT_WITHHELD",
 			"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.",
-		],
-		[
-			"ROLE_AMBIGUOUS",
-			"More than one eligible person holds the role that this practice is about, and Hephaestus does not guess which one.",
 		],
 		["OUTSIDE_REVIEW_SCOPE", "This work or this person is outside the workspace’s review scope."],
 		[

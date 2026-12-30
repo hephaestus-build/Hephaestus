@@ -17,8 +17,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -48,7 +46,6 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final ConversationService conversations;
     private final AgentActions actions;
     private final StoredEvents events;
-    private final MentorWorkspaceErasure mentorRows;
     private final SlackPersonalContextGrantRepository personalContext;
 
     @Override
@@ -102,7 +99,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     }
 
     private void eraseRows(long workspaceId) {
-        events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK, Producer.MENTOR.name());
+        events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
@@ -115,16 +112,10 @@ public class SlackDataEraser implements ConnectionDataErasure {
         conversations.clearSlackIdentities(workspaceId);
         // A person's choice about their channel messages stays until the workspace is purged: after a reconnect, a
         // channel's history is read again.
-        mentorRows.eraseSlackRows(workspaceId);
         // A reconnect starts without any grant: its owner chooses again.
         var _ = personalContext.deleteByWorkspaceId(workspaceId);
         // Last: an attempt holds the row that it serves and then waits for its action.
         actions.eraseKinds(
-                workspaceId,
-                List.of(
-                        ActionKind.SLACK_NOTICE,
-                        ActionKind.SLACK_JOIN,
-                        ActionKind.SLACK_CONSENT,
-                        ActionKind.MENTOR_EFFECT));
+                workspaceId, List.of(ActionKind.SLACK_NOTICE, ActionKind.SLACK_JOIN, ActionKind.SLACK_CONSENT));
     }
 }

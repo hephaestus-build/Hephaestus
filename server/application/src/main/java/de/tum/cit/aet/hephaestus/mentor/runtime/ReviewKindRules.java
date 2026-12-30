@@ -35,14 +35,6 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     @Override
-    public boolean serves(OwnerKind owner) {
-        return owner == OwnerKind.BOARD;
-    }
-
-    @Override
-    public void holdSources(long account, UUID request) {}
-
-    @Override
     public RouteAdmission admit(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) return new RouteAdmission.Refused("REVIEW_GONE");
@@ -65,7 +57,7 @@ class ReviewKindRules implements MentorRequestKindRules {
                 .isPresent()) return Optional.of(MentorRequest.EndReason.REVIEW_NOT_COMPLETED);
         var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
         if (refused.isPresent()) return refused;
-        @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
+        @Nullable FrozenRoute route = MentorBoardAttempts.frozen(attempt);
         if (route != null && !routes.routes(request.owner(), review, route))
             return Optional.of(MentorRequest.EndReason.NOT_ADMITTED);
         return Optional.empty();
@@ -91,8 +83,6 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (!(request.owner() instanceof ReviewScope.Board))
-            throw new IllegalArgumentException("Only a board can receive a post");
         if (outcome instanceof Outcome.Reviewed) return true;
         if (outcome instanceof Outcome.BoardReviewed reviewed) return seal.basisCurrent(attempt, reviewed);
         throw new IllegalArgumentException("Only a board review decision can settle a review");
@@ -135,9 +125,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {
-        return request.owner() instanceof ReviewScope.Board board
-                ? sealedOfBoard(board, request.getId()).orElse(null)
-                : null;
+        return sealedOfBoard(request.owner(), request.getId()).orElse(null);
     }
 
     static Optional<SealedReviewRef> ref(MentorReviewRepository.Sealed found) {

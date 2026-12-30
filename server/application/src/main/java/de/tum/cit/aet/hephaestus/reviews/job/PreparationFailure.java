@@ -42,7 +42,7 @@ record PreparationFailure(
         SPEC("while building the sandbox specification"),
         PROVENANCE("while recording the input provenance"),
         EXECUTION_FENCE("while marking execution as started"),
-        /** In the sandbox, before the runner starts: its initializer downloads and extracts the captured workspace. */
+        /** The review driver downloads and extracts the captured workspace. */
         WORKSPACE("while preparing the sandbox's workspace");
 
         private final String phrase;
@@ -90,23 +90,6 @@ record PreparationFailure(
                 .put("reason", reason().name());
         if (captureCode != null) diagnosis.put("captureCode", captureCode.name());
         return diagnosis.toString();
-    }
-
-    /**
-     * The failure as a log line or a span names it. A consent that is not in place is private (ADR 0125 decision 1), so
-     * it reads as work that this server may not read. The place and the types of the exception would tell the two apart,
-     * so neither names them.
-     */
-    PreparationFailure shownToStaff() {
-        if ((captureCode == null || captureCode.shownToStaff() != ItemCaptureCode.ITEM_NOT_VISIBLE)
-                && reason != JobPreparationException.Reason.CONSENT_WITHHELD) return this;
-        return new PreparationFailure(
-                stage,
-                Kind.SOURCE_CAPTURE,
-                JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE,
-                List.of(ItemCaptureException.class.getName()),
-                ItemCaptureCode.ITEM_NOT_VISIBLE,
-                null);
     }
 
     static PreparationFailure of(Stage stage, Throwable failure) {

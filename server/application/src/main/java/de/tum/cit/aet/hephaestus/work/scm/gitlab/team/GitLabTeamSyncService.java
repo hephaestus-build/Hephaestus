@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -213,7 +214,7 @@ public class GitLabTeamSyncService {
                 totalMembers += members.synced();
                 membersComplete &= members.complete();
                 outage.answered();
-            } catch (ConnectionEndedException e) {
+            } catch (SyncRunLostException | ConnectionEndedException e) {
                 throw e;
             } catch (Exception e) {
                 membersComplete = false;
@@ -236,7 +237,7 @@ public class GitLabTeamSyncService {
             String fullPath = entry.getValue().fullPath();
             try {
                 totalPermissions += syncTeamRepoPermissions(grant, entry.getKey(), fullPath, providerId);
-            } catch (ConnectionEndedException e) {
+            } catch (SyncRunLostException | ConnectionEndedException e) {
                 throw e;
             } catch (Exception e) {
                 log.warn(
@@ -261,6 +262,8 @@ public class GitLabTeamSyncService {
             try {
                 teamMembershipListener.onTeamMembershipsSynced(new TeamsSyncedEvent(
                         scopeId, Objects.requireNonNull(organization.getId()), groupFullPath, providerId, complete));
+            } catch (SyncRunLostException lost) {
+                throw lost;
             } catch (Exception e) {
                 log.warn(
                         "Failed to sync workspace members after team sync: groupPath={}, error={}",
@@ -669,11 +672,10 @@ public class GitLabTeamSyncService {
             var request = client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                     .variable("fullPath", groupFullPath)
                     .variable("relations", GitLabGroupMemberResponse.TEAM_RELATIONS)
+                    .variable("projectPath", project == null ? "" : project.path())
+                    .variable("withProject", project != null)
                     .variable("first", pageSize)
                     .variable("after", cursor);
-            if (project != null) {
-                request = request.variable("projectPath", project.path()).variable("withProject", true);
-            }
             ClientGraphQlResponse response = ScmGraphQlRead.execute(request);
 
             if (teamNativeId != null && response != null) {

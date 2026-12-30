@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
 	type ChangelogSnapshot,
 	LEGACY_OWNER_POLICIES,
-	REPLACED_HISTORY,
 	violations,
 } from "./check-changelog-immutability.ts";
 
@@ -17,18 +16,15 @@ const automatic =
 	'<includeAll path="./changelog/next" relativeToChangelogFile="true" errorIfMissingOrEmpty="false" endsWithFilter=".xml" maxDepth="1"/>';
 const xml = (content: string): string => `<databaseChangeLog>${content}</databaseChangeLog>`;
 const readEmpty = (): string => xml("");
-const current = (): ChangelogSnapshot => ({
-	...original(),
-	master: xml(include("old.xml") + automatic),
-});
+const baseline = "1.0.0/baseline.xml";
 
-function original(): ChangelogSnapshot {
+function current(): ChangelogSnapshot {
 	return {
 		blobs: new Map([
 			[master, "released-master-blob"],
-			[`${directory}old.xml`, "old-blob"],
+			[`${directory}${baseline}`, "old-blob"],
 		]),
-		master: xml(include("old.xml")),
+		master: xml(include(baseline) + automatic),
 		read: readEmpty,
 	};
 }
@@ -44,7 +40,7 @@ function changed(snapshot: ChangelogSnapshot, path: string, blob?: string): Chan
 }
 
 void test("preserves the released prefix and adds timestamped files through includeAll", () => {
-	assert.deepEqual(violations(original(), current()), []);
+	assert.deepEqual(violations(current(), current()), []);
 	assert.deepEqual(
 		violations(
 			current(),
@@ -73,98 +69,57 @@ void test("rejects malformed, nested, legacy and out-of-order new migration file
 
 void test("refuses a second automatic directory and explicit includes after the prefix", () => {
 	assert.notDeepEqual(
-		violations(original(), {
+		violations(current(), {
 			...current(),
-			master: xml(include("old.xml") + automatic + automatic),
+			master: xml(include(baseline) + automatic + automatic),
 		}),
 		[],
 	);
 	assert.notDeepEqual(
-		violations(original(), {
+		violations(current(), {
 			...current(),
-			master: xml(include("old.xml") + include("new.xml") + automatic),
+			master: xml(include(baseline) + include("new.xml") + automatic),
 		}),
 		[],
 	);
 });
 
-void test("rejects ordinary edits, deletion, and reordering of released migrations", () => {
-	assert.notDeepEqual(
-		violations(original(), changed(original(), `${directory}old.xml`, "modified")),
-		[],
-	);
-	assert.notDeepEqual(violations(original(), changed(original(), `${directory}old.xml`)), []);
-	assert.notDeepEqual(
-		violations(original(), {
-			...original(),
-			master: xml(`${include("next.xml")}${include("old.xml")}`),
-		}),
-		[],
+void test("refuses changes to the starting schema and deletion of a migration together", () => {
+	const schema = directory + baseline;
+	const sql = `${directory}1.0.0/baseline.sql`;
+	const migration = `${directory}next/20261101000000-old.xml`;
+	// The starting schema before the one replacement in ADR 0195.
+	const released = changed(current(), schema, "d329de9af04978559b9204ae16d812f15adf907e");
+	const before = changed(changed(released, sql, "schema"), migration, "migration");
+	const after = changed(changed(changed(before, schema, "new"), sql, "new"), migration);
+	assert.deepEqual(
+		violations(before, after),
+		[schema, sql, migration].map((file) => `Released migration changed: ${file}`),
 	);
 });
 
-const withBlobs = (base: ChangelogSnapshot, blobs: Record<string, string>) => ({
-	...base,
-	blobs: new Map([...base.blobs, ...Object.entries(blobs)]),
-});
-const refused = (path: string) => [`Released migration changed: ${path}`];
-
-void test("accepts the one replacement of the history up to the starting schema, and no other", () => {
-	const { startingSchema, released, through, inlined } = REPLACED_HISTORY;
-	const schema = startingSchema.replace(/xml$/u, "sql");
-	const audit = startingSchema.replace(/\.xml$/u, "-audit.sql");
-	const old = `${directory}next/20261101000000-old.xml`;
-	const later = `${directory}next/20261219000000-later.xml`;
-	const before = withBlobs(current(), {
-		[startingSchema]: released,
-		[schema]: "rc.1 schema",
-		[audit]: "audit triggers",
-		[old]: "old",
-		[through]: "newest",
-		[later]: "later",
-		[inlined.path]: "names a replaced change set",
-	});
-	const after = withBlobs(changed(changed(before, old), through), {
-		[startingSchema]: "rc.31",
-		[schema]: "rc.31 schema",
-		[inlined.path]: inlined.blob,
-	});
-	assert.deepEqual(violations(before, after), []);
-
-	assert.deepEqual(violations(before, changed(after, later)), refused(later));
-	assert.deepEqual(violations(before, changed(after, old, "edited")), refused(old));
-	assert.deepEqual(violations(before, changed(after, schema)), refused(schema));
-	assert.deepEqual(violations(before, changed(after, audit, "edited")), refused(audit));
-	assert.deepEqual(
-		violations(before, changed(after, inlined.path, "edited")),
-		refused(inlined.path),
-	);
-	assert.deepEqual(violations(before, changed(after, inlined.path)), refused(inlined.path));
-	// Without the new starting schema, nothing may go.
-	assert.deepEqual(violations(before, changed(before, old)), refused(old));
-	// From then on, the starting schema is released history too.
-	assert.deepEqual(violations(after, changed(after, schema, "edited")), refused(schema));
-	assert.deepEqual(
-		violations(after, changed(after, startingSchema, "edited")),
-		refused(startingSchema),
-	);
+void test("requires the automatic directory on both sides of the comparison", () => {
+	const missing = { ...current(), master: xml(include(baseline)) };
+	for (const errors of [violations(missing, current()), violations(current(), missing)]) {
+		assert.match(errors.join("\n"), /includeAll/u);
+	}
 });
 
 void test("commenting out an include cannot retire migrations or remove the baseline", () => {
-	const commented = { ...original(), master: xml(`<!-- ${include("old.xml")} -->`) };
-	assert.notDeepEqual(violations(original(), commented), []);
+	const commented = { ...current(), master: xml(`<!-- ${include(baseline)} -->${automatic}`) };
+	assert.notDeepEqual(violations(current(), commented), []);
 });
 
 void test("include attributes remain immutable but their XML ordering is irrelevant", () => {
 	for (const attribute of ['contextFilter="dev"', 'ignore="true"', 'labels="skip"']) {
-		const altered = xml(include("old.xml").replace("/>", ` ${attribute}/>`));
-		assert.notDeepEqual(violations(original(), { ...original(), master: altered }), []);
+		const altered = xml(include(baseline).replace("/>", ` ${attribute}/>`) + automatic);
+		assert.notDeepEqual(violations(current(), { ...current(), master: altered }), []);
 	}
 	assert.deepEqual(
-		violations(original(), {
-			...original(),
+		violations(current(), {
+			...current(),
 			master: xml(
-				`<include relativeToChangelogFile="true" file="./changelog/old.xml"/>${automatic}`,
+				`<include relativeToChangelogFile="true" file="./changelog/${baseline}"/>${automatic}`,
 			),
 		}),
 		[],
@@ -173,7 +128,7 @@ void test("include attributes remain immutable but their XML ordering is irrelev
 
 void test("malformed XML and the wrong root fail closed", () => {
 	for (const content of ["<databaseChangeLog>", "<other/>"]) {
-		assert.notDeepEqual(violations(original(), { ...original(), master: content }), []);
+		assert.notDeepEqual(violations(current(), { ...current(), master: content }), []);
 	}
 });
 

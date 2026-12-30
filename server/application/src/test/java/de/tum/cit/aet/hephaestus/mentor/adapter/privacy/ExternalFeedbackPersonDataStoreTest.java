@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,7 +64,8 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(AccountMembershipWorkspaces.class),
                 mock(ItemIndexService.class),
                 List.of(),
-                mock(BoardReviewRequesters.class));
+                mock(BoardReviewRequesters.class),
+                mock(RecordedScmWork.class));
         var store = new ExternalFeedbackPersonDataStore(
                 custody,
                 mock(PersonFeedbackAnswerRedaction.class),
@@ -77,8 +79,7 @@ class ExternalFeedbackPersonDataStoreTest {
                 "feedback_copy",
                 "t.feedback_id",
                 "SELECT id FROM feedback",
-                "id",
-                1);
+                "id");
         var selection = new PersonDataSelection(
                 List.of(new PersonDataSelection.RowKey(Map.of("id", copy.toString(), "workspace_id", "1"))));
         if (readback == FeedbackCopyReadback.ABSENT) {

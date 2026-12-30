@@ -242,12 +242,12 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'allowed':true}"),
                 new Entry(
-                        new AdminAction.OperatorStatementChanged(42, true, false),
+                        new AdminAction.OperatorStatementChanged(42),
                         "OPERATOR_STATEMENT_CHANGED",
                         Write.STAGED,
                         null,
                         null,
-                        "{'previousNotEmployer':true,'notEmployer':false}"),
+                        "{}"),
                 new Entry(
                         new AdminAction.PublicUsageChanged(42, false),
                         "PUBLIC_USAGE_CHANGED",
@@ -255,13 +255,6 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         null,
                         "{'allowed':false}"),
-                new Entry(
-                        new AdminAction.PublicUsageWithdrawn(42, "2026-01", null),
-                        "PUBLIC_USAGE_WITHDRAWN",
-                        Write.STAGED,
-                        null,
-                        null,
-                        "{'period':'2026-01','figure':null}"),
                 new Entry(
                         new AdminAction.PublicAddressConfirmed(42, "a", null, "HELD"),
                         "PUBLIC_ADDRESS_CONFIRMED",
@@ -315,8 +308,9 @@ class AdminActionTest extends BaseUnitTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         var settings = mock(ConfigAuditEventRepository.class);
         var writer = mock(AuthEventWriter.class);
-        var actions = new AdminActionRecorder(new AuthEventLogger(writer), JSON);
-        AuditLog log = new ConfigAuditRecorder(settings, Clock.systemUTC(), Optional.of(actions));
+        var actions = new AdminActionRecorder(new AuthEventLogger(writer, _ -> false), JSON);
+        AuditLog log = new ConfigAuditRecorder(
+                settings, Clock.systemUTC(), _ -> false, Optional.of(actions), Optional.empty());
         var data = ArgumentCaptor.forClass(AuthEventData.class);
         switch (entry.write()) {
             case INDEPENDENT -> when(writer.write(data.capture())).thenReturn(true);

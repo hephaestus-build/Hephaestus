@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -223,7 +222,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 Map.of("call-1", feedback),
                                 WORDS),
                         shown("call-1")));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        keepPostedReceipt(showing, feedback);
         ConversationTurn followUp = attempt(ConversationTurn.Surface.APP);
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
@@ -285,7 +284,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 Map.of("call-1", feedback),
                                 WORDS),
                         shown("call-1")));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        keepPostedReceipt(showing, feedback);
         ConversationTurn followUp = attempt(ConversationTurn.Surface.APP);
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
@@ -327,7 +326,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 Map.of("call-1", feedback),
                                 WORDS),
                         shown("call-1")));
-        completion.recordUncertain(workspace.getId(), showing.getId());
+        ConversationFeedbackRows.unconfirmed(jdbc, workspace.getId(), feedback);
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         withdraw(withdrawal, source);
@@ -395,7 +394,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 WORDS),
                         shown("call-1"),
                         ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        keepPostedReceipt(turn, feedback);
 
         erase();
 
@@ -403,7 +402,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
-    /** Silent Mode keeps the Slack reply inside the instance, so the claim settles not shown and names no answer. */
+    /** Silent Mode kept the reply inside. At upgrade, a claim without a receipt still had to be treated as uncertain. */
     @Test
     void shouldRedactTheAnswersOfASlackTurnWhoseReplySilentModeKept() {
         ConversationTurn turn = attempt(ConversationTurn.Surface.SLACK);
@@ -419,17 +418,18 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1"),
                         ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
         completion.recordSilenced(workspace.getId(), turn.getId());
-        assertThat(settled(feedback)).isEqualTo("FAILED/FAILED/-");
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
+        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
-        erase();
+        erase(true);
 
         assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
     /**
-     * The runner trims the id it asks the server for and stores the call as the model wrote it. The settlement does not
-     * recognize the padded id, so the claim settles not shown, although the model read the words.
+     * The old runner used the trimmed id but stored the original call. Erasure still reaches the answer through the
+     * turn on the unconfirmed receipt.
      */
     @Test
     void shouldRedactTheAnswersOfATurnWhoseCallNamedTheFeedbackWithPadding() {
@@ -448,7 +448,8 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1"),
                         ConversationLedgerFixtures.answer(
                                 ConversationLedgerFixtures.piId(), "That was the feedback.")));
-        assertThat(settled(feedback)).isEqualTo("FAILED/FAILED/-");
+        ConversationFeedbackRows.unconfirmedAtUpgrade(jdbc, workspace.getId(), feedback);
+        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         erase();
 
@@ -482,7 +483,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 WORDS),
                         shown("call-1"),
                         ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "In short: " + WORDS)));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        keepPostedReceipt(turn, feedback);
 
         transactions.executeWithoutResult(tx -> messages.erase(selectedMessages, scope));
         transactions.executeWithoutResult(tx -> copies.erase(selectedCopies, scope));
@@ -699,7 +700,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                                 Map.of("call-1", feedback),
                                 WORDS),
                         shown("call-1")));
-        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        keepPostedReceipt(showing, feedback);
         return new ClaimedInAChannel(channel, thread, onThread.getId(), showing, feedback);
     }
 
@@ -773,19 +774,28 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, entries, null, null, null, null));
+                new ConversationTurnCompletion.Ending(ConversationTurn.Status.DONE, entries, null, null, null));
     }
 
     private String settled(UUID feedback) {
-        ConversationReceipts.awaitSettled(jdbc);
         return ConversationFeedbackRows.settled(jdbc, feedback);
     }
 
+    private void keepPostedReceipt(ConversationTurn turn, UUID feedback) {
+        var entry = answers(turn).getFirst();
+        ConversationFeedbackRows.delivered(jdbc, workspace.getId(), turn.getId(), entry, feedback);
+        assertThat(settled(feedback)).isEqualTo("DELIVERED/POSTED/" + entry);
+    }
+
     private void erase() {
+        erase(false);
+    }
+
+    private void erase(boolean confirmedNoExternalCopy) {
         var preview = personData.preview(administrator, null, List.of(erased));
         assertThat(preview.request().getScopeJson()).contains(copyingJob.toString());
         UUID request = preview.request().getId();
-        personData.requestErasure(request, administrator, false, false);
+        personData.requestErasure(request, administrator, confirmedNoExternalCopy, false);
         personData.run(request);
         var receipt = personData.get(request).request();
         assertThat(receipt.getState())

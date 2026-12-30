@@ -12,8 +12,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +32,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -75,7 +80,13 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                 GitHubRepositoryPagesFixture.reads(content));
     }
 
-    // Helper methods
+    private static GitHubContent.Data commentPage(String parent, String head, boolean more) {
+        return new GitHubContent.Data("""
+            {"repository":{"%s":{"headRefOid":"%s","comments":{"nodes":[{"id":"IC_%3$d","fullDatabaseId":"%3$d","body":"/hephaestus review",
+            "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],"totalCount":2,
+            "pageInfo":{"hasNextPage":%4$b,"endCursor":"second"}}}}}
+            """.formatted(parent, head, more ? 1001 : 1002, more), List.of());
+    }
 
     private Repository createRepository() {
         Repository repository = new Repository();
@@ -104,7 +115,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         issue.setNumber(NUMBER);
         issue.setRepository(createRepository());
         var cursors = new ArrayList<@Nullable String>();
-        when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+        when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
         when(content.read(any(), eq("GetIssueComments"), any(), any())).thenAnswer(call -> {
             GitHubContent.Arguments args = call.getArgument(2);
             cursors.add(args.text().get("after"));
@@ -120,11 +131,34 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
 
         assertThat(cursors).containsExactly("first", "second");
         assertThat(result).isEqualTo(SyncResult.completedWithWarnings(2));
-        verify(commentProcessor, times(2)).process(any(), eq(NUMBER), any());
+        verify(commentProcessor, times(2)).process(any(), eq(NUMBER), any(), any());
     }
 
     @Nested
     class SyncRemainingComments {
+
+        @Test
+        void shouldRecoverOnlyTheCommandReadAtTheStoredHead() {
+            var pr = new PullRequest();
+            pr.setId(500L);
+            pr.setNumber(NUMBER);
+            pr.setRepository(createRepository());
+            pr.setHeadRefOid("b".repeat(40));
+            when(content.read(any(), eq("GetPullRequestComments"), any(), eq(GitHubContent.Waiter.SYNC)))
+                    .thenReturn(commentPage("pullRequest", "b".repeat(40), true))
+                    .thenReturn(commentPage("pullRequest", "c".repeat(40), false));
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
+
+            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1")
+                            .count())
+                    .isEqualTo(2);
+            var reads = ArgumentCaptor.forClass(CommentRead.class);
+            verify(commentProcessor, times(2)).process(any(), eq(NUMBER), any(), reads.capture());
+            var at = Instant.now();
+            assertThat(reads.getAllValues())
+                    .extracting(read -> read.canRecover(1001L, "/hephaestus review", at, at, pr.getHeadRefOid()))
+                    .containsExactly(true, false);
+        }
 
         @Test
         void shouldQueryPullRequestRootWhenParentIsPullRequest() {
@@ -132,7 +166,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             pr.setId(500L);
             pr.setNumber(NUMBER);
             pr.setRepository(createRepository());
-            when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
             var grant = GitHubRepositoryPagesFixture.grant(SCOPE_ID);
             when(content.read(eq(grant), eq("GetPullRequestComments"), any(), eq(GitHubContent.Waiter.SYNC)))
                     .thenAnswer(call -> {
@@ -153,8 +187,35 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             verify(content).read(eq(grant), eq("GetPullRequestComments"), any(), eq(GitHubContent.Waiter.SYNC));
 
             ArgumentCaptor<GitHubCommentDTO> captor = ArgumentCaptor.forClass(GitHubCommentDTO.class);
-            verify(commentProcessor).process(captor.capture(), eq(NUMBER), any());
+            verify(commentProcessor).process(captor.capture(), eq(NUMBER), any(), any());
             assertThat(captor.getValue().id()).isEqualTo(1001L);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldStoreTheConversationPrefixBeforeReportingARefusedInstallation(boolean pull) {
+            Issue issue = pull ? new PullRequest() : new Issue();
+            issue.setId(500L);
+            issue.setNumber(NUMBER);
+            issue.setRepository(createRepository());
+            String document = pull ? "GetPullRequestComments" : "GetIssueComments";
+            when(content.read(any(), eq(document), any(), eq(GitHubContent.Waiter.SYNC)))
+                    .thenReturn(commentPage(pull ? "pullRequest" : "issue", "", true))
+                    .thenReturn(new GitHubContent.Failed(new GitHubContent.Refused(17L)));
+
+            assertThatThrownBy(() -> {
+                        if (issue instanceof PullRequest pr)
+                            service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1");
+                        else
+                            service.syncIssueComments(
+                                    GitHubRepositoryPagesFixture.grant(SCOPE_ID), issue, "cursor-page-1");
+                    })
+                    .isInstanceOfSatisfying(
+                            InstallationRefusedException.class,
+                            failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
+
+            verify(content, times(2)).read(any(), eq(document), any(), any());
+            verify(commentProcessor).process(any(), eq(NUMBER), any(), any());
         }
 
         @Test
@@ -163,7 +224,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
             issue.setId(500L);
             issue.setNumber(NUMBER);
             issue.setRepository(createRepository());
-            when(commentProcessor.process(any(), eq(NUMBER), any())).thenReturn(new IssueComment());
+            when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
             var grant = GitHubRepositoryPagesFixture.grant(SCOPE_ID);
             when(content.read(eq(grant), eq("GetIssueComments"), any(), eq(GitHubContent.Waiter.SYNC)))
                     .thenAnswer(call -> {

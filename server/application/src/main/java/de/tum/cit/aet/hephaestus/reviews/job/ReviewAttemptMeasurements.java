@@ -24,7 +24,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * The measurement of each review attempt that this replica runs: the attempt's sandbox spec, its work deadline and its
+ * The measurement of each review attempt that this replica runs: its
  * gateway session. The first request of the attempt's run prepares it, under a cluster lock per attempt, so one replica
  * at a time prepares an attempt. A preparation that needs a fresh epoch requeues the attempt and releases its custody.
  */
@@ -68,7 +67,7 @@ public class ReviewAttemptMeasurements {
      * The measurement of each attempt this replica runs. Preparing one reads the providers and writes the attempt's
      * folder, so it loads outside the map's lock ({@link CacheLoads}).
      */
-    private final AsyncCache<AdmissionIdentity, Measurement> measurements =
+    private final AsyncCache<AdmissionIdentity, SandboxGatewaySessions.Session> measurements =
             Caffeine.newBuilder().buildAsync();
 
     public ReviewAttemptMeasurements(
@@ -98,13 +97,6 @@ public class ReviewAttemptMeasurements {
         this.preparationLocks = preparationLocks;
     }
 
-    /**
-     * An attempt as its sandbox measures it.
-     *
-     * @param workDeadline when the attempt's work ends, from the start of its execution
-     */
-    record Measurement(SandboxSpec spec, Instant workDeadline, SandboxGatewaySessions.Session session) {}
-
     private static void close(SandboxGatewaySessions.Session session) {
         try {
             session.close();
@@ -114,7 +106,7 @@ public class ReviewAttemptMeasurements {
     }
 
     /** The attempt's measurement, prepared by the first request of its run on this replica. */
-    Measurement get(SandboxRun run) {
+    SandboxGatewaySessions.Session get(SandboxRun run) {
         ReviewJob job = job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence()));
         if (job.inputsErased()) {
             reviewRuns.cancelInvalidatedRun(run.fence().run());
@@ -129,8 +121,7 @@ public class ReviewAttemptMeasurements {
                             .call(
                                     "review-preparation:" + key.workspaceId() + ":" + key.runId() + ":" + key.attempt(),
                                     Duration.ofSeconds(ReviewAttemptPreparation.timeoutSeconds(
-                                            ReviewAttemptPreparation.measurementModel(
-                                                    job.getConfigSnapshot(), models))),
+                                            ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models))),
                                     () -> prepare(
                                             run,
                                             job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence())),
@@ -144,16 +135,17 @@ public class ReviewAttemptMeasurements {
         }
     }
 
-    private Measurement prepare(SandboxRun run, ReviewJob job, AdmissionIdentity attempt) {
+    private SandboxGatewaySessions.Session prepare(SandboxRun run, ReviewJob job, AdmissionIdentity attempt) {
         var logScope = new ReviewJobLogScope(job, run.fence());
         try {
-            var measurement = new AtomicReference<Measurement>();
+            var measurement = new AtomicReference<SandboxGatewaySessions.Session>();
             custody.hold(attempt, () -> {
-                FrozenRunModel model = ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models);
+                FrozenRunModel model = ReviewAttemptPreparation.sandboxModel(job.getConfigSnapshot(), models);
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
-                    prepared = preparation.prepare(job.getId(), job, run.fence(), model, stage);
+                    prepared = preparation.prepare(
+                            job.getId(), job, run.fence(), model, stage, held -> results.handOnFeedback(run, held));
                 } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
                     throw restart(run, job, attempt, incomplete);
                 } catch (AttemptFolderBusyException | PessimisticLockingFailureException busy) {
@@ -171,8 +163,9 @@ public class ReviewAttemptMeasurements {
                 try {
                     SandboxSpec spec = prepared.spec();
                     if (spec == null) {
-                        // Nothing is left to measure: the attempt completes without its sandbox.
-                        results.endUnmeasured(job.getId(), run.fence(), prepared.sealedStaged());
+                        // A handoff already ended this claim. Without one, complete the sealed attempt.
+                        if (runs.isCurrent(run.fence().run(), run.fence().epoch()))
+                            results.endUnmeasured(job.getId(), run.fence());
                         custody.release(attempt);
                         throw new StaleRunException(run.fence());
                     }
@@ -182,14 +175,14 @@ public class ReviewAttemptMeasurements {
                     }
                     try {
                         var input = workspaces.createInputArchive(
-                                evidenceFiles.archiveDirectory(job),
+                                evidenceFiles.archiveDirectory(
+                                        job, ReviewSandboxBinding.feedback(job.getConfigSnapshot())),
                                 spec.inputFiles(),
                                 spec.inputFilesOnDisk(),
                                 spec.inputDirectories());
                         try {
                             var session = sessions.register(job.getId(), input);
-                            measurement.set(
-                                    new Measurement(spec, Objects.requireNonNull(spec.workDeadline()), session));
+                            measurement.set(session);
                             var retained = new PreparedJobInputs(
                                     inputs.filesOnDisk(),
                                     inputs.directories(),

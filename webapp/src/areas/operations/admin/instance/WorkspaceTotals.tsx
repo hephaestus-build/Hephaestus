@@ -4,13 +4,14 @@ import { Building2, Users } from "lucide-react";
 import { StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { PanelState } from "@/lib/panel-state";
 
 interface WorkspaceTotalsProps {
-	state: PanelState<{ workspaces: readonly { status: string; memberCount?: number | null }[] }>;
+	state: PanelState<{ workspaces: readonly { status: string; memberCount: number }[] }>;
 }
 
-/** Both totals come from one read. A missing count means the instance withheld it. */
+/** Both totals come from one read. */
 export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 	if (state.status === "error") {
 		return (
@@ -25,21 +26,16 @@ export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 	const grid = "grid gap-4 sm:grid-cols-2";
 	if (state.status === "loading") {
 		return (
-			<div className={grid} aria-busy>
-				<StatTileSkeleton />
-				<StatTileSkeleton />
-			</div>
+			<LoadingRegion label="Loading workspace totals…">
+				<div className={grid}>
+					<StatTileSkeleton />
+					<StatTileSkeleton />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	const { workspaces } = state;
 	const active = workspaces.filter((ws) => ws.status === "ACTIVE").length;
-	const known = workspaces.flatMap((ws) => ws.memberCount ?? []);
-	const memberships = known.reduce((sum, n) => sum + n, 0);
-	const partial = known.length !== workspaces.length;
-	let total: number | string = memberships;
-	if (partial) {
-		total = memberships === 0 ? "Withheld" : `At least ${memberships}`;
-	}
 	return (
 		<Link to="/admin/workspaces" className={cn(grid, "rounded-xl", FOCUS_RING)}>
 			<StatTile
@@ -57,14 +53,8 @@ export function WorkspaceTotals({ state }: WorkspaceTotalsProps) {
 				variant="interactive"
 				title="Workspace memberships"
 				icon={<Users className="size-4 text-muted-foreground" aria-hidden />}
-				value={total}
-				detail={
-					<p className="text-sm text-muted-foreground">
-						{partial
-							? "Counts for workspaces with 1 to 4 members are hidden"
-							: "Counts a person once per workspace"}
-					</p>
-				}
+				value={workspaces.reduce((sum, ws) => sum + ws.memberCount, 0)}
+				detail={<p className="text-sm text-muted-foreground">Counts a person once per workspace</p>}
 			/>
 		</Link>
 	);

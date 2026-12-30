@@ -7,7 +7,12 @@ public final class FeedbackResponses {
     private FeedbackResponses() {}
 
     public static FeedbackResponseDTO dto(FeedbackResponse response) {
-        return new FeedbackResponseDTO(
-                response.getResolution(), response.getUsefulness(), response.getComment(), response.getCreatedAt());
+        return FeedbackResponseDTO.stored(
+                response.getId(),
+                response.getResolution(),
+                response.getUsefulness(),
+                response.getComment(),
+                response.isAdminsMayRead(),
+                response.getCreatedAt());
     }
 }

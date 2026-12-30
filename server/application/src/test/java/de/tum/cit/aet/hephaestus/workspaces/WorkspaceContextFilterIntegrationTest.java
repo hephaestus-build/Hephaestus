@@ -330,7 +330,6 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
         history.setOldSlug("old-space");
-        history.setNewSlug("new-space");
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
@@ -364,7 +363,6 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
         history.setOldSlug("old-space-post");
-        history.setNewSlug("new-space-post");
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
@@ -394,7 +392,6 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
         history.setOldSlug("secret-space");
-        history.setNewSlug("renamed-space");
         history.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(history);
 
@@ -418,7 +415,6 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
         history.setOldSlug("old-private");
-        history.setNewSlug("new-private");
         history.setChangedAt(Instant.now().minus(365, ChronoUnit.DAYS));
         workspaceSlugHistoryRepository.save(history);
 

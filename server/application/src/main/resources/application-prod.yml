@@ -94,7 +94,6 @@ hephaestus:
                 privateKey: ${GITHUB_APP_PRIVATE_KEY:}
 
     sync:
-        run-on-startup: ${SYNC_RUN_ON_STARTUP:true}
         timeframe-days: ${SYNC_TIMEFRAME_DAYS:7}
         cron: ${SYNC_CRON:0 0 * * * *}
         cooldown-minutes: ${SYNC_COOLDOWN_MINUTES:60}

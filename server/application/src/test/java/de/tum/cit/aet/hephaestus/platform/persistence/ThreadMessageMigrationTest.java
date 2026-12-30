@@ -58,8 +58,7 @@ class ThreadMessageMigrationTest {
                 "t.workspace_id=984100 AND t.actor='42'",
                 "id,workspace_id,item_id,thread_ref,actor,provider",
                 "id,workspace_id",
-                "actor=NULL",
-                -216);
+                "actor=NULL");
         var frozen = old.select(scope);
         var before = PersonDataBundles.records(old, frozen, scope);
         assertThat(before).hasSize(1);
@@ -75,6 +74,24 @@ class ThreadMessageMigrationTest {
                 .containsExactly("11");
         assertThat(PracticeMigrationFixture.column(database, TRIGGER)).containsExactly("O");
         PracticeMigrationFixture.execute(database, file("comment-placements.expect.sql"));
+        assertThat(PracticeMigrationFixture.column(database, """
+                WITH expected(generation,wanted,seen,actor,written,provider,reopens,reason) AS (
+                    VALUES (1,NULL,NULL,NULL,false,'GITHUB',true,NULL),
+                           (2,true,true,'42',true,'GITHUB',true,NULL),
+                           (3,true,true,NULL,true,'GITHUB',true,NULL),
+                           (4,false,NULL,NULL,true,'GITHUB',true,NULL),
+                           (5,true,NULL,'53',true,'GITHUB',true,'HUMAN_CONTROLLED'),
+                           (6,true,NULL,'64',true,'GITLAB',false,'WITHDRAWN'),
+                           (7,true,NULL,NULL,false,NULL,NULL,NULL),
+                           (8,false,false,'75',false,'GITHUB',true,NULL)),
+                actual AS (SELECT m.generation,m.wanted,m.seen,m.actor,m.resolve_written,m.provider,m.reopens,r.stop_reason
+                    FROM feedback_thread_resolution r JOIN thread_message m USING (workspace_id,id)
+                    WHERE r.workspace_id=984100 AND r.thread_ref='thread-'||m.generation)
+                SELECT generation::text FROM (
+                    (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
+                    UNION ALL (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
+                ) differences
+                """)).isEmpty();
         var actor = new ActionPersonDataCatalog(jdbc, mapper)
                 .contributors().stream()
                         .filter(store -> store.store().equals(old.store()))
@@ -107,6 +124,84 @@ class ThreadMessageMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT count(*) FROM agent_action WHERE kind='RESOLVE_FEEDBACK_THREAD'"))
                 .containsExactly("11");
+    }
+
+    @Test
+    void shouldCancelQueuedReopensAndKeepTheClosingActionAndItsAddresses() throws Exception {
+        String name = "close_thread_" + UUID.randomUUID().toString().replace("-", "");
+        String closeOnly = "-refactor-no-reopening-of-threads.xml";
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", closeOnly);
+        PracticeMigrationFixture.execute(database, file("comment-placements.seed.sql"));
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO agent_action (id,workspace_id,kind,lane_key,idempotency_key,delivery_key,payload,
+                    state,wanted,wanted_revision,seen,max_attempts,next_attempt_at,created_at,updated_at,attempts,
+                    lease_epoch,leased_until,write_started_at,restore_barrier_at,restore_outcome,check_after,ended_at,stop_reason)
+                SELECT gen_random_uuid(),984100,'WORK_THREAD',label,
+                    'feedback-thread:'||id||':'||generation||':'||label||':'||direction,label,
+                    CASE WHEN NOT completed THEN jsonb_build_object('resolutionId',id,'generation',generation) END,
+                    CASE WHEN completed THEN 'DONE' WHEN leased THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                    'PRESENT',1,CASE WHEN completed THEN 'PRESENT' WHEN started THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                    8,now(),now(),now(),CASE WHEN leased OR completed THEN 1 ELSE 0 END,
+                    CASE WHEN leased OR completed THEN 1 ELSE 0 END,
+                    CASE WHEN leased THEN now()+interval '1 minute' END,CASE WHEN started THEN now() END,
+                    CASE WHEN pending THEN now() END,CASE WHEN pending THEN 'PENDING' END,
+                    CASE WHEN pending THEN now() END,CASE WHEN completed THEN now() END,
+                    CASE WHEN completed THEN 'COMPLETED' END
+                FROM thread_message
+                JOIN (VALUES (4,'waiting','REOPEN',false,false,false,false),
+                             (4,'leased','REOPEN',true,false,false,false),
+                             (4,'started','REOPEN',true,true,true,false),
+                             (7,'resolve','RESOLVE',false,false,false,false),
+                             (8,'confirmed','REOPEN',false,true,false,true))
+                     AS seed(n,label,direction,leased,started,pending,completed) ON generation=n
+                WHERE workspace_id=984100;
+                """);
+
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = liquibase(connection)) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", closeOnly);
+        }
+
+        PracticeMigrationFixture.execute(database, file("comment-placements.expect.sql"));
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT delivery_key||' '||state||' '||seen||' '||(payload IS NULL)||' '||
+                    (leased_until IS NULL)||' '||COALESCE(restore_outcome,'-')||' '||(check_after IS NULL)||' '||
+                    (write_started_at IS NOT NULL)
+                FROM agent_action WHERE workspace_id=984100 AND kind='WORK_THREAD' ORDER BY delivery_key
+                """))
+                .containsExactly(
+                        "confirmed DONE PRESENT true true - true true",
+                        "leased CANCELLED NOTHING true true - true false",
+                        "resolve ADMITTED NOTHING false true - true false",
+                        "started CANCELLED UNKNOWN true true SUPPRESSED true true",
+                        "waiting CANCELLED NOTHING true true - true false");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT stop_reason||' '||resolve_written||' '||(wanted IS NULL)
+                FROM feedback_thread_resolution JOIN thread_message USING (workspace_id,id)
+                WHERE workspace_id=984100 AND generation=4
+                """)).containsExactly("WITHDRAWN true true");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT actor||' '||wanted||' '||seen FROM thread_message WHERE workspace_id=984100 AND generation=8
+                """)).containsExactly("75 false false");
+    }
+
+    @Test
+    void shouldSeedCommentsAfterTheReopenColumnIsGone() throws Exception {
+        String closeOnly = "-refactor-no-reopening-of-threads.xml";
+        String name = "seed_threads_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", closeOnly);
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = liquibase(connection)) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", closeOnly);
+        }
+        PracticeMigrationFixture.execute(database, file("comment-placements.seed.sql"));
+        PracticeMigrationFixture.execute(database, file("comment-placements.expect.sql"));
     }
 
     private static TestDatabase before() throws Exception {

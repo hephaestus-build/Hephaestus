@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
@@ -46,14 +45,19 @@ class GitHubCredentials {
     /** Every attempt must use the credential that also authorizes the write of the complete list. */
     Function<Duration, GitHubCredential> granted(Grant grant) {
         long workspaceId = grant.connection().workspaceId();
-        var fence = ConnectionFencingToken.from(grant);
-        if (fence.kind() != IntegrationKind.GITHUB) throw new IllegalArgumentException("Expected a GitHub source");
         return left -> {
-            var stored = connections.require(workspaceId, fence, ConnectionPurpose.WORK);
-            if (!accessOf(stored).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
-                    || !Objects.equals(
-                            stored.connection().config().providerAccountId(),
-                            grant.connection().providerAccountId())) throw new ConnectionEndedException(workspaceId);
+            var stored = connections.require(
+                    grant,
+                    IntegrationKind.GITHUB,
+                    ConnectionPurpose.WORK,
+                    connection -> connection
+                                    .config()
+                                    .sourceAccess()
+                                    .orElseThrow()
+                                    .isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
+                            && Objects.equals(
+                                    connection.config().providerAccountId(),
+                                    grant.connection().providerAccountId()));
             return current(workspaceId, stored, left);
         };
     }

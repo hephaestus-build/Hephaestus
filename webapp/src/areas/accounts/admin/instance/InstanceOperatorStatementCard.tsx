@@ -5,17 +5,9 @@ import type { OperatorStatementSettings, UpdateOperatorStatementRequest } from "
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -56,7 +48,7 @@ export function InstanceOperatorStatementCard({
 				/>
 				<CardDescription>
 					Tell people who runs this instance and where to get help. Anyone signed in can read this
-					in Your settings before joining a workspace.
+					in their settings, under Privacy, also without a workspace.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -85,7 +77,6 @@ export function InstanceOperatorStatementCard({
 							key={JSON.stringify([
 								state.statement.name,
 								state.statement.statementUrl,
-								state.statement.notEmployer,
 								state.statement.supportResources,
 							])}
 							statement={state.statement}
@@ -110,21 +101,13 @@ function StatementForm({
 }) {
 	const [name, setName] = useState(statement.name ?? "");
 	const [statementUrl, setStatementUrl] = useState(statement.statementUrl ?? "");
-	const [notEmployer, setNotEmployer] = useState(statement.notEmployer);
 	const [supportResources, setSupportResources] = useState(statement.supportResources ?? "");
-	const [submitted, setSubmitted] = useState(false);
-	const nameMissing = notEmployer && textOrNull(name) === null;
 
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		setSubmitted(true);
-		if (nameMissing) {
-			return;
-		}
 		onSave({
 			name: textOrNull(name),
 			statementUrl: textOrNull(statementUrl),
-			notEmployer,
 			supportResources: textOrNull(supportResources),
 		});
 	};
@@ -132,7 +115,7 @@ function StatementForm({
 	return (
 		<form onSubmit={submit} noValidate>
 			<FieldGroup>
-				<Field invalid={submitted && nameMissing}>
+				<Field>
 					<FieldLabel>Name</FieldLabel>
 					<Input
 						value={name}
@@ -141,11 +124,6 @@ function StatementForm({
 						onChange={(event) => setName(event.target.value)}
 					/>
 					<FieldDescription>The organization or person who runs this server.</FieldDescription>
-					{submitted && nameMissing && (
-						<FieldError match>
-							Enter a name before you declare that it is not the employer.
-						</FieldError>
-					)}
 				</Field>
 				<Field>
 					<FieldLabel>Statement address</FieldLabel>
@@ -160,16 +138,6 @@ function StatementForm({
 					<FieldDescription>
 						Link to a page that explains how the operator runs this instance. Use HTTP or HTTPS.
 					</FieldDescription>
-				</Field>
-				<Field orientation="horizontal">
-					<FieldContent>
-						<FieldLabel>Not the employer of the people who use this server</FieldLabel>
-						<FieldDescription>
-							Turn this on only when it is true. People then read “Your employer sees nothing about
-							you.”
-						</FieldDescription>
-					</FieldContent>
-					<Switch checked={notEmployer} onCheckedChange={(next) => setNotEmployer(next)} />
 				</Field>
 				<Field>
 					<FieldLabel>Where to find help</FieldLabel>

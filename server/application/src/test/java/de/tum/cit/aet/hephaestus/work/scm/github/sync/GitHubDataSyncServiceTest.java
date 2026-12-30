@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -62,6 +63,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
@@ -72,10 +74,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -126,6 +128,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     /** Frozen so a re-synced repo reports a bit-identical "unchanged" updatedAt. */
     private static final Instant REPO_UPDATED_AT = Instant.parse("2026-07-01T00:00:00Z");
 
+    private static final Instant REPOSITORY_READ_AT = Instant.parse("2026-11-21T02:00:00Z");
+
     @Mock
     private ActivityLedgerRepair activityLedgerRepair;
 
@@ -137,6 +141,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private SyncTargetProvider syncTargetProvider;
+
+    @Mock
+    private RecentRepositoryReads recentReads;
 
     @Mock
     private WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
@@ -204,7 +211,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15, // cooldownMinutes
@@ -215,6 +221,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 properties,
                 identityProviders,
                 syncTargetProvider,
+                recentReads,
                 organizationMembershipListener,
                 repositoryRepository,
                 labelSyncService,
@@ -254,7 +261,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncTargetProvider.beginReadersProof(
                         eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
-                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
+                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         lenient()
                 .when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
@@ -365,7 +372,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         organization.setId(3L);
         organization.setNativeId(accountId);
         when(organizationSyncService.syncOrganization(SCOPE_ID, "acme"))
-                .thenReturn(new SyncedOrganization(organization, true, Set.of(9L)));
+                .thenReturn(new SyncedOrganization(organization, true, Set.of(9L), GRANT));
     }
 
     /** The first sync of a connection and the full sync at the start of the server run through here. */
@@ -500,7 +507,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(repositorySyncService, times(unavailable ? 0 : 1))
                 .syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any());
         verify(syncTargetProvider).reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, "owner/renamed");
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -552,25 +559,26 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldReleaseDailyRecheckWhenInstallationCannotBeRead(boolean hasLocalRepository) {
-        if (hasLocalRepository) {
-            var repository = new Repository();
-            repository.setId(REPOSITORY_ID);
-            repository.setNativeId(NATIVE_ID);
-            repository.setNameWithOwner(REPO_NAME);
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void shouldRecordLossOnlyForTheOpenRepositoryOfAMissingInstallation(boolean hasLocalRepository, boolean missing) {
+        if (!hasLocalRepository) {
             when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
+                    .thenReturn(Optional.empty());
         }
         when(syncTargetProvider.isRepositoryUnavailable(SCOPE_ID, SYNC_TARGET_ID))
                 .thenReturn(true);
-        var failure = new InstallationNotFoundException(99L);
+        var failure = missing
+                ? new InstallationNotFoundException(99L)
+                : new InstallationRefusedException(99L, new IllegalStateException("fixture"));
         when(repositorySyncService.resolveRepositoryNameById(SCOPE_ID, NATIVE_ID))
                 .thenThrow(failure);
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
 
-        verify(syncTargetProvider).recordRepositoryLoss(any());
+        verify(syncTargetProvider, times(missing ? 0 : 1)).retryUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID);
+        verify(syncTargetProvider, times(missing ? 1 : 0))
+                .recordRepositoryLoss(
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         verifyNoInteractions(
                 issueSyncService, pullRequestSyncService, pullRequestCommitSyncService, commitBackfillService);
     }
@@ -654,13 +662,13 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         CollaboratorListing listing = new CollaboratorListing(
                 GRANT, CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
         service.syncSyncTarget(syncTarget(null, null));
 
         InOrder order = inOrder(syncTargetProvider, collaboratorSyncService);
-        order.verify(collaboratorSyncService).listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID);
+        order.verify(collaboratorSyncService).listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID);
         order.verify(syncTargetProvider)
                 .recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L, 12L)));
         order.verify(collaboratorSyncService).storeCollaborators(REPOSITORY_ID, listing);
@@ -675,7 +683,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(GRANT, outcome, List.of(listed(11L)), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
@@ -690,7 +698,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         readOf(Repository.Visibility.PRIVATE, true);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
@@ -698,7 +706,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(syncTargetProvider)
                 .recordRepositoryLoss(
-                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
     }
 
@@ -714,7 +722,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
 
@@ -755,7 +763,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
         order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any());
         order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -771,7 +779,23 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopWhenARepairLosesTheSyncRun(boolean commentRepair) {
+        var failure = mock(SyncRunLostException.class);
+        if (commentRepair) {
+            when(commentSyncService.repairCanonicalParents(REPOSITORY_ID)).thenThrow(failure);
+        } else {
+            when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID))
+                    .thenThrow(failure);
+        }
+
+        assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
+        verify(recentReads, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
+        if (commentRepair) verifyNoInteractions(activityLedgerRepair);
     }
 
     @Test
@@ -781,7 +805,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("Database unavailable"));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Activity ledger repair failed");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Activity ledger repair failed");
     }
 
     @Test
@@ -793,10 +817,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         new RecentSyncResult(SyncResult.completed(3), null));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
     @Test
@@ -808,11 +832,11 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .backfillCommits(any(), any(), any());
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider)
-                .updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Commit backfill failed (IllegalStateException)");
+        verify(recentReads)
+                .finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Commit backfill failed (IllegalStateException)");
 
         assertThat(service.syncSyncTarget(target)).isTrue();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
         verify(issueSyncService, times(2)).syncForRepository(any(), any(), any(), any());
     }
 
@@ -827,15 +851,15 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .backfillCommits(any(), any(), any());
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider)
-                .updateSyncError(
+        verify(recentReads)
+                .finishRecentRead(
                         SYNC_TARGET_ID,
-                        SyncPass.RECENT,
+                        REPOSITORY_READ_AT,
                         "Could not fetch commits: this connection can use the API but not Git. Check the permission"
                                 + " \"Contents: read\"");
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Issue sync: ABORTED_ERROR");
     }
 
     /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
@@ -847,10 +871,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
                 .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
-        service.syncAllRepositories(SCOPE_ID);
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
         verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(any(), any());
 
-        service.syncAllRepositories(SCOPE_ID);
+        service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
         verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(SCOPE_ID), any());
     }
 
@@ -868,18 +892,44 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotSkipTheNextJobWhenTheServerClockIsAhead() {
+        // The database starts the next job a minute after this read. The server is two minutes ahead.
+        Instant readAt = Instant.now().minusSeconds(120);
+        when(syncTargetProvider.beginReadersProof(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID))
+                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, readAt));
+
+        service.syncSyncTarget(recentlySynced()
+                .lastIssuesSyncedAt(null)
+                .lastPullRequestsSyncedAt(null)
+                .build());
+
+        var issues = ArgumentCaptor.forClass(Instant.class);
+        var pulls = ArgumentCaptor.forClass(Instant.class);
+        verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), issues.capture());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.PULL_REQUESTS), pulls.capture());
+        var completion = ArgumentCaptor.forClass(Instant.class);
+        verify(recentReads).finishRecentRead(eq(SYNC_TARGET_ID), completion.capture(), isNull());
+        var completed = recentlySynced()
+                .lastFullSyncAt(completion.getValue())
+                .lastIssuesSyncedAt(issues.getValue())
+                .lastPullRequestsSyncedAt(pulls.getValue())
+                .build();
+        assertThat(completed.readSince(readAt)).isTrue();
+        assertThat(completed.readSince(readAt.plusSeconds(60))).isFalse();
+    }
+
+    @Test
     void shouldOpenARecentWindowWhenAPassStopsAtThePageCap() {
         SyncTarget target = syncTarget(null, null);
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(25_000), "cursor-at-cap"));
-        Instant before = Instant.now();
 
         service.syncSyncTarget(target);
 
         var window = ArgumentCaptor.forClass(SyncTargetProvider.RecentWindow.class);
         verify(syncTargetProvider).updateRecentWindow(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), window.capture());
         assertThat(window.getValue().resumeCursor()).isEqualTo("cursor-at-cap");
-        assertThat(window.getValue().startedAt()).isBetween(before, Instant.now());
+        assertThat(window.getValue().startedAt()).isEqualTo(REPOSITORY_READ_AT);
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.ISSUES), any());
     }
 

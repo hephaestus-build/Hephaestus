@@ -7,47 +7,59 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
-import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
+import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What staff and the reviewed person read of the steps of a review, on work that Hephaestus may really read. */
 class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     private static final String WORDS = "SENTINEL_WORDS_OF_THE_WORK";
-    private static final String DIGEST = "a".repeat(32);
-    private static final String ROUND = "check[" + DIGEST + "]";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -71,15 +83,6 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     private IdentityRepository identities;
 
     @Autowired
-    private PracticeVersionService versions;
-
-    @Autowired
-    private WorkflowVersionService packages;
-
-    @Autowired
-    private PracticeWorkflows workflows;
-
-    @Autowired
     private WebTestClient http;
 
     @Autowired
@@ -87,6 +90,33 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JsonMapper json;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private EntityManager entities;
+
+    @Autowired
+    private ExportRunner export;
+
+    @Autowired
+    private PrivateFeedbackCalls privateCalls;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private FeedbackRepository feedback;
+
+    @Autowired
+    private FeedbackCopyRepository feedbackCopies;
 
     private Scenario scenario;
     private String admin;
@@ -98,98 +128,604 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListEachStepWithoutItsContentsAndGiveTheContentsOfOne() {
+    void shouldShowTheSameRowWhenOpenedAndKeepItsAnswerOutOfTheList() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        var read = succeeded(review, ROUND);
-        var failed = store(
-                review,
-                ROUND + "/judge",
-                ReviewStepStatus.FAILED,
-                "{\"error\":\"The model said: %s\"}".formatted(WORDS));
-        var open = store(review, ROUND + "/explain", ReviewStepStatus.RUNNING, null);
-        var old = store(review, "combine", ReviewStepStatus.SUCCEEDED, null);
-        var stopped = store(review, "report", ReviewStepStatus.RUNNING, null);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE review_step SET job_attempt=job_attempt+1 WHERE id=?", stopped);
-
-        var list = ok(steps(review));
-
-        assertThat(list.path("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(list.path("steps").valueStream().map(ReviewStepsReadIntegrationTest::row))
-                .containsExactly(
-                        read + " check[1] SUCCEEDED null STORED",
-                        failed + " check[1]/judge FAILED MODEL_FAILED STORED",
-                        open + " check[1]/explain RUNNING null NONE",
-                        old + " combine SUCCEEDED null EXPIRED",
-                        stopped + " report INTERRUPTED null NONE");
-        assertThat(list.path("steps")
-                        .valueStream()
-                        .map(step -> step.path("endedAt").isNull()))
-                .as("a running step has no end, and nobody knows the end of an interrupted one")
-                .containsExactly(false, false, true, false, true);
-        assertThat(list.path("steps").path(1).path("parentPath").asString()).isEqualTo("check[1]");
-        assertThat(list.toString()).doesNotContain(WORDS, DIGEST);
-
-        var one = ok(step(review, read));
-        assertThat(one.toString()).doesNotContain(DIGEST);
-        assertThat(one.path("step")).isEqualTo(list.path("steps").path(0));
-        assertThat(one.path("loopKey").asString()).isEqualTo("src/" + WORDS);
-        assertThat(one.path("output")).isEqualTo(json.readTree("{\"quote\":\"%s\"}".formatted(WORDS)));
-        assertThat(ok(step(review, failed)).path("error").asString()).isEqualTo("The model said: " + WORDS);
-        assertThat(ok(step(review, old)).path("output").isNull()).isTrue();
+        var read = succeeded(review, "read");
+        var listed = ok(steps(review)).path("calls").path(0);
+        var opened = ok(step(review, read));
+        assertThat(listed.path("id").asString()).isEqualTo(read.toString());
+        assertThat(listed.path("contentState").asString()).isEqualTo("KEPT");
+        assertThat(listed.path("label").asString()).isEqualTo("Read the work");
+        assertThat(listed.toString()).doesNotContain(WORDS);
+        listed.properties()
+                .forEach(field -> assertThat(opened.path(field.getKey())).isEqualTo(field.getValue()));
+        assertThat(opened.path("answer").path("quote").asString()).isEqualTo(WORDS);
     }
 
     @Test
-    void shouldNameThePracticeThatAStepChecksAlsoOnceItsContentsAreGone() {
-        long workspace = workspace(scenario);
-        long hand = packages.save(workspace, "hand-off", packageOfTwo(), null);
-        var issue = scenario.practice();
-        var verify = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "verifies", scenario.item().getKind(), DefinitionTestFixtures.definition(), null, 0, null));
-        long namesIssue = named(issue, "Name the issue", hand, "names-issue");
-        long verifies = named(verify, "Say how to verify", hand, "verify");
-        var again = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "again", scenario.item().getKind(), DefinitionTestFixtures.definition(), null, 0, null));
-        long namesIssueToo = named(again, "Name the issue again", hand, "names-issue");
-        var workflow = Objects.requireNonNull(
-                        workflows.pinned(workspace, Set.of(verifies)).get(verifies))
-                .workflow();
+    void shouldGivePrivateCallWordsToTheReaderOnlyAndEraseThemWithTheirAccountData() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        pin(review, issue, namesIssue);
-        addTo(review, verify, verifies);
-        addTo(review, again, namesIssueToo);
-        var both = new WorkflowInvocation(workflow.id(), List.of(id(issue), id(verify)));
-        var alone = new WorkflowInvocation(workflow.id(), List.of(id(again)));
-        runs(review, both, alone);
-        String first = ReviewStepFixtures.root(workflow, both) + "/";
-        String second = ReviewStepFixtures.root(workflow, alone) + "/";
-        String withKey = "{\"key\":\"src/File.java\",\"output\":1}";
-        store(review, first + round("check", "names-issue"), ReviewStepStatus.SUCCEEDED, null);
-        store(review, first + round("check", "verify"), ReviewStepStatus.SUCCEEDED, withKey);
-        store(review, first + round("check", "src/File.java"), ReviewStepStatus.SUCCEEDED, withKey);
-        store(review, second + round("check", "names-issue"), ReviewStepStatus.SUCCEEDED, null);
-        store(review, second + round("check", "verify"), ReviewStepStatus.SUCCEEDED, null);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        var colleague = data.member(workspace(scenario));
+        long peer = Objects.requireNonNull(colleague.getId());
+        var root = succeeded(review, "root");
+        var privateCall = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var otherCall = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        recordResultRead(privateCall, scenario);
+        recordResultRead(
+                otherCall, new Scenario(scenario.workspace(), colleague, scenario.practice(), scenario.item()));
+        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
+        var otherWork = feedbackCall(review, peer, AfterReview.Place.WORK, root);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                SELECT workspace_id,review_id,?,role FROM review_person WHERE workspace_id=? AND review_id=? AND account_id=?
+                ON CONFLICT DO NOTHING
+                """, peer, workspace(scenario), review.review().getId(), reader);
+        owner.update("""
+                INSERT INTO llm_usage_event (id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                             model_kind,started_at,occurred_at,pricing_state,cost_usd)
+                VALUES (gen_random_uuid(),?,'REVIEW','REVIEW_JOB',?,?,?,'CHAT',now(),now(),'PRICED',0.01)
+                """, workspace(scenario), review.jobId(), review.review().getId(), otherCall);
+        var hidden = ok(step(review, otherCall));
+        assertThat(hidden.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(hidden.path("model").asString()).isEqualTo("STRONG");
+        assertThat(hidden.path("modelCalls").asInt()).isPositive();
+        assertThat(hidden.path("phase").isNull()).isTrue();
+        assertThat(hidden.path("parentId").isNull()).isTrue();
+        assertThat(hidden.path("key").isNull()).isTrue();
+        assertNoContents(hidden);
+        assertThat(ok(step(review, root)).path("modelCalls").asInt()).isZero();
 
-        var list = ok(steps(review)).path("steps");
+        admin = "mock-jwt-member-" + peer;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(otherCall.toString(), otherWork.toString());
+        notFound(ownStep(review, privateCall));
+        admin = "mock-jwt-member-" + reader;
+        assertThat(ownCallIds(review)).containsExactlyInAnyOrder(privateCall.toString(), work.toString());
+        assertThat(ok(ownStep(review, privateCall)).toString()).contains(WORDS);
+        notFound(ownStep(review, otherCall));
+        notFound(ownStep(review, otherWork));
 
-        assertThat(list.valueStream().map(ReviewStepsReadIntegrationTest::practice))
-                .containsExactly(
-                        "hand-off[1]/check[2] EXPIRED " + issue.getSlug() + " Name the issue",
-                        "hand-off[1]/check[3] STORED verifies Say how to verify",
-                        "hand-off[1]/check[4] STORED null null",
-                        "hand-off[5]/check[2] EXPIRED again Name the issue again",
-                        "hand-off[5]/check[3] EXPIRED null null");
-        String one = steps(review) + "/" + list.path(0).path("id").asString();
-        assertThat(ok(one).path("step")).isEqualTo(list.path(0));
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(reader);
+            var export =
+                    jdbc.sql("""
+                            SELECT content::text FROM public.person_review_feedback_calls() WHERE id=:call
+                            """).param("call", privateCall).query(String.class).single();
+            assertThat(export)
+                    .contains("Quote for reader " + reader)
+                    .doesNotContain("Quote for reader " + peer, "Refused words");
+            assertThat(jdbc.sql("SELECT id FROM public.person_review_feedback_calls() WHERE id=:call")
+                            .param("call", otherCall)
+                            .query(UUID.class)
+                            .list())
+                    .isEmpty();
+            assertThat(jdbc.sql("SELECT public.erase_person_review_feedback_calls()")
+                            .query(Long.class)
+                            .single())
+                    .isGreaterThanOrEqualTo(2);
+        });
+        notFound(ownStep(review, privateCall));
+        var retained = ok(ownSteps(review)).path("calls").path(0);
+        assertThat(retained.path("id").asString()).isEqualTo(work.toString());
+        assertThat(retained.path("contentState").asString()).isEqualTo("DELETED");
+        admin = "mock-jwt-member-" + peer;
+        assertThat(ok(ownStep(review, otherCall)).toString()).contains(WORDS);
+    }
+
+    private List<String> ownCallIds(ReviewAdmissionData.Pending review) {
+        return ok(ownSteps(review))
+                .path("calls")
+                .valueStream()
+                .map(call -> call.path("id").asString())
+                .toList();
+    }
+
+    @Test
+    void shouldLeaveAPrivateCallOutOfTheExportWhileItsJobIsHeld() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        recordResultRead(call, scenario);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        holdForErasure(erased, "review_job", review.jobId());
+
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+        notFound(ownStep(review, call));
+    }
+
+    @Test
+    void shouldLeaveAPrivateCallOutOfTheExportWhileItsEarlierFeedbackIsHeld() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at,
+                  copied_identities_recorded)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','DELIVERED','Earlier private text',now(),true)
+                """, earlier, workspace(scenario), source.review(), reader);
+        owner.update("""
+                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+                VALUES (gen_random_uuid(),?,?,?,?,0)
+                """, workspace(scenario), earlier, source.result(), reader);
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, earlier, workspace(scenario), call);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        holdForErasure(erased, "feedback", earlier);
+
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+        notFound(ownStep(review, call));
+    }
+
+    @Test
+    void shouldEraseAPageCallThatReadsAdviceWrittenFromEarlierWorkFeedback() {
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long workspace = workspace(scenario);
+        admin = "mock-jwt-member-" + reader;
+        var review = admissions.onCloudModel(admissions.about(scenario, reader, ReviewAudience.OPERATIONAL));
+        ReviewStepFixtures.workflow(context, review.jobId(), scenario.practice().getSlug());
+        var source = recordedResult(scenario);
+        var earlier = UUID.randomUUID();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                """
+                INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,
+                    destination,state,body,delivered_at,copied_identities_recorded)
+                VALUES (?,?,?,?,?,?,'ON_WORK','DELIVERED','Earlier work feedback',now(),true)
+                """,
+                earlier,
+                workspace,
+                source.review(),
+                scenario.item().getId(),
+                scenario.item().getKind().value(),
+                reader);
+        owner.update("""
+                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+                VALUES (gen_random_uuid(),?,?,?,?,0)
+                """, workspace, earlier, source.result(), reader);
+        var published = feedback.findById(earlier).orElseThrow();
+        feedbackCopies.saveAndFlush(
+                RetainedFeedbackTestData.posted(published, FeedbackCopyKind.SUMMARY, 0, "comment-reference", null));
+        assertThat(context.getBean(FeedbackHistoryQuery.class).find(workspace, earlier, reader))
+                .hasValueSatisfying(history -> {
+                    assertThat(history.wordsAllowed()).isTrue();
+                    assertThat(history.body()).isEqualTo("Earlier work feedback");
+                    assertThat(history.copyAuthorityComplete()).isTrue();
+                });
+
+        var work = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.WORK);
+        var page = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.PAGE);
+        var plan = json.createObjectNode();
+        plan.putObject(work.toString())
+                .put("person", reader)
+                .put("place", "WORK")
+                .putArray("history")
+                .add(earlier.toString());
+        var pagePlan = plan.putObject(page.toString()).put("person", reader).put("place", "PAGE");
+        pagePlan.putArray("history");
+        pagePlan.putArray("results").add(source.result().toString());
+        owner.update("""
+                UPDATE review_job SET capture=jsonb_set(coalesce(capture,'{}'::jsonb),'{feedbackReaders}',CAST(? AS jsonb))
+                WHERE workspace_id=? AND id=?
+                """, json.writeValueAsString(plan), workspace, review.jobId());
+        ReviewStepFixtures.answeredFeedback(
+                context,
+                review.jobId(),
+                work,
+                json.createObjectNode(),
+                json.createObjectNode().put("text", "Work advice"));
+        var answer = json.createObjectNode().put("text", WORDS);
+        var call = ReviewStepFixtures.answeredFeedback(
+                context, review.jobId(), page, json.createObjectNode().put("onWork", true), answer);
+        var job = context.getBean(ReviewJobRepository.class)
+                .findById(review.jobId())
+                .orElseThrow();
+        assertThat(context.getBean(ReviewStepQuery.class)
+                        .acceptedFeedbackAnswer(
+                                new AdmissionIdentity(review.jobId(), workspace, job.getAttempt(), job.getRunId()),
+                                page,
+                                answer))
+                .isTrue();
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains(WORDS);
+
+        assertThat(owner.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", workspace, earlier))
+                .isOne();
+
+        assertThat(owner.queryForObject(
+                        "SELECT content::text FROM review_step WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        call))
+                .as("the page call that used earlier on-work advice")
+                .isNull();
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader).toString()).doesNotContain(WORDS);
+    }
+
+    @Test
+    void shouldHideACallFromThePageAndExportWhenItsResultLosesItsSource() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        admin = "mock-jwt-member-" + reader;
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE person_evidence_copy SET state='ERASED' WHERE workspace_id=? AND job_id=?
+                """, workspace(scenario), source.job());
+
+        assertThat(ok(ownSteps(review))
+                        .path("calls")
+                        .path(0)
+                        .path("contentState")
+                        .asString())
+                .isEqualTo("HIDDEN");
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader).isEmpty()).isTrue();
+    }
+
+    @Test
+    void shouldHideAndEraseTheCallThatReadAnEarlierResult() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        admin = "mock-jwt-member-" + reader;
+        var root = succeeded(review, "root");
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var otherReader = feedbackCall(review, erased, AfterReview.Place.PAGE, root);
+        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
+        recordResultRead(call, scenario);
+        var otherWork = pulls.another(scenario);
+        var other = about(otherWork, ReviewAudience.OPERATIONAL);
+        var otherCall = feedbackCall(other, reader, AfterReview.Place.PAGE, succeeded(other, "root"));
+        var prior = recordResultRead(otherCall, otherWork);
+        long workspace = workspace(scenario);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,earlier}',
+                    jsonb_build_object(?::text, 'same-practice'))
+                WHERE workspace_id=? AND id=?
+                """, prior.result(), workspace, call);
+
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        holdForErasure(erased, "result", prior.result());
+        notFound(ownStep(review, call));
+        assertThat(portableFeedbackCalls(reader)
+                        .valueStream()
+                        .map(row -> row.path("id").asString()))
+                .doesNotContain(call.toString());
+
+        long foreignWorkspace = workspace(data.scenario());
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(foreignWorkspace);
+            privateCalls.clearEarlierResults(workspace, List.of(prior.result()));
+        });
+        assertThat(owner.queryForList(
+                        "SELECT id FROM review_step WHERE workspace_id=? AND id=? AND content IS NOT NULL",
+                        UUID.class,
+                        workspace,
+                        call))
+                .containsExactly(call);
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(erased);
+            privateCalls.clearEarlierResults(workspace, List.of(prior.result()));
+        });
+        assertThat(owner.queryForList(
+                        "SELECT id FROM review_step WHERE workspace_id=? AND id IN (?,?,?,?) AND content IS NOT NULL",
+                        UUID.class,
+                        workspace,
+                        call,
+                        otherCall,
+                        otherReader,
+                        work))
+                .containsExactlyInAnyOrder(otherCall, otherReader, work);
+    }
+
+    @Test
+    void shouldKeepACallReadableWhenANewerReviewReplacesItsResult() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        admin = "mock-jwt-member-" + reader;
+        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var source = recordResultRead(call, scenario);
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE result SET ended_at=clock_timestamp(),end_reason='REPLACED'
+                WHERE workspace_id=? AND id=?
+                """, workspace(scenario), source.result());
+        data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+
+        assertThat(ok(ownSteps(review))
+                        .path("calls")
+                        .path(0)
+                        .path("contentState")
+                        .asString())
+                .isEqualTo("KEPT");
+        assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
+        assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
+    }
+
+    private record ReadResult(UUID result, UUID review, UUID job) {}
+
+    private ReadResult recordResultRead(UUID call, Scenario of) {
+        var source = recordedResult(of);
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,results}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, source.result(), workspace(of), call);
+        return source;
+    }
+
+    private ReadResult recordedResult(Scenario of) {
+        var result = data.operationalResult(of, ResultOutcome.NOT_MET, Instant.now());
+        var job = data.job(result, null, 0);
+        long workspace = workspace(of);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=? AND item_id=?
+                """, job, workspace, result.getReviewId(), result.getItemId());
+        ReviewStepFixtures.copied(workspace, job, "[]", "[]");
+        return new ReadResult(result.getId(), result.getReviewId(), job);
+    }
+
+    private void holdForErasure(long erased, String store, UUID id) {
+        var request = new PersonDataRequest();
+        request.setScopeJson(json.writeValueAsString(new PersonScope(erased, List.of(), List.of())));
+        var selected = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("id", id.toString(), "workspace_id", Long.toString(workspace(scenario))))));
+        request.setSelectionsJson(json.writeValueAsString(Map.of(store, selected)));
+        request.startErasure(null);
+        transactions.executeWithoutResult(status -> entities.persist(request));
+    }
+
+    private JsonNode portableFeedbackCalls(long reader) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(reader);
+            return export.render(new Current(reader), null).path("feedbackCalls");
+        }));
+    }
+
+    private static UUID feedbackCall(
+            ReviewAdmissionData.Pending review, long reader, AfterReview.Place place, UUID root) {
+        return feedbackCall(review, reader, place, root, ReviewStepView.State.SUCCEEDED);
+    }
+
+    private static UUID feedbackCall(
+            ReviewAdmissionData.Pending review,
+            long reader,
+            AfterReview.Place place,
+            UUID root,
+            ReviewStepView.State state) {
+        var id = AfterReview.readerId(review.review().getId(), reader, place);
+        var privateAccount = place == AfterReview.Place.PAGE ? reader : null;
+        var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
+        var outcome = state == ReviewStepView.State.SUCCEEDED ? "\"answer\":" + answer + "," : "";
+        var content = """
+                {"label":"%s","feedbackReader":{"person":%s,"place":"%s","history":[]},%s
+                 "asked":{"data":{"results":[{"reason":"Quote for reader %s"}],"said":[]}},
+                 "refused":[{"answer":"Refused words"}],"refusedAnswers":1}
+                """.formatted(WORDS, reader, place, outcome, reader);
+        var call = store(review, id.toString(), state, content);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                UPDATE review_step s SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?,
+                    parent_id=p.id, evidence_copy_id=p.evidence_copy_id, phase=?
+                FROM review_step p WHERE s.workspace_id=? AND s.id=? AND p.workspace_id=s.workspace_id AND p.id=?
+                """, privateAccount, id, WORDS, workspace(review.scenario()), call, root);
+        return call;
+    }
+
+    @Test
+    void shouldClearTheCallsThatReadDeletedFeedback() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        long colleague = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "read");
+        var affected = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        var unaffected = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
+        var third = feedbackCall(review, colleague, AfterReview.Place.PAGE, root);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var deleted = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                VALUES (?,?,?,?,'PRACTICE_PAGE','READY','Earlier private text')
+                """, deleted, workspace(scenario), review.review().getId(), peer);
+        owner.update("""
+                UPDATE review_step SET content=jsonb_set(content,'{feedbackReader,history}',jsonb_build_array(?::text))
+                WHERE workspace_id=? AND id=?
+                """, deleted, workspace(scenario), affected);
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(peer);
+            assertThat(jdbc.sql("DELETE FROM feedback WHERE workspace_id=:workspace AND id=:feedback")
+                            .param("workspace", workspace(scenario))
+                            .param("feedback", deleted)
+                            .update())
+                    .isEqualTo(1);
+        });
+        assertThat(ok(step(review, affected)).path("contentState").asString()).isEqualTo("DELETED");
+        assertThat(ok(step(review, unaffected)).path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(ok(step(review, third)).path("contentState").asString()).isEqualTo("HIDDEN");
+    }
+
+    @Test
+    void shouldEraseOnePersonsFeedbackDuringTheirOpenCallOnTheSameWork() {
+        long workspace = workspace(scenario);
+        long owner = Objects.requireNonNull(scenario.account().getId());
+        long removed = Objects.requireNonNull(data.member(workspace).getId());
+        long other = Objects.requireNonNull(data.member(workspace).getId());
+        var database = PostgreSQLTestContainer.ownerJdbc();
+        var calls = List.of(owner, removed, other).stream()
+                .map(person -> {
+                    var review = admissions.about(scenario, person, ReviewAudience.OPERATIONAL);
+                    ReviewStepFixtures.copied(workspace, review.jobId(), "[]", "[]");
+                    database.update("""
+                        INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                        VALUES (gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Feedback for this person')
+                        """, workspace, review.review().getId(), person);
+                    return feedbackCall(
+                            review,
+                            person,
+                            AfterReview.Place.PAGE,
+                            succeeded(review, "read"),
+                            person == removed ? ReviewStepView.State.RUNNING : ReviewStepView.State.SUCCEEDED);
+                })
+                .toList();
+
+        personData.eraseForAccount(removed);
+
+        assertThat(database.queryForList(
+                        """
+                SELECT f.person_account_id FROM feedback f JOIN review r ON (r.workspace_id,r.id)=(f.workspace_id,f.review_id)
+                WHERE r.workspace_id=? AND r.item_id=?
+                """, Long.class, workspace, scenario.item().getId()))
+                .containsExactlyInAnyOrder(owner, other);
+        var remaining = database.query(
+                """
+                SELECT id,content IS NOT NULL AS kept FROM review_step WHERE workspace_id=? AND id=ANY(?)
+                """,
+                (row, index) -> {
+                    assertThat(row.getBoolean("kept")).isTrue();
+                    return row.getObject("id", UUID.class);
+                },
+                workspace,
+                new SqlArrayValue("uuid", calls.toArray()));
+        assertThat(remaining).containsExactlyInAnyOrder(calls.getFirst(), calls.getLast());
+    }
+
+    @Test
+    void shouldFindReadHistoryWhenDeletingManyPieces() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        long reader = Objects.requireNonNull(scenario.account().getId());
+        long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
+        var root = succeeded(review, "load-shape");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var reviewId = review.review().getId();
+        long workspace = workspace(scenario);
+        var feedback = owner.queryForList("""
+                INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
+                SELECT gen_random_uuid(),?,?,?,'PRACTICE_PAGE','READY','Earlier private text'
+                FROM generate_series(1,500) RETURNING id
+                """, UUID.class, workspace, reviewId, reader);
+        owner.update("""
+                WITH earlier AS (
+                    SELECT id, row_number() OVER (ORDER BY id) AS n FROM feedback WHERE workspace_id=? AND id=ANY(?)
+                )
+                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
+                    run_id,lease_epoch,status,asked_at,started_at,ended_at,content,content_bytes,reader_id,reader_key)
+                SELECT gen_random_uuid(),s.workspace_id,s.job_id,lpad(to_hex(c.n),64,'0'),'AGENT','STRONG',
+                    s.evidence_copy_id,s.job_attempt,s.run_id,s.lease_epoch,'SUCCEEDED',now(),now(),now(),
+                    jsonb_build_object('feedbackReader',jsonb_build_object(
+                        'person',?::bigint,'place','PAGE','history',jsonb_build_array(f.id::text))),
+                    128,?,gen_random_uuid()
+                FROM generate_series(1,10000) c(n)
+                JOIN earlier f ON f.n=(c.n-1)/20+1
+                JOIN review_step s ON s.workspace_id=? AND s.id=?
+                """, workspace, new SqlArrayValue("uuid", feedback.toArray()), peer, peer, workspace, root);
+
+        owner.execute("ANALYZE review_step");
+        var historyPlan = owner.queryForList("""
+                EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM review_step
+                WHERE workspace_id=? AND reader_key IS NOT NULL AND content IS NOT NULL
+                  AND content->'feedbackReader'->'history' @> jsonb_build_array(?::text)
+                """, String.class, workspace, feedback.getFirst());
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            var deletion = jdbc.sql("""
+                            EXPLAIN (ANALYZE, BUFFERS) DELETE FROM feedback
+                            WHERE workspace_id=:workspace AND id=ANY(:ids)
+                            """)
+                    .param("workspace", workspace)
+                    .param("ids", new SqlArrayValue("uuid", feedback.toArray()))
+                    .query(String.class)
+                    .list();
+            LoggerFactory.getLogger(ReviewStepsReadIntegrationTest.class)
+                    .atInfo()
+                    .addKeyValue("historyPlan", String.join("\n", historyPlan))
+                    .addKeyValue("deletePlan", String.join("\n", deletion))
+                    .log("Measured private call erasure");
+        });
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM review_step
+                WHERE workspace_id=? AND job_id=? AND reader_id=? AND content IS NULL
+                """, Long.class, workspace, review.jobId(), peer))
+                .isEqualTo(10_000L);
+    }
+
+    @Test
+    void shouldShowASharedAgentsCostAtItsWorkflowOnce() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var workflow = store(review, "workflow", ReviewStepView.State.SUCCEEDED, """
+                {"asked":{"workflow":"review-work","practices":["first","second"],"people":[]},"answer":[]}
+                """);
+        var agent = succeeded(review, "agent");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_step a SET kind='AGENT',model='STRONG',parent_id=w.id,evidence_copy_id=w.evidence_copy_id
+                FROM review_step w WHERE a.workspace_id=w.workspace_id AND a.id=? AND w.id=?
+                """, agent, workflow);
+        owner.update("""
+                INSERT INTO llm_usage_event (id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                             model_kind,started_at,occurred_at,pricing_state,cost_usd)
+                VALUES (gen_random_uuid(),?,'REVIEW','REVIEW_JOB',?,?,?,'CHAT',now(),now(),'PRICED',0.01)
+                """, workspace(scenario), review.jobId(), review.review().getId(), agent);
+
+        var opened = ok(step(review, workflow));
+        assertThat(new BigDecimal(opened.path("cost").path("costUsd").asString()))
+                .isEqualByComparingTo("0.01");
+        assertThat(opened.path("practiceSlugs").valueStream().map(JsonNode::asString))
+                .containsExactly("first", "second");
+        var child = ok(step(review, agent));
+        assertThat(child.path("cost").isNull()).isTrue();
+        assertThat(child.path("practiceSlugs")).isEqualTo(opened.path("practiceSlugs"));
+    }
+
+    @Test
+    void shouldHideTheEvidenceLinkWhenItsCallContentIsGone() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var origin = succeeded(review, "read");
+        var visible = succeeded(review, "visible");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var place = """
+                {"source":"scm.pull-request.diff","path":"example.ts","line":2,"endLine":2,
+                 "change":"added","quote":"private words","call":"%s"}
+                """.formatted(origin);
+        var answer = "{\"answer\":" + place + ",\"places\":[" + place + "]}";
+        owner.update("""
+                UPDATE review_step s SET evidence_copy_id=other.evidence_copy_id,content=CAST(? AS jsonb)
+                FROM review_step other WHERE s.id=? AND other.id=?
+                """, answer, visible, origin);
+        assertThat(ok(step(review, visible)).path("answer").path("call").asString())
+                .isEqualTo(origin.toString());
+
+        owner.update("UPDATE review_step SET content=NULL WHERE workspace_id=? AND id=?", workspace(scenario), origin);
+        var opened = ok(step(review, visible));
+        assertThat(opened.path("answer").has("call")).isFalse();
+        assertThat(opened.path("places").path(0).has("call")).isFalse();
     }
 
     @Test
     void shouldShowNobodyTheStepsOfAPersonalReview() {
         var review = about(scenario, ReviewAudience.PERSONAL);
-        var read = succeeded(review, ROUND);
+        var read = succeeded(review, "read");
 
         assertThat(ok(steps(review)).path("contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(ok(steps(review)).path("steps").isEmpty()).isTrue();
+        assertThat(ok(steps(review)).path("calls").isEmpty()).isTrue();
         notFound(step(review, read));
     }
 
@@ -205,69 +741,6 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
         assertThat(read.path("status").asString()).isEqualTo("FAILED");
         assertThat(read.path("stopReason").asString()).isEqualTo("PROVIDER_UNAVAILABLE");
-    }
-
-    @Test
-    void shouldShowThePersonOnlyTheStepsOfThePracticesThatTheirPageShows() {
-        long workspace = workspace(scenario);
-        long hand = packages.save(workspace, "hand-off", packageOfTwo(), null);
-        var issue = scenario.practice();
-        var verify = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "verifies", scenario.item().getKind(), DefinitionTestFixtures.definition(), null, 0, null));
-        long namesIssue = named(issue, "Name the issue", hand, "names-issue");
-        long verifies = named(verify, "Say how to verify", hand, "verify");
-        var workflow = Objects.requireNonNull(
-                        workflows.pinned(workspace, Set.of(verifies)).get(verifies))
-                .workflow();
-        var review = about(scenario, ReviewAudience.PERSONAL);
-        admissions.assigned(review, verify);
-        pin(review, issue, namesIssue);
-        pin(review, verify, verifies);
-        var both = new WorkflowInvocation(workflow.id(), List.of(id(issue), id(verify)));
-        runs(review, both);
-        String run = ReviewStepFixtures.root(workflow, both);
-        String error = "{\"error\":\"%s\"}".formatted(WORDS);
-        store(review, run, ReviewStepStatus.FAILED, error);
-        succeeded(review, run + "/read");
-        store(review, run + "/" + round("check", "names-issue"), ReviewStepStatus.FAILED, error);
-        succeeded(review, run + "/" + round("check", "verify"));
-        succeeded(review, run + "/" + round("check", "verify") + "/judge");
-        succeeded(review, "of-no-known-run");
-
-        var list = ok(ownSteps(review));
-
-        assertThat(list.path("steps").valueStream().map(ReviewStepsReadIntegrationTest::practice))
-                .containsExactly(
-                        "hand-off[1] UNAVAILABLE null null",
-                        "hand-off[1]/read UNAVAILABLE null null",
-                        "hand-off[1]/check[2] UNAVAILABLE " + issue.getSlug() + " Name the issue",
-                        "hand-off[1]/check[3] UNAVAILABLE verifies Say how to verify",
-                        "hand-off[1]/check[3]/judge UNAVAILABLE null null");
-        assertThat(list.path("steps").path(2).path("reason").asString()).isEqualTo("MODEL_FAILED");
-        assertThat(list.path("steps").path(2).path("parentPath").asString()).isEqualTo("hand-off[1]");
-        assertThat(list.path("steps").path(2).path("label").asString())
-                .as("the words of the package for the step")
-                .isEqualTo("Checking");
-        assertThat(list.path("steps").path(0).path("label").isNull()).isTrue();
-        assertThat(list.toString()).doesNotContain(WORDS);
-        assertThat(ok(steps(review)).path("contentState").asString())
-                .as("the person is an admin, and the route for staff shows them no more than other staff")
-                .isEqualTo("HIDDEN");
-
-        feedbackOff(issue);
-        list = ok(ownSteps(review));
-        assertThat(list.path("steps").valueStream().map(ReviewStepsReadIntegrationTest::practice))
-                .as("no step, name or gap in the numbers of a practice in feedback mode Off, and no shared step")
-                .containsExactly(
-                        "hand-off[1]/check[2] UNAVAILABLE verifies Say how to verify",
-                        "hand-off[1]/check[2]/judge UNAVAILABLE null null");
-        assertThat(list.toString())
-                .as("the run failed only because of the hidden practice")
-                .doesNotContain("FAILED");
-        assertThat(list.path("steps").path(0).path("parentPath").isNull()).isTrue();
-        assertThat(list.path("steps").path(1).path("parentPath").asString()).isEqualTo("hand-off[1]/check[2]");
-        feedbackOff(verify);
-        notFound(ownSteps(review));
     }
 
     @Test
@@ -299,9 +772,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotOpenTheContentsOnceTheWorkMayNotBeRead() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        var read = succeeded(review, ROUND);
-        var failed =
-                store(review, "judge", ReviewStepStatus.FAILED, "{\"error\":\"The model said: %s\"}".formatted(WORDS));
+        var read = succeeded(review, "read");
+        var failed = store(
+                review,
+                "judge",
+                ReviewStepView.State.FAILED,
+                "{\"failure\":{\"message\":\"The model said: %s\"}}".formatted(WORDS));
         assertThat(ok(step(review, read)).toString()).contains(WORDS);
         assertThat(ok(step(review, failed)).toString()).contains(WORDS);
 
@@ -309,9 +785,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
                 .param("workspace", scenario.workspace().getId())
                 .update();
 
-        assertThat(row(ok(steps(review)).path("steps").path(0)))
-                .isEqualTo(read + " check[1] SUCCEEDED null UNAVAILABLE");
-        assertThat(ok(steps(review)) + ok(step(review, read)).toString()).doesNotContain(DIGEST);
+        assertThat(row(ok(steps(review)).path("calls").path(0))).isEqualTo(read + " SUCCEEDED null HIDDEN");
         assertNoContents(ok(step(review, read)));
         assertNoContents(ok(step(review, failed)));
     }
@@ -335,20 +809,21 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         ReviewStepFixtures.copied(workspace(scenario), together, """
                 [{"providerType":"GITHUB","providerOrigin":"https://github.com","subject":"%s","madeChange":true}]
                 """.formatted(identity.getProviderUserKey()), "[]");
-        String content = "{\"output\":\"%s\"}".formatted(WORDS);
-        var first = ReviewStepFixtures.store(workspace(scenario), alone, "read", ReviewStepStatus.SUCCEEDED, content);
-        var second =
-                ReviewStepFixtures.store(workspace(scenario), together, "read", ReviewStepStatus.SUCCEEDED, content);
+        String content = "{\"answer\":\"%s\"}".formatted(WORDS);
+        var first =
+                ReviewStepFixtures.store(workspace(scenario), alone, "read", ReviewStepView.State.SUCCEEDED, content);
+        var second = ReviewStepFixtures.store(
+                workspace(scenario), together, "read", ReviewStepView.State.SUCCEEDED, content);
         String steps = steps(result.getReviewId());
-        assertThat(ok(steps).path("steps").valueStream().map(ReviewStepsReadIntegrationTest::row))
-                .containsExactly(first + " read SUCCEEDED null STORED", second + " read SUCCEEDED null STORED");
+        assertThat(ok(steps).path("calls").valueStream().map(ReviewStepsReadIntegrationTest::row))
+                .containsExactly(first + " SUCCEEDED null KEPT", second + " SUCCEEDED null KEPT");
 
         jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:id")
                 .param("id", coAuthor.getId())
                 .update();
 
-        assertThat(ok(steps).path("steps").valueStream().map(ReviewStepsReadIntegrationTest::row))
-                .containsExactly(first + " read SUCCEEDED null STORED", second + " read SUCCEEDED null UNAVAILABLE");
+        assertThat(ok(steps).path("calls").valueStream().map(ReviewStepsReadIntegrationTest::row))
+                .containsExactly(first + " SUCCEEDED null KEPT", second + " SUCCEEDED null HIDDEN");
         assertThat(ok(steps + "/" + first).toString()).contains(WORDS);
         assertNoContents(ok(steps + "/" + second));
     }
@@ -360,10 +835,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         var result = results.findByIdAndWorkspaceId(board.resultId(), workspace(scenario))
                 .orElseThrow();
         var read = ReviewStepFixtures.store(
-                workspace(scenario), data.job(result), "read", ReviewStepStatus.SUCCEEDED, null);
+                workspace(scenario), data.job(result), "read", ReviewStepView.State.SUCCEEDED, null);
         String steps = steps(result.getReviewId());
         assertThat(ok(steps).path("contentState").asString()).isEqualTo("HIDDEN");
-        assertThat(ok(steps).path("steps").isEmpty()).isTrue();
+        assertThat(ok(steps).path("calls").isEmpty()).isTrue();
         notFound(steps + "/" + read);
     }
 
@@ -408,81 +883,16 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         return review;
     }
 
-    private long named(Practice practice, String name, long workflow, String key) {
-        var definition = DefinitionTestFixtures.definition(name, "Explain the change and its purpose.");
-        return Objects.requireNonNull(
-                versions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, key), null)
-                        .getId());
-    }
-
-    private static void pin(ReviewAdmissionData.Pending review, Practice practice, long version) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE review_practice SET practice_version_id=? WHERE review_id=? AND practice_id=?",
-                        version,
-                        review.review().getId(),
-                        practice.getId());
-    }
-
-    private static void addTo(ReviewAdmissionData.Pending review, Practice practice, long version) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        """
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('practice_id',CAST(? AS bigint),'practice_version_id',CAST(? AS bigint)))).*
-                FROM review_practice p WHERE p.review_id=? AND p.practice_id=?
-                """,
-                        practice.getId(),
-                        version,
-                        review.review().getId(),
-                        review.scenario().practice().getId());
-    }
-
-    private void runs(ReviewAdmissionData.Pending review, WorkflowInvocation... runs) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
-                        json.writeValueAsString(List.of(runs)),
-                        review.review().getId());
-    }
-
-    private static long id(Practice practice) {
-        return Objects.requireNonNull(practice.getId());
-    }
-
-    /** The path as the runner builds it from the loop key. */
-    private static String round(String name, String loopKey) {
-        return name + "[" + CanonicalDigest.sha256Hex(loopKey).substring(0, 32) + "]";
-    }
-
-    private static String practice(JsonNode step) {
-        return String.join(
-                " ",
-                step.path("path").asString(),
-                step.path("contents").asString(),
-                step.path("practice").path("slug").asString("null"),
-                step.path("practice").path("name").asString("null"));
-    }
-
-    private static Map<String, String> packageOfTwo() {
-        String part = """
-                {"itemKind":"scm.pull_request","modelPurposes":["check"]}""";
-        return Map.of("workflow.json", """
-                {"format":"hephaestus.workflow/1","name":"Hand-off","runsTogether":true,
-                  "steps":[{"name":"check","kind":"AGENT","label":"Checking"}],"practices":{"names-issue":%s,"verify":%s}}
-                """.formatted(part, part), "workflow.ts", "export {};\n");
-    }
-
     private static UUID succeeded(ReviewAdmissionData.Pending review, String path) {
         return store(
                 review,
                 path,
-                ReviewStepStatus.SUCCEEDED,
-                "{\"key\":\"src/%s\",\"output\":{\"quote\":\"%s\"}}".formatted(WORDS, WORDS));
+                ReviewStepView.State.SUCCEEDED,
+                "{\"label\":\"Read the work\",\"answer\":{\"quote\":\"%s\"}}".formatted(WORDS));
     }
 
     private static UUID store(
-            ReviewAdmissionData.Pending review, String path, ReviewStepStatus status, @Nullable String content) {
+            ReviewAdmissionData.Pending review, String path, ReviewStepView.State status, @Nullable String content) {
         return ReviewStepFixtures.store(workspace(review.scenario()), review.jobId(), path, status, content);
     }
 
@@ -494,14 +904,13 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         return String.join(
                 " ",
                 step.path("id").asString(),
-                step.path("path").asString(),
                 step.path("state").asString(),
-                step.path("reason").asString("null"),
-                step.path("contents").asString());
+                step.path("failureReason").asString("null"),
+                step.path("contentState").asString());
     }
 
     private static void assertNoContents(JsonNode one) {
-        for (String field : List.of("loopKey", "output", "error"))
+        for (String field : List.of("label", "answer", "failure"))
             assertThat(one.path(field).isNull()).as(field).isTrue();
         assertThat(one.toString()).doesNotContain(WORDS);
     }
@@ -512,18 +921,16 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
 
     private String ownSteps(ReviewAdmissionData.Pending review) {
         return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/my-reviews/"
-                + review.review().getId() + "/steps?itemId="
+                + review.review().getId() + "/calls?itemId="
                 + review.scenario().item().getId();
     }
 
-    private void feedbackOff(Practice practice) {
-        jdbc.sql("UPDATE practice SET feedback_mode='OFF' WHERE id=:id")
-                .param("id", practice.getId())
-                .update();
+    private String ownStep(ReviewAdmissionData.Pending review, UUID call) {
+        return ownSteps(review).replace("/calls?", "/calls/" + call + "?");
     }
 
     private String steps(UUID review) {
-        return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/" + review + "/steps";
+        return "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/" + review + "/calls";
     }
 
     private String step(ReviewAdmissionData.Pending review, UUID id) {

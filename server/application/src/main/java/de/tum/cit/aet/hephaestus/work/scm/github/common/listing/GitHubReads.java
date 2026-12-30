@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -48,8 +49,7 @@ public class GitHubReads {
     private final GitHubGraphQlSyncCoordinator coordinator;
 
     public Optional<Grant> find(long workspaceId) {
-        return sources.source(workspaceId, RepositorySources.Use.REQUEST)
-                .map(RepositorySources.Source::grant)
+        return sources.requestGrant(workspaceId)
                 .filter(grant ->
                         IntegrationKind.GITHUB.path().equals(grant.connection().tool()));
     }
@@ -117,7 +117,8 @@ public class GitHubReads {
             boolean missingItem,
             Instant observedAt,
             @Nullable ClassificationResult missingField,
-            @Nullable ClassificationResult failedRequest) {
+            @Nullable ClassificationResult failedRequest,
+            @Nullable GitHubContent.Refused refusal) {
         public boolean rateLimited() {
             return failedRequest != null && failedRequest.category() == Category.RATE_LIMITED;
         }
@@ -157,11 +158,25 @@ public class GitHubReads {
             Class<T> type,
             Coverage coverage,
             @Nullable Long repositoryNativeId) {
+        return collect(grant, document, args, waiter, field, type, coverage, repositoryNativeId, (node, head) -> node);
+    }
+
+    public <T, R> Listing<R> collect(
+            Grant grant,
+            String document,
+            Arguments args,
+            Waiter waiter,
+            String field,
+            Class<T> type,
+            Coverage coverage,
+            @Nullable Long repositoryNativeId,
+            BiFunction<T, @Nullable String, R> withHead) {
+        GitHubContent.Refused refusal = null;
         boolean strict = coverage == Coverage.REQUIRE_COMPLETE;
         var variables = new HashMap<>(args.text());
         var cursors = new HashSet<String>();
         if (variables.containsKey("after")) cursors.add(variables.get("after"));
-        var nodes = new ArrayList<T>();
+        var nodes = new ArrayList<R>();
         int total = -1;
         int received = 0;
         int attempt = 0;
@@ -178,9 +193,11 @@ public class GitHubReads {
             var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
             var answer = content.read(grant, document, request, waiter);
             if (answer instanceof GitHubContent.Failed failed) {
-                var reason = !strict && failed.reason() instanceof GitHubContent.Refused
-                        ? ClassificationResult.of(Category.AUTH_ERROR, "GitHub refused the installation")
-                        : classify(workspace, failed.reason());
+                if (!strict && failed.reason() instanceof GitHubContent.Refused refused) {
+                    refusal = refused;
+                    break;
+                }
+                var reason = classify(workspace, failed.reason());
                 if (!(strict && reason.category() == Category.RATE_LIMITED)
                         && coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                                 reason, attempt++, 3, field, "workspaceId", workspace, log))) continue;
@@ -227,15 +244,21 @@ public class GitHubReads {
                 if (total < 0) total = list.path("totalCount").asInt(-1);
                 // The overflow check counts raw entries, including nulls that a partial list can skip.
                 received += items.size();
-                var decoded = new ArrayList<T>();
+                var decoded = new ArrayList<R>();
                 int skipped = 0;
+                var head = root.at("/repository/pullRequest/headRefOid");
+                String sha = head.isString()
+                                && data.unanswered().stream()
+                                        .noneMatch(gap -> gap.path().equals("repository.pullRequest.headRefOid"))
+                        ? head.stringValue()
+                        : null;
                 for (var item : items) {
                     if (item.isNull()) {
                         skipped++;
                         continue;
                     }
                     if (!item.isObject()) break;
-                    decoded.add(model.mapper().treeToValue(item, type));
+                    decoded.add(withHead.apply(model.mapper().treeToValue(item, type), sha));
                 }
                 if (decoded.size() + skipped != items.size()) {
                     failedRequest = invalid(field, workspace);
@@ -268,7 +291,8 @@ public class GitHubReads {
                 missingItem,
                 observedAt,
                 missingField,
-                failedRequest);
+                failedRequest,
+                refusal);
     }
 
     private ClassificationResult invalid(String field, long workspace) {

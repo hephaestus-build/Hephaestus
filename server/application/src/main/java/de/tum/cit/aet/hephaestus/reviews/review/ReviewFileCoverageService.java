@@ -15,12 +15,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewExcludedFileDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -64,10 +62,11 @@ public class ReviewFileCoverageService {
     private final ItemIndexService items;
     private final ScanReportService scanReports;
     private final ResultFactsQuery results;
+    private final WorkReadAccess access;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(found -> readable(found, readerAccountId))
+                .filter(found -> access.permitsInHistory(found, readerAccountId) && BoardAudience.shown(found))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
                 .toList();
@@ -99,17 +98,9 @@ public class ReviewFileCoverageService {
         Map<Long, ReviewPairDTO> itemPairs = new HashMap<>();
         // Path order, the same on every read, so the cap always keeps the same files.
         Map<String, List<ReviewPairDTO>> files = new TreeMap<>();
-        var pending = rows.stream()
-                .filter(row -> ReviewPracticeSummaries.stage(review, row, counts.get(row.getPracticeId()))
-                        == ReviewPracticeStage.RESULT_PENDING)
-                .map(ReviewPractice::getPracticeId)
-                .collect(Collectors.toSet());
         for (var row : pairs) {
             var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
-            // As its counts, a pair says nothing before the review accepts the practice's result.
-            var pair = pending.contains(row.getPracticeId())
-                    ? new ReviewPairDTO(slug, ReviewPairStatus.LISTED, null, null)
-                    : pair(review, row, slug, readable);
+            var pair = pair(review, row, slug, readable);
             if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
             else
                 files.computeIfAbsent(Objects.requireNonNull(paths.get(row.getItemId())), path -> new ArrayList<>())
@@ -135,29 +126,19 @@ public class ReviewFileCoverageService {
                 excluded == null ? null : excluded.size() > CAP);
     }
 
-    /**
-     * Whether the reader may read the review's coverage: a board review never, and a trial only for the admin who started
-     * it.
-     */
-    private static boolean readable(Review review, long readerAccountId) {
-        return !review.hiddenFromReviewHistory(readerAccountId) && BoardAudience.shown(review);
-    }
-
     private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, Set<UUID> readable) {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
         var stopReason = stop == null ? null : stop.name();
-        var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
+        var stored = row.getReason();
         var reason = switch (status) {
-            case JUDGED, REUSED -> null;
+            case JUDGED -> null;
             case WITHHELD -> stored;
             case LISTED, NOT_REVIEWED -> stored != null ? stored : stopReason;
         };
         var result = row.getResultId();
-        boolean shownResult = (status == ReviewPairStatus.JUDGED || status == ReviewPairStatus.REUSED)
-                && result != null
-                && readable.contains(result);
+        boolean shownResult = (status == ReviewPairStatus.JUDGED) && result != null && readable.contains(result);
         return new ReviewPairDTO(slug, status, reason, shownResult ? result : null);
     }
 
@@ -182,10 +163,7 @@ public class ReviewFileCoverageService {
                             slug,
                             ReviewPracticeSummaries.practiceName(version),
                             level,
-                            ReviewPracticeSummaries.itemCounts(
-                                    review,
-                                    ReviewPracticeSummaries.stage(review, row, counts.get(row.getPracticeId())),
-                                    counts.get(row.getPracticeId())),
+                            ReviewPracticeSummaries.itemCounts(review, counts.get(row.getPracticeId())),
                             level == PracticeLevel.ITEM ? itemPairs.get(row.getPracticeId()) : null);
                 })
                 .sorted(Comparator.comparing(ReviewCoveragePracticeDTO::practiceSlug))

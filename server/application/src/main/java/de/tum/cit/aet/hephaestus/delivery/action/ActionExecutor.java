@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -95,7 +95,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     private final ActionStore store;
     private final ObjectMapper mapper;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
     private final MeterRegistry meters;
     private final ActionAdmission admission;
@@ -115,7 +115,7 @@ public class ActionExecutor implements SmartLifecycle {
     public ActionExecutor(
             ActionStore store,
             ObjectMapper mapper,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             List<ActionAdapter> adapters,
             MeterRegistry meters) {
         this(store, mapper, workspaces, adapters, meters, LEASE);
@@ -125,7 +125,7 @@ public class ActionExecutor implements SmartLifecycle {
     ActionExecutor(
             ActionStore store,
             ObjectMapper mapper,
-            WorkspaceSummaryQuery workspaces,
+            Workspaces workspaces,
             List<ActionAdapter> adapters,
             MeterRegistry meters,
             Duration lease) {
@@ -459,10 +459,7 @@ public class ActionExecutor implements SmartLifecycle {
             ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
         Long workspace = claim.workspaceId();
         if (workspace != null
-                && workspaces
-                        .findState(workspace)
-                        .filter(WorkspaceState::active)
-                        .isEmpty()) {
+                && workspaces.find(workspace).filter(WorkspaceFacts::active).isEmpty()) {
             switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
                 case WITHHELD -> {
                     // Only a readback can settle a write that may have started.

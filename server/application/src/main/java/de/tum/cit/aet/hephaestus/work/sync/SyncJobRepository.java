@@ -62,10 +62,6 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
-    /** Most recent finished job of one of {@code types}. */
-    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
-            long workspaceId, long connectionId, Collection<SyncJobType> types, Collection<SyncJobStatus> statuses);
-
     /**
      * Zombie sweep across every workspace: {@code PENDING}/{@code RUNNING} jobs whose lease
      * (heartbeat, falling back to creation time before the first heartbeat lands) is stale. Only of the tools whose

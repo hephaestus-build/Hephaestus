@@ -271,7 +271,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     """
                     {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
                      "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
-                     "reads":{"contract":"3.3.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
+                     "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
                      "script":null,"scan":null,"lineNotes":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
@@ -368,7 +368,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                     ? "Cover the failure" + " case."
                                     : "The tests cover the" + " failure" + " case.")
                     .explanation("The recorded test coverage" + " supports this result.")
-                    .coverage(JsonNodeFactory.instance
+                    .facts(JsonNodeFactory.instance
                             .objectNode()
                             .put("source", "host")
                             .put("complete", true)

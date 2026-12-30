@@ -11,12 +11,11 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources:
     - source: scm.pull-request.core
       need: COMPLETE
     - source: scm.pull-request.diff
-      need: REQUIRED
+      need: COMPLETE
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads
@@ -40,12 +39,14 @@ REVIEW FOCUS: how the pull request's commits are partitioned — each commit one
 Judge one thing: whether the commits are SPLIT so each one captures a single logical change, rather than one commit tangling separable work into a bundle a reviewer cannot follow, revert, or cherry-pick on its own. One logical change is one piece of work with everything it needs: a feature with its model, view, view model, test, asset, the manifest entry for the package it uses and the navigation that reaches it; a fix with its test; a diagram with the README line that embeds it; one document's sections revised for one reason. That is one concern however many clauses or files name it ("parse the header and validate it"). Two concerns are two pieces of work that each make sense alone: two features or user stories, two unrelated fixes, behavioural work beside a chore (a reformat or lint sweep, a rename or move sweep, a dependency bump, tooling or editor settings), or code beside an unrelated document or course deliverable. Several cohesive commits in one pull request is fine here, and a chore or a revert in its own commit is the partition working, not a tangle. Decide what is separable as an experienced reviewer would; there is no fixed word list. This is a workflow practice about how the history is partitioned, never a code-defect claim.
 
 ## Applicability
-This is a gate. Record DOES_NOT_APPLY, name which case, and stop when there was no split to judge: no authored non-merge commit remains: every entry is an automatic merge commit (two or more `parents`, or a "Merge ..." subject).
+The workflow checks the parent list of each captured commit before assessment. A missing list stops the review with a collection gap. An empty list identifies a root commit.
+The workflow excludes commits with two or more parents. If no commits remain, record DOES_NOT_APPLY and stop.
+Assess every commit the workflow sends, even if its subject starts with “Merge”.
 
 ## Sources
-1. The commits (`context/commits.json`): each subject, full body, `parents` and the `files` it touched against its first parent, with status and line counts. They establish the author's partition — what each commit says it holds and what it actually touched. A commit whose files carry a second piece of work its subject does not name — a whole source-tree rename or a new view under a README subject, a user-story rewrite under a diagram subject — is a tangle the subject hides; the supporting files of the work it does name never are. `git show <sha>` in the checkout gives its patch when the file list is not enough.
-2. The per-file changed-line spread of the whole change (`work/change/files.json`, `work/change/diff.patch`): the overall breadth the commits together cover.
-Read subjects, bodies and each commit's files together and judge conservatively. The leads from the practice script below these criteria list every authored commit as one row — its subject's shape (bare, a repeat, joined clauses, cut off), how many files it only moved, and the files it edited with their line counts — as places to look, never verdicts: joined clauses are punctuation, not a count of concerns. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
+1. The commits (`context/commits.json`): each subject, full body, `parents` and the `files` it touched against its first parent, with status and line counts. They establish the author's partition — what each commit says it holds and what it actually touched. A commit whose files carry a second piece of work its subject does not name — a whole source-tree rename or a new view under a README subject, a user-story rewrite under a diagram subject — is a tangle the subject hides; the supporting files of the work it does name never are. If a commit’s patch is available, read it when the file list does not settle what the commit holds.
+2. The per-file changed-line spread of the whole change: the overall breadth the commits together cover.
+Read subjects, bodies and each commit's files together and judge conservatively: joined clauses are punctuation, not a count of concerns. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
 
 ## Judge
 Assess conformance to the standard in this context.
