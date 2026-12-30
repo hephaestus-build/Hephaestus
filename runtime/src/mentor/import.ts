@@ -135,7 +135,9 @@ export function repeatedQuestion(journal: Journal, turn: string, { body }: Envel
 	if (body.kind !== "said") {
 		return false;
 	}
-	const original = journal.rows<Posted>("message:").find((m) => m.turnId === turn && m.sender !== self);
+	const original = journal
+		.rows<Posted>("message:")
+		.find((m) => m.turnId === turn && m.sender !== self);
 	return (
 		original !== undefined &&
 		original.deleted !== true &&

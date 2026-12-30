@@ -1,3 +1,4 @@
+import type { Together } from "#src/together/contract.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { RunEvent } from "./graph.ts";
 import type {
@@ -24,7 +25,6 @@ import type {
 	SessionPage,
 	Surface,
 } from "./session.ts";
-import type { Together } from "#src/together/contract.ts";
 
 interface Run {
 	kind: "run";
@@ -48,13 +48,13 @@ type Event =
 	| Envelope
 	| ({ cause: Started } & (
 			| {
-			to: Session;
-			event:
-				| { kind: "open"; workflow: string; caseId?: string; sourceRun?: string }
-				| { kind: "say"; text: string }
-				| { kind: "trial"; run: string; report: Ref }
-				| { kind: "stop" | "resume" };
-	  }
+					to: Session;
+					event:
+						| { kind: "open"; workflow: string; caseId?: string; sourceRun?: string }
+						| { kind: "say"; text: string }
+						| { kind: "trial"; run: string; report: Ref }
+						| { kind: "stop" | "resume" };
+			  }
 			| { to: Run; event: { kind: "revision" | "reply" | "checks"; pin: Pin } }
 	  ));
 interface Attempt {

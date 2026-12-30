@@ -4,13 +4,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import {
-	globSync,
-	mkdtempDisposableSync,
-	readFileSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { globSync, mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -41,9 +35,7 @@ export interface View {
 }
 const wireMessage = z.object({
 	role: z.string(),
-	content: z
-		.union([z.string(), z.array(z.object({ text: z.string().optional() }))])
-		.nullish(),
+	content: z.union([z.string(), z.array(z.object({ text: z.string().optional() }))]).nullish(),
 });
 const textOf = ({ content }: z.infer<typeof wireMessage>) => {
 	if (typeof content === "string") {
@@ -124,9 +116,7 @@ export class World extends AsyncDisposableStack {
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
 			case "together": {
-				const request = z
-					.object({ op: z.string(), request: z.looseObject({}) })
-					.parse(body);
+				const request = z.object({ op: z.string(), request: z.looseObject({}) }).parse(body);
 				// The fake checks nothing of the wire. The session's own types did.
 				return this.db.call(request.op as "inbox", request.request as never);
 			}
@@ -201,7 +191,10 @@ export class World extends AsyncDisposableStack {
 		);
 		const now = texts.at(-1);
 		const input = texts[last];
-		assert.ok(input && now?.role === "user" && now.text.startsWith("Now."), "the rows of now are last");
+		assert.ok(
+			input && now?.role === "user" && now.text.startsWith("Now."),
+			"the rows of now are last",
+		);
 		assert.equal(
 			texts.filter(({ role, text }) => role === "user" && text.startsWith("Now.")).length,
 			1,
@@ -272,8 +265,7 @@ export class World extends AsyncDisposableStack {
 		}
 		const owner = String(request.headers["x-runtime-owner"]);
 		const wire = envelope.parse(JSON.parse(raw));
-		const name =
-			op === "together" ? z.object({ op: z.string() }).parse(wire.body).op : op;
+		const name = op === "together" ? z.object({ op: z.string() }).parse(wire.body).op : op;
 		this.calls.push({ owner, op: name, key: wire.key, cause: wire.body.cause });
 		if (this.die(`${name}:before`)) {
 			response.destroy();
@@ -417,7 +409,8 @@ export class World extends AsyncDisposableStack {
 				.all()) {
 				for (const row of db.prepare(`SELECT * FROM "${String(name)}"`).all()) {
 					for (const value of Object.values(row)) {
-						all += value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
+						all +=
+							value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
 					}
 				}
 			}

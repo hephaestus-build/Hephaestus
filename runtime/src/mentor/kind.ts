@@ -64,7 +64,10 @@ export function tools(desk: Desk) {
 				if (journal.current(turn)) {
 					storage.transactionSync(() => journal.finish(turn, status, text));
 				}
-				return report(status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`, true);
+				return report(
+					status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`,
+					true,
+				);
 			},
 		}),
 		defineTool({

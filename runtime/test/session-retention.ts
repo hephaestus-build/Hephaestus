@@ -31,7 +31,8 @@ const messages = async (person: string) =>
 				person,
 			),
 		).content;
-const words = async (person: string) => (await messages(person)).map((one) => one.text).toReversed();
+const words = async (person: string) =>
+	(await messages(person)).map((one) => one.text).toReversed();
 const notes = async (person: string) =>
 	z
 		.array(z.object({ id: z.string() }))
@@ -123,8 +124,9 @@ const closed = await world.post(jonas, "control", "close", {
 	op: "close",
 });
 assert.ok(closed.ok);
-await world.until("the closed history erased what is old", async () =>
-	(await words("8")).join("|") === "||A new question|A new answer",
+await world.until(
+	"the closed history erased what is old",
+	async () => (await words("8")).join("|") === "||A new question|A new answer",
 );
 assert.deepEqual(world.pendingDeaths, []);
 assert.deepEqual(
@@ -139,7 +141,10 @@ for (const gone of ["An old question", "An old answer", "A summary of", "A copy 
 assert.ok(stored.includes("A new question"));
 // It is asked again at the next date, although nothing wakes a closed session.
 world.retention = { messages: ago(10), copies: ago(30), next: "2100-01-01T00:00:00Z" };
-await world.until("the closed history erased the rest", async () => (await words("8")).join("") === "");
+await world.until(
+	"the closed history erased the rest",
+	async () => (await words("8")).join("") === "",
+);
 assert.ok(!world.stored().includes("A new question"));
 console.log("ok a closed converted history");
 

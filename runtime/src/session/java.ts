@@ -43,7 +43,8 @@ export class Java {
 		this.binding = {
 			workspace,
 			// A Mentor acts for its person. Every other session acts as Hephaestus.
-			principal: kind === "mentor" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
+			principal:
+				kind === "mentor" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
 			owner: `session:${address}`,
 			generation: 1,
 			audience: kind === "mentor" ? "PERSONAL" : "OPERATIONAL",
@@ -108,7 +109,10 @@ export class Java {
 	async resolve(work: string, revision: string | null) {
 		const { audience } = this.binding;
 		const resolved = await this.call("resolve", { work, revision, audience }, available);
-		if (resolved.value.work !== work || (revision !== null && resolved.value.revision !== revision)) {
+		if (
+			resolved.value.work !== work ||
+			(revision !== null && resolved.value.revision !== revision)
+		) {
 			throw new Error("Wrong revision");
 		}
 		return resolved.value;

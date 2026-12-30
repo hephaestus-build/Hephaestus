@@ -47,12 +47,7 @@ export const source = (room: Conversation): Source => ({
 });
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
-	const key = JSON.stringify([
-		desk.java.address,
-		turn.id,
-		op,
-		await sha(JSON.stringify(request)),
-	]);
+	const key = JSON.stringify([desk.java.address, turn.id, op, await sha(JSON.stringify(request))]);
 	desk.storage.transactionSync(() => desk.journal.call(turn, op, key, request, item));
 	return key;
 }

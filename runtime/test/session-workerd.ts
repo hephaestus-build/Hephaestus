@@ -28,7 +28,8 @@ const comment = z.object({ name: z.string(), input: z.object({ text: z.string() 
 const texts = () => db.comments.map((one) => comment.parse(one.action).input.text);
 const entry = (key: string) => db.items.get("pr1")?.entries[key];
 const plan = () => Object.entries(db.items.get("pr1")?.entries ?? {});
-const quoted = (text: string | undefined) => /: "(?<text>[^"]*)"/u.exec(text ?? "")?.groups?.text ?? "";
+const quoted = (text: string | undefined) =>
+	/: "(?<text>[^"]*)"/u.exec(text ?? "")?.groups?.text ?? "";
 const look = call("look", { about: "item:pr1" });
 
 // The model of the test. It decides from what one request shows and from the rows of the
@@ -103,7 +104,8 @@ function mentorScript(view: View, person: string): Call {
 	}
 	if (asked?.includes("Who did you tell")) {
 		return call("reply", {
-			text: results.length === 0 ? "I told the sessions about it." : "I keep it in mind on your work.",
+			text:
+				results.length === 0 ? "I told the sessions about it." : "I keep it in mind on your work.",
 		});
 	}
 	if (asked !== undefined) {
@@ -133,8 +135,9 @@ function mentorScript(view: View, person: string): Call {
 }
 function workScript(view: View): Call {
 	const { results, input } = view;
-	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(input)
-		?.groups?.id;
+	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(
+		input,
+	)?.groups?.id;
 	if (request !== undefined) {
 		return (
 			[
@@ -181,7 +184,8 @@ function workScript(view: View): Call {
 		return call("quiet", { reason: "Nothing to decide before the review" });
 	}
 	if (noted?.startsWith("Jonas replied")) {
-		const answered = input.includes("thread:t1\"") || results.some((result) => result.startsWith("Saved."));
+		const answered =
+			input.includes('thread:t1"') || results.some((result) => result.startsWith("Saved."));
 		return answered
 			? call("note", {
 					id: "jonas",
@@ -229,7 +233,11 @@ const ask = async (text: string) => {
 	assert.equal((await world.say("7", text, key)).ok, true);
 	// Java delivers twice. The second is the first.
 	assert.equal((await world.say("7", text, key)).ok, true);
-	await world.until(`an answer to "${text}"`, async () => (await world.answers("7")).length === said, 60);
+	await world.until(
+		`an answer to "${text}"`,
+		async () => (await world.answers("7")).length === said,
+		60,
+	);
 	return (await world.answers("7")).at(-1);
 };
 const step = async (name: string, run: () => Promise<void>) => {
@@ -243,7 +251,9 @@ const step = async (name: string, run: () => Promise<void>) => {
 // Before A: Maya's preference becomes a briefing for the work, in words that she released.
 await step("briefing", async () => {
 	world.hold = (session) => session === work;
-	const shown = await ask("Please ask me one question before you explain. Use that on my pull requests.");
+	const shown = await ask(
+		"Please ask me one question before you explain. Use that on my pull requests.",
+	);
 	assert.match(shown ?? "", /Is that right\?/u);
 	const proposal = [...db.proposals.values()].find((one) => one.person === "7");
 	assert.ok(proposal?.state === "asked");
@@ -257,14 +267,27 @@ db.reviewCompleted("pr1", "r1", "A", [
 	{ problem: "p1", people: ["7"], state: "open", text: "The retry has no limit." },
 	{ problem: "p2", people: ["7"], state: "open", text: "The error is logged twice." },
 	{ problem: "p3", people: ["7"], state: "open", text: "The test covers no failure." },
-	{ problem: "p9", people: ["8"], state: "open", text: "Three review comments name no reason.", personal: true },
+	{
+		problem: "p9",
+		people: ["8"],
+		state: "open",
+		text: "Three review comments name no reason.",
+		personal: true,
+	},
 ]);
 
 await step("A4", async () => {
 	// The process stops when the plan entry is taken and the answer is lost.
 	world.dieOn("take", "after");
-	assert.equal(await ask("What about the retry problem on my pull request?"), "About the retry: The retry has no limit.");
-	await world.settled("Maya's Mentor said it; Jonas's Mentor told him what is for him only", maya, jonas);
+	assert.equal(
+		await ask("What about the retry problem on my pull request?"),
+		"About the retry: The retry has no limit.",
+	);
+	await world.settled(
+		"Maya's Mentor said it; Jonas's Mentor told him what is for him only",
+		maya,
+		jonas,
+	);
 	assert.equal(entry("p1|7|private")?.state, "said");
 	assert.equal(entry("p9|8|private")?.state, "said");
 	assert.deepEqual(await world.answers("8"), ["Three review comments name no reason."]);
@@ -284,9 +307,10 @@ await step("A5 and A6", async () => {
 	assert.equal(entry("p1|7|work")?.state, "closed");
 	assert.equal(entry("p2|7|work")?.state, "planned");
 	assert.deepEqual(Object.keys(db.items.get("pr1")?.intents ?? {}), []);
-	assert.deepEqual(world.appears.filter((one) => one.startsWith("session:work:pr1|")), [
-		"session:work:pr1|8",
-	]);
+	assert.deepEqual(
+		world.appears.filter((one) => one.startsWith("session:work:pr1|")),
+		["session:work:pr1|8"],
+	);
 });
 
 await step("A7 and A8", async () => {
@@ -321,7 +345,10 @@ await step("A7 and A8", async () => {
 
 await step("A9", async () => {
 	world.dieOn("read", "after");
-	assert.equal(await ask("What stands on my pull request now?"), "On your pull request: 2 open, 1 repaired.");
+	assert.equal(
+		await ask("What stands on my pull request now?"),
+		"On your pull request: 2 open, 1 repaired.",
+	);
 	await world.settled("all read", work, maya, jonas);
 	// The release in A8 gave every session a new transcript. It opened from the messages
 	// and the notes: what a tool answered in the old transcript is not in it.
@@ -334,9 +361,15 @@ await step("A9", async () => {
 
 await step("B1 to B3", async () => {
 	world.hold = (session) => session === work;
-	assert.match((await ask("Is my retry right? And tell Jonas I will split this.")) ?? "", /Shall I\?/u);
+	assert.match(
+		(await ask("Is my retry right? And tell Jonas I will split this.")) ?? "",
+		/Shall I\?/u,
+	);
 	world.dieOn("send", "after");
-	assert.equal(await ask("Yes, post it."), "I'll post that on your pull request and look at the retry.");
+	assert.equal(
+		await ask("Yes, post it."),
+		"I'll post that on your pull request and look at the retry.",
+	);
 	assert.deepEqual(
 		db.deliveries.filter((one) => one.to === work).map((one) => one.state),
 		["waiting"],
@@ -360,10 +393,19 @@ await step("B5", async () => {
 	world.dieOn("provider", "before");
 	db.reviewStarted("pr1", "look-1 started");
 	db.reviewCompleted("pr1", "look-1", "B", [
-		{ problem: "p4", people: ["7"], state: "open", text: "The retry repeats a request that is not safe to repeat." },
+		{
+			problem: "p4",
+			people: ["7"],
+			state: "open",
+			text: "The retry repeats a request that is not safe to repeat.",
+		},
 	]);
 	said += 1;
-	await world.until("the Mentor explains it", async () => (await world.answers("7")).length === said, 60);
+	await world.until(
+		"the Mentor explains it",
+		async () => (await world.answers("7")).length === said,
+		60,
+	);
 	assert.equal(
 		(await world.answers("7")).at(-1),
 		"The retry repeats a request that is not safe to repeat. You met this before: In an earlier pull request Maya asked about a retry without a limit on her own.",
@@ -394,7 +436,12 @@ await step("a person corrects a note, and the note holds their words from then o
 			to: maya,
 			at: new Date().toISOString(),
 			cause: { source: "person", id: "7", root: "correct-1" },
-			body: { kind: "note", id: "retry", expectedRevision: retry.revision, text: "I knew about retry limits before." },
+			body: {
+				kind: "note",
+				id: "retry",
+				expectedRevision: retry.revision,
+				text: "I knew about retry limits before.",
+			},
 		},
 		"7",
 	);
@@ -402,13 +449,19 @@ await step("a person corrects a note, and the note holds their words from then o
 	assert.equal(await ask("Thanks"), "You said: Thanks");
 	const after = z
 		.object({ messages: z.array(z.object({ role: z.string(), content: z.string() })) })
-		.parse(JSON.parse(world.prompts.findLast((one) => one.owner === "session:mentor:17/7")?.raw ?? "{}"));
+		.parse(
+			JSON.parse(world.prompts.findLast((one) => one.owner === "session:mentor:17/7")?.raw ?? "{}"),
+		);
 	const old = /asked about a retry without a limit/u;
 	const now = after.messages.at(-1)?.content ?? "";
 	assert.match(now, /^Now\. This replaces every earlier copy\./u);
-	assert.match(now, /- retry, about 7, written by the person: "I knew about retry limits before\."/u);
+	assert.match(
+		now,
+		/- retry, about 7, written by the person: "I knew about retry limits before\."/u,
+	);
 	assert.doesNotMatch(now, old);
-	const input = after.messages.find((one) => one.content.startsWith("Input of this turn."))?.content ?? "";
+	const input =
+		after.messages.find((one) => one.content.startsWith("Input of this turn."))?.content ?? "";
 	assert.match(input, /Earlier in this conversation:/u);
 	assert.deepEqual(
 		after.messages.filter((one) => old.test(one.content)).map((one) => one.content),
@@ -443,7 +496,9 @@ assert.equal(new Set(db.comments.map((one) => one.key)).size, 4);
 assert.equal(db.comments.length, 4);
 assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 4);
 // A model call carries what started its turn, for the tokens that Java stores per call.
-assert.ok(world.calls.filter((one) => one.op === "reserve").every((one) => one.cause !== undefined));
+assert.ok(
+	world.calls.filter((one) => one.op === "reserve").every((one) => one.cause !== undefined),
+);
 // What is for one person only never reached another session's model.
 for (const { owner, raw } of world.prompts) {
 	if (owner !== "session:mentor:17/8") {
@@ -454,4 +509,6 @@ for (const { owner, raw } of world.prompts) {
 		assert.ok(!raw.includes("Goal of session:mentor:17/7"), owner);
 	}
 }
-console.log(`ok all: ${String(world.prompts.length)} model calls, ${String(world.calls.length)} calls to Java`);
+console.log(
+	`ok all: ${String(world.prompts.length)} model calls, ${String(world.calls.length)} calls to Java`,
+);

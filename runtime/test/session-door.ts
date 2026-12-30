@@ -14,7 +14,10 @@ await using world = new World({
 	items: {},
 	history: {},
 });
-world.script = ({ asked }) => ({ name: "reply", arguments: { text: `You said: ${String(asked)}` } });
+world.script = ({ asked }) => ({
+	name: "reply",
+	arguments: { text: `You said: ${String(asked)}` },
+});
 await world.open();
 const maya = world.mentor("7");
 const at = "2026-01-01T00:00:00Z";
@@ -99,8 +102,7 @@ const page = z.object({
 		}),
 	),
 });
-const list = async (conversation = side) =>
-	page.parse(await timeline("page", { conversation }));
+const list = async (conversation = side) => page.parse(await timeline("page", { conversation }));
 const count = async (n: number, conversation = side) =>
 	world.until(`${String(n)} messages`, async () => (await list(conversation)).content.length === n);
 {
@@ -135,7 +137,11 @@ const count = async (n: number, conversation = side) =>
 	assert.equal(asked.position, done.position);
 	assert.equal((await list("main")).content.length, 0);
 
-	const view = z.object({ position: z.int(), lastAnswerAt: z.string(), lastReadAt: z.string().optional() });
+	const view = z.object({
+		position: z.int(),
+		lastAnswerAt: z.string(),
+		lastReadAt: z.string().optional(),
+	});
 	const snapshot = async () => view.parse(await timeline("snapshot", { conversation: side }));
 	const { lastAnswerAt } = await snapshot();
 	const mark = async (message: string, op: string) =>
@@ -304,7 +310,14 @@ console.log("ok a direct message, a closed history and erasure");
 		words: "Archived answer",
 		payload: null,
 	};
-	const cleared = { ...entry, id: randomUUID(), cleared: true, redacted: at, words: "", vote: null };
+	const cleared = {
+		...entry,
+		id: randomUUID(),
+		cleared: true,
+		redacted: at,
+		words: "",
+		vote: null,
+	};
 	const question = {
 		...entry,
 		id: randomUUID(),

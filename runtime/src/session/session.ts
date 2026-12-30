@@ -9,7 +9,13 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import type { Address, Cause, Conversation, Envelope, Profile } from "#src/contract/session.ts";
-import { append, interrupt, transferPage, type Incoming, type Receipt } from "#src/mentor/absorb.ts";
+import {
+	append,
+	interrupt,
+	transferPage,
+	type Incoming,
+	type Receipt,
+} from "#src/mentor/absorb.ts";
 import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/import.ts";
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
@@ -22,8 +28,8 @@ import * as work from "#src/work/kind.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, parts, profile } from "./java.ts";
 import { Journal, rejected, self, type Turn } from "./journal.ts";
-import { character, shared } from "./tools.ts";
 import type { Posted } from "./timeline.ts";
+import { character, shared } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -80,13 +86,11 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 		...lines(
 			"How they want feedback",
 			preferences.map(
-				(one) => `${one.on === "always" ? "always" : `on ${one.on.kind}:${one.on.id}`}: ${quote(one.words)}`,
+				(one) =>
+					`${one.on === "always" ? "always" : `on ${one.on.kind}:${one.on.id}`}: ${quote(one.words)}`,
 			),
 		),
-		...lines(
-			"What they wrote about themselves",
-			note ? [quote(note.text)] : [],
-		),
+		...lines("What they wrote about themselves", note ? [quote(note.text)] : []),
 	].join("\n\n");
 
 function permitted(headers: Headers, workspace: string, address: Address, body: object) {
@@ -755,9 +759,7 @@ export class Session extends DurableObject<Env> {
 					]),
 		].join("\n\n");
 		return storage.transactionSync(() => {
-			const { messages, items } = inbox
-				? readOf(java.address, inbox)
-				: { messages: [], items: [] };
+			const { messages, items } = inbox ? readOf(java.address, inbox) : { messages: [], items: [] };
 			journal.begin(turn, { messages, items }, inbox?.news);
 			if (nothing) {
 				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
@@ -866,7 +868,15 @@ export class Session extends DurableObject<Env> {
 				// Between turns, read which model Java binds now.
 				sizes = await java.call("model", {}, model);
 				const context = await sha(
-					JSON.stringify([form, character, guide, mentor.place, work.place, sizes.id, sizes.digest]),
+					JSON.stringify([
+						form,
+						character,
+						guide,
+						mentor.place,
+						work.place,
+						sizes.id,
+						sizes.digest,
+					]),
 				);
 				if (kv.get("context") !== context) {
 					// A release or a new model. Every conversation opens again from memory.

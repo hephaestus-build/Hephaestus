@@ -16,7 +16,10 @@ await using world = new World({
 	items: {},
 	history: {},
 });
-world.script = ({ asked }) => ({ name: "reply", arguments: { text: `You said: ${String(asked)}` } });
+world.script = ({ asked }) => ({
+	name: "reply",
+	arguments: { text: `You said: ${String(asked)}` },
+});
 await world.open();
 const at = "2026-01-01T00:00:00Z";
 const later = "2026-01-02T00:00:00Z";
@@ -61,9 +64,8 @@ const page = async (person: string) =>
 				}),
 			),
 		})
-		.parse(
-			await world.inspect(world.mentor(person), { op: "timeline", section: "page" }, person),
-		).content;
+		.parse(await world.inspect(world.mentor(person), { op: "timeline", section: "page" }, person))
+		.content;
 const texts = async (person: string) => (await page(person)).map((one) => one.text);
 const absorb = async (source: string, target: string, person?: string) =>
 	world.post(
@@ -216,7 +218,10 @@ async function fenced() {
 		assert.deepEqual(await query(person), conflict);
 		assert.deepEqual(await world.say(person, "Hello?"), conflict);
 		const body = { owner: owner(person), generation: 1, op: "export" };
-		assert.deepEqual(await world.post(world.mentor(person), "control", "x", body, person), conflict);
+		assert.deepEqual(
+			await world.post(world.mentor(person), "control", "x", body, person),
+			conflict,
+		);
 	}
 }
 await fenced();
@@ -253,7 +258,9 @@ const notes = z
 	.array(z.object({ text: z.string(), by: z.string(), about: z.array(z.string()) }))
 	.parse(await world.inspect(world.mentor("7"), { op: "notes", after: 0 }, "7"));
 assert.equal(notes.length, 41);
-assert.ok(notes.some((one) => one.text === "Private 3") && notes.some((one) => one.text === "Maya's own"));
+assert.ok(
+	notes.some((one) => one.text === "Private 3") && notes.some((one) => one.text === "Maya's own"),
+);
 assert.ok(notes.every((one) => one.by === "7" && one.about.join("") === "7"));
 // A repeat of what the other account sent is the same input.
 await accepted(input("7", "follow-up", followUp("7")));
@@ -269,7 +276,12 @@ assert.deepEqual(
 	combined.map((one) => one.id),
 );
 await accepted(
-	input("9", "erase", { kind: "mark", conversation: "main", message: question.nativeId, op: "erase" }),
+	input("9", "erase", {
+		kind: "mark",
+		conversation: "main",
+		message: question.nativeId,
+		op: "erase",
+	}),
 );
 assert.equal((await page("9"))[2]?.text, "");
 // The account that stays is erased while the move runs. Nothing of either is left.

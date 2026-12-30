@@ -516,7 +516,8 @@ export class Journal {
 		const { conversation } = message;
 		const room = this.room(conversation) ?? this.standing;
 		requireState(
-			message.sender !== self && (room.members.length === 0 || room.members.includes(message.sender)),
+			message.sender !== self &&
+				(room.members.length === 0 || room.members.includes(message.sender)),
 		);
 		if (conversation !== this.standing.id && !this.room(conversation)) {
 			const parent = this.rows<Posted>("message:").find(
@@ -842,7 +843,8 @@ export class Journal {
 		const ids = new Set<string>();
 
 		for (const row of this.rows<Posted>("message:")) {
-			const direct = row.conversation === room && (message === undefined || row.nativeId === message);
+			const direct =
+				row.conversation === room && (message === undefined || row.nativeId === message);
 			const uses = this.kv.get<number[]>(key("uses:", row.position));
 			if (
 				!direct &&

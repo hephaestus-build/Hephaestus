@@ -84,7 +84,10 @@ export function tools(desk: Desk) {
 				// reads them here, so the next send is decided on the refusal's number.
 				storage.transactionSync(() => {
 					const news = said.news.some((one) => one.touches.includes("revision"));
-					turn.numbers[item] = { n: said.n, revision: news ? undefined : turn.numbers[item]?.revision };
+					turn.numbers[item] = {
+						n: said.n,
+						revision: news ? undefined : turn.numbers[item]?.revision,
+					};
 					journal.learn(turn, said.news);
 					journal.save(turn);
 				});
@@ -134,7 +137,9 @@ export function tools(desk: Desk) {
 					key,
 				);
 				answered(desk, turn, key, asked);
-				return report("Asked. The result arrives as news on the item. Do not wait for it in this turn.");
+				return report(
+					"Asked. The result arrives as news on the item. Do not wait for it in this turn.",
+				);
 			},
 		}),
 	];
