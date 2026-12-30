@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ItemArrival } from "@/integrations/items/ArrivalTarget";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
@@ -131,5 +132,21 @@ export const LinkedReply = meta.story({
 			"https://trail.slack.com/archives/CRIDE/p1793373500123456",
 		);
 		await expect(canvas.getByRole("img", { name: "eyes" })).toHaveTextContent("👀");
+	},
+});
+
+/** A link to one message arrives at that message, and at no other. */
+export const ArrivesAtMessage = meta.story({
+	args: { discussion: threadWork.discussion, actors: threadPeople },
+	render: (args) => (
+		<ItemArrival value={{ part: "MESSAGE", id: threadWork.discussion.messages[2]?.ts ?? "" }}>
+			<ThreadMessages {...args} />
+		</ItemArrival>
+	),
+	play: async ({ canvas }) => {
+		const arrived = canvas.getByText(/I drew the closed state/u).closest(".relative");
+		await expect(arrived).not.toBeNull();
+		await expect(arrived).not.toContainElement(canvas.getByText(/I would keep the stop/u));
+		await expect(canvas.getByText(/I would keep the stop/u).closest(".relative")).toBeNull();
 	},
 });
