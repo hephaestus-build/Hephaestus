@@ -27,12 +27,15 @@ public final class SchemaRowSeeder {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** @param table with its schema, unless that is {@code public} */
     public void insert(String table, Map<String, ?> overrides) {
+        int point = table.indexOf('.');
         List<Map<String, @Nullable Object>> columns = jdbcTemplate.queryForList(
                 "SELECT column_name, data_type, is_nullable, column_default, is_identity, character_maximum_length "
-                        + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?"
+                        + "FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
                         + " AND is_generated = 'NEVER'",
-                table);
+                point < 0 ? "public" : table.substring(0, point),
+                table.substring(point + 1));
 
         Map<String, Object> values = new LinkedHashMap<>(overrides);
         Map<String, String> dataTypes = new HashMap<>();

@@ -54,10 +54,11 @@ export function workMetadata(
 	branch: (name: string) => ReactNode,
 	time: (when: Date) => ReactNode,
 ) {
-	const { item: data, reference, hidePlace } = props;
+	const { item: data, reference, hidePlace, reason } = props;
 	const item = "tool" in data ? data : undefined;
 	const { place, nativeLabel: number } = reference;
 	const links = workListLinks(item, props);
+	const requested = item?.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
 	const name =
 		hidePlace !== true && isAvailableReference(place)
 			? firstNonBlank(place.path, place.nativeLabel, place.title)
@@ -76,6 +77,8 @@ export function workMetadata(
 	);
 	return {
 		address,
+		/** When the review was asked for, for a row that draws the request as its reason. */
+		requested: reason === "requests" ? requested : undefined,
 		attribution: (author: string | undefined, verb: "created" | "opened") => {
 			const byline = links.author ?? (author === undefined ? undefined : <bdi>{author}</bdi>);
 			const at = "tool" in data ? data.openedAt : data.createdAt;
@@ -97,7 +100,9 @@ export function workMetadata(
 				) : (
 					item.closedAt && <span>closed {time(item.closedAt)}</span>
 				)}
-				{item.reviewRequestedAt && <span>Review requested {time(item.reviewRequestedAt)}</span>}
+				{reason !== "requests" && requested !== undefined && (
+					<span>Review requested {requested}</span>
+				)}
 				{links.roles}
 			</>
 		),

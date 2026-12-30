@@ -30,6 +30,7 @@ final class PersonErasureAllStoresFixture {
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
             "comment_placement",
+            "item_person",
             "account_export",
             "card_command",
             "resource_reader",
@@ -395,6 +396,11 @@ final class PersonErasureAllStoresFixture {
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
         OccasionHistory.decide(event, "STARTED", null, null);
+        owner.update(
+                "UPDATE item SET listed=true,title='Work' WHERE id=? OR id=(SELECT parent_id FROM item WHERE id=?)",
+                item,
+                item);
+        row("item_person", "item_id", item, "workspace_id", workspace, "user_id", person.user(), "role", "AUTHOR");
         row(
                 "llm_usage_event",
                 "workspace_id",
@@ -1412,8 +1418,9 @@ final class PersonErasureAllStoresFixture {
             values.put(name, fields[index + 1]);
         }
         var columns = jdbc.queryForList(
-                "SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=?",
-                table);
+                "SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=? AND table_name=?",
+                table.contains(".") ? table.substring(0, table.indexOf('.')) : "public",
+                table.substring(table.indexOf('.') + 1));
         if (columns.stream().anyMatch(column -> "id".equals(column.get("column_name"))) && !values.containsKey("id")) {
             String type = columns.stream()
                     .filter(column -> "id".equals(column.get("column_name")))
@@ -1501,7 +1508,8 @@ final class PersonErasureAllStoresFixture {
         boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
-                "SELECT to_jsonb(t)::text FROM \"" + row.table() + "\" t WHERE " + String.join(" AND ", predicates),
+                "SELECT to_jsonb(t)::text FROM \"" + row.table().replace(".", "\".\"") + "\" t WHERE "
+                        + String.join(" AND ", predicates),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
                 arguments.toArray());
     }

@@ -56,6 +56,7 @@ public class ScmItemEventRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
         var audience = audience(event.pullRequest().repository().id());
+        writer.refresh(ScmItemEvents.PULL_REQUEST, List.of(event.pullRequest().id()));
         pinUnresolved(audience, event.pullRequest().id());
         ItemEventName name = switch (event) {
             case ScmDomainEvent.PullRequestCreated ignored -> ScmItemEvents.PULL_REQUEST_OPENED;
@@ -102,6 +103,7 @@ public class ScmItemEventRecorder {
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
+        writer.refresh(ScmItemEvents.ISSUE, List.of(issue.id()));
         if (name != null) record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event, actedAt(event), false);
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
@@ -187,14 +189,26 @@ public class ScmItemEventRecorder {
     /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
+        refresh(ScmItemEvents.PULL_REQUEST, event.pullRequestId());
         for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
             writer.remove(
                     item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
         }
     }
 
+    /** An answer from another person changes the state of an issue. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReview(ScmDomainEvent.ReviewSubmitted event) {
+    public void onComment(ScmDomainEvent.CommentEvent event) {
+        refresh(ScmItemEvents.ISSUE, event.issueId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReview(ScmDomainEvent.ReviewEvent event) {
+        refresh(ScmItemEvents.PULL_REQUEST, event.review().pullRequestId());
+        if (event instanceof ScmDomainEvent.ReviewSubmitted submitted) onSubmitted(submitted);
+    }
+
+    private void onSubmitted(ScmDomainEvent.ReviewSubmitted event) {
         var review = event.review();
         if (review.repositoryId() != null)
             record(
@@ -206,6 +220,14 @@ public class ScmItemEventRecorder {
                     event,
                     review.submittedAt(),
                     event.repeated());
+    }
+
+    private void refresh(ItemKind kind, long workId) {
+        issues.findById(workId).ifPresent(work -> {
+            // The mirror row first, as every other event does.
+            claim(Objects.requireNonNull(work.getRepository()).getId());
+            writer.refresh(kind, List.of(workId));
+        });
     }
 
     private record Audience(Repository repository, List<ScmItemSourceQuery.Import> imports) {}

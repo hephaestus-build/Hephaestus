@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
@@ -37,8 +36,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -62,8 +59,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class WorkItemRowRepository {
     static final int GROUPS = 500;
-    private static final Pattern MEMBER = Pattern.compile("member[.]([1-9][0-9]{0,17})");
-    private static final Pattern ACCOUNT = Pattern.compile("(?:github|gitlab)[.]account[.]([1-9][0-9]{0,17})");
     private static final String PULL = "'" + ScmItemEvents.PULL_REQUEST.value() + "'";
     private static final String LAST = "coalesce(w.updated_at,w.created_at)";
     private static final String OPEN = "w.state='OPEN' AND NOT coalesce(w.is_draft,false)";
@@ -101,8 +96,7 @@ class WorkItemRowRepository {
 
     private final RepositoryReadAccess access;
     private final ScmItemReferences references;
-    private final ScmPlaces accounts;
-    private final PersonKeys keys;
+    private final WorkItemPeople people;
     private final WorkTypes types;
 
     @PersistenceContext
@@ -351,10 +345,7 @@ class WorkItemRowRepository {
         var latest = latest(statement, expressions, join);
         if (by.contains("person"))
             statement.words.put(
-                    "self",
-                    accounts.linked(reader.workspaceId(), Set.of(reader.accountId())).stream()
-                            .map(String::valueOf)
-                            .toArray(String[]::new));
+                    "self", people.own(reader).stream().map(String::valueOf).toArray(String[]::new));
         var rows = statement.query(session(), sql).getResultList();
         boolean more = rows.size() > GROUPS;
         if (more) rows = rows.subList(0, GROUPS);
@@ -364,8 +355,8 @@ class WorkItemRowRepository {
         if (person >= 0) {
             var users = new HashSet<Long>();
             for (var row : rows) if (row[person] != null) users.add(Long.valueOf((String) row[person]));
-            accounts = people(reader, users);
-            personKeys = keysOf(reader, accounts);
+            accounts = people.of(reader, users);
+            personKeys = people.keysOf(reader, accounts);
         }
         // Two accounts of one member make one group.
         var groups = new LinkedHashMap<Map<String, String>, Group>();
@@ -549,8 +540,8 @@ class WorkItemRowRepository {
             Objects.requireNonNull(users.get(Objects.requireNonNull(connections.get(number(row[0])))))
                     .add(number(row[2]));
         }
-        var peopleByConnection = accounts.accounts(workspaceId, reader.accountId(), users);
-        var personKeys = keysOf(reader, anyConnection(peopleByConnection));
+        var peopleByConnection = people.byConnection(reader, users);
+        var personKeys = people.keysOf(reader, WorkItemPeople.anyConnection(peopleByConnection));
         var previews = references.preview(workspaceId, reader.accountId(), refs);
         var result = new ArrayList<WorkItemRowDTO>();
         for (var row : rows) {
@@ -559,13 +550,13 @@ class WorkItemRowRepository {
             // The statement asks what the reference asks, so this holds unless a row changed its shape between them.
             if (preview == null || !(preview.reference() instanceof ProviderReference.Visible reference))
                 throw new IllegalStateException("A listed work item has no reference");
-            var people = peopleByConnection.getOrDefault(number(row[4]), Map.of());
+            var known = peopleByConnection.getOrDefault(number(row[4]), Map.of());
             var named = new ArrayList<WorkPersonDTO>();
-            if (row[ROW_AUTHOR] != null) person(number(row[ROW_AUTHOR]), "author", people, personKeys, named);
+            if (row[ROW_AUTHOR] != null) person(number(row[ROW_AUTHOR]), "author", known, personKeys, named);
             Instant asked = null;
             for (var entry : standing.getOrDefault(id, List.of())) {
-                person(entry.user(), entry.role(), people, personKeys, named);
-                var account = people.get(entry.user());
+                person(entry.user(), entry.role(), known, personKeys, named);
+                var account = known.get(entry.user());
                 if (account != null && Objects.equals(account.accountId(), reader.accountId()))
                     asked = earlier(asked, entry.asked());
             }
@@ -584,8 +575,8 @@ class WorkItemRowRepository {
     }
 
     private static void person(
-            long user, String role, Map<Long, Person> people, Map<Long, String> personKeys, List<WorkPersonDTO> named) {
-        var account = people.get(user);
+            long user, String role, Map<Long, Person> known, Map<Long, String> personKeys, List<WorkPersonDTO> named) {
+        var account = known.get(user);
         var key = personKeys.get(user);
         if (account == null || key == null) return;
         var reference = account.reference();
@@ -599,55 +590,10 @@ class WorkItemRowRepository {
                 role));
     }
 
-    /**
-     * The question with the accounts of its people. A name can be hidden or unlinked at any time, so the snapshot that
-     * selects the work also decides whose accounts a key names. The key only proposes them.
-     */
+    /** The question with the accounts of its people. */
     private Filter resolved(Admitted reader, Filter filter) {
         var asked = filter.persons();
-        if (asked == null) return filter;
-        var proposed = new HashSet<>(accounts.linked(reader.workspaceId(), numbers(MEMBER, asked)));
-        proposed.addAll(numbers(ACCOUNT, asked));
-        var users = new HashSet<Long>();
-        keysOf(reader, people(reader, proposed)).forEach((user, key) -> {
-            if (asked.contains(key)) users.add(user);
-        });
-        return filter.with(users);
-    }
-
-    private static Set<Long> numbers(Pattern form, Set<String> keys) {
-        return keys.stream()
-                .map(form::matcher)
-                .filter(Matcher::matches)
-                .map(key -> Long.valueOf(key.group(1)))
-                .collect(Collectors.toSet());
-    }
-
-    /** The accounts behind these users for their keys and facts, which are the same on each connection. */
-    private Map<Long, Person> people(Admitted reader, Set<Long> users) {
-        return anyConnection(accounts.accounts(
-                reader.workspaceId(),
-                reader.accountId(),
-                reader.grants().keySet().stream()
-                        .map(Source::connectionId)
-                        .distinct()
-                        .collect(Collectors.toMap(Function.identity(), ignored -> users))));
-    }
-
-    private static Map<Long, Person> anyConnection(Map<Long, Map<Long, Person>> byConnection) {
-        var result = new HashMap<Long, Person>();
-        byConnection.values().forEach(result::putAll);
-        return result;
-    }
-
-    private Map<Long, String> keysOf(Admitted reader, Map<Long, Person> people) {
-        var standing = keys.standing(reader.workspaceId(), people.values(), reader.accountId());
-        var result = new HashMap<Long, String>();
-        people.forEach((user, account) -> {
-            var key = standing.key(account);
-            if (key != null) result.put(user, key);
-        });
-        return result;
+        return asked == null ? filter : filter.with(people.users(reader, asked));
     }
 
     private Session session() {

@@ -5,13 +5,15 @@ import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
 import { WorkspaceGitHubInstall } from "./WorkspaceGitHubInstall";
 
+const onOpenChange = fn();
+
 const meta = preview.meta({
 	component: WorkspaceGitHubInstall,
 	render: renderDialog(WorkspaceGitHubInstall),
 	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
-		onOpenChange: fn(),
+		onOpenChange,
 		title: "Add organization",
 		workspaceName: "Harbor",
 		setup: { status: "ready" },
@@ -36,7 +38,8 @@ export const Default = meta.story({
 		await expect(args.onInstall).toHaveBeenCalledOnce();
 		await userEvent.keyboard("{Escape}");
 		await expectDismissed();
-		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+		// UI SDK also passes the details of the request.
+		await expect(onOpenChange.mock.lastCall?.[0]).toBe(false);
 	},
 });
 

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -717,7 +718,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     private static List<String> unerasedColumns(Set<String> personColumns, Set<String> catalogued, Set<String> erased) {
         return personColumns.stream()
-                .filter(column -> catalogued.contains(column.substring(0, column.indexOf('.')))
+                .filter(column -> catalogued.contains(column.substring(0, column.lastIndexOf('.')))
                         && !erased.contains(column)
                         && !PERSON_COLUMNS_OUTSIDE_THE_CATALOG.containsKey(column)
                         && !NOT_A_PERSON.containsKey(column))
@@ -736,7 +737,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                                 column))
                         .isOne());
         assertThat(personColumns().stream()
-                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.indexOf('.'))))
+                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.lastIndexOf('.'))))
                         .filter(column -> !SOURCE_NAMESPACE.contains(column) && !NOT_A_PERSON.containsKey(column))
                         .toList())
                 .as("person-referencing columns in tables that NOT_PERSONAL_DATA declares free of personal data")
@@ -746,8 +747,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     /** Every table in the migrated schema, mapped or native, except Liquibase's and ShedLock's bookkeeping. */
     private Set<String> tableNames() {
         return new TreeSet<>(jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                   AND c.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                 """, String.class));
     }
@@ -760,10 +763,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      */
     private Set<String> personColumns() {
         return new TreeSet<>(jdbc.queryForList("""
-                SELECT t.relname || '.' || a.attname
-                FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace
+                SELECT""" + OwnSchemas.name("t") + """
+                || '.' || a.attname
+                FROM pg_class t
                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
-                WHERE n.nspname = 'public' AND t.relkind IN ('r', 'p') AND NOT t.relispartition
+                WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND t.relkind IN ('r', 'p') AND NOT t.relispartition
                   AND t.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                   AND (a.attname ~ '(^|_)(account|user|actor|author|creator|developer|requester|owner|sender|recipient|assignee|reviewer|member|subject)(_ids?)?$'
                     OR a.attname ~ '(^|_)(login|email|ip|ip_address)$'

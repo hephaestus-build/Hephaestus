@@ -672,8 +672,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                             + scenario.practice().getSlug() + "\",\"reason\":\"" + nonResult + "\"}]}",
                     "a".repeat(64),
                     pending.jobId());
-        jdbc.update(
-                "UPDATE item SET removed_at=now() WHERE id=?", pending.review().getItemId());
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id,id,now()) FROM item WHERE id=?",
+                pending.review().getItemId());
         // The runtime is a mock here. Settlement withholds a practice only for an unsettled job, and closes the review
         // only after the job settled, so both checks read the job row.
         long workspace = pending.review().getWorkspaceId();

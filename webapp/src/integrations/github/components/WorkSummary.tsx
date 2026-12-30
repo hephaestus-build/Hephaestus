@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { WorkItem } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
-import type { NativeWorkProps } from "@/integrations/define-integration";
+import type { NativeWorkProps, WorkReason } from "@/integrations/define-integration";
 import { adapter } from "@/integrations/github/artwork";
 import { workMetadata } from "@/integrations/items/work-list-links";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -11,10 +11,17 @@ import { GitHubBranch } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
 import { ReviewerFaces } from "./ReviewerFaces";
 import { State } from "./State";
-import { checks, decisions, issues, pulls, reviewers, rollup } from "./states";
+import { checks, decisions, issues, pulls, reviewers, rollup, type GitHubSignal } from "./states";
 import { Timestamp } from "./Timestamp";
 import { reviewersOf } from "./work-sidebar";
 import s from "@/integrations/github/foundations/Primer.module.css";
+
+/** Why work waits for its reader, as the state that GitHub shows for it. */
+const reasons = {
+	requests: reviewers.REQUESTED,
+	changes: reviewers.CHANGES_REQUESTED,
+	failed: rollup.FAILURE,
+} satisfies Record<WorkReason, GitHubSignal>;
 
 function reviewState(item: WorkItem) {
 	if (item.reviewDecision === "CHANGES_REQUESTED") {
@@ -62,7 +69,7 @@ function rowState({ item: data, reference }: NativeWorkProps) {
 }
 
 export function WorkSummary(props: NativeWorkProps) {
-	const { item: data, reference, link, aside, size } = props;
+	const { item: data, reference, link, reason, aside, size } = props;
 	const listed = "tool" in data ? data : undefined;
 	const item = "isDraft" in data ? data : undefined;
 
@@ -97,7 +104,7 @@ export function WorkSummary(props: NativeWorkProps) {
 			</InlineLink>
 		);
 	}
-	const { address, attribution, extra } = workMetadata(
+	const { address, attribution, extra, requested } = workMetadata(
 		props,
 		title,
 		(name) => <GitHubBranch name={name} />,
@@ -125,6 +132,12 @@ export function WorkSummary(props: NativeWorkProps) {
 					</div>
 					<small className={cn(s.muted, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
 						{address}
+						{reason && (
+							<span className="inline-flex items-center gap-x-1">
+								<State register="compact" state={reasons[reason]} />
+								{requested}
+							</span>
+						)}
 						{attribution(author, "opened")}
 						{extra}
 						{decision && <State register="compact" state={decision} />}

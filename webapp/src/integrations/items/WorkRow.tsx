@@ -8,7 +8,7 @@ import type {
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integration";
+import type { ItemLinks, NativeWorkProps, WorkReason } from "@/integrations/define-integration";
 import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef, richDetails } from "@/integrations/items/ladder";
 import { type ReferencedWork, useWorkReference } from "@/integrations/items/work-reference";
@@ -27,7 +27,9 @@ export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" 
 	hidePlace?: boolean;
 	/** The list has a separate time column. */
 	hideTime?: boolean;
-	/** What this list adds to the row: a reason, an event, an action. */
+	/** Why the work waits for the reader. Its tool says it as a state, beside the number. */
+	reason?: WorkReason;
+	/** What this list adds to the row: an event, an action. */
 	aside?: ReactNode;
 }
 

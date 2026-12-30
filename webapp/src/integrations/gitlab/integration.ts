@@ -7,11 +7,6 @@ import { tool } from "./tool";
 export const adapter = {
 	...tool,
 	people,
-	reviewSections: {
-		requests: "Review requested",
-		changes: "Changes requested",
-		failed: "Failed pipelines",
-	},
 	partLabel: (anchor, { gitlab }) =>
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
