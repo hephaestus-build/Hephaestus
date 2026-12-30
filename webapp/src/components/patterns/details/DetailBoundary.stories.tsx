@@ -1,5 +1,5 @@
 import { Link, linkOptions, useLocation } from "@tanstack/react-router";
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
@@ -70,9 +70,22 @@ async function openItem() {
 	await expectSettledVisible(dialog);
 	return within(dialog);
 }
+async function openDefaultItem() {
+	if (window.innerWidth >= 768) {
+		return openItem();
+	}
+	await userEvent.click(screen.getByRole("link", { name: "Fix the login form" }));
+	await expect(await screen.findByText(first)).toHaveAttribute("data-page", first);
+	await expect(screen.queryByRole("dialog")).toBeNull();
+	return null;
+}
+
 export const Open = meta.story({
 	play: async () => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
 		item.getByRole("button", { name: "Close" });
 		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
 	},
@@ -95,11 +108,17 @@ export const History = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
 		const region = item.getByRole("region");
+		const scrolled = fn();
+		region.addEventListener("scroll", scrolled, { once: true });
 		region.scrollTop = region.scrollHeight;
 		const position = region.scrollTop;
 		await expect(position).toBeGreaterThan(0);
+		await waitFor(async () => expect(scrolled).toHaveBeenCalled());
 		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
 		const next = await screen.findByRole("dialog", { name: "Update the tests" });
 		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
@@ -118,7 +137,10 @@ export const History = meta.story({
 });
 export const Expand = meta.story({
 	play: async ({ canvas }) => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
 		const expand = item.getByRole("link", { name: "Expand" });
 		await expect(expand).toHaveAttribute("href", first);
 		await userEvent.click(expand);
@@ -139,10 +161,9 @@ export const Unresolved = meta.story({
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390", isRotated: false } },
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
-		await expect(await canvas.findByText(first)).toHaveAttribute("data-page", first);
-		await expect(screen.queryByRole("dialog")).toBeNull();
+	play: async () => {
+		await openDefaultItem();
+		await expect(screen.getByText(first)).toBeVisible();
 	},
 });
 
@@ -161,12 +182,22 @@ function resolveList(address: DetailAddress): DetailView | undefined {
 	};
 }
 
+async function openListItem() {
+	const panel = await openItem();
+	const dialog = screen.getByRole("dialog");
+	if (window.innerWidth < 768) {
+		await expect(dialog).toHaveAttribute("aria-modal", "true");
+		await expect(dialog.getBoundingClientRect().width).toBe(window.innerWidth);
+	} else {
+		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
+		await expect(screen.getByRole("link", { name: "Fix the login form" })).toBeVisible();
+	}
+	return panel;
+}
 export const BesideList = meta.story({
 	args: { mode: "list", resolve: resolveList },
 	play: async ({ canvas }) => {
-		const item = await openItem();
-		await expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-modal", "true");
-		await expect(canvas.getByRole("link", { name: "Fix the login form" })).toBeVisible();
+		const item = await openListItem();
 		await userEvent.keyboard("{ArrowDown}");
 		await screen.findByRole("dialog", { name: "Update the tests" });
 		await expect(canvas.getByText(second)).toBeVisible();
@@ -189,8 +220,7 @@ export const ListPhone = meta.story({
 	args: { mode: "list", resolve: resolveList },
 	globals: { viewport: { value: "phone390", isRotated: false } },
 	play: async ({ canvas }) => {
-		await openItem();
+		await openListItem();
 		await expect(canvas.getByText(first)).toHaveAttribute("data-page", "/w/acme/work");
-		await expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
 	},
 });
