@@ -46,9 +46,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The central integration aggregate.
  *
- * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). It keeps the rows of tools
- * that it disconnected, and at most one GitHub or GitLab row is active
- * ({@code uq_connection_one_active_github_or_gitlab_per_workspace}).
+ * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). Each connection keeps its
+ * own grants and history when the workspace connects another account.
  *
  * <p>Each tool declares the type of its settings. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
  */

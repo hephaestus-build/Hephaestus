@@ -395,14 +395,19 @@ CREATE POLICY organization_owner ON public.workspace_organization TO hephaestus_
     WITH CHECK (workspace_id = public.current_owner_workspace());
 
 -- A predecessor's clock cannot prove a sync of a newly linked organization.
-CREATE OR REPLACE FUNCTION public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamptz)
+DROP FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz);
+CREATE FUNCTION public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamptz, provider bigint)
     RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_organization link ON link.workspace_id = asked.id
-        LEFT JOIN public.workspace_sync_state s ON s.workspace_id = asked.id AND s.connection_id = link.connection_id
-        WHERE s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
+        LEFT JOIN public.workspace_source_provider src ON src.workspace_id=asked.id AND src.provider_id=provider
+        LEFT JOIN public.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
+        LEFT JOIN public.organization org ON org.id=link.organization_id AND org.provider_id=provider
+        LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
+        WHERE org.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
 $$;
+REVOKE ALL ON FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz, bigint) TO hephaestus_app;
 
 ALTER TABLE public.connection ADD CONSTRAINT uk_connection_workspace_kind UNIQUE (id,workspace_id,kind);
 -- Repositories with an exact owner supply it to the whole tree. A retired import cannot recover its old grant.
@@ -877,6 +882,8 @@ $function$;
 
 DROP FUNCTION public.monitors_of_repository(bigint,bigint);
 DROP VIEW public.active_connection_access;
+-- Only after each monitor, clock and import has its owner can another connection start.
+DROP INDEX public.uq_connection_one_active_github_or_gitlab_per_workspace;
 ]]></sql>
         <sql splitStatements="false"><![CDATA[
 ALTER TABLE public.slack_monitored_channel ADD COLUMN connection_id bigint,
