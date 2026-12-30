@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -153,8 +154,9 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var call = UUID.randomUUID();
         var job = UUID.randomUUID();
         var review = mock(Review.class);
-        when(review.getId()).thenReturn(id);
-        when(review.getItemId()).thenReturn(3L);
+        // A refused reader never reaches these. They stay, so that a missing refusal shows the contents.
+        lenient().when(review.getId()).thenReturn(id);
+        lenient().when(review.getItemId()).thenReturn(3L);
         when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
         when(review.getOrigin()).thenReturn(ReviewOrigin.TRIAL);
         var reviews = mock(ReviewSummaryQueryService.class);
@@ -164,12 +166,13 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var sources = mock(ResultSourceAuthorization.class);
-        when(sources.permitsJobs(1L, id, 3L, Set.of(job), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        lenient()
+                .when(sources.permitsJobs(1L, id, 3L, Set.of(job), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .thenReturn(Set.of(job));
         var access = mock(WorkReadAccess.class);
         when(access.permitsTrialQuotes(review, 2L)).thenReturn(quotes);
         var work = mock(OpenWork.class);
-        when(work.opens(eq(1L), any(), eq(3L))).thenReturn(true);
+        lenient().when(work.opens(eq(1L), any(), eq(3L))).thenReturn(true);
         var service = new ReviewStepsService(
                 reviews,
                 steps,
