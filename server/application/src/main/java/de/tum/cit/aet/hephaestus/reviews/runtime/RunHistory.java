@@ -138,7 +138,11 @@ public class RunHistory {
         var pin = review.getRuntimePin();
         if (pin == null) return "unavailable";
         return evidence.availability(
-                RuntimeBinding.of(review, run).access("run", run), review.getId(), run, pin, reader.account());
+                RuntimeBinding.of(review, run).access("run", run).forCase(review.getSavedCaseId()),
+                review.getId(),
+                run,
+                pin,
+                reader.account());
     }
 
     private static EntityNotFoundException missing() {

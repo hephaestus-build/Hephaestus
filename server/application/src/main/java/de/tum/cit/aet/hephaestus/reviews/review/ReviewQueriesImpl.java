@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -24,11 +25,13 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewQueriesImpl implements ReviewQueries {
     private final ReviewPracticeFilters practices;
     private final AgentRuns runs;
+    private final OwnerScope owners;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -78,8 +81,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
             case ATTEMPT -> {}
             case NO_RESULT ->
                 where.append(
-                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
-                                + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
+                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR"
+                                + " p.status IN ('FAILED','WITHHELD') OR q.status IN"
+                                + " ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
             case INCORRECT ->
                 where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"
                         + " AND mark.result_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
@@ -95,7 +99,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
                 LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
                 LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
-                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND\s""" + BoardAudience.STAFF_RESULT
+                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND\s\
+                """ + BoardAudience.STAFF_RESULT
                 + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
                 + " ORDER BY q.created_at"
                 + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
@@ -152,8 +157,19 @@ public class ReviewQueriesImpl implements ReviewQueries {
         }
         UUID[] heldRuns = null;
         if (filter.queueState() != null) {
-            where.append(" AND EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=q.workspace_id AND"
+            owners.ofWorkspaceJob(ws);
+            where.append(" AND (EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=q.workspace_id AND"
                     + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
+            if (filter.queueState() != ReviewQueueState.HELD) {
+                where.append("""
+                    OR EXISTS(SELECT 1 FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
+                        AND e.run_id=a.run_id AND e.position=a.last_position
+                        WHERE a.workspace_id=q.workspace_id AND a.review_id=q.id AND a.ended_at IS NULL
+                        AND (a.start_ack_at IS NULL OR coalesce(e.event->'progress'->>'state'='waiting',false))=:waiting)
+                    """);
+                params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
+            }
+            where.append(")");
             // The waits belong to Agent Runs, so it says which runs the budget holds.
             if (filter.queueState() != ReviewQueueState.RUNNING) heldRuns = runs.queuedHeld(ws, AgentRunHold.BUDGET);
         }

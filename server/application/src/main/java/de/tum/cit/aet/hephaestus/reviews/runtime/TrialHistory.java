@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -33,7 +32,7 @@ public class TrialHistory {
     private final ReviewRequestTransactions transactions;
     private final ReviewTermination termination;
     private final ReviewRuntimeQuery usage;
-    private final RuntimeClient client;
+    private final RunHistory history;
     private final PinnedEvidence evidence;
 
     @NamedInterface(name = "review", propagate = false)
@@ -170,28 +169,16 @@ public class TrialHistory {
 
     public String detail(long ws, long account, UUID run, JsonNode ref) {
         var id = ref.required("id").asString();
-        var binding = authority.held(ws, run, locked -> {
+        authority.held(ws, run, locked -> {
             check(locked, account);
             var event = runs.step(ws, run, id).orElseThrow(TrialHistory::unknown);
             if (!ref.equals(event.getEvent().at("/progress/detail"))) throw unknown();
             return locked.binding();
         });
-        var body = RuntimeProtocol.object()
-                .put("op", "detail")
-                .put("id", id)
-                .put("digest", ref.required("digest").asString());
-        body.putObject("owner").put("kind", "run").put("id", run.toString());
-        var reply = client.post(
-                "inspect",
-                ws,
-                binding.owner(),
-                binding.principal(),
-                binding.generation(),
-                binding.audience(),
-                id,
-                body);
-        if (!reply.path("ok").asBoolean(false) || !reply.path("value").isString()) throw unknown();
+        var result = history.step(new RunHistory.Reader(ws, account, null, true), run, id);
+        var value = result.value();
+        if (value == null) throw unknown();
         authority.held(ws, run, locked -> check(locked, account));
-        return reply.path("value").asString();
+        return value;
     }
 }
