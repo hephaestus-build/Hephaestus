@@ -62,7 +62,7 @@ class ScmGitTreeTest extends BaseUnitTest {
                             SourceOperations.TreeFile::unreadable)
                     .containsExactly(
                             tuple("a.java", true, null),
-                            tuple("huge.sql", true, "larger than 8 MB"),
+                            tuple("huge.sql", true, "larger than 32 MB"),
                             tuple("large.bin", false, "binary file"),
                             tuple("latin1.txt", true, null),
                             tuple("link.java", false, "symbolic link"),

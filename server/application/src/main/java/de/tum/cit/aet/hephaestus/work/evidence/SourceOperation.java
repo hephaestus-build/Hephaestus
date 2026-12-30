@@ -41,7 +41,7 @@ record SourceOperation(
             "document",
             "answer");
     private static final int MAX_ENTRIES = 50_000;
-    private static final int MAX_TEXT_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_TEXT_BYTES = 64 * 1024 * 1024;
 
     String key() {
         return tool.path() + "." + target.value() + ".read";

@@ -19,7 +19,6 @@ final class EvidenceCoverage {
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
     private final Set<String> continuations = new HashSet<>();
-    private int reads;
 
     Map<String, PinnedSources.Entry> cited() {
         return Map.copyOf(cited);
@@ -70,7 +69,6 @@ final class EvidenceCoverage {
         var omitted = new HashSet<JsonNode>();
         step.path("omitted").forEach(omitted::add);
         for (var receipt : step.path("receipts")) {
-            if (++reads > 128) throw EvidenceQuery.invalid();
             var query = receipt.path("query");
             if (query.has("cursor") && !continuations.contains(EvidenceQuery.text(query, "cursor")))
                 throw EvidenceQuery.invalid();

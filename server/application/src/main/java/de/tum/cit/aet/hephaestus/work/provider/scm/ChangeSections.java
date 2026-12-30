@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -35,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ChangeSections {
-    private static final int MAX_SECTION_CHARS = 2 * 1024 * 1024;
+    private static final int MAX_SECTION_BYTES = 16 * 1024 * 1024;
     private static final int DECISIONS = 50;
 
     private final ScmItemService items;
@@ -214,7 +215,7 @@ public class ChangeSections {
         private final List<SourceOperations.Entry> entries = new ArrayList<>();
         private final List<String> gaps;
         private final String what;
-        private int left = MAX_SECTION_CHARS;
+        private int left = MAX_SECTION_BYTES;
         private int dropped;
 
         Bounded(List<String> gaps, String what) {
@@ -223,9 +224,10 @@ public class ChangeSections {
         }
 
         void add(SourceOperations.Entry entry) {
-            if (dropped > 0 || entry.text().length() > left) dropped++;
+            int bytes = entry.text().getBytes(StandardCharsets.UTF_8).length;
+            if (dropped > 0 || bytes > left) dropped++;
             else {
-                left -= entry.text().length();
+                left -= bytes;
                 entries.add(entry);
             }
         }

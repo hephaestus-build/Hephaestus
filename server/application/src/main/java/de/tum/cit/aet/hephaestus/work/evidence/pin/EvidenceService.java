@@ -9,10 +9,13 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -205,7 +208,6 @@ class EvidenceService implements PinnedEvidence {
             UUID id = UUID.randomUUID();
             String body = JSON.writeValueAsString(new Manifest(UUID.randomUUID(), snapshot));
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-            if (bytes.length > EvidenceObjects.MAX_BYTES) throw EvidenceQuery.invalid();
             var pin = JSON.createObjectNode()
                     .put("work", work)
                     .put("revision", snapshot.revision())
@@ -217,7 +219,7 @@ class EvidenceService implements PinnedEvidence {
                     input,
                     authority,
                     pin,
-                    bytes.length,
+                    Math.min(bytes.length, EvidenceObjects.MAX_BYTES),
                     accounts.stream().sorted().toList(),
                     snapshot.dependencies(),
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
@@ -227,11 +229,57 @@ class EvidenceService implements PinnedEvidence {
             var expires = snapshot.expiresAt().isBefore(last) ? snapshot.expiresAt() : last;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
             if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
-            String version = store.put(workspace, id, bytes);
+            // The first object becomes ready last. A reader never sees a copy whose other objects are missing.
+            for (int at = EvidenceObjects.MAX_BYTES, part = 2; at < bytes.length; at += metadata.bytes(), part++)
+                putPart(
+                        workspace,
+                        partKey(key, part),
+                        expires,
+                        metadata,
+                        Arrays.copyOfRange(bytes, at, Math.min(bytes.length, at + metadata.bytes())));
+            String version = store.put(workspace, id, Arrays.copyOf(bytes, metadata.bytes()));
             check(access, metadata);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
             return pin;
         }
+    }
+
+    private static String partKey(String key, int part) {
+        return new CanonicalDigest().add("capture-part").add(key).addInt(part).hex();
+    }
+
+    /** Each object has its own row with the same people, sources and expiry, so an erasure finds all of them. */
+    private void putPart(long workspace, String key, Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
+        var id = UUID.randomUUID();
+        var metadata = new ArtifactIndex.Metadata(
+                capture.requestDigest(),
+                capture.authority(),
+                capture.pin(),
+                bytes.length,
+                capture.accounts(),
+                capture.dependencies(),
+                capture.reviewId());
+        if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
+        if (!index.publish(workspace, id, storage().put(workspace, id, bytes))) throw new SecurityException();
+    }
+
+    /** A first object that is full can have more after it. The digest of the pin covers all of them. */
+    private byte[] bytes(long workspace, String key, ArtifactIndex.Stored first) {
+        var all = new ByteArrayOutputStream();
+        var row = Optional.of(first);
+        for (int part = 2; row.isPresent(); part++) {
+            var metadata = row.get().metadata();
+            var version = row.get().version();
+            if (metadata == null
+                    || version == null
+                    || !row.get().state().equals("ready")
+                    || !clock.instant().isBefore(row.get().expiresAt())) throw new SecurityException();
+            all.writeBytes(storage().get(workspace, row.get().id(), version, metadata.bytes()));
+            row = metadata.bytes() < EvidenceObjects.MAX_BYTES
+                    ? Optional.empty()
+                    : index.find(workspace, partKey(key, part));
+        }
+        return all.toByteArray();
     }
 
     private static void validate(SourceOperations.Snapshot snapshot, PinnedSources.Access access) {
@@ -518,14 +566,11 @@ class EvidenceService implements PinnedEvidence {
     private PinnedRead open(PinnedSources.Access access, String authority, String key, JsonNode pin) {
         var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
         var metadata = permitted(access, authority, row);
-        String version = row.version();
         if (!pin.equals(metadata.pin())
-                || version == null
                 || !row.id().toString().equals(pin.at("/manifest/id").asString())) throw new SecurityException();
-        var bytes = storage().get(access.workspaceId(), row.id(), version, metadata.bytes());
-        if (bytes.length != metadata.bytes()
-                || !CanonicalDigest.sha256Hex(new String(bytes, StandardCharsets.UTF_8))
-                        .equals(pin.at("/manifest/digest").asString()))
+        var bytes = bytes(access.workspaceId(), key, row);
+        if (!CanonicalDigest.sha256Hex(new String(bytes, StandardCharsets.UTF_8))
+                .equals(pin.at("/manifest/digest").asString()))
             throw new IllegalStateException("Invalid evidence digest");
         var manifest = JSON.readValue(bytes, Manifest.class);
         var snapshot = manifest.snapshot();

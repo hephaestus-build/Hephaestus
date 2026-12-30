@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -204,19 +206,19 @@ class PinnedReadTest {
     void shouldNameTheOneFileThatASearchCouldNotRead() {
         var commit = new Commit();
         commit.texts.put("data/huge.sql", "");
-        commit.unreadable.put("data/huge.sql", "larger than 8 MB");
+        commit.unreadable.put("data/huge.sql", "larger than 32 MB");
         var work = repository(commit);
 
         var all = work.read(search().put("pattern", "absent")).path("receipt");
         assertThat(all.path("status").asString()).isEqualTo("partial");
-        assertThat(all.at("/omitted/0/source").asString()).isEqualTo("data/huge.sql: larger than 8 MB");
+        assertThat(all.at("/omitted/0/source").asString()).isEqualTo("data/huge.sql: larger than 32 MB");
         assertThat(all.has("cursor")).isFalse();
         var narrow = work.read(search().put("pattern", "absent").put("glob", "src/**"))
                 .path("receipt");
         assertThat(narrow.path("status").asString()).isEqualTo("complete");
         var overview = work.read(JSON.createObjectNode().put("op", "source").put("scope", "repository"));
         assertThat(overview.at("/receipt/status").asString()).isEqualTo("complete");
-        assertThat(overview.at("/pages/0/text").asString()).contains("data/huge.sql", "larger than 8 MB");
+        assertThat(overview.at("/pages/0/text").asString()).contains("data/huge.sql", "larger than 32 MB");
     }
 
     @Test
@@ -296,18 +298,106 @@ class PinnedReadTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void shouldKeepAnOmittedMatchOnTheFinalPageAndStillReturnLaterMatches() {
-        var work = fixture(130, "complete", "repeat".repeat(22000));
-        var first = work.read(search());
-        var second =
-                work.read(search().put("cursor", first.at("/receipt/cursor").asString()));
-        var last = work.read(search().put("cursor", second.at("/receipt/cursor").asString()));
+    /** Every answer from the first to the one without a cursor. */
+    private static List<JsonNode> toTheEnd(PinnedRead work, ObjectNode query) {
+        var answers = new ArrayList<JsonNode>();
+        for (JsonNode read = work.read(query); ; read = work.read(query)) {
+            answers.add(read);
+            if (!read.path("receipt").has("cursor")) return answers;
+            assertThat(answers).hasSizeLessThan(100);
+            query.put("cursor", read.at("/receipt/cursor").asString());
+        }
+    }
 
-        assertThat(last.at("/pages/0/source").asString()).isEqualTo("s129");
-        assertThat(last.at("/receipt/status").asString()).isEqualTo("partial");
-        assertThat(last.at("/receipt/omitted/0/reason").asString()).isEqualTo("INCOMPLETE");
-        assertThat(last.at("/receipt/cursor").isMissingNode()).isTrue();
+    private static List<JsonNode> pages(List<JsonNode> answers) {
+        return answers.stream()
+                .flatMap(answer -> answer.path("pages").valueStream())
+                .toList();
+    }
+
+    private static String status(List<JsonNode> answers) {
+        return answers.getLast().at("/receipt/status").asString();
+    }
+
+    @Test
+    void shouldReadATextLongerThanOneAnswerToItsEnd() {
+        var text = "repeat".repeat(50_000);
+        var answers = toTheEnd(fixture(130, "complete", text), search());
+
+        assertThat(status(answers)).isEqualTo("complete");
+        assertThat(pages(answers).stream()
+                        .filter(page -> page.path("source").asString().equals("s0"))
+                        .map(page -> page.path("text").asString())
+                        .collect(Collectors.joining()))
+                .isEqualTo(text);
+        assertThat(pages(answers))
+                .extracting(page -> page.path("source").asString())
+                .contains("s129");
+        assertThat(pages(answers))
+                .extracting(page -> page.path("id").asString())
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldKeepTheNameOfATextThatNeedsTooManyStepsAndStillReturnLaterMatches() {
+        var work = fixture(130, "complete", "a".repeat(20_000));
+        var answers = toTheEnd(work, search().put("mode", "regex").put("pattern", "a*a*a*repeat"));
+
+        assertThat(answers.getFirst().at("/receipt/omitted/0/source").asString())
+                .isEqualTo("src/A0.java: the pattern needs too many steps");
+        assertThat(pages(answers)).hasSize(129);
+        assertThat(status(answers)).isEqualTo("partial");
+    }
+
+    @Test
+    void shouldReturnEachMatchAndEachLineOfALargeFile() {
+        var commit = new Commit();
+        var lines = IntStream.range(0, 6000)
+                .mapToObj(i -> (i % 100 == 0 ? "repeat " : "other ") + i + "x".repeat(200))
+                .toList();
+        commit.texts.put("src/Large.java", String.join("\n", lines));
+        var work = repository(commit);
+
+        var found = toTheEnd(work, search());
+        assertThat(status(found)).isEqualTo("complete");
+        assertThat(pages(found).stream()
+                        .flatMap(page -> page.path("text").asString().lines())
+                        .filter(line -> line.startsWith("repeat")))
+                .hasSize(60);
+
+        var range = toTheEnd(
+                work,
+                JSON.createObjectNode()
+                        .put("op", "range")
+                        .put("path", "src/Large.java")
+                        .put("from", 1001)
+                        .put("to", 3000));
+        assertThat(range).hasSizeGreaterThan(1);
+        assertThat(status(range)).isEqualTo("complete");
+        assertThat(pages(range).stream()
+                        .flatMap(page -> page.path("text").asString().lines()))
+                .containsExactlyElementsOf(lines.subList(1000, 3000));
+        assertThat(pages(range))
+                .allSatisfy(page -> assertThat(page.path("text").asString())
+                        .startsWith(lines.get(page.path("from").asInt() - 1)));
+    }
+
+    @Test
+    void shouldNameEveryFileThatASearchCouldNotRead() {
+        var commit = new Commit();
+        for (int i = 0; i < 120; i++) {
+            commit.texts.put("data/huge%03d.sql".formatted(i), "");
+            commit.unreadable.put("data/huge%03d.sql".formatted(i), "larger than 32 MB");
+        }
+        var answers = toTheEnd(repository(commit), search());
+
+        assertThat(status(answers)).isEqualTo("partial");
+        assertThat(answers.stream()
+                        .flatMap(answer -> answer.at("/receipt/omitted").valueStream())
+                        .map(gap -> gap.path("source").asString(""))
+                        .filter(name -> name.startsWith("data/huge"))
+                        .distinct())
+                .hasSize(120);
     }
 
     @Test

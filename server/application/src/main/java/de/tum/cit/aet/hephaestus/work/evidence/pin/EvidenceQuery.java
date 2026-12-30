@@ -18,6 +18,7 @@ record EvidenceQuery(
         String scope,
         String key,
         int start,
+        int part,
         boolean incomplete,
         Predicate<SourceOperations.Entry> accepts,
         Predicate<String> paths,
@@ -79,14 +80,21 @@ record EvidenceQuery(
         }
         String key = digest.hex();
         int start = 0;
+        int part = 0;
         boolean incomplete = false;
         if (query.has("cursor")) {
             String cursor = text(query, "cursor");
             int separator = cursor.indexOf('.');
             if (separator <= 0) throw invalid();
-            start = Integer.parseInt(cursor.substring(0, separator));
-            incomplete = cursor.equals(cursor(key, start, true));
-            if (start <= 0 || (!incomplete && !cursor.equals(cursor(key, start, false)))) throw invalid();
+            String place = cursor.substring(0, separator);
+            int inside = place.indexOf('_');
+            start = Integer.parseInt(inside < 0 ? place : place.substring(0, inside));
+            part = inside < 0 ? 0 : Integer.parseInt(place.substring(inside + 1));
+            incomplete = cursor.equals(cursor(key, start, part, true));
+            if (start < 0
+                    || part < 0
+                    || start + part == 0
+                    || (!incomplete && !cursor.equals(cursor(key, start, part, false)))) throw invalid();
         }
         Predicate<String> paths = path -> true;
         Pattern searched = null;
@@ -134,8 +142,8 @@ record EvidenceQuery(
                         // Repetition of groups uses recursive matching. Only allow repetition of individual atoms.
                         if (pattern.contains("(") || pattern.contains(")") || pattern.contains("{")) throw invalid();
                         searched = Pattern.compile(pattern, Pattern.MULTILINE);
-                        Predicate<String> matches = bounded(searched);
-                        yield entry -> matches.test(entry.text());
+                        // The reader runs the pattern, because it must name each text that takes too many steps.
+                        yield entry -> true;
                     }
                     default -> throw invalid();
                 };
@@ -148,16 +156,23 @@ record EvidenceQuery(
             filter = inGlob.and(filter);
             paths = paths.and(matches);
         }
-        return new EvidenceQuery(op, scope, key, start, incomplete, filter, paths, searched);
+        return new EvidenceQuery(op, scope, key, start, part, incomplete, filter, paths, searched);
     }
 
-    static String cursor(String key, int start, boolean incomplete) {
-        return start + "."
-                + new CanonicalDigest()
-                        .add(key)
-                        .addInt(start)
-                        .addInt(incomplete ? 1 : 0)
-                        .hex();
+    /** @param part the page inside the entry at {@code start} from which the next answer goes on */
+    static String cursor(String key, int start, int part, boolean incomplete) {
+        var digest = new CanonicalDigest().add(key).addInt(start).addInt(incomplete ? 1 : 0);
+        if (part == 0) return start + "." + digest.hex();
+        return start + "_" + part + "." + digest.addInt(part).hex();
+    }
+
+    String receipt() {
+        var digest = new CanonicalDigest().add("receipt").add(key).addInt(start);
+        return (part == 0 ? digest : digest.addInt(part)).hex();
+    }
+
+    boolean regex() {
+        return pattern != null && (pattern.flags() & Pattern.LITERAL) == 0;
     }
 
     private static Predicate<String> glob(String pattern) {

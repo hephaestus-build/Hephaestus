@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmGitTree {
     /** One file is read for a search and dropped again. */
-    static final int MAX_READ_BYTES = 8 * 1024 * 1024;
+    static final int MAX_READ_BYTES = 32 * 1024 * 1024;
 
     private final GitRepositoryManager git;
     // Git objects are immutable. Callers still authorize repository access before each lookup.
@@ -80,7 +80,7 @@ public class ScmGitTree {
                         try (var content = object.openStream()) {
                             binary = RawText.isBinary(content.readNBytes(8000));
                         }
-                        String why = binary ? "binary file" : size > MAX_READ_BYTES ? "larger than 8 MB" : null;
+                        String why = binary ? "binary file" : size > MAX_READ_BYTES ? "larger than 32 MB" : null;
                         files.add(new SourceOperations.TreeFile(
                                 path, tree.getObjectId(0).name(), size, !binary, why));
                     }

@@ -27,9 +27,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
  */
 final class RepositoryRead {
     private static final int MAX_PAGES = 64;
-    private static final int MAX_CHARS = 128 * 1024;
-    private static final int MAX_WINDOW_CHARS = 32 * 1024;
-    private static final int MAX_WINDOWS = 12;
+    private static final int MAX_CHARS = Passage.MAX_CHARS;
+    /** After this many unreadable files the answer gives a cursor, so that each of them gets its name. */
+    private static final int MAX_NAMED = 50;
+
     private static final int CONTEXT_LINES = 12;
     private static final int LISTED_PATHS = 500;
     /** One request reads at most this much text, then gives a cursor. */
@@ -58,7 +59,7 @@ final class RepositoryRead {
         switch (request.op()) {
             case "source" -> source(answer);
             case "list" -> list(answer, request);
-            case "range" -> range(answer, query);
+            case "range" -> range(answer, request, query);
             default -> search(answer, request);
         }
         return answer.result(pin, query, files.list().size());
@@ -148,7 +149,7 @@ final class RepositoryRead {
                         null,
                         List.of());
                 if (!answer.add(page, 1, text)) {
-                    answer.stopAt(i);
+                    answer.stopAt(i, 0);
                     return;
                 }
             }
@@ -157,7 +158,7 @@ final class RepositoryRead {
         }
     }
 
-    private void range(Answer answer, JsonNode query) {
+    private void range(Answer answer, EvidenceQuery request, JsonNode query) {
         String path = EvidenceQuery.text(query, "path");
         var file = files.list().stream()
                 .filter(candidate -> candidate.path().equals(path))
@@ -173,7 +174,8 @@ final class RepositoryRead {
         int from = EvidenceQuery.line(query, "from");
         if (from > last) throw EvidenceQuery.invalid();
         String text = PinnedSources.lines(entry.text(), from, Math.min(last, EvidenceQuery.line(query, "to")));
-        if (text.length() > MAX_CHARS || !answer.add(entry, from, text)) answer.tooLarge.add(path);
+        int left = answer.add(entry, Passage.of(text, from), request.part());
+        if (left > 0) answer.stopAt(0, left);
     }
 
     private void search(Answer answer, EvidenceQuery request) {
@@ -184,33 +186,36 @@ final class RepositoryRead {
         for (int i = request.start(); i < all.size(); i++) {
             var file = all.get(i);
             if (request.paths().test(file.path())) {
-                if (read > 0 && read + file.bytes() > MAX_SCANNED) {
-                    answer.stopAt(i);
+                if ((read > 0 && read + file.bytes() > MAX_SCANNED) || answer.gaps() >= MAX_NAMED) {
+                    answer.stopAt(i, 0);
                     return;
                 }
                 read += file.unreadable() == null ? file.bytes() : 0;
                 var entry = open(answer, file);
-                if (entry != null && !matches(answer, entry, pattern)) {
-                    answer.stopAt(i);
-                    return;
+                if (entry != null) {
+                    var found = passages(answer, entry, pattern);
+                    int left = answer.add(entry, found, i == request.start() ? request.part() : 0);
+                    if (left >= 0) {
+                        answer.stopAt(i, left);
+                        return;
+                    }
                 }
             }
             answer.scanned++;
         }
     }
 
-    /** False if the matches of this file do not fit after the pages before them. */
-    private static boolean matches(Answer answer, Entry entry, Pattern pattern) {
+    /** The lines around each match. */
+    private static List<Passage> passages(Answer answer, Entry entry, Pattern pattern) {
         String text = entry.text();
         var found = EvidenceQuery.matches(pattern, text);
         if (found == null) {
             answer.tooLarge.add(entry.path() + ": the pattern needs too many steps");
-            return true;
+            return List.of();
         }
-        if (found.isEmpty()) return true;
+        if (found.isEmpty()) return List.of();
         int[] starts = lineStarts(text);
         var windows = new ArrayList<int[]>();
-        int more = 0;
         for (int at : found) {
             int line = Arrays.binarySearch(starts, at);
             line = line >= 0 ? line : -line - 2;
@@ -218,48 +223,18 @@ final class RepositoryRead {
             int to = Math.min(starts.length - 1, line + CONTEXT_LINES);
             var last = windows.isEmpty() ? null : windows.getLast();
             if (last != null && from <= last[1] + 1) last[1] = Math.max(last[1], to);
-            else if (windows.size() < MAX_WINDOWS) windows.add(new int[] {from, to});
-            else more++;
+            else windows.add(new int[] {from, to});
         }
-        var kept = new ArrayList<Entry>();
-        var lines = new ArrayList<Integer>();
-        int chars = 0;
-        for (var window : windows) {
-            String part = PinnedSources.lines(text, window[0] + 1, window[1] + 1);
-            if (part.length() > MAX_WINDOW_CHARS) {
-                more++;
-                continue;
-            }
-            chars += part.length();
-            lines.add(window[0] + 1);
-            kept.add(with(entry, part));
-        }
-        if (!answer.fits(kept.size(), chars)) return false;
-        for (int i = 0; i < kept.size(); i++)
-            answer.add(entry, lines.get(i), kept.get(i).text());
-        if (more > 0) answer.tooLarge.add(more + " more matches in " + entry.path());
-        return true;
+        return windows.stream()
+                .flatMap(window ->
+                        Passage.of(PinnedSources.lines(text, window[0] + 1, window[1] + 1), window[0] + 1).stream())
+                .toList();
     }
 
     private static int[] lineStarts(String text) {
         var starts = new ArrayList<Integer>(List.of(0));
         for (int at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.add(at + 1);
         return starts.stream().mapToInt(Integer::intValue).toArray();
-    }
-
-    private static Entry with(Entry entry, String text) {
-        return new Entry(
-                entry.source(),
-                entry.revision(),
-                entry.path(),
-                text,
-                entry.author(),
-                entry.base(),
-                entry.index(),
-                entry.symbols(),
-                entry.kind(),
-                entry.side(),
-                entry.writers());
     }
 
     /** Null for a file without text. Names a file whose text exists and cannot be read. */
@@ -316,23 +291,28 @@ final class RepositoryRead {
         private final List<String> tooLarge = new ArrayList<>();
         private int chars;
         private int scanned;
-        private @Nullable Integer next;
+        private @Nullable String next;
 
         Answer(EvidenceQuery request) {
             this.request = request;
-            this.id = new CanonicalDigest()
-                    .add("receipt")
-                    .add(request.key())
-                    .addInt(request.start())
-                    .hex();
+            this.id = request.receipt();
         }
 
-        boolean fits(int count, int length) {
-            return pages.isEmpty() || (pages.size() + count <= MAX_PAGES && chars + length <= MAX_CHARS);
+        /** The first passage that does not fit, or -1. */
+        int add(Entry entry, List<Passage> passages, int first) {
+            if (first > 0 && first >= passages.size()) throw EvidenceQuery.invalid();
+            for (int i = first; i < passages.size(); i++) {
+                if (!add(entry, passages.get(i).from(), passages.get(i).text())) return i;
+            }
+            return -1;
+        }
+
+        int gaps() {
+            return unreadable.size() + tooLarge.size();
         }
 
         boolean add(Entry entry, int from, String text) {
-            if (!fits(1, text.length())) return false;
+            if (!pages.isEmpty() && (pages.size() >= MAX_PAGES || chars + text.length() > MAX_CHARS)) return false;
             chars += text.length();
             pages.addObject()
                     .put("id", id + "." + pages.size())
@@ -347,13 +327,12 @@ final class RepositoryRead {
             return true;
         }
 
-        void stopAt(int index) {
-            next = index;
+        void stopAt(int index, int part) {
+            next = EvidenceQuery.cursor(request.key(), index, part, gaps() > 0 || request.incomplete());
         }
 
         JsonNode result(JsonNode pin, JsonNode query, int files) {
-            boolean gaps = !unreadable.isEmpty() || !tooLarge.isEmpty();
-            boolean complete = !gaps && next == null && !request.incomplete();
+            boolean complete = gaps() == 0 && next == null && !request.incomplete();
             var result = JsonNodeFactory.instance.objectNode();
             var receipt = result.putObject("receipt");
             result.set("pages", pages);
@@ -361,8 +340,7 @@ final class RepositoryRead {
             receipt.set("pin", pin);
             receipt.put("scope", request.scope());
             receipt.set("query", query);
-            if (next != null)
-                receipt.put("cursor", EvidenceQuery.cursor(request.key(), next, gaps || request.incomplete()));
+            if (next != null) receipt.put("cursor", next);
             receipt.put("scanned", scanned).put("matches", pages.size());
             receipt.put("status", complete ? "complete" : "partial");
             receipt.put("total", files);

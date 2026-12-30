@@ -214,7 +214,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void namesTheNewestCommentsThatDoNotFit() {
         var at = Instant.parse("2026-01-02T03:04:05Z");
-        var comments = IntStream.range(0, 60)
+        var comments = IntStream.range(0, 300)
                 .mapToObj(i ->
                         new ChangeDiscussion.Comment(i, "alice", at.plusSeconds(i), null, "a".repeat(60_000), ALICE))
                 .toList();

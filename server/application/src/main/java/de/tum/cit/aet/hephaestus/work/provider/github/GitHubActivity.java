@@ -50,7 +50,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class GitHubActivity {
-    private static final int LIMIT = 32;
     private final GitHubCaptureAccess captures;
     private final ScmItemService pins;
     private final ScmItemSourceAccess access;
@@ -263,7 +262,6 @@ public class GitHubActivity {
                             && issue.getDeletedAt() == null
                             && !issue.isAuthoredTextErased())
                     .sorted(Comparator.comparingInt(Issue::getNumber))
-                    .limit(LIMIT)
                     .toList();
             long repositoryItem = Objects.requireNonNull(item.parentId());
             var admitted = discussions.admitted(
