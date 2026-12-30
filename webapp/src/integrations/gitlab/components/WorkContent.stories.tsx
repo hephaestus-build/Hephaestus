@@ -12,11 +12,17 @@ const work = {
 	state: "OPEN",
 	isDraft: false,
 	reference: merge,
-	author: { id: 7, login: "sam-l", reference: { ...sam, nativeLabel: "sam-l", title: "Sam Lee" } },
+	author: {
+		id: 7,
+		login: "sam-l",
+		reference: { ...sam, id: "7", nativeLabel: "sam-l", title: "Sam Lee" },
+	},
 	createdAt: daysBefore(1),
 	updatedAt: hoursBefore(1),
 } satisfies WorkContentProps["detail"]["work"];
+const discussions = { partial: false, threads: [] };
 const detail = {
+	discussions,
 	work: { ...work, checks: "PENDING", reviewDecision: "REVIEW_REQUIRED" },
 	sourceBranch: "routes/restore-on-reload",
 	targetBranch: "main",
@@ -68,6 +74,16 @@ const checkRuns = {
 			startedAt: minutesBefore(2),
 		},
 	],
+};
+const testReport = {
+	sha: checkRuns.sha,
+	total: 25,
+	passed: 21,
+	failed: 2,
+	skipped: 1,
+	errors: 1,
+	partial: true,
+	suites: [{ name: "Route editor", total: 14, passed: 12, failed: 1, skipped: 0, errors: 1 }],
 };
 const latest = {
 	...detail,
@@ -217,7 +233,7 @@ export const IncompleteJobs = meta.story({
 	},
 });
 export const NoJobs = meta.story({
-	args: { detail: { work, labels: [], checkRuns: { ...checkRuns, runs: [] } } },
+	args: { detail: { work, discussions, labels: [], checkRuns: { ...checkRuns, runs: [] } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No jobs for this commit.")).toBeVisible();
 		await expect(canvas.queryByText("Changes")).toBeNull();
@@ -239,6 +255,7 @@ export const Issue = meta.story({
 					title: "The map clears after a reload",
 				}),
 			},
+			discussions,
 			labels: detail.labels,
 			body: "When I reload a saved route, I see an empty map. The address still has the route ID.",
 		},
@@ -246,7 +263,12 @@ export const Issue = meta.story({
 });
 export const ChecksOnly = meta.story({
 	args: {
-		detail: { work: { ...work, checks: "NO_PIPELINE" }, labels: [], targetBranch: "main" },
+		detail: {
+			work: { ...work, checks: "NO_PIPELINE" },
+			discussions,
+			labels: [],
+			targetBranch: "main",
+		},
 		level: 3,
 	},
 	play: async ({ canvas }) => {
@@ -256,7 +278,7 @@ export const ChecksOnly = meta.story({
 	},
 });
 export const UnknownPipeline = meta.story({
-	args: { detail: { work, labels: [], pipelineStatus: "UNKNOWN" } },
+	args: { detail: { work, discussions, labels: [], pipelineStatus: "UNKNOWN" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Pipeline status unknown")).toBeVisible();
 	},
@@ -291,6 +313,33 @@ export const Changes = meta.story({
 	args: {
 		detail: {
 			...latest,
+			testReport,
+			discussions: {
+				partial: false,
+				threads: [
+					{
+						id: "note",
+						resolved: false,
+						anchor: {
+							sha: "2a00c3f98b",
+							side: "LEFT",
+							line: 17,
+							path: "src/map/load-route.ts",
+							original: false,
+						},
+						comments: [
+							{
+								id: "7",
+								author: work.author.reference,
+								body: "The route might be out of date.",
+								createdAt: hoursBefore(2),
+								url: "https://code.example.org/atlas/web/-/merge_requests/18#note_7",
+							},
+							{ id: "8", body: "I added a reload.", createdAt: hoursBefore(1) },
+						],
+					},
+				],
+			},
 			changes: {
 				baseSha: "5b91e28c83",
 				headSha: "2a00c3f98b",
@@ -318,7 +367,20 @@ export const Changes = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Files changed" });
-		await expect(section).toHaveTextContent("-return route;");
+		await expect(section).toHaveTextContent(
+			/-return route;.*Original line 17.*The route might be out of date.*I added a reload.*\+return reload/u,
+		);
+		await expect(section.querySelector('a[href$="#note_7"]')).toBeVisible();
+		await expect(canvas.getByText("Unresolved")).toBeVisible();
+		const portraits = canvas.getAllByRole("img", { name: "Sam Lee" });
+		await expect(portraits).toHaveLength(2);
+		await expect(portraits[1]).toHaveAttribute("data-color", portraits[0]?.dataset.color);
+		await expect(canvas.getByText("21 of 25 passed")).toBeVisible();
+		await expect(canvas.getByText("2 failed")).toBeVisible();
+		await expect(canvas.getByText("1 skipped")).toBeVisible();
+		await expect(canvas.getByText("Route editor")).toBeVisible();
+		await expect(canvas.getByText("12 of 14 passed")).toBeVisible();
+		await expect(canvas.getByText("Only some test suites are available.")).toBeVisible();
 		const line = section.querySelector(
 			'a[href="https://code.example.org/atlas/web/-/merge_requests/18/diffs#map_0_17"]',
 		);
@@ -336,5 +398,12 @@ export const Changes = meta.story({
 		);
 		await expect(canvas.getByText("2a00c3f9").closest("a")).toBeNull();
 		await expectNoPageOverflow();
+	},
+});
+
+export const EarlierPipeline = meta.story({
+	args: { detail: { ...latest, testReport: { ...testReport, sha: "abcd" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Unit test report")).toBeNull();
 	},
 });

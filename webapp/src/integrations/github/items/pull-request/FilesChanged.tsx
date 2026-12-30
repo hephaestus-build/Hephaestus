@@ -5,6 +5,7 @@ import type { Register } from "@/integrations/define-integration";
 import { GitHubDiff, type GitHubDiffData } from "@/integrations/github/components/Diff";
 import { Progress } from "@/integrations/github/components/Progress";
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 import { GitHubPullHeader, type GitHubPull } from "./Work";
@@ -20,7 +21,9 @@ interface FilesProps {
 	layout?: "unified" | "split";
 	register?: Register;
 }
-export function GitHubFilesChanged(props: FilesProps | { files: readonly WorkFile[] }) {
+export function GitHubFilesChanged(
+	props: FilesProps | { files: readonly WorkFile[]; notes?: LineNotes },
+) {
 	if ("files" in props) {
 		return (
 			<ul className={cn(s.base, s.stack, s.frame)}>
@@ -29,6 +32,7 @@ export function GitHubFilesChanged(props: FilesProps | { files: readonly WorkFil
 						<GitHubDiff
 							diff={{
 								location: path,
+								notes: props.notes,
 								url,
 								text: "",
 								lines,

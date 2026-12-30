@@ -213,5 +213,14 @@ export function NativeEvidence({
 }
 
 export const citations = {
-	Passage: DocumentExcerpt,
+	Passage: ({ headings, text, quote, annotation }) => (
+		<Surface register="native">
+			<Passage
+				location={headings.length > 0 ? headings.join(" / ") : undefined}
+				text={text}
+				quote={quote}
+				annotation={annotation}
+			/>
+		</Surface>
+	),
 } satisfies CitationViews;

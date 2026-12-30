@@ -1,5 +1,8 @@
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import type {
+	WorkDiscussions,
+	WorkReply,
+	EvidenceLine,
 	LabelInfo,
 	UserInfo,
 	VisibleReference,
@@ -17,6 +20,7 @@ import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { ProviderLink } from "./ProviderLink";
+import { commentLine, type LineNotes } from "./scm-conversation";
 
 export interface ScmDetail {
 	work: WorkItem;
@@ -25,6 +29,7 @@ export interface ScmDetail {
 	sourceBranch?: string;
 	targetBranch?: string;
 	changes?: WorkChanges;
+	discussions?: WorkDiscussions;
 	headSha?: string;
 	commitUrl?: string;
 }
@@ -37,11 +42,13 @@ interface ScmContentProps {
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
+	renderComment?: (comment: WorkReply) => ReactElement;
 	renderDescription?: (body: ReactElement) => ReactElement;
-	renderFiles?: (files: WorkChanges["files"]) => ReactNode;
+	renderFiles?: (files: WorkChanges["files"], notes: LineNotes) => ReactNode;
 	renderDiff?: (diff: {
 		text: string;
 		lines: WorkFile["lines"];
+		notes: LineNotes;
 		linkSide: "OLD" | "NEW";
 	}) => ReactNode;
 	renderDiffStat?: (file: WorkFile) => ReactNode;
@@ -57,6 +64,7 @@ export function ScmContent({
 	renderAuthor,
 	renderBranch,
 	renderLabel,
+	renderComment,
 	renderDescription,
 	renderFiles,
 	renderDiff,
@@ -76,19 +84,15 @@ export function ScmContent({
 	const updated = asDate(work.updatedAt);
 	const { source, target } = branches(detail, renderBranch);
 	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
+	const { notes, discussion } = reviewDiscussions(detail, level, renderComment);
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
 	const hasSummary =
 		hasAuthorOrDates || hasBranchesOrLabels || checks != null || review != null || children != null;
-	if (!hasSummary && afterSummary == null && !changes && !hasBody) {
+	if (!hasSummary && afterSummary == null && !changes && !hasBody && !discussion) {
 		return null;
 	}
-	const description = hasBody ? (
-		<div className={UNTRUSTED_MARKDOWN_PROSE}>
-			<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{body}</UntrustedMarkdown>
-		</div>
-	) : undefined;
 	return (
 		<div data-agent-hidden className="grid min-w-0 gap-6 text-sm wrap-anywhere">
 			{hasSummary && (
@@ -151,14 +155,16 @@ export function ScmContent({
 				</div>
 			)}
 			{afterSummary}
-			{description && (
+			{hasBody && (
 				<Section title="Description" level={level} className="max-w-3xl">
-					{renderDescription ? renderDescription(description) : description}
+					{description(body, level, renderDescription)}
 				</Section>
 			)}
+			{discussion}
 			{changes && (
 				<FilesChanged
 					changes={changes}
+					notes={notes}
 					level={level}
 					detail={detail}
 					renderFiles={renderFiles}
@@ -170,7 +176,86 @@ export function ScmContent({
 	);
 }
 
+function description(body: string, level: 2 | 3, render: ScmContentProps["renderDescription"]) {
+	const content = (
+		<div className={UNTRUSTED_MARKDOWN_PROSE}>
+			<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{body}</UntrustedMarkdown>
+		</div>
+	);
+	return render ? render(content) : content;
+}
+
+function reviewDiscussions(
+	detail: ScmDetail,
+	level: 2 | 3,
+	renderComment: ScmContentProps["renderComment"],
+) {
+	const { work, changes } = detail;
+	const notes = new Map<EvidenceLine, ReactNode[]>();
+	const unplaced: ReactNode[] = [];
+	const discussions = work.type === "PULL_REQUEST" ? detail.discussions : undefined;
+	if (renderComment && discussions) {
+		for (const thread of discussions.threads) {
+			const { id, anchor, comments, resolved, outdated } = thread;
+			if (comments.length === 0) {
+				continue;
+			}
+			const line = commentLine(changes, thread);
+			const discussion = (
+				<div
+					key={id}
+					className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground"
+					dir="auto"
+				>
+					<div className="flex flex-wrap gap-2 text-xs text-muted-foreground empty:hidden">
+						{anchor && (
+							<>
+								{!line && (
+									<code dir="ltr" className="wrap-anywhere">
+										{anchor.path} · {anchor.sha.slice(0, 8)}
+									</code>
+								)}
+								<span>
+									{anchor.side === "LEFT" ? "Original" : "New"}{" "}
+									{anchor.startLine !== undefined && anchor.startLine < anchor.line
+										? `lines ${anchor.startLine}–${anchor.line}`
+										: `line ${anchor.line}`}
+								</span>
+							</>
+						)}
+						{outdated === true && <span>Outdated</span>}
+						{resolved !== undefined && <span>{resolved ? "Resolved" : "Unresolved"}</span>}
+					</div>
+					{comments.map((comment) => (
+						<Fragment key={comment.id}>{renderComment(comment)}</Fragment>
+					))}
+				</div>
+			);
+			if (line) {
+				const replies = notes.get(line) ?? [];
+				replies.push(discussion);
+				notes.set(line, replies);
+			} else {
+				unplaced.push(discussion);
+			}
+		}
+	}
+	return {
+		notes,
+		discussion:
+			unplaced.length > 0 || discussions?.partial === true ? (
+				<Section title="Discussion" level={level} className="max-w-3xl">
+					{discussions?.partial === true && (
+						<p className="text-sm text-muted-foreground">Only some comments are available.</p>
+					)}
+					<div className="grid min-w-0 gap-4">{unplaced}</div>
+				</Section>
+			) : null,
+	};
+}
+
 function FilesChanged({
+	notes,
 	changes,
 	level,
 	detail,
@@ -179,6 +264,7 @@ function FilesChanged({
 	renderDiffStat,
 }: Pick<ScmContentProps, "level" | "detail" | "renderFiles" | "renderDiff" | "renderDiffStat"> & {
 	changes: WorkChanges;
+	notes: LineNotes;
 }) {
 	return (
 		<Section level={level} title="Files changed" className="min-w-0">
@@ -193,7 +279,7 @@ function FilesChanged({
 			)}
 			{changes.files.length > 0 &&
 				(renderFiles ? (
-					renderFiles(changes.files)
+					renderFiles(changes.files, notes)
 				) : (
 					<ul className="grid min-w-0 gap-4">
 						{changes.files.map((file) => (
@@ -216,6 +302,7 @@ function FilesChanged({
 									renderDiff?.({
 										text: "",
 										lines: file.lines,
+										notes,
 										linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
 									})}
 							</li>

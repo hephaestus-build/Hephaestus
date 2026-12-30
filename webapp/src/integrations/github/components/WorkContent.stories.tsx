@@ -36,7 +36,9 @@ const labels = [
 		}),
 	},
 ];
+const discussions = { partial: false, threads: [] };
 const detail = {
+	discussions,
 	work: {
 		id: 18,
 		type: "PULL_REQUEST",
@@ -195,6 +197,7 @@ export const Issue = meta.story({
 				author,
 				createdAt: hoursBefore(2),
 			},
+			discussions,
 			labels,
 			sourceBranch: detail.sourceBranch,
 			targetBranch: detail.targetBranch,
@@ -242,6 +245,7 @@ export const SourceOnly = meta.story({
 	args: {
 		detail: {
 			work: { id: 18, type: "PULL_REQUEST", reference: openPull, state: "OPEN", isDraft: false },
+			discussions,
 			labels: [],
 			sourceBranch: detail.sourceBranch,
 		},
@@ -271,6 +275,44 @@ export const FilesChanged = meta.story({
 		detail: {
 			...detail,
 			deletions: 1,
+			discussions: {
+				partial: true,
+				threads: [
+					{
+						id: "1",
+						anchor: {
+							sha: detail.headSha,
+							side: "RIGHT",
+							path: "src/route-editor/route.ts",
+							startLine: 23,
+							line: 24,
+							original: false,
+						},
+						resolved: true,
+						comments: [
+							{
+								id: "11",
+								createdAt: hoursBefore(2),
+								author: author.reference,
+								body: "Can we save an empty route?",
+								url: "https://git.example.org/atlas/web/pull/18#discussion_r11",
+							},
+							{ id: "12", createdAt: hoursBefore(1), body: "The editor checks the stop count." },
+						],
+					},
+					{
+						id: "2",
+						anchor: {
+							sha: "1367e92",
+							side: "RIGHT",
+							path: "src/route-editor/route.ts",
+							line: 24,
+							original: false,
+						},
+						comments: [{ id: "15", createdAt: hoursBefore(3), body: "This uses the old editor." }],
+					},
+				],
+			},
 			changes: {
 				baseSha: "26f5611c31",
 				headSha: detail.headSha,
@@ -311,7 +353,14 @@ export const FilesChanged = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Files changed" });
-		await expect(section).toHaveTextContent("save(stops);");
+		await expect(section).toHaveTextContent(
+			/save\(stops\);.*New lines 23–24.*Resolved.*Can we save an empty route.*The editor checks the stop count.*assets/u,
+		);
+		await expect(section.querySelector('a[href$="#discussion_r11"]')).toBeVisible();
+		await expect(section).not.toHaveTextContent("This uses the old editor.");
+		const discussion = canvas.getByRole("region", { name: "Discussion" });
+		await expect(discussion).toHaveTextContent("This uses the old editor.");
+		await expect(discussion).toHaveTextContent("Only some comments are available.");
 		const line = section.querySelector(
 			'a[href="https://git.example.org/atlas/web/pull/18/files#routeR24"]',
 		);

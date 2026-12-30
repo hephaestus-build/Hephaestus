@@ -14,6 +14,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { useNow } from "@/hooks/use-now";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { refKey } from "@/integrations/items/ladder";
 import { WorkComparison, type ComparisonState } from "@/integrations/items/WorkComparison";
 import { Done, History, Comment } from "@/integrations/outline/foundations/glyphs";
 import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
@@ -32,6 +33,9 @@ interface WorkContentProps {
 	level: 2 | 3;
 }
 
+const named = (person: VisibleReference) =>
+	hasText(person.title?.trim()) || hasText(person.nativeLabel?.trim());
+
 export function WorkContent({ detail, level, place, origin }: WorkContentProps) {
 	const now = useNow();
 	const sameSource = (person?: VisibleReference): person is VisibleReference =>
@@ -43,8 +47,13 @@ export function WorkContent({ detail, level, place, origin }: WorkContentProps) 
 
 	const Subheading = level === 2 ? "h3" : "h4";
 	const { author, text, revision } = detail;
-	const hasAuthor =
-		sameSource(author) && (hasText(author.title?.trim()) || hasText(author.nativeLabel?.trim()));
+	const hasAuthor = sameSource(author) && named(author);
+	function commentAuthor(person: VisibleReference) {
+		if (named(person)) {
+			return person;
+		}
+		return hasAuthor && refKey(author) === refKey(person) ? author : undefined;
+	}
 	const collection =
 		isAvailableReference(place) &&
 		place.origin.sourceKey === origin.sourceKey &&
@@ -103,26 +112,33 @@ export function WorkContent({ detail, level, place, origin }: WorkContentProps) 
 							</Subheading>
 							{threads.map((thread) => (
 								<div key={thread[0]?.id} className={styles.thread}>
-									{thread.map((entry) => (
-										<div key={entry.id} className={styles.comment}>
-											<ItemReference to={entry.author} level="mark" interactive={false} />
-											<div className={styles.commentBody}>
-												<div className={styles.byline}>
-													<ItemReference to={entry.author} level="named" quiet textOnly /> ·{" "}
-													<Timestamp at={entry.createdAt} now={now} format="absolute" />
-													{entry.updatedAt > entry.createdAt && " (edited)"}
+									{thread.map((entry) => {
+										const person = commentAuthor(entry.author);
+										return (
+											<div key={entry.id} className={styles.comment}>
+												{person && <ItemReference to={person} level="mark" interactive={false} />}
+												<div className={styles.commentBody}>
+													<div className={styles.byline}>
+														{person && (
+															<>
+																<ItemReference to={person} level="named" quiet textOnly /> ·{" "}
+															</>
+														)}
+														<Timestamp at={entry.createdAt} now={now} format="absolute" />
+														{entry.updatedAt > entry.createdAt && " (edited)"}
+													</div>
+													{hasText(entry.anchor) && (
+														<blockquote className={styles.anchor} dir="auto">
+															{entry.anchor}
+														</blockquote>
+													)}
+													<p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
+														{entry.body}
+													</p>
 												</div>
-												{hasText(entry.anchor) && (
-													<blockquote className={styles.anchor} dir="auto">
-														{entry.anchor}
-													</blockquote>
-												)}
-												<p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
-													{entry.body}
-												</p>
 											</div>
-										</div>
-									))}
+										);
+									})}
 									{thread.map(
 										({ id, resolvedAt, resolver }) =>
 											resolvedAt && (

@@ -32,7 +32,7 @@ export interface CitationViews {
 		children: ReactNode;
 	}>;
 	Passage?: ComponentType<
-		Pick<EvidencePassage, "headings" | "text" | "quote"> & { to: Visible; annotation?: ReactNode }
+		Pick<EvidencePassage, "headings" | "text" | "quote"> & { annotation?: ReactNode }
 	>;
 	Selection?: ComponentType<{
 		byId: ReadonlyMap<string, BoardNode>;

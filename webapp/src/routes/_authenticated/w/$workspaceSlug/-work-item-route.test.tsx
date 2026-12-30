@@ -37,6 +37,7 @@ const detail = {
 	},
 	item: request,
 	github: {
+		discussions: { partial: false, threads: [] },
 		work: { ...mergedPullRequest, reference: pull },
 		body: "Keep the last stop when the route reloads.",
 		labels: [],
@@ -331,6 +332,7 @@ it("takes the state of a linked issue from its own admitted work", async () => {
 				history: [],
 				relations: [],
 				github: {
+					discussions: { partial: false, threads: [] },
 					work: { ...detail.github.work, type: "ISSUE", state: "CLOSED", reference },
 					labels: [],
 				},
