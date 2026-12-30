@@ -124,6 +124,14 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "PRACTICE_DEFINITION",
 	},
+	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}":
+		{ index: 0 },
+	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}": {
+		piece: "HEADER",
+	},
+	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
+		piece: "PROBLEM",
+	},
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },

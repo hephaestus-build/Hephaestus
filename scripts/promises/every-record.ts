@@ -18,6 +18,7 @@ import {
 	accountOf,
 	disconnectedGitHub,
 	finishedWorkReview,
+	stoppedProject,
 	storedCall,
 	teamAtProvider,
 	type TeamWorkspace,
@@ -241,6 +242,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardKey: board.key,
 		boardPractice,
 		boardReview: board.review,
+		boardResult: board.resultId,
 		boardVersion: board.version,
 		connection: workspace.connectionId,
 		draft,
@@ -295,6 +297,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 export async function everyRecordWithClient() {
 	const base = await everyRecord({ gitlab: GITLAB });
 	const { owner, developer } = base.people;
+	await stoppedProject(base.workspace);
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	const values: Values = {

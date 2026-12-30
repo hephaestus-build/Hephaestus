@@ -83,6 +83,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			boardKey: "boardKey",
 			practiceIds: "boardPractice",
 			reviewId: "boardReview",
+			resultId: "boardResult",
 			sourceKey: "boardKey",
 			versionId: "boardVersion",
 		},
@@ -219,8 +220,11 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
-	"The person has no activity at the provider.":
-		/\/activity\/people\/\{userId\}\S* (?:query (?:repo|team)|path userId)$/u,
+	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
+	"The workspace has no Outline connection or document revisions.":
+		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
+	"A general review comment has no inline discussion to open for the problem.":
+		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":

@@ -208,8 +208,8 @@ export async function teamWorkspace(
 }
 
 /**
- * The last sync listed who can read the private project, and it named all of `people`. A new token of the connection ends
- * this list.
+ * The stand-in does not run a full sync. Restore its fixed set of readers after a token change,
+ * whether the connection kept the first list or discarded it.
  */
 export async function listedReaders({
 	id,
@@ -228,8 +228,34 @@ export async function listedReaders({
 		SELECT m.workspace_id, m.id, source.provider_id, reader
 		FROM repository_to_monitor m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
-		WHERE m.workspace_id = $1`,
+		WHERE m.workspace_id = $1
+		ON CONFLICT ON CONSTRAINT uk_resource_reader_monitor_reader DO NOTHING`,
 		[id, people.map((reader) => reader.id)],
+	);
+}
+
+/** A second project on the same connection. The workspace stopped its monitor and kept the indexed work. */
+export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
+	await query(
+		`WITH project AS (
+			INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
+				name_with_owner, visibility, native_id, provider_id)
+			SELECT now(), now(), r.html_url || '-stopped', false, false, true, 'project-stopped',
+				r.name_with_owner || '-stopped', 'PRIVATE', $1::bigint, r.provider_id
+			FROM item i JOIN repository r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
+			RETURNING id, native_id, provider_id
+		), kept AS (
+			INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
+			SELECT $2, 'scm.repository', id, $4, 'GITLAB' FROM project
+		)
+		INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
+		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
+		[
+			500_000_000 + Number(workspace.id),
+			workspace.id,
+			workspace.repositoryId,
+			workspace.connectionId,
+		],
 	);
 }
 
@@ -424,16 +450,33 @@ export interface FinishedReview {
 /** The result of a review that is not met, with its one problem, both with the text `summary`. */
 async function endReview(
 	reviewId: string,
-	{ person, source, summary }: { person: string | null; source: string; summary: string },
+	{
+		person,
+		source,
+		summary,
+		board,
+	}: {
+		person: string | null;
+		source: string;
+		summary: string;
+		board?: { version: string; text: string };
+	},
 ): Promise<{ resultId: string; problemId: string }> {
 	const resultId = randomUUID();
 	const problemId = randomUUID();
-	const quote = "A comment on the change";
+	const quote = board?.text ?? "A comment on the change";
 	const citations = JSON.stringify([
 		{
 			sourceKind: source,
-			sourcePath: "work/change/general_comments.json",
-			path: null,
+			sourcePath: board ? "context/snapshot/main.txt" : "work/change/general_comments.json",
+			path: board ? "context/snapshot/main.txt" : null,
+			anchor: board && {
+				versionId: board.version,
+				snapshotKey: "main",
+				elementId: "1:2",
+				kind: "sticky",
+				labelAtCapture: board.text,
+			},
 			side: null,
 			commit: null,
 			startLine: 1,
@@ -493,8 +536,9 @@ export async function finishBoardReview(
 	reviewId: string,
 	source: string,
 	summary: string,
-): Promise<void> {
-	await endReview(reviewId, { person: null, source, summary });
+	board: { version: string; text: string },
+) {
+	return endReview(reviewId, { person: null, source, summary, board });
 }
 
 /** A finished review of the same work that is about no person, as a review of a whole repository is. The staff reads it. */
