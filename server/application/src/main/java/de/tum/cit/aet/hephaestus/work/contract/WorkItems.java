@@ -18,6 +18,9 @@ public interface WorkItems {
     /** Includes removed items. An unknown id or an id from another workspace has no row. */
     List<Stored> items(long workspaceId, Set<Long> itemIds);
 
+    /** Every item of these kinds in the workspace, also a removed one. */
+    List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
+
     record Stored(
             long id,
             String kind,

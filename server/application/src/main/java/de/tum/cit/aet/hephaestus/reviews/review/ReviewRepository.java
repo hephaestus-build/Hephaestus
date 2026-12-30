@@ -352,6 +352,30 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
+    /**
+     * The copies of the work whose words each review can hold: its own, and that of each review of the same item that
+     * began before it ended. A run is told the problems that earlier reviews found. A null copy names a review that
+     * read its work without a copy, or whose copy was withdrawn.
+     */
+    @Query(value = """
+        SELECT r.id AS "reviewId", r.item_id AS "itemId", o.runtime_manifest_id AS "copyId" FROM review r
+        JOIN review o ON o.workspace_id=r.workspace_id AND o.item_id=r.item_id
+        WHERE r.workspace_id=:workspaceId AND r.id IN (:ids)
+          AND (o.id=r.id OR ((r.completed_at IS NULL OR o.created_at<=r.completed_at)
+            AND (o.runtime_manifest_id IS NOT NULL OR o.checks->>'startedAt' IS NOT NULL
+              OR EXISTS(SELECT 1 FROM result x WHERE x.workspace_id=o.workspace_id AND x.review_id=o.id))))
+        """, nativeQuery = true)
+    List<ReadCopy> readCopies(long workspaceId, Collection<UUID> ids);
+
+    interface ReadCopy {
+        UUID getReviewId();
+
+        long getItemId();
+
+        @Nullable
+        UUID getCopyId();
+    }
+
     Optional<Review> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);
 
     List<Review> findByWorkspaceIdAndRequestedByIdAndRequestKeyIn(
