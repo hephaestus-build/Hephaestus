@@ -5154,7 +5154,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var first = pullRequest(ada, monitored, requesting(zoe));
             review(first, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
+            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, null));
             assertThat(before.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactly(first.getId());
@@ -5164,7 +5164,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             review(second, zoe, PullRequestReview.State.APPROVED);
             review(third, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
+            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, null));
             assertThat(after.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());

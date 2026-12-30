@@ -302,9 +302,7 @@ public class ActivityController {
                     @RequestParam(required = false)
                     @Nullable
                     String source) {
-        long actor = source == null
-                ? currentActor()
-                : peopleService.ownActor(workspaceContext.id(), Set.of("source:" + source));
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), actor, currentAccount()));
+        return ResponseEntity.ok(
+                openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount(), source));
     }
 }

@@ -70,7 +70,8 @@ public class OpenWorkService {
     /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
+    public OpenWorkDTO openWork(long workspaceId, long currentActor, long accountId, @Nullable String source) {
+        long userId = source == null ? currentActor : people.ownActor(workspaceId, Set.of("source:" + source));
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, userId).stream()
                 .map(Team::getId)
