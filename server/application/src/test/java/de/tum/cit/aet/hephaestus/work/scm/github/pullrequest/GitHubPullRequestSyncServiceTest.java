@@ -36,10 +36,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommit;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommit;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommitConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -67,6 +70,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
@@ -224,7 +228,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         return pr;
     }
 
-    private GHPullRequestConnection stubSinglePrPage(GHPullRequest prNode) {
+    private GHPullRequestConnection stubSinglePrPage(GHPullRequest prNode, ResponseError... errors) {
         GHPullRequestConnection connection = new GHPullRequestConnection();
         connection.setNodes(List.of(prNode));
         connection.setTotalCount(1);
@@ -238,6 +242,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
         when(response.isValid()).thenReturn(true);
+        when(response.getErrors()).thenReturn(List.of(errors));
         ClientResponseField field = mock(ClientResponseField.class);
         when(response.field("repository.pullRequests")).thenReturn(field);
         when(field.toEntity(GHPullRequestConnection.class)).thenReturn(connection);
@@ -245,6 +250,31 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
         when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(createRepository()));
         return connection;
+    }
+
+    @Test
+    void shouldKeepTheCommitCountWhenTheListCannotReadTheRollup() {
+        var pull = createGHPullRequest(createCommentConnection(List.of(), 0, false, null));
+        var commit = new GHCommit();
+        commit.setOid("b".repeat(40));
+        var node = new GHPullRequestCommit();
+        node.setCommit(commit);
+        var commits = new GHPullRequestCommitConnection();
+        commits.setNodes(List.of(node));
+        commits.setTotalCount(4);
+        pull.setCommits(commits);
+        var error = mock(ResponseError.class);
+        when(error.getPath())
+                .thenReturn("repository.pullRequests.nodes[0].commits.nodes[0].commit.statusCheckRollup.state");
+        stubSinglePrPage(pull, error);
+        when(pullRequestProcessor.process(any(), any())).thenReturn(createPullRequest());
+
+        service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
+
+        var dto = ArgumentCaptor.forClass(GitHubPullRequestDTO.class);
+        verify(pullRequestProcessor).process(dto.capture(), any());
+        assertThat(dto.getValue().headChecks()).isNull();
+        assertThat(dto.getValue().commits()).isEqualTo(4);
     }
 
     @Test
@@ -347,6 +377,19 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldReturnTheWriteFailureToTheInbox() {
+            var failure = new DataAccessResourceFailureException("Write unavailable");
+            when(content.read(any(), any(), any(), any()))
+                    .thenReturn(new GitHubContent.Data(PULL, List.of()), new GitHubContent.Data(TAIL, List.of()));
+            when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(createRepository()));
+            when(pullRequestProcessor.process(any(), any())).thenThrow(failure);
+
+            assertThatThrownBy(() ->
+                            service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isSameAs(failure);
+        }
+
+        @Test
         void shouldLetTheInboxRetryWhenFindingTheGrantFails() {
             var failure = new DataAccessResourceFailureException("Grant unavailable");
             doThrow(failure).when(reads).find(SCOPE_ID);
@@ -377,7 +420,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     class UnknownCounts {
         @BeforeEach
         void twoPullRequestsHaveUnknownCounts() {
-            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+            when(pullRequestRepository.findNumbersToReread(eq(SCOPE_ID), eq(REPO_ID), any(), eq(Limit.of(20))))
                     .thenReturn(List.of(7, 9));
         }
 
@@ -390,7 +433,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldStopBeforeTheNextPullRequestWhenTheInstallationGetsNoToken() {
             failRead(new GitHubContent.Refused(7L));
 
-            assertThatThrownBy(() -> service.readUnknownCounts(SCOPE_ID, createRepository()))
+            assertThatThrownBy(() -> service.rereadPullRequests(SCOPE_ID, createRepository()))
                     .isInstanceOfSatisfying(
                             InstallationRefusedException.class,
                             failure -> assertThat(failure.getInstallationId()).isEqualTo(7L));
@@ -398,11 +441,12 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             verify(content, never()).read(any(), any(), eq(single(9)), any());
         }
 
-        @Test
-        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
-            failRead(GitHubContent.Failure.UNAVAILABLE);
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed(boolean gone) {
+            failRead(gone ? GitHubContent.Failure.NOT_FOUND : GitHubContent.Failure.UNAVAILABLE);
 
-            service.readUnknownCounts(SCOPE_ID, createRepository());
+            service.rereadPullRequests(SCOPE_ID, createRepository());
 
             verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
             verify(content).read(any(), any(), eq(single(9)), eq(GitHubContent.Waiter.SYNC));
@@ -413,7 +457,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             failRead(GitHubContent.Failure.UNAVAILABLE);
             when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
 
-            service.readUnknownCounts(SCOPE_ID, createRepository());
+            service.rereadPullRequests(SCOPE_ID, createRepository());
 
             verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
             verify(content, never()).read(any(), any(), eq(single(9)), any());

@@ -112,6 +112,14 @@ After the backfill, request a new review of that work. Existing results do not c
 
 A `pull_request_backfill_checkpoint` of zero means that the scan finished. It does not prove that every provider row is stored.
 
+If scheduled GitHub backfill is enabled, it checks completed repositories for partial discussions after one day.
+It reads the partial discussions again. This check excludes discussions whose status is unknown.
+The scan can finish with a partial discussion if GitHub cannot find a pull request or refuses access to it.
+This can also occur if the server reaches the page limit or cannot store a page of reviews.
+
+Search the server log for `GitHub discussion still partial after history repair` and the workspace ID.
+The message gives the repository ID and pull request number.
+
 ### Compare a GitHub sample
 
 Use a token that can read the same repository as the workspace connection.

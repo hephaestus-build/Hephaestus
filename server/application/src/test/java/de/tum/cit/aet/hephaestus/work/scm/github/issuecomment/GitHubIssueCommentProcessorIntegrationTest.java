@@ -1045,12 +1045,12 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "issue,issue,NOT_FOUND,true",
-        "pullRequest,pullRequest,NOT_FOUND,true",
+        "pullRequest,pullRequest,NOT_FOUND,false",
         "issue,pullRequest,NOT_FOUND,false",
         "pullRequest,pullRequest,FORBIDDEN,false",
         "issue,issue,none,false"
     })
-    void shouldFinishOnlyWhenTheCommentParentDisappears(
+    void shouldFinishOnlyWhenTheIssueDisappears(
             String parent, String errorParent, String type, boolean complete, @Autowired ApplicationContext context) {
         Issue item = parent.equals("issue") ? testIssue : storedPullRequest(testRepository, 43, TEST_ISSUE_ID + 1);
         long id = TEST_COMMENT_ID + 1;

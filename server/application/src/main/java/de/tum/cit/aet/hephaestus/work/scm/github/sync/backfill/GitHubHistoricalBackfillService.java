@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.DiscussionReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.EmbeddedReviewThreadsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.EmbeddedReviewsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.PullRequestWithReviewThreads;
@@ -73,6 +74,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
@@ -150,6 +152,9 @@ public class GitHubHistoricalBackfillService {
      * Key: syncTargetId, Value: consecutive failure count
      */
     private final Map<Long, Integer> consecutiveFailures = new ConcurrentHashMap<>();
+
+    // The local phase starts after the last provider page. Its marker is outside GitHub's base64 alphabet.
+    private static final String DISCUSSIONS = "local:discussions";
 
     private final SyncTargetProvider syncTargetProvider;
     private final BackfillStateProvider backfillStateProvider;
@@ -392,8 +397,9 @@ public class GitHubHistoricalBackfillService {
                 pendingRepositories.incrementAndGet();
                 break;
             }
+            boolean repairDiscussions = original.isBackfillComplete() && backfillRepair.needsDiscussionRepair(original);
             SyncTarget target = backfillRepair.inspect(original, false);
-            if (target.isBackfillComplete()) {
+            if (target.isBackfillComplete() && !repairDiscussions) {
                 continue;
             }
 
@@ -483,6 +489,8 @@ public class GitHubHistoricalBackfillService {
         }
         Long repositoryId = repoOpt.get().getId();
 
+        boolean repairing = DISCUSSIONS.equals(target.pullRequestSyncCursor());
+
         boolean isIssueFirstBatch = !target.isIssueBackfillInitialized();
         boolean isPullRequestFirstBatch = !target.isPullRequestBackfillInitialized();
         boolean isFirstBatch = isIssueFirstBatch && isPullRequestFirstBatch;
@@ -514,17 +522,20 @@ public class GitHubHistoricalBackfillService {
                 scopeId, grant.connection(), syncProperties.backfillGraphqlTimeout());
 
         // Backfill issues using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
-        BackfillBatchResult issueResult = backfillIssues(
-                grant,
-                client,
-                ownerAndName,
-                scopeId,
-                repositoryId,
-                target.repositoryNameWithOwner(),
-                syncTargetId,
-                target.issueSyncCursor(),
-                batchSize,
-                observer);
+        BackfillBatchResult issueResult =
+                (repairing || target.isPullRequestBackfillComplete()) && target.isIssueBackfillComplete()
+                        ? new BackfillBatchResult(0, 0, false, 0, 0)
+                        : backfillIssues(
+                                grant,
+                                client,
+                                ownerAndName,
+                                scopeId,
+                                repositoryId,
+                                target.repositoryNameWithOwner(),
+                                syncTargetId,
+                                target.issueSyncCursor(),
+                                batchSize,
+                                observer);
         int totalIssuesSynced = issueResult.itemsSynced();
 
         // Persist issue backfill progress after each batch, for admin visibility.
@@ -552,44 +563,70 @@ public class GitHubHistoricalBackfillService {
             log.info("No issues to backfill: repo={}", safeRepoName);
         }
 
-        // Backfill PRs using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
-        BackfillBatchResult prResult = backfillPullRequests(
-                grant,
-                client,
-                ownerAndName,
-                scopeId,
-                repositoryId,
-                target.repositoryNameWithOwner(),
-                syncTargetId,
-                target.pullRequestSyncCursor(),
-                batchSize,
-                observer);
-        int totalPRsSynced = prResult.itemsSynced();
-
-        // Persist pull request backfill progress after each batch, for admin visibility.
-        if (prResult.itemsSynced() > 0) {
-            Integer prCheckpoint = prResult.minNumber() > 0 ? prResult.minNumber() : null;
-            Integer prHighWaterMark = isPullRequestFirstBatch && prResult.maxNumber() > 0 ? prResult.maxNumber() : null;
-
-            if (!prResult.hasMore()) {
-                prCheckpoint = 0;
-            }
-
-            backfillStateProvider.updatePullRequestBackfillState(
-                    syncTargetId, prHighWaterMark, prCheckpoint, Instant.now());
-
-            if (!prResult.hasMore()) {
-                log.info(
-                        "Pull request backfill complete: repo={}, pullRequestsSynced={}", safeRepoName, totalPRsSynced);
-            }
-        } else if (!prResult.hasMore() && isPullRequestFirstBatch) {
-            // No PRs found at all - mark PR backfill as complete with 0
-            backfillStateProvider.updatePullRequestBackfillState(syncTargetId, 0, 0, Instant.now());
-            log.info("No pull requests to backfill: repo={}", safeRepoName);
-        }
-
         boolean issuesComplete = !issueResult.hasMore() || target.isIssueBackfillComplete();
-        boolean pullRequestsComplete = !prResult.hasMore();
+        boolean enteredDiscussionPhase = false;
+        int pullRequestsProcessed = 0;
+        boolean pullRequestsComplete = target.isPullRequestBackfillComplete();
+        if (repairing || target.isBackfillComplete()) {
+            int checkpoint =
+                    repairing ? Objects.requireNonNull(target.pullRequestBackfillCheckpoint()) : Integer.MAX_VALUE;
+            var partial =
+                    pullRequestRepository.findPartialDiscussions(repositoryId, checkpoint, Limit.of(batchSize + 1));
+            if (!repairing && !partial.isEmpty()) {
+                saveDiscussionProgress(grant, target, partial.getFirst().getNumber(), 0);
+            }
+            for (var pull : partial) {
+                if (pullRequestsProcessed == batchSize || !canReadDiscussion(scopeId)) break;
+                var status = readDiscussion(scopeId, pull);
+                if (Thread.currentThread().isInterrupted() || status == SyncResult.Status.ABORTED_RATE_LIMIT) break;
+                if (status == SyncResult.Status.COMPLETED) {
+                    sourceWrites.write(grant, () -> {
+                        pullRequestRepository.recordDiscussionRead(pull.getId(), true);
+                        return null;
+                    });
+                } else {
+                    log.warn(
+                            "GitHub discussion still partial after history repair: status={}, workspaceId={}, repositoryId={}, number={}",
+                            status,
+                            scopeId,
+                            repositoryId,
+                            pull.getNumber());
+                }
+                pullRequestsProcessed++;
+                if (status == SyncResult.Status.COMPLETED_WITH_WARNINGS) break;
+            }
+            int next = pullRequestsProcessed < partial.size()
+                    ? partial.get(pullRequestsProcessed).getNumber()
+                    : 0;
+            saveDiscussionProgress(grant, target, next, repairing ? checkpoint : 0);
+            pullRequestsComplete = next == 0;
+        } else if (!pullRequestsComplete) {
+            var result = backfillPullRequests(
+                    grant,
+                    client,
+                    ownerAndName,
+                    scopeId,
+                    repositoryId,
+                    target.repositoryNameWithOwner(),
+                    syncTargetId,
+                    target.pullRequestSyncCursor(),
+                    batchSize,
+                    observer);
+            pullRequestsProcessed = result.itemsSynced();
+            if (!result.hasMore()) {
+                int next = nextDiscussion(repositoryId);
+                saveDiscussionProgress(grant, target, next, result.maxNumber());
+                // An empty final page must still let the manual runner start the discussion batch.
+                enteredDiscussionPhase = next > 0;
+                pullRequestsComplete = next == 0;
+            } else if (pullRequestsProcessed > 0) {
+                backfillStateProvider.updatePullRequestBackfillState(
+                        syncTargetId,
+                        isPullRequestFirstBatch ? result.maxNumber() : null,
+                        result.minNumber(),
+                        Instant.now());
+            }
+        }
         if (issuesComplete && pullRequestsComplete) {
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
@@ -600,30 +637,49 @@ public class GitHubHistoricalBackfillService {
             }
         }
 
-        if (issuesComplete && pullRequestsComplete) {
-            log.info(
-                    "Backfill complete: repo={}, totalIssues={}, totalPullRequests={}",
-                    safeRepoName,
-                    totalIssuesSynced,
-                    totalPRsSynced);
-        } else {
-            // Log progress (sync goes newest to oldest by CREATED_AT DESC)
-            String issueProgress = issueResult.itemsSynced() > 0
-                    ? String.format("issues=#%d..#%d", issueResult.minNumber(), issueResult.maxNumber())
-                    : "issues=0";
-            String prProgress = prResult.itemsSynced() > 0
-                    ? String.format("pullRequests=#%d..#%d", prResult.minNumber(), prResult.maxNumber())
-                    : "pullRequests=0";
-            log.info(
-                    "Backfill batch: repo={}, {}, {}, issuesComplete={}, pullRequestsComplete={}",
-                    safeRepoName,
-                    issueProgress,
-                    prProgress,
-                    issuesComplete,
-                    pullRequestsComplete);
-        }
+        log.info(
+                "Backfill batch: repo={}, issues={}, pullRequestsProcessed={}, issuesComplete={}, pullRequestsComplete={}",
+                safeRepoName,
+                totalIssuesSynced,
+                pullRequestsProcessed,
+                issuesComplete,
+                pullRequestsComplete);
 
-        return totalIssuesSynced > 0 || totalPRsSynced > 0;
+        return totalIssuesSynced > 0 || pullRequestsProcessed > 0 || enteredDiscussionPhase;
+    }
+
+    private int nextDiscussion(long repositoryId) {
+        var next = pullRequestRepository.findPartialDiscussions(repositoryId, Integer.MAX_VALUE, Limit.of(1));
+        return next.isEmpty() ? 0 : next.getFirst().getNumber();
+    }
+
+    private void saveDiscussionProgress(SourceGrant grant, SyncTarget target, int next, int highest) {
+        int highWater = Math.max(Objects.requireNonNullElse(target.pullRequestBackfillHighWaterMark(), highest), next);
+        sourceWrites.write(grant, () -> {
+            backfillStateProvider.updateSyncCursor(
+                    target.id(), SyncCursorKind.PULL_REQUEST, next == 0 ? null : DISCUSSIONS);
+            backfillStateProvider.updatePullRequestBackfillState(target.id(), highWater, next, Instant.now());
+            return null;
+        });
+    }
+
+    private boolean canReadDiscussion(long scopeId) {
+        return !Thread.currentThread().isInterrupted()
+                && graphQlClientProvider.getRateLimitRemaining(scopeId)
+                        >= syncSchedulerProperties.backfill().rateLimitThreshold()
+                && !graphQlClientProvider.isRateLimitCritical(scopeId);
+    }
+
+    private SyncResult.Status readDiscussion(long scopeId, PullRequest pull) {
+        var reviews = reviewSyncService.syncForPullRequest(scopeId, pull);
+        if (reviews.status() != SyncResult.Status.COMPLETED) return reviews.status();
+        if (!canReadDiscussion(scopeId)) return SyncResult.Status.ABORTED_RATE_LIMIT;
+        var threads = reviewCommentSyncService.syncRemainingThreads(scopeId, pull, null);
+        if (threads.status() != SyncResult.Status.COMPLETED) return threads.status();
+        if (!canReadDiscussion(scopeId)) return SyncResult.Status.ABORTED_RATE_LIMIT;
+        return issueCommentSyncService
+                .syncRemainingComments(scopeId, pull, null)
+                .status();
     }
 
     /**
@@ -915,6 +971,7 @@ public class GitHubHistoricalBackfillService {
                     hasMore = false;
                     break;
                 }
+                GitHubPullRequestSyncService.omitUnansweredRollups(connection, response);
                 if (reportedTotalCount < 0) {
                     reportedTotalCount = connection.getTotalCount();
                 }
@@ -1006,9 +1063,6 @@ public class GitHubHistoricalBackfillService {
 
         // No completeness check: see the issues batch above — per-batch count vs whole-connection
         // totalCount is meaningless for a resumable bounded backfill.
-
-        // Note: cursor is cleared inside the transaction when hasMore is false
-        // (null cursor is passed to processPullRequestsPage when !hasMore)
 
         // Fetch remaining reviews for PRs with >50 reviews (using cursor for efficient continuation)
         // This happens OUTSIDE the transaction to avoid long-running transactions during API calls
@@ -1352,9 +1406,14 @@ public class GitHubHistoricalBackfillService {
                 }
             }
 
-            // Persist cursor INSIDE the same transaction as data processing.
-            // This ensures atomicity: either both data AND cursor are saved, or neither.
-            backfillStateProvider.updateSyncCursor(syncTargetId, SyncCursorKind.PULL_REQUEST, nextCursor);
+            // The token can be refused before the follow-up reads return. Resume at the discussion
+            // phase even if the caller never gets to save its batch result.
+            int pending = nextCursor == null ? nextDiscussion(repositoryId) : 0;
+            if (pending > 0) {
+                backfillStateProvider.updatePullRequestBackfillState(syncTargetId, null, pending, Instant.now());
+            }
+            backfillStateProvider.updateSyncCursor(
+                    syncTargetId, SyncCursorKind.PULL_REQUEST, pending > 0 ? DISCUSSIONS : nextCursor);
 
             // Normalize min/max if no items were processed
             if (prCount == 0) {

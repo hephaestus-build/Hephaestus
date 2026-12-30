@@ -75,9 +75,18 @@ The commit, line and file counts of a pull or merge request describe one diff:
 Reviews, conversations and practice workflows leave out a count that is not known.
 
 A GitHub sync first reads the changed pull requests of a repository.
-After a complete pass, it tries to read up to 20 live ones with unknown counts again by number.
-It does this also when no pull request changed since the last sync.
-It chooses them at random, so those whose read always fails do not keep the others out. A critical rate limit stops it.
+After a complete pass, it reads up to 20 live pull requests again by number.
+It selects pull requests with unknown counts.
+It also checks open pull requests and those closed or merged in the last seven days.
+It selects them if the current head has no stored result or its checks are pending, failed or canceled.
+
+It chooses them at random, so those whose read always fails do not keep the others out.
+A critical rate limit stops it.
+
+A single successful suite cannot confirm that all checks passed.
+If GitHub reports an error for the combined result, the stored check state stays the same.
+If the webhook cannot read the combined result, the sync can read it even when the pull request did not change.
+If the webhook cannot store the result, the inbox retries the event.
 
 After a page of issues or merge requests, a GitLab sync saves the cursor of the next page on the monitor.
 If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports a warning.
@@ -202,7 +211,15 @@ GitHub can refuse a token during a separate read of conversation comments on an 
 The server then stores the comments it already read.
 
 If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
-After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+After the last page, GitHub backfill reads partial discussions again, in order of decreasing pull request number.
+The pull request cursor holds `local:discussions` during this step. The checkpoint gives the next pull request number.
+Each batch reads at most `backfill.batch-size` pull requests with their reviews, review threads and conversation comments.
+
+If GitHub reports that the pull request is missing or forbidden, backfill logs the refusal and continues.
+If a read ends with a warning, backfill logs the partial discussion, moves past it and ends the batch.
+In both cases the scan can finish with a partial discussion. Scheduled backfill checks it again after one day.
+A rate limit or an interrupt keeps the checkpoint on the same pull request.
+The [repair guide](../admin/activity-history-repair.mdx#run-the-repair) explains how to check these discussions.
 
 The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
 If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.
@@ -969,7 +986,7 @@ Thus, an earlier read or delayed webhook cannot restore a state GitLab has since
 
 A later observation replaces the state outright, including a pipeline that passes on retry.
 A record of unknown age accepts any dated observation.
-GitHub's check paths remain undated and unchanged.
+GitHub records the combined check state without a timestamp.
 
 ### Check runs of the head
 

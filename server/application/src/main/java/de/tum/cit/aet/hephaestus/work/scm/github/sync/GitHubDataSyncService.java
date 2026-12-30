@@ -424,7 +424,7 @@ public class GitHubDataSyncService {
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
             if (prResult.isCompleted()) {
-                pullRequestSyncService.readUnknownCounts(scopeId, repository);
+                pullRequestSyncService.rereadPullRequests(scopeId, repository);
                 // Before the two enrichments below, which bring the people and the text of each new commit.
                 readPullRequestCommits(syncTarget, repository);
             }
