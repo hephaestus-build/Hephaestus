@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -107,6 +109,58 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Long.toString(Objects.requireNonNull(r.getPracticeVersionId())))
                 .jsonPath("$.outcome")
                 .isEqualTo("MET");
+    }
+
+    @Test
+    void shouldShowOnlyTheRecordedComparisonWhileBothResultsAreUnmarked(
+            @Autowired MonitoredPullRequestData monitored, @Autowired ResultStore store) {
+        scenario = monitored.of(scenario);
+        long ws = scenario.workspace().getId();
+        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                        + " public_observation_at=now(), "
+                        + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
+                .param("ws", ws)
+                .update();
+        var now = Instant.now();
+        var prior = data.result(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30));
+        var next = data.result(scenario, ResultOutcome.MET, now.minusSeconds(20));
+        var path = "/practices/results/" + prior.getId();
+        get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
+        var problem = jdbc.sql("""
+            INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison, recorded_at)
+            SELECT gen_random_uuid(), workspace_id, :next, result_id, id, 'ABSENT', now()
+            FROM problem WHERE workspace_id=:ws AND result_id=:prior RETURNING prior_problem_id
+            """)
+                .param("ws", ws)
+                .param("prior", prior.getId())
+                .param("next", next.getId())
+                .query(UUID.class)
+                .single();
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.followUps[0].priorProblemId")
+                .isEqualTo(problem.toString())
+                .jsonPath("$.followUps[0].resultId")
+                .isEqualTo(next.getId().toString())
+                .jsonPath("$.followUps[0].comparison")
+                .isEqualTo("ABSENT")
+                .jsonPath("$.followUps[0].itemVersion")
+                .isEqualTo(Objects.requireNonNull(next.getItemVersion()))
+                .jsonPath("$.followUps[0].problemId")
+                .doesNotExist()
+                .jsonPath("$.followUps[0].reviewedHead")
+                .doesNotExist();
+        store.mark(ws, next.getId(), ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong comparison.");
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.followUps")
+                .isEmpty()
+                .jsonPath("$.summary")
+                .isEqualTo(Objects.requireNonNull(prior.getSummary()));
     }
 
     @Test

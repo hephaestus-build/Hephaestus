@@ -153,7 +153,7 @@ public class ResultPresentation {
     }
 
     /** The detail of {@code r}, which {@code v} views: the detail shows the full record that a view does not carry. */
-    public ResultDetailDTO detail(Result r, ResultView v, boolean permitted) {
+    ResultDetailDTO detail(Result r, ResultView v, boolean permitted, ResultFollowUps.Read read) {
         if (!r.getId().equals(v.result().id())) throw new IllegalArgumentException("The view shows another result");
         var freshness = freshness(v);
         var activeMarks =
@@ -180,7 +180,9 @@ public class ResultPresentation {
                         ? null
                         : r.getPracticeVersionId().toString(),
                 v.version() == null ? null : v.version().number(),
-                r.getItemVersion(),
+                permitted ? r.getItemVersion() : null,
+                read.reviewedHead(),
+                incorrectMark == null ? read.followUps() : List.of(),
                 permitted ? r.getExplanation() : null,
                 evidence(r, permitted),
                 permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,

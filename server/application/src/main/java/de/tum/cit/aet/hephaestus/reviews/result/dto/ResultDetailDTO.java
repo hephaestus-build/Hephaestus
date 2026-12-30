@@ -71,6 +71,9 @@ public record ResultDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String itemVersion,
 
+        @Nullable String reviewedHead,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ResultFollowUpDTO> followUps,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String explanation,
 
@@ -101,6 +104,7 @@ public record ResultDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnFeedbackRefDTO> feedback) {
     public ResultDetailDTO {
+        followUps = List.copyOf(followUps);
         problems = List.copyOf(problems);
         feedback = List.copyOf(feedback);
     }

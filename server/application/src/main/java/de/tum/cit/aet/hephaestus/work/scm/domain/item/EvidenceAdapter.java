@@ -49,6 +49,18 @@ class EvidenceAdapter implements Evidence {
     }
 
     @Override
+    public @Nullable String reviewedHead(String kind, String version, @Nullable String baseVersion) {
+        if (baseVersion == null || !version.startsWith(kind + ":")) return null;
+        try {
+            return ScmVersion.parse(new ItemVersion(version, baseVersion))
+                    .map(ScmVersion.Parsed::head)
+                    .orElse(null);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    @Override
     public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
                 .map(found -> new Place(

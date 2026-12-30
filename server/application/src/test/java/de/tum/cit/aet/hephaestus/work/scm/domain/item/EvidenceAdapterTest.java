@@ -75,6 +75,19 @@ class EvidenceAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadOnlyTheHeadBoundToTheReviewedKindAndBase() {
+        var kind = ScmItemEvents.PULL_REQUEST.value();
+        assertThat(evidence.reviewedHead(kind, VERSION.value(), BASE)).isEqualTo(HEAD);
+        assertThat(evidence.reviewedHead(kind, VERSION.value(), null)).isNull();
+        assertThat(evidence.reviewedHead(kind, VERSION.value(), HEAD)).isNull();
+        assertThat(evidence.reviewedHead(ScmItemEvents.ISSUE.value(), VERSION.value(), BASE))
+                .isNull();
+        assertThat(evidence.reviewedHead(kind, VERSION.value() + "x", BASE)).isNull();
+        assertThat(evidence.reviewedHead(kind, VERSION.value().repeat(10), BASE))
+                .isNull();
+    }
+
+    @Test
     void shouldKeepTheTargetAndGiveTheNewPathWhenTheRepositoryWasRenamed() {
         provider(IdentityProviderType.GITLAB);
         stored(true);
