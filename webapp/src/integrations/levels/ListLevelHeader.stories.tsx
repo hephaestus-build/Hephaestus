@@ -9,7 +9,6 @@ import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
 import { listLevel, personLevel, placeLevel } from "./level-kinds";
-import { LevelActions } from "./LevelActions";
 import { ListLevelHeader } from "./ListLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
 
@@ -30,7 +29,6 @@ const meta = preview.meta({
 			link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} />,
 		},
 		period: "This week",
-		actions: <LevelActions table={<a href="#table" />} />,
 	},
 	argTypes: {
 		path: { control: false },
