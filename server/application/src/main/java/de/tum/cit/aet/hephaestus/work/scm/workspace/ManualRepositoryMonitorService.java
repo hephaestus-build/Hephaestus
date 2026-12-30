@@ -37,7 +37,7 @@ public class ManualRepositoryMonitorService {
         String slug = workspace.slug();
 
         Long workspaceId = workspace.id();
-        ActiveConnection source = sources.findActive(workspaceId, connectionId)
+        ActiveConnection source = sources.findForRequests(workspaceId, connectionId)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (IntegrationKind.GITLAB.equals(source.kind())) {
             return gitLab.add(workspace, source, nameWithOwner);

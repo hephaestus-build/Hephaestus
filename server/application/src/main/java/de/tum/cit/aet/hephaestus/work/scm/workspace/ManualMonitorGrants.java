@@ -77,8 +77,8 @@ public class ManualMonitorGrants {
             }
             throw exception;
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, monitorSources.sourceRepositoryIds(saved.getId())));
+        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
+                workspaceId, connectionId, monitorSources.sourceRepositoryIds(saved.getId())));
         return saved;
     }
 }

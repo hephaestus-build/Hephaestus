@@ -143,9 +143,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         String url = "https://retired-" + UUID.randomUUID() + ".example.test";
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url));
         long ended = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
-                VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
-                """, Long.class, workspaceId, url, url));
+            INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+            VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
+            """, Long.class, workspaceId, url, url));
         long retired = Objects.requireNonNull(jdbc.queryForObject(
                 """
                 INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
@@ -322,8 +322,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldUnindexAMovedRepositoryInEachWayThatAMonitorIsRemoved(MonitorRemoval way) {
         Mirror mirror = mirror();
         Tenant tenant = tenantMonitoring(mirror);
-        transactions.executeWithoutResult(status ->
-                events.publishEvent(new RepositoryMonitoringChangedEvent(tenant.workspaceId(), List.of(mirror.id()))));
+        transactions.executeWithoutResult(status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
+                tenant.workspaceId(), WorkspaceTestFixtures.sourceId(tenant.workspaceId()), List.of(mirror.id()))));
         assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
         var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                         tenant.workspaceId(),
@@ -535,9 +535,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         commit = commits.saveAndFlush(commit);
         // Its email waits for a connection that can ask about it.
         jdbc.update("""
-                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-                VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-                """, repository.getId(), commit.getId());
+            INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
+            VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
+            """, repository.getId(), commit.getId());
         return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
     }
 

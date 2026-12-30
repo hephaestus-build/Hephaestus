@@ -142,6 +142,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         var first = gitLab(1L, 3L, "https://gitlab.example.org");
         var second = gitLab(2L, 3L, "https://another.example.org");
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(first, second));
+        when(sources.hasToken(WORKSPACE, first.connectionId())).thenReturn(false);
         when(sources.hasToken(WORKSPACE, second.connectionId())).thenReturn(true);
         when(runs.continues(IntegrationKind.GITLAB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITLAB)).thenReturn(SyncJobType.RECONCILIATION);

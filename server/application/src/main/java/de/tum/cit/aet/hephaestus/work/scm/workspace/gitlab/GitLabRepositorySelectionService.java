@@ -78,9 +78,7 @@ public class GitLabRepositorySelectionService {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            var held = sources.findActive(workspaceId, connectionId)
-                    .filter(active -> IntegrationKind.GITLAB.equals(active.kind()))
-                    .flatMap(active -> locks.hold(workspaceId, active.fencingToken()))
+            var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
                     .orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored =
                     storedSelection(workspaceId, held.fencingToken().connectionId());

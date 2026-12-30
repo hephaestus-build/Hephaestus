@@ -80,6 +80,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     }
 
     private void connect(ActiveConnection source) {
+        lenient().when(sync.organizationId()).thenReturn(null);
         long connection = source.connectionId();
         var grant = source.fencingToken();
         when(workspaces.findRosterWorkspaceId(connection)).thenReturn(Optional.of(WS));

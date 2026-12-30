@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -177,6 +178,28 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(active(own, root)).isTrue();
         assertThat(member(own, pullId, root)).isEqualTo(pullItem);
+    }
+
+    @Test
+    void shouldRejectTheRightItemAndReceiptOnAnotherActiveConnection() {
+        var own = gitLabWorkspace();
+        var repository = repository(own.getAccountLogin() + "/kept");
+        long workspaceId = own.getId();
+        long source = WorkspaceTestFixtures.sourceId(workspaceId);
+        long root = monitorAndIndex(own, repository);
+        stop(own, repository);
+        var receipt = receipt(own, root);
+        var other = new Connection(
+                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://peer.example.org", 42L, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
+        long peer = connections.saveAndFlush(other).getId();
+
+        assertStatus(
+                () -> stoppedProjects.removeStoppedProject(workspaceId, peer, root, receipt), HttpStatus.NOT_FOUND);
+        assertThat(stoppedProjects.getStoppedProjects(workspaceId, source))
+                .extracting(GitLabStoppedProjectDTO::stopReceipt)
+                .containsExactly(receipt);
+        assertThat(active(own, root)).isTrue();
     }
 
     @Test

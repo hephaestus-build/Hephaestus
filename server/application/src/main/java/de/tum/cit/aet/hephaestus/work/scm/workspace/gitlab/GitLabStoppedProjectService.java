@@ -61,8 +61,7 @@ public class GitLabStoppedProjectService {
     @Transactional
     public void removeStoppedProject(long workspaceId, long connectionId, long repositoryItemId, UUID stopReceipt) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
-        var current = stops.find(workspaceId, connectionId)
-                .flatMap(source -> locks.hold(workspaceId, source.fencingToken()))
+        var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
                 .flatMap(held -> stops.find(workspaceId, connectionId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
@@ -89,7 +88,8 @@ public class GitLabStoppedProjectService {
                     HttpStatus.CONFLICT, "The project connection changed. Reload and try again.");
         }
         // The workspace no longer monitors the source, so this unindexes its repository item.
-        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(project.repositoryId())));
+        eventPublisher.publishEvent(
+                new RepositoryMonitoringChangedEvent(workspaceId, connectionId, List.of(project.repositoryId())));
         unusedRepositories.deleteIfUnused(project.repositoryId());
         journal.record(
                 stopReceipt,

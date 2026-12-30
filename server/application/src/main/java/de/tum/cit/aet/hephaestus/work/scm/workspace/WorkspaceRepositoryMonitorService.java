@@ -35,10 +35,12 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
@@ -71,6 +73,7 @@ public class WorkspaceRepositoryMonitorService {
     private final PrivacyJournal journal;
     private final RepositoryObservationStore observations;
     private final WorkspaceLocks workspaceLocks;
+    private final WorkspaceProviderAccounts accounts;
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceRepositoryMonitors monitors;
@@ -97,6 +100,7 @@ public class WorkspaceRepositoryMonitorService {
 
     public WorkspaceRepositoryMonitorService(
             WorkspaceLocks workspaceLocks,
+            WorkspaceProviderAccounts accounts,
             WorkspaceLookup workspaceLookup,
             WorkspaceRepositoryMonitors monitors,
             RepositoryMonitorSources monitorSources,
@@ -121,6 +125,7 @@ public class WorkspaceRepositoryMonitorService {
         this.journal = journal;
         this.manualAdds = manualAdds;
         this.workspaceLocks = workspaceLocks;
+        this.accounts = accounts;
         this.workspaceLookup = workspaceLookup;
         this.monitors = monitors;
         this.monitorSources = monitorSources;
@@ -201,7 +206,7 @@ public class WorkspaceRepositoryMonitorService {
                 }
             }
             // A GitLab Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
-            deleteRepositoryMonitor(workspace.id(), removal.monitorId(), gitLab);
+            deleteRepositoryMonitor(workspace.id(), removal, gitLab);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
     }
@@ -302,11 +307,12 @@ public class WorkspaceRepositoryMonitorService {
      * A monitor to remove and the mirrored repositories that can lose their last use by it. A withdrawal, unlike a
      * stopped monitor, also removes the history, so the workspace keeps nothing of the repository.
      */
-    private record MonitorRemoval(long monitorId, List<Long> repositoryIds, boolean withdrawal) {}
+    private record MonitorRemoval(long monitorId, long connectionId, List<Long> repositoryIds, boolean withdrawal) {}
 
     private MonitorRemoval removalOf(RepositoryToMonitor monitor, boolean withdrawal) {
         long monitorId = monitor.getId();
-        return new MonitorRemoval(monitorId, monitorSources.removalRepositoryIds(monitorId), withdrawal);
+        return new MonitorRemoval(
+                monitorId, monitor.getConnectionId(), monitorSources.removalRepositoryIds(monitorId), withdrawal);
     }
 
     /** A caller passes all removals of its transaction in one call: {@link UnusedRepositories#lockForRemoval}. */
@@ -316,23 +322,22 @@ public class WorkspaceRepositoryMonitorService {
                 .toList());
         for (MonitorRemoval removal : removals) {
             if (removal.withdrawal()) {
-                eventPublisher.publishEvent(
-                        new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, removal.repositoryIds()));
+                eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(
+                        workspaceId, removal.connectionId(), removal.repositoryIds()));
             }
-            deleteRepositoryMonitor(workspaceId, removal.monitorId(), false);
+            deleteRepositoryMonitor(workspaceId, removal, false);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         }
     }
 
-    void withdrawExcludedRepository(long workspaceId, long nativeId) {
+    void withdrawExcludedRepository(long workspaceId, RepositoryExcludedFromWorkspacesEvent event) {
+        long nativeId = event.nativeId();
         // A workspace deleted since the caller looked keeps nothing.
         if (workspaceLocks.lock(workspaceId).isEmpty()) return;
         // Asked again under the workspace lock: the destination may have been replaced since the caller looked.
-        var exclusions = workspaceScopeFilter.exclusionsOf(nativeId);
+        if (!ExcludedRepositoryWithdrawalService.stillExcluded(workspaceScopeFilter, event)) return;
         var removals = recorded.findAll(workspaceId).stream()
-                .filter(source -> exclusions.stream()
-                        .anyMatch(
-                                excluded -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl())))
+                .filter(source -> source.kind().equals(event.kind()) && source.isAt(event.serverUrl()))
                 .flatMap(source -> monitors.monitorOf(workspaceId, source.connectionId(), nativeId).stream())
                 .map(monitor -> removalOf(monitor, true))
                 .toList();
@@ -358,7 +363,8 @@ public class WorkspaceRepositoryMonitorService {
                                 .filter(monitor -> monitor.getConnectionId() == source.connectionId())
                                 .map(monitor -> deleteRepositories
                                         ? removalOf(monitor, false)
-                                        : new MonitorRemoval(monitor.getId(), List.of(), false))
+                                        : new MonitorRemoval(
+                                                monitor.getId(), monitor.getConnectionId(), List.of(), false))
                                 .toList())));
         return workspaceOpt;
     }
@@ -396,7 +402,11 @@ public class WorkspaceRepositoryMonitorService {
         // The inbox timestamp orders this payload. Only a pre-request generation can restore access.
         var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
-                workspace, read, snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate())) {
+                accounts.organizationId(workspaceId, credential.connectionId()).orElse(null),
+                read,
+                snapshot.nameWithOwner(),
+                snapshot.name(),
+                snapshot.isPrivate())) {
             ensureRepositoryMonitorInternal(
                     workspace, credential.connectionId(), snapshot.id(), snapshot.nameWithOwner(), true);
         }
@@ -557,9 +567,11 @@ public class WorkspaceRepositoryMonitorService {
                     installationId);
         }
 
+        Long organizationId =
+                accounts.organizationId(workspace.id(), connectionId).orElse(null);
         recorded.forEach(snapshot -> {
             if (ensureRepositoryFromSnapshot(
-                    workspace,
+                    organizationId,
                     reads.forRepository(snapshot.id()),
                     snapshot.nameWithOwner(),
                     snapshot.name(),
@@ -574,7 +586,7 @@ public class WorkspaceRepositoryMonitorService {
             SyncedWorkspace workspace, long connectionId, String nameWithOwner, long nativeId, boolean deferSync) {
         RepositoryToMonitor monitor = monitorCommands.add(workspace.id(), connectionId, nameWithOwner, nativeId);
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
-                workspace.id(), monitorSources.sourceRepositoryIds(monitor.getId())));
+                workspace.id(), connectionId, monitorSources.sourceRepositoryIds(monitor.getId())));
         announceRepositoryMonitor(workspace, monitor, deferSync);
     }
 
@@ -596,14 +608,16 @@ public class WorkspaceRepositoryMonitorService {
         }
     }
 
-    private void deleteRepositoryMonitor(long workspaceId, long monitorId, boolean retainIndex) {
+    private void deleteRepositoryMonitor(long workspaceId, MonitorRemoval removal, boolean retainIndex) {
+        long monitorId = removal.monitorId();
         List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         if (!retainIndex) {
             journal.record(
                     PrivacyJournalKind.REPOSITORY_REMOVED, Map.of("workspaceId", workspaceId, "monitorId", monitorId));
         }
-        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds, retainIndex));
+        eventPublisher.publishEvent(
+                new RepositoryMonitoringChangedEvent(workspaceId, removal.connectionId(), repositoryIds, retainIndex));
     }
 
     /**
@@ -648,17 +662,17 @@ public class WorkspaceRepositoryMonitorService {
             monitorCommands.rename(workspaceId, monitor.getId(), nameWithOwner);
         }
         eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(
-                workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
+                workspaceId, connectionId, monitorSources.sourceRepositoryIds(monitor.getId())));
     }
 
     /** Whether the mirrored repository with this id now has the snapshot's path. */
     private boolean ensureRepositoryFromSnapshot(
-            SyncedWorkspace workspace, ReadersRead read, String nameWithOwner, String name, boolean isPrivate) {
+            @Nullable Long organizationId, ReadersRead read, String nameWithOwner, String name, boolean isPrivate) {
         if (StringUtils.isBlank(nameWithOwner)) {
             return false;
         }
         var patch = RepositoryObservationStore.path(nameWithOwner, name, GITHUB_SERVER_URL + "/" + nameWithOwner);
-        if (workspace.organizationId() != null) patch.put("organization_id", workspace.organizationId());
+        if (organizationId != null) patch.put("organization_id", organizationId);
         var observation =
                 isPrivate ? Observation.read(read, Repository.Visibility.PRIVATE, patch) : Observation.metadata(patch);
         boolean recorded = observations.observe(read, observation).applied();
@@ -666,7 +680,7 @@ public class WorkspaceRepositoryMonitorService {
             log.warn(
                     "Skipped repository from installation: reason=observationStale, workspaceId={},"
                             + " nativeId={}, repoName={}",
-                    workspace.id(),
+                    read.scopeId(),
                     read.repositoryNativeId(),
                     LoggingUtils.sanitizeForLog(nameWithOwner));
         }
