@@ -62,6 +62,17 @@ public record GitLabProofFixture(ProviderEventProof proof, EventConnections hold
             long connectionId,
             long group,
             long lifecycle) {
+        return reference(proofs, origin, workspaceId, connectionId, group, lifecycle, "{}");
+    }
+
+    public static Event.Connection reference(
+            List<ProviderEventProof> proofs,
+            String origin,
+            long workspaceId,
+            long connectionId,
+            long group,
+            long lifecycle,
+            String content) {
         var proof = proofs.stream()
                 .filter(candidate -> candidate.owns(GitLabWebhookRoute.subject(connectionId, "issue")))
                 .findFirst()
@@ -70,7 +81,7 @@ public record GitLabProofFixture(ProviderEventProof proof, EventConnections hold
                 origin, workspaceId, connectionId, group, UUID.randomUUID(), UUID.randomUUID(), null, lifecycle);
         var event = ProviderEvents.event(
                 GitLabWebhookRoute.subject(connectionId, "issue"),
-                "{}".getBytes(StandardCharsets.UTF_8),
+                content.getBytes(StandardCharsets.UTF_8),
                 new ProviderEvent.Details(origin, sender, List.of(), Map.of()));
         return Objects.requireNonNull(proof.prove(workspaceId, event));
     }

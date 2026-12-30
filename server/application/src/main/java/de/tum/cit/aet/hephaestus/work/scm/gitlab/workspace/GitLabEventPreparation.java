@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -32,9 +33,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** Reads the GitLab facts required by the handler of a proved delivery. */
 @Component
@@ -92,7 +91,6 @@ public class GitLabEventPreparation {
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
     private final GitLabCalls gitLabInstance;
-    private final ObjectMapper objectMapper;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
     private final GitLabRouteWrites routeWrites;
@@ -106,7 +104,6 @@ public class GitLabEventPreparation {
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
             GitLabCalls gitLabInstance,
-            ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             GitLabRouteWrites routeWrites) {
@@ -119,7 +116,6 @@ public class GitLabEventPreparation {
         this.teamSyncService = teamSyncService;
         this.userService = userService;
         this.gitLabInstance = gitLabInstance;
-        this.objectMapper = objectMapper;
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
         this.routeWrites = routeWrites;
@@ -165,19 +161,11 @@ public class GitLabEventPreparation {
             throw new IllegalStateException("GitLab event preparation cannot run in a transaction");
         }
         long workspaceId = Objects.requireNonNull(event.workspaceId());
-        var proof = Objects.requireNonNull(event.connection());
+        if (!(event.connection() instanceof VerifiedJson proof)
+                || !proof.content().equals(event.content())) return new Answer.Skipped();
         AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, proof));
         if (known == null) return new Answer.Skipped();
-        JsonNode payload;
-        try {
-            payload = objectMapper.readTree(event.content());
-        } catch (JacksonException failure) {
-            Throwable root = failure;
-            for (int depth = 0; depth < 16 && root.getCause() != null; depth++) {
-                root = Objects.requireNonNull(root.getCause());
-            }
-            return new Answer.Unreadable(root.getClass().getName());
-        }
+        JsonNode payload = proof.payload();
         // The hook covers only projects of the group. One outside the stored path means that the group can have
         // another.
         AdmittedRoute route =

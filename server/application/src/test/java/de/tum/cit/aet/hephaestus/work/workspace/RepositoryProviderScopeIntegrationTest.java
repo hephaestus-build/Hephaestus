@@ -813,15 +813,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                             return Mono.fromFuture(held);
                         }))
                         .build());
+        String content = "{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}";
         var reference = GitLabProofFixture.reference(
-                proofs, origin, own.getId(), connection.getId(), 42L, connection.getLifecycleGeneration());
-        var event = new Event(
-                "gitlab",
-                "project",
-                own.getId(),
-                Instant.now(),
-                "{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}",
-                reference);
+                proofs, origin, own.getId(), connection.getId(), 42L, connection.getLifecycleGeneration(), content);
+        var event = new Event("gitlab", "project", own.getId(), Instant.now(), content, reference);
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
             var result = executor.submit(() -> preparation.prepare(event, EventSteps.untracked(), () -> {

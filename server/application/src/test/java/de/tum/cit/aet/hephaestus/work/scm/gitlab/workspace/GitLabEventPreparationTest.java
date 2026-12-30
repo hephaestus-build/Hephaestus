@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture.Sender;
@@ -190,7 +191,6 @@ class GitLabEventPreparationTest {
                 teamSync,
                 userService,
                 instance,
-                new ObjectMapper(),
                 transactionManager,
                 projectAdmission,
                 routeWrites);
@@ -212,6 +212,18 @@ class GitLabEventPreparationTest {
         route = new GitLabEventPreparation.AdmittedRoute(
                 CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, GROUP, reference);
         clearInvocations(locks, sources, workspaces, scopeFilter);
+    }
+
+    @Test
+    void refusesToPrepareAnotherBodyWithTheSameProof() {
+        String body = "{\"object_kind\":\"issue\",\"project_id\":42}";
+        var verified = (VerifiedJson) Objects.requireNonNull(proof.prove(WORKSPACE_ID, body, webhook()));
+        assertThat(verified.content()).isEqualTo(body);
+        assertThat(verified.payload().path("project_id").asLong()).isEqualTo(42);
+        assertThat(verified.toString()).doesNotContain("project_id");
+        var delivery = new Event("gitlab", "issue", WORKSPACE_ID, Instant.EPOCH, "{}", verified);
+        assertThat(preparation.prepare(delivery, EventSteps.untracked(), Answer.Done::new))
+                .isInstanceOf(Answer.Skipped.class);
     }
 
     /** The workspace's active GitLab connection, as the lock and the read under it find it. */
