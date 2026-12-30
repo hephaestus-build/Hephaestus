@@ -8,14 +8,14 @@ import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.
 const SOURCE = "webapp/src";
 const TREES = ["areas", "components", "hooks", "integrations", "lib", "routes", "runtime"];
 
-// Match the same declaration glob as integrations/registry.ts. The directory, display
+// Match the same declaration glob as integrations/tools.ts. The directory, display
 // name and wire value can differ. Read literals without executing web app code.
 function integrationTools(dir: string, files: ReadonlySet<string>) {
 	const folders = new Set<string>();
 	const keys = new Set<string>();
 	const names = new Set<string>();
 	for (const file of files) {
-		const folder = /^integrations\/(?<folder>[^/]+)\/integration\.ts$/u.exec(file)?.groups?.folder;
+		const folder = /^integrations\/(?<folder>[^/]+)\/tool\.ts$/u.exec(file)?.groups?.folder;
 		if (folder === undefined) {
 			continue;
 		}

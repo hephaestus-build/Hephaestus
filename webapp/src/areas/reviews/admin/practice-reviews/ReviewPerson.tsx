@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReviewPerson as ReviewPersonData } from "@/api/types.gen";
 import { PersonAvatar } from "@/components/ui/avatar";
-import { RefGroup } from "@/integrations/items/ItemReference";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { hasText } from "@/lib/text";
 
 import { developerLabel, visibleIdentities } from "./review-format";
