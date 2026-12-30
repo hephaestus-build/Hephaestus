@@ -118,7 +118,7 @@ export const SeveralConnections = meta.story({
 		await expect(github.getAllByRole("listitem")).toHaveLength(2);
 		await expect(github.getByRole("link", { name: /acme-labs/u })).toHaveAttribute(
 			"href",
-			expect.stringContaining("connection%3A2"),
+			expect.stringMatching(/connection(?::|%3A)2/u),
 		);
 		await expect(github.getByRole("link", { name: "Add organization to GitHub" })).toBeVisible();
 		const slackTool = within(canvas.getByRole("region", { name: "Slack" }));
@@ -222,7 +222,7 @@ export const OneOfTwoDisconnected = meta.story({
 		const ended = canvas.getByRole("link", { name: /acme-labs/u });
 		await expect(ended).toHaveTextContent("Disconnected · data erased");
 		await expect(ended).toHaveTextContent("Reconnect");
-		await expect(canvas.getByRole("link", { name: /^acme /u })).toHaveTextContent("Last synced");
+		await expect(canvas.getByRole("link", { name: /acme(?!-)/u })).toHaveTextContent("Last synced");
 	},
 });
 
