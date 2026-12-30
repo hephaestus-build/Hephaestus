@@ -218,7 +218,16 @@ function correction(issue: string, format: Options["format"], value: unknown) {
 	}
 	const parsed = answer.safeParse(value);
 	// Issue messages and extra keys can quote arbitrary model output.
-	const fields = parsed.error?.issues.slice(0, 4).map((error) => error.path.join(".") || "root");
+	const fields = parsed.error?.issues.slice(0, 4).map((error) => {
+		const path = error.path.join(".") || "root";
+		if (error.code === "too_big" && error.origin === "string") {
+			return `${path} (at most ${error.maximum} characters)`;
+		}
+		if (error.code === "custom" && path === "judgment") {
+			return "judgment (at most 10000 characters for all statements including joining newlines)";
+		}
+		return path;
+	});
 	return `INVALID_ANSWER. Check ${fields?.join(", ") ?? "kind"} against jsonSchema. A practice verdict needs kind "result" and a nested judgment with outcome and summary. Put claims in problems for NOT_MET and evidence for the other outcomes.`;
 }
 function validate(options: Options, value: unknown, sources: Read[], observations: Observation[]) {

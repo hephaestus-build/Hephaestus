@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read } from "#src/contract/review.ts";
 import { investigate } from "#src/investigate.ts";
+import { answer } from "#src/schema.ts";
 
 const pin = {
 	work: "work",
@@ -175,6 +176,42 @@ void test("a malformed judgment gets a field-specific correction without copying
 	assert.equal(requests.length, 2);
 	assert.match(requests[1] ?? "", /judgment\.summary/u);
 	assert.doesNotMatch(requests[1] ?? "", /untrusted draft/u);
+});
+void test("judgment lengths are checked before submission and the correction names the limit", async () => {
+	const summary = "a".repeat(160);
+	const judgment = { outcome: "MET", summary, evidence: good.evidence };
+	const valid = { kind: "result", judgment };
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index) => {
+			if (index === 0) {
+				return JSON.stringify({ ...valid, judgment: { ...judgment, summary: `${summary}x` } });
+			}
+			assert.match(messages.at(-1)?.content ?? "", /judgment\.summary.*160/u);
+			return JSON.stringify(valid);
+		},
+	);
+	assert.deepEqual(result.value, valid);
+	const claim = { ...good.evidence[0], statement: "x".repeat(4000) };
+	const accepted = (evidence: object[]) =>
+		answer.safeParse({ ...valid, judgment: { ...judgment, evidence } }).success;
+	assert.ok(accepted([claim, claim, { ...claim, statement: "x".repeat(1998) }]));
+	assert.ok(!accepted([claim, claim, { ...claim, statement: "x".repeat(1999) }]));
+	assert.ok(!accepted([{ ...claim, statement: `${claim.statement}x` }]));
+	assert.ok(!accepted([{ ...claim, quotes: [{ ...citation, quote: "x".repeat(4097) }] }]));
+	assert.ok(!accepted([{ ...claim, statement: "bad\0text" }]));
+	assert.ok(
+		!answer.safeParse({
+			kind: "result",
+			judgment: {
+				outcome: "NOT_MET",
+				summary,
+				problems: [{ ...claim, statement: `${summary}x`, severity: "MAJOR" }],
+			},
+		}).success,
+	);
 });
 void test("a quote from a different revision triggers one correction", async () => {
 	let calls = 0;

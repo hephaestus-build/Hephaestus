@@ -8,6 +8,16 @@ export const id = z
 	.max(512)
 	.regex(/^[^\p{Cc}]+$/u);
 const text = z.string().min(1).max(65_536);
+// RuntimeProtocol measures Java strings in UTF-16 units. Preserve the original quotation.
+const resultText = (limit: number) =>
+	z
+		.string()
+		.min(1)
+		.max(limit)
+		.refine((s) => s.trim() !== "" && !s.includes("\0") && s.isWellFormed());
+const detail = resultText(4096);
+const summary = resultText(160);
+const statement = resultText(4000);
 const natural = z.int().nonnegative();
 const line = z.int().positive();
 const scope = z.enum([
@@ -146,7 +156,7 @@ const receipt = z.strictObject({
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
 const span = z.strictObject({ source: id, revision: id, from: line, to: line });
 export const quote = span
-	.extend({ quote: text })
+	.extend({ quote: detail })
 	.refine((x) => x.from <= x.to && x.quote.trim().length > 0);
 const page = span.extend({
 	id,
@@ -174,45 +184,50 @@ export const read = z
 			(["complete", "partial"].includes(x.receipt.status) || x.pages.length === 0),
 	) satisfies z.ZodType<Read>;
 
-const fields = { statement: text, quotes: z.tuple([quote], quote) };
+const fields = { statement, quotes: z.tuple([quote], quote) };
 export const observed = z.strictObject({ ...fields, kind: z.literal("observed") });
 const missing = z.strictObject({
 	...fields,
 	kind: z.literal("missing"),
-	expected: text,
+	expected: detail,
 	scope,
 	search: complete,
 });
 const claim = z.union([observed, missing]);
 const evidence = z.tuple([claim], claim);
 const severity = {
+	statement: summary,
 	severity: z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]),
-	why: text.optional(),
+	why: statement.optional(),
 };
 const problem = z.union([observed.extend(severity), missing.extend(severity)]);
-const summary = text;
 export const answer = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("unchecked"), reason }),
 	z.strictObject({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
-	z.strictObject({ kind: z.literal("checked"), reason: text, evidence }),
+	z.strictObject({ kind: z.literal("checked"), reason: detail, evidence }),
 	z.strictObject({
 		kind: z.literal("result"),
-		judgment: z.discriminatedUnion("outcome", [
-			z.strictObject({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
-			z.strictObject({
-				outcome: z.literal("NOT_MET"),
-				summary,
-				problems: z.tuple([problem], problem),
+		judgment: z
+			.discriminatedUnion("outcome", [
+				z.strictObject({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
+				z.strictObject({
+					outcome: z.literal("NOT_MET"),
+					summary,
+					problems: z.tuple([problem], problem),
+				}),
+				z.strictObject({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
+				z.strictObject({
+					outcome: z.literal("COULD_NOT_DETERMINE"),
+					summary,
+					evidence,
+					question: detail,
+					settledBy: detail,
+				}),
+			])
+			.refine((j) => {
+				const claims = "problems" in j ? j.problems : j.evidence;
+				return claims.map((c) => c.statement.trim()).join("\n").length <= 10_000;
 			}),
-			z.strictObject({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
-			z.strictObject({
-				outcome: z.literal("COULD_NOT_DETERMINE"),
-				summary,
-				evidence,
-				question: text,
-				settledBy: text,
-			}),
-		]),
 	}),
 ]);
 export function equal(a: unknown, b: unknown) {
