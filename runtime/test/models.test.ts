@@ -51,6 +51,19 @@ void test("uncertain dispatch, reconcile and a cut response never produce a seco
 	}
 	assert.equal(sends, 1);
 });
+void test("a provider status without a usage receipt leaves the purchase uncertain", async () => {
+	for (const status of [400, 401, 408, 429, 503]) {
+		const result = await purchase(
+			config,
+			"17",
+			grant,
+			messages,
+			dispatch,
+			async () => new Response(null, { status }),
+		);
+		assert.deepEqual(result, { state: "uncertain", reason: "UNCERTAIN" });
+	}
+});
 void test("truncated output is charged but cannot reach the workflow", async () => {
 	const failed = await purchase(config, "17", grant, messages, dispatch, async () =>
 		packet("length"),

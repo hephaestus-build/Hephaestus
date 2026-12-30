@@ -93,9 +93,7 @@ export async function purchase(
 				stream: false,
 			}),
 		});
-		if (r.status >= 400 && r.status < 500 && r.status !== 408) {
-			return { state: "refused", reason: "PROVIDER_FAILED" };
-		}
+		// Once dispatched, an HTTP status alone cannot settle the charge.
 		if (!r.ok) {
 			throw new Error("Invalid response");
 		}
