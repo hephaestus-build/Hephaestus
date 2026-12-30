@@ -2525,7 +2525,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             occasion.getId(),
                             token,
                             now,
-                            now.plusSeconds(600),
                             true))
                     .isOne();
         });
@@ -2562,7 +2561,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 occasion.getId(),
                                 UUID.randomUUID(),
                                 due,
-                                due.plusSeconds(600),
                                 true))
                         .isZero();
             });
@@ -7239,13 +7237,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 occasion.getId(),
                                 token,
                                 now,
-                                now.plusSeconds(60),
                                 true))
                         .isOne();
             });
             reaper.tick();
             assertThat(itemReviews(prepared)).isEmpty();
-            advance(Duration.ofSeconds(60));
+            advance(Duration.ofMinutes(10));
             reaper.tick();
             transactions.executeWithoutResult(ignored -> {
                 occasionOwners.ofWorkspaceJob(item.workspaceId());
