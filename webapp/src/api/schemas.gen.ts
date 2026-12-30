@@ -3288,6 +3288,38 @@ export const ConnectionSyncStatusSchema = {
 	],
 } as const;
 
+export const ConnectionTokenStateSchema = {
+	type: "object",
+	description: "Live state of the stored token of a connection",
+	properties: {
+		accepted: {
+			type: "boolean",
+			description:
+				"Whether the provider still accepts the stored token. False means revoked, expired or rejected.",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the token expires. Absent for a token without an expiry.",
+		},
+		last4: {
+			type: "string",
+			description: "Last four characters of the token, as the provider reports them",
+		},
+		lastActiveAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the provider last saw the token used",
+		},
+		name: {
+			type: "string",
+			description:
+				"The token's name at the provider. Absent if the token cannot read its own description.",
+		},
+	},
+	required: ["accepted"],
+} as const;
+
 export const ConsentStatusSchema = {
 	type: "object",
 	properties: {
@@ -11608,38 +11640,6 @@ export const OutcomeVectorSchema = {
 		},
 	},
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
-} as const;
-
-export const OutlineApiKeyStatusSchema = {
-	type: "object",
-	description: "Live state of the API key behind the workspace's Outline connection",
-	properties: {
-		accepted: {
-			type: "boolean",
-			description:
-				"Whether Outline still accepts the stored key. False means revoked, expired or rejected.",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the key lapses. Absent for a key created without an expiry.",
-		},
-		last4: {
-			type: "string",
-			description: "Last four characters of the key, as Outline reports them",
-		},
-		lastActiveAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Outline last saw the key used",
-		},
-		name: {
-			type: "string",
-			description:
-				"The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.",
-		},
-	},
-	required: ["accepted"],
 } as const;
 
 export const OutlineCollectionSchema = {

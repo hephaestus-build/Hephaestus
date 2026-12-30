@@ -9,7 +9,7 @@ import type {
 	DisconnectEffects,
 	IntegrationNextAction,
 	IntegrationNoActionReason,
-	OutlineApiKeyStatus,
+	ConnectionTokenState,
 } from "@/api/types.gen";
 import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
@@ -49,7 +49,7 @@ export interface OutlineConnectCardProps {
 	/** The address the same admin entered before confirming access. */
 	initialServerUrl?: string;
 	connection?: Pick<ConnectionSummary, "displayName" | "reference" | "state">;
-	apiKeyStatus?: OutlineApiKeyStatus;
+	apiKeyStatus?: ConnectionTokenState;
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
@@ -297,7 +297,7 @@ export function OutlineConnectCard({
 }
 
 interface OutlineTokenPanelProps {
-	apiKeyStatus?: OutlineApiKeyStatus;
+	apiKeyStatus?: ConnectionTokenState;
 	loading: boolean;
 }
 

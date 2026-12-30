@@ -716,6 +716,17 @@ export const zConnectionProblem = z.object({
  */
 export const zConnectionState = z.string();
 
+/**
+ * Live state of the stored token of a connection
+ */
+export const zConnectionTokenState = z.object({
+	accepted: z.boolean(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	last4: z.string().optional(),
+	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	name: z.string().optional(),
+});
+
 export const zConsentStatus = z.object({
 	completed: z.boolean(),
 	noticeVersion: z.string(),
@@ -2925,17 +2936,6 @@ export const zOutcomeVector = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * Live state of the API key behind the workspace's Outline connection
- */
-export const zOutlineApiKeyStatus = z.object({
-	accepted: z.boolean(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	last4: z.string().optional(),
-	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	name: z.string().optional(),
 });
 
 /**

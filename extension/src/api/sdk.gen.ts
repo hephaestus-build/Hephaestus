@@ -470,6 +470,9 @@ import type {
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
+	GetConnectionTokenStateData,
+	GetConnectionTokenStateErrors,
+	GetConnectionTokenStateResponses,
 	GetConsentStatusData,
 	GetConsentStatusErrors,
 	GetConsentStatusResponses,
@@ -566,9 +569,6 @@ import type {
 	GetOperatorStatementData,
 	GetOperatorStatementErrors,
 	GetOperatorStatementResponses,
-	GetOutlineApiKeyStatusData,
-	GetOutlineApiKeyStatusErrors,
-	GetOutlineApiKeyStatusResponses,
 	GetOutlineComparisonData,
 	GetOutlineComparisonErrors,
 	GetOutlineComparisonResponses,
@@ -7115,30 +7115,6 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-/**
- * Live state of the API key behind this workspace's Outline connection
- *
- * Probes Outline directly. Reports whether the key is still accepted and, when the key may list itself, its name, expiry and last use. Outline cannot rotate a key from a key, so an expiring key is renewed in Outline and re-entered here.
- */
-export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
-	options: Options<GetOutlineApiKeyStatusData, ThrowOnError>,
-): RequestResult<GetOutlineApiKeyStatusResponses, GetOutlineApiKeyStatusErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOutlineApiKeyStatusResponses,
-		GetOutlineApiKeyStatusErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/outline/api-key",
-		...options,
-	});
-
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
 	options: Options<ListConnectionProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
@@ -7307,6 +7283,30 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
+		...options,
+	});
+
+/**
+ * Read the live state of the token of a connection
+ *
+ * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and, if the token can read its own description, its name, expiry and last use.
+ */
+export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionTokenStateData, ThrowOnError>,
+): RequestResult<GetConnectionTokenStateResponses, GetConnectionTokenStateErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionTokenStateResponses,
+		GetConnectionTokenStateErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		...options,
 	});
 

@@ -62,9 +62,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * End-to-end tests for {@link OutlineCollectionAdminController} and
- * {@link de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionAdminController} — the
- * Outline admin surface. The guarded controllers and services run against a real Postgres via
+ * End-to-end tests for {@link OutlineCollectionAdminController}. The guarded controller and its services run against a real Postgres via
  * {@link WebTestClient}; {@link OutlineApiClient} is mocked so live verification, candidates, and the
  * registration sync kick are observable without an Outline server.
  */
