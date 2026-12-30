@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -24,8 +26,8 @@ public final class CalibrationDTO {
     private static final String ID = "[1-9][0-9]{0,17}";
 
     public record WorkflowSummaryDTO(
-            String key,
-            String name,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String key,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String name,
             @Nullable String active,
             @Nullable String draft) {}
 
@@ -49,14 +51,26 @@ public final class CalibrationDTO {
             @NotNull @Size(max = 512) Map<String, String> practices) {}
 
     public record CaseDTO(
-            @NotNull UUID id, @NotBlank @Size(max = 64) String expectationVersion) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull
+            UUID id,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotBlank @Size(max = 64)
+            String expectationVersion) {}
 
     public record SettingDTO(
-            @NotNull @Pattern(regexp = KEY) String workflow,
-            @PositiveOrZero long revision,
-            @NotNull @Pattern(regexp = "manual|automatic") String mode,
-            @NotNull @Size(max = 32) List<@NotNull @Valid CaseDTO> cases,
-            boolean requireRepair,
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull @Pattern(regexp = KEY)
+            String workflow,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) @PositiveOrZero
+            long revision,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull @Pattern(regexp = "manual|automatic")
+            String mode,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull @Size(max = 32)
+            List<@NotNull @Valid CaseDTO> cases,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean requireRepair,
 
             @Nullable @Positive @Digits(integer = 12, fraction = 6)
             BigDecimal maxCostUsd) {}
@@ -100,78 +114,83 @@ public final class CalibrationDTO {
             @NotBlank @Size(max = 16384) String text,
             @NotNull UUID requestKey) {}
 
-    public record VersionDTO(String id, int version, String digest, boolean runnable, Instant createdAt) {}
+    public record VersionDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String id,
+            @Schema(requiredMode = RequiredMode.REQUIRED) int version,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String digest,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean runnable,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant createdAt) {}
 
     public record AdoptionDTO(
             @Nullable String from,
-            String to,
-            Instant at,
-            String actor,
-            SettingDTO setting,
-            List<UUID> runs,
-            List<String> limits) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) String to,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant at,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String actor,
+            @Schema(requiredMode = RequiredMode.REQUIRED) SettingDTO setting,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<UUID> runs,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limits) {}
 
     public record WorkflowViewDTO(
-            String workflow,
-            String state,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
             @Nullable String active,
             @Nullable String draft,
-            long draftRevision,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long draftRevision,
             @Nullable String version,
-            Map<String, String> files,
-            Map<String, String> practices,
-            List<VersionDTO> versions,
-            SettingDTO setting,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Map<String, String> files,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Map<String, String> practices,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<VersionDTO> versions,
+            @Schema(requiredMode = RequiredMode.REQUIRED) SettingDTO setting,
             @Nullable String paused,
-            List<AdoptionDTO> history,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<AdoptionDTO> history,
             @Nullable JsonNode graph) {}
 
     public record StepDTO(
-            String path,
-            String state,
-            int attempt,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String path,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
+            @Schema(requiredMode = RequiredMode.REQUIRED) int attempt,
             @Nullable String detail) {}
 
     public record PairDTO(
-            String target,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String target,
             @Nullable String before,
             @Nullable String after,
             @Nullable String beforeSummary,
             @Nullable String afterSummary) {}
 
     public record TrialViewDTO(
-            UUID review,
-            @Nullable UUID run,
-            String state,
-            String mode,
-            String version,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID review,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID run,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String mode,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String version,
             @Nullable UUID sourceRun,
-            List<StepDTO> steps,
-            List<String> outcomes,
-            List<String> gains,
-            List<String> regressions,
-            List<String> limits,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<StepDTO> steps,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> outcomes,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> gains,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> regressions,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limits,
             @Nullable BigDecimal costUsd,
-            String finding,
-            UUID caseId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String finding,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID caseId,
             @Nullable String expected,
-            List<PairDTO> pairs,
-            String practiceVersion) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<PairDTO> pairs,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String practiceVersion) {}
 
     public record MessageDTO(
-            long position,
-            String role,
-            String text,
-            String state,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long position,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String role,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String text,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
             @Nullable UUID stoppedRun,
             @Nullable UUID newRun) {}
 
     public record SessionViewDTO(
-            UUID sessionId,
-            String workflow,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID sessionId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
             @Nullable UUID caseId,
             @Nullable UUID sourceRun,
-            String state,
-            long position,
-            List<MessageDTO> messages) {}
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long position,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<MessageDTO> messages) {}
 }
