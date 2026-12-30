@@ -20,7 +20,11 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -62,9 +66,36 @@ class SlackChannelReaders implements ChannelReaders {
 
     @Override
     public Optional<Proof> check(long workspaceId, long reader, long threadId) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) return Optional.empty();
-        Reader candidate = transactions.execute(status -> candidate(workspaceId, reader, threadId));
-        if (candidate == null || refusals.getIfPresent(candidate) != null) return Optional.empty();
+        return Optional.ofNullable(
+                checkBatch(workspaceId, reader, List.of(threadId)).get(threadId));
+    }
+
+    @Override
+    public Map<Long, Proof> checkBatch(long workspaceId, long reader, Collection<Long> threadIds) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() || reader <= 0) return Map.of();
+        var checks = new HashMap<Reader, Boolean>();
+        var proofs = new HashMap<Long, Proof>();
+        var budget = new Budget();
+        for (long threadId : threadIds) {
+            Reader candidate = transactions.execute(status -> candidate(workspaceId, reader, threadId));
+            if (candidate == null || refusals.getIfPresent(candidate) != null) continue;
+            if (!checks.containsKey(candidate) && checks.size() >= 10) continue;
+            if (!checks.computeIfAbsent(candidate, key -> allowed(workspaceId, key, budget))) continue;
+            proofs.put(
+                    threadId,
+                    (account, current, place) -> reader == account
+                            && candidate.team().equals(current)
+                            && candidate.channel().equals(place)
+                            && candidate.equals(candidate(workspaceId, account, threadId)));
+        }
+        return Map.copyOf(proofs);
+    }
+
+    private static final class Budget {
+        private int remaining = MAX_PAGES;
+    }
+
+    private boolean allowed(long workspaceId, Reader candidate, Budget budget) {
         var team = candidate.team();
         var grant = requests.findWithBot(
                         workspaceId, team.connection().connectionId(), team.teamId(), ConnectionPurpose.WORK)
@@ -73,19 +104,13 @@ class SlackChannelReaders implements ChannelReaders {
                 || grant.workspaceId() != workspaceId
                 || !grant.teamId().equals(team.teamId())
                 || grant.connectionId() != team.connection().connectionId()
-                || grant.lifecycleGeneration() != team.connection().lifecycleGeneration()) return Optional.empty();
+                || grant.lifecycleGeneration() != team.connection().lifecycleGeneration()) return false;
         String channel = candidate.channel();
-        boolean allowed =
-                switch (slack.channelAccess(grant, channel, candidate.identity().providerUserKey())) {
-                    case UNAVAILABLE -> false;
-                    case PUBLIC -> true;
-                    case PRIVATE -> isMember(grant, candidate);
-                };
-        if (!allowed) return Optional.empty();
-        return Optional.of((account, current, place) -> reader == account
-                && team.equals(current)
-                && channel.equals(place)
-                && candidate.equals(candidate(workspaceId, account, threadId)));
+        return switch (slack.channelAccess(grant, channel, candidate.identity().providerUserKey())) {
+            case UNAVAILABLE -> false;
+            case PUBLIC -> true;
+            case PRIVATE -> isMember(grant, candidate, budget);
+        };
     }
 
     private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
@@ -128,11 +153,12 @@ class SlackChannelReaders implements ChannelReaders {
         return identity;
     }
 
-    private boolean isMember(MessageGrant grant, Reader candidate) {
+    private boolean isMember(MessageGrant grant, Reader candidate, Budget budget) {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
-            for (int page = 0; page < MAX_PAGES; page++) {
+            while (budget.remaining > 0) {
+                budget.remaining--;
                 var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
                 if (response.members().contains(candidate.identity().providerUserKey())) return true;
                 cursor = response.nextCursor();

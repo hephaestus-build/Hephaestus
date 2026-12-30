@@ -73,6 +73,26 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
+        var row = mock(SettledCandidateRow.class);
+        when(row.getWorkspaceId()).thenReturn(7L);
+        when(row.getSlackChannelId()).thenReturn("C1");
+        when(row.getThreadId()).thenReturn(10L);
+        when(row.getSlackTeamId()).thenReturn("T1");
+        when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
+        when(row.getConnectionId()).thenReturn(42L);
+        when(threads.findConsentedCandidateRow(7L, 10L)).thenReturn(Optional.of(row));
+        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of("U1"), null));
+        var page = readers.checkBatch(7, 9, List.of(8L, 10L));
+        assertThat(page).containsOnlyKeys(8L, 10L);
+        verify(slack).memberPageOnce(GRANT, "C1", null, 200);
+        when(row.getParticipantAccountIds()).thenReturn(new long[] {});
+        assertThat(page.get(10L).permits(9, TEAM, "C1")).isFalse();
+        assertThat(page.get(8L).permits(9, TEAM, "C1")).isTrue();
+    }
+
+    @Test
     void shouldBindPublicAccessToTheSameReaderLinkGrantAndChannel() {
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PUBLIC);
         var proof = readers.check(7, 9, 8).orElseThrow();

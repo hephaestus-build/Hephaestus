@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -53,6 +54,48 @@ class SlackDiscussionTest extends BaseUnitTest {
     private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
     private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 19L, null, null, 21L, "SLACK");
     private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "mentor", "1", 1, "PERSONAL");
+
+    @Test
+    void shouldDateTheLastPermittedTurnOnlyAfterCheckingLiveAccess() {
+        var words = mock(ItemOrigins.References.class);
+        var references = new ThreadReferences(
+                threads,
+                teams,
+                words,
+                live,
+                messages,
+                TransactionOperations.withoutTransaction(),
+                Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC));
+        when(words.name("SLACK", ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
+        when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
+        when(threads.references(7, 21, 55, "T1", java.util.Set.of(19L))).thenReturn(List.of(19L));
+        var page = List.of(item);
+        assertThat(references.references(7, 55, page)).containsOnlyKeys(41L);
+        verifyNoInteractions(live, messages);
+        assertThat(references.preview(7, 55, page)).isEmpty();
+        verifyNoInteractions(messages);
+        when(live.checkBatch(7, 55, List.of(19L)))
+                .thenReturn(Map.of(19L, (account, team, channel) -> channel.equals("C1")));
+        when(threads.findConsentedCandidateRow(7, 19)).thenReturn(Optional.of(thread));
+        when(thread.getSlackTeamId()).thenReturn("T1");
+        when(thread.getSlackChannelId()).thenReturn("C1");
+        when(thread.getSlackThreadTs()).thenReturn(ROOT);
+        when(thread.getConnectionId()).thenReturn(21L);
+        when(thread.getConsentId()).thenReturn(UUID.randomUUID());
+        when(thread.getIngestAfter()).thenReturn(Instant.EPOCH);
+        when(threads.references(7, 21, 55, "T1", List.of(19L))).thenReturn(List.of(19L));
+        var activity = mock(SlackMessageRepository.Activity.class);
+        when(messages.activity(7, 21, "T1", "C1", ROOT)).thenReturn(Optional.of(activity));
+        when(activity.getLatestTs()).thenReturn(REPLY);
+        var preview = references.preview(7, 55, page).get(41L);
+        assertThat(preview.lastActivityAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
+        assertThat(preview.lastActivityKind()).isEqualTo("REPLY");
+        assertThat(preview.revision()).isNull();
+        when(activity.getLatestEdit()).thenReturn(Instant.ofEpochSecond(1790000001));
+        assertThat(references.preview(7, 55, page).get(41L).lastActivityKind()).isEqualTo("EDIT");
+        when(thread.getConnectionId()).thenReturn(23L);
+        assertThat(references.preview(7, 55, page)).isEmpty();
+    }
 
     private void allow() {
         when(source.supports(item)).thenReturn(true);

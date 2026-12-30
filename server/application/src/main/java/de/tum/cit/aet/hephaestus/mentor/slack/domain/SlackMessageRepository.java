@@ -310,6 +310,24 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("text") @Nullable String text,
             @Param("editedAt") Instant editedAt);
 
+    interface Activity {
+        String getLatestTs();
+
+        @Nullable
+        Instant getLatestEdit();
+    }
+
+    /** Read no bodies and do not let an omitted turn advance the date. */
+    @Query(value = """
+        SELECT max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit
+        FROM slack_message m JOIN slack_monitored_channel c
+          ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId
+          AND c.connection_id=:connectionId AND coalesce(m.slack_thread_ts,m.slack_ts)=:threadTs
+        """ + MESSAGE_READ_GUARD + " GROUP BY m.slack_channel_id", nativeQuery = true)
+    Optional<Activity> activity(
+            long workspaceId, long connectionId, String activeTeamId, String channelId, String threadTs);
+
     /**
      * Agent-owned {@code ThreadProjection} SPI: the non-tombstoned turns of one thread (root
      * {@code slack_ts = threadTs} + replies {@code slack_thread_ts = threadTs}), oldest first. The caller asks Accounts
