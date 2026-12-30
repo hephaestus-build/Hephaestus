@@ -40,6 +40,7 @@ export const People = meta.story({
 	args: { variant: "stack", items: people },
 	play: async ({ canvas, userEvent }) => {
 		const stack = canvas.getByRole("button", { name: /Ari Rowan @ari-r.*Ari Rowan @arowan/u });
+		await expect(stack).toHaveTextContent(/^\+1$/u);
 		await userEvent.click(stack);
 		const panel = await screen.findByRole("dialog", { name: "5 people" });
 		await expectSettledVisible(panel);

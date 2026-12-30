@@ -10,6 +10,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { InlineLink } from "@/components/ui/inline-link";
 import { PopoverTitle } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { getInitials } from "@/lib/avatar";
 import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
@@ -89,18 +90,22 @@ function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: bo
 	const { icon: Icon, ink } = usePresentation(to);
 	const person = isPerson(to);
 	if (isAvailableReference(to) && (person || hasText(to.avatarUrl))) {
+		// In a stack or mark, the button announces full names. Initials are decorative.
 		return (
 			<span className="inline-flex align-middle">
-				{person || standalone ? (
-					<Face to={to} />
-				) : (
-					<Avatar size="sm" aria-hidden>
-						<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+				<Avatar size="sm" aria-hidden>
+					<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+					{person || standalone ? (
+						<AvatarFallback
+							data-initials={getInitials(to.title, to.nativeLabel)}
+							className="before:content-[attr(data-initials)]"
+						/>
+					) : (
 						<AvatarFallback>
 							<Icon size={16} aria-hidden />
 						</AvatarFallback>
-					</Avatar>
-				)}
+					)}
+				</Avatar>
 			</span>
 		);
 	}
