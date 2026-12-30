@@ -88,7 +88,10 @@ export const Default = meta.story({
 		// first contribution in the range is marked new.
 		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
 		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
-		await expect(cellUnder(table, /^Work/u, chen).textContent).toBe("—None");
+		await expect(cellUnder(table, /^Issues/u, chen).textContent).toBe("—None");
+		await expect(
+			within(cellUnder(table, /^Work/u, chen)).getByRole("img", { name: /^1 .*merged$/u }),
+		).toBeVisible();
 		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
 		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });
 		await expect(

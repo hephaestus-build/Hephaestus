@@ -58,7 +58,7 @@ const MONTH_WEEKS = weekStarts(spanOf("30d").from, spanOf("30d").to).length;
  * the month before.
  */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement, userEvent }) => {
 		const pullRequests = canvas.getByRole("link", { name: /^Work/u });
 		await expect(within(pullRequests).getByText("2 more than the previous 30 days")).toBeVisible();
 		await expect(pullRequests).toHaveAccessibleDescription(
@@ -72,25 +72,33 @@ export const Default = meta.story({
 		// The time frame under the bars ends today.
 		await expect(within(reviews).getByText("Today")).toBeVisible();
 		await expect(within(reviews).getByText("UTC weeks")).toBeVisible();
-		for (const tile of canvas.getAllByRole("link")) {
+		for (const tile of within(pullRequests.closest("ul") ?? canvasElement).getAllByRole("link")) {
 			await expect(peakLabels(tile)).toHaveLength(1);
 			await expect(columns(tile)).toBe(MONTH_WEEKS);
 		}
 		await expect(canvas.getByRole("link", { name: /^Issues\s*1\s*opened/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
+		await expect(canvas.getByRole("figure")).toHaveAccessibleName("18 reviews issued");
+		await userEvent.click(canvas.getByRole("radio", { name: "Week" }));
+		await expect(canvas.getByRole("figure")).toHaveAccessibleName(
+			/^18 reviews issued\. Busiest week/u,
+		);
 	},
 });
 
 /** A quiet month: three merges in two weeks, each week a track, the busier week labelled. */
 export const Sparse = meta.story({
 	args: { state: readyOverview(SPARSE_OVERVIEW, "30d") },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		const pullRequests = canvas.getByRole("link", { name: /^Work\s*3\s*merged/u });
 		await expect(peakLabels(pullRequests)).toStrictEqual(["2"]);
 		await expect(columns(pullRequests)).toBe(MONTH_WEEKS);
 		// With no month before to set it against, the tile makes no comparison.
 		await expect(within(pullRequests).queryByText(/previous 30 days/u)).not.toBeInTheDocument();
 		// Nothing else happened: those tiles stay quiet and do not open.
-		await expect(canvas.getAllByRole("link")).toHaveLength(2);
+		await expect(
+			within(pullRequests.closest("ul") ?? canvasElement).getAllByRole("link"),
+		).toHaveLength(2);
 	},
 });
 
