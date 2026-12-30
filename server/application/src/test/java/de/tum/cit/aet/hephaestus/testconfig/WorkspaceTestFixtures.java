@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
@@ -113,14 +114,24 @@ public final class WorkspaceTestFixtures {
             GitLabWorkspaceBuilder builder,
             String serverUrl) {
         Workspace saved = workspaceRepository.save(builder.build());
-        connectGitLab(connectionRepository, saved, serverUrl);
+        connectGitLab(connectionRepository, saved, serverUrl, Objects.requireNonNull(saved.getAccountLogin()));
         return saved;
     }
 
     /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
+        connectGitLab(connectionRepository, workspace, serverUrl, null);
+    }
+
+    private static void connectGitLab(
+            ConnectionRepository connectionRepository,
+            Workspace workspace,
+            String serverUrl,
+            @Nullable String groupPath) {
         GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
+        if (groupPath != null)
+            ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, groupPath, null));
 
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);

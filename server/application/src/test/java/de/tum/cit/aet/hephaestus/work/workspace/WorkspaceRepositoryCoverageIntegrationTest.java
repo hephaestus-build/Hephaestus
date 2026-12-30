@@ -780,7 +780,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> repositorySyncTargets(Workspace workspace) {
-        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId()).stream()
+        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB).stream()
                 .map(SyncTargetProvider.SyncTarget::id)
                 .toList();
     }
@@ -805,7 +805,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository mirror = persistGitHubRepository(78L, "HephaestusTest/current");
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var captured = workspaceSyncTargetProvider
-                .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
+                .beginRepositoryReads(workspace.getId(), mirror.getProviderId(), monitor.getConnectionId())
                 .forRepository(mirror.getNativeId());
         var queued = snapshot(mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true);
 
@@ -974,7 +974,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         existing = repositoryToMonitorRepository.saveAndFlush(existing);
 
         assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        workspace.getWorkspaceSlug(), SHARED_NAME))
+                        workspace.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(workspace.getId()), SHARED_NAME))
                 .isInstanceOf(RepositoryAlreadyMonitoredException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getId)
@@ -1037,7 +1037,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = persistGitHubTokenWorkspace();
         persistRepository(IdentityProviderType.GITLAB, GITLAB_SERVER_URL, 701L);
 
-        workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+        workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                workspace.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(workspace.getId()), SHARED_NAME);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -1081,7 +1082,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         assertThatThrownBy(() -> holdLockWhile(() -> disconnect(connection), List.of(() -> {
-                    workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+                    workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                            workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                     return true;
                 })))
                 .isInstanceOf(ExecutionException.class)
@@ -1112,7 +1114,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 List.of(
                         () -> {
                             workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                                    workspace.getWorkspaceSlug(), SHARED_NAME);
+                                    workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                             return true;
                         },
                         () -> {
@@ -1147,7 +1149,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         },
                         List.of(() -> {
                             workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                                    workspace.getWorkspaceSlug(), SHARED_NAME);
+                                    workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                             return true;
                         })))
                 .isInstanceOf(ExecutionException.class)
@@ -1165,7 +1167,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         Callable<Boolean> create = () -> {
             try {
-                workspaceRepositoryMonitorService.addRepositoryToMonitor(workspace.getWorkspaceSlug(), SHARED_NAME);
+                workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                        workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                 return true;
             } catch (RepositoryAlreadyMonitoredException exception) {
                 return false;
