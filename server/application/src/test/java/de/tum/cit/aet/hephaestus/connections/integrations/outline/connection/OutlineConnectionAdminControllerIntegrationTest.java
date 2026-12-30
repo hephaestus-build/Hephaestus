@@ -1082,14 +1082,19 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private void registerCollection() {
         webTestClient
                 .post()
-                .uri("/workspaces/{slug}/outline/collections", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/collections",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("collectionId", COLLECTION))
+                .bodyValue(Map.of("collections", List.of(Map.of("nativeId", COLLECTION))))
                 .exchange()
                 .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].collection.nativeId")
+                .isEqualTo(COLLECTION);
     }
 
     /** The removal at a provider and the erasure both run before the answer. */
