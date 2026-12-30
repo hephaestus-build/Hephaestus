@@ -5,6 +5,10 @@ import { toWire } from "@/test/to-wire";
 
 import {
 	activityPeople,
+	releasesIn,
+	since,
+	waitingForFirstAnswer,
+	waitingForReview,
 	selectItem,
 	selectPerson,
 	selectPlace,
@@ -15,6 +19,8 @@ import {
 	workItem,
 } from "./world-api";
 import { buildWorld, WORLD_NOW, type World, type WorldItem } from "./world-model";
+import { selectPeople } from "./world-people-api";
+import { practiceReview } from "./world-practice";
 
 const normal = buildWorld();
 const small = buildWorld({ size: "small" });
@@ -64,6 +70,50 @@ const looseEnds = (world: World) => {
 		duplicates: world.items.length - items.size,
 	};
 };
+/** The picks that name work. Two picks name a place. */
+const pickedItems = (world: World) => {
+	const picked = new Set<string>(Object.values({ ...world.picks }));
+	return world.items.filter((item) => picked.has(item.id));
+};
+const DAY = 24 * 3_600_000;
+const mergedLately = (world: World, placeId: string) =>
+	count(
+		world.items,
+		(item) =>
+			item.placeId === placeId &&
+			item.closedAt !== undefined &&
+			item.state === "MERGED" &&
+			item.closedAt.getTime() > WORLD_NOW.getTime() - 14 * DAY,
+	);
+const toolsOfDecision = (world: World) => {
+	const seen = new Set<string>([world.picks.decisionThread]);
+	const queue = [world.picks.decisionThread];
+	for (const id of queue) {
+		for (const link of selectItem(world, id).links.filter((entry) => !seen.has(entry.item.id))) {
+			seen.add(link.item.id);
+			queue.push(link.item.id);
+		}
+	}
+	return {
+		tools: new Set([...seen].map((id) => selectItem(world, id).item.tool)),
+		reachesDocument: seen.has(world.picks.decisionDocument),
+	};
+};
+/** The place keys of accounts that name no place of the same answer. */
+const unknownPlaceKeys = (world: World) => {
+	const { places, people } = selectPeople(world);
+	const keys = new Set(places.places.map((place) => place.key));
+	return people
+		.flatMap((person) => person.accounts)
+		.flatMap((account) => account.places)
+		.filter((place) => !keys.has(place.placeKey)).length;
+};
+const decisionText = (world: World) =>
+	workDetail(world, selectItem(world, world.picks.decisionDocument).item).outline?.text;
+const openPoints = (world: World, itemId: string) =>
+	practiceReview(world, selectItem(world, itemId).item)?.points.length;
+const reviewed = (world: World) =>
+	count(world.items, (item) => practiceReview(world, item) !== undefined);
 const inOneToolOnly = (world: World) =>
 	count(
 		world.people,
@@ -77,7 +127,8 @@ const hostsOf = (world: World) => {
 	const text = JSON.stringify(
 		toWire([
 			selectWorkspace(world),
-			Object.values({ ...world.picks }).map((id) => selectItem(world, id)),
+			pickedItems(world).map((item) => selectItem(world, item.id)),
+			selectPeople(world),
 		]),
 	);
 	return [
@@ -151,6 +202,49 @@ describe("the story world", () => {
 		);
 	});
 
+	it("can tell each journey", () => {
+		const { cast, picks } = normal;
+		expect(waitingForReview(normal, { personId: cast.busyReviewer }).length).toBeGreaterThanOrEqual(
+			10,
+		);
+		expect(waitingForReview(normal, { personId: cast.developer })).toHaveLength(2);
+		expect(openPoints(normal, picks.feedbackPullRequest)).toBe(1);
+		expect(reviewed(normal)).toBeGreaterThan(50);
+		expect(waitingForReview(normal, { placeId: picks.leadTeam }).length).toBeGreaterThan(0);
+		expect(waitingForFirstAnswer(normal).map((item) => item.id)).toContain(
+			selectItem(normal, picks.firstAnswerWaiting).item.sequence,
+		);
+		expect(mergedLately(normal, picks.quietTeam)).toBe(0);
+		expect(waitingForReview(normal, { placeId: picks.quietTeam }).length).toBeGreaterThan(0);
+		expect(toolsOfDecision(normal)).toStrictEqual({
+			tools: new Set(["SLACK", "GITHUB", "OUTLINE"]),
+			reachesDocument: true,
+		});
+		expect(releasesIn(normal).map((release) => release.tag)).toContain("v3.0.0");
+		expect(since(normal, new Date(WORLD_NOW.getTime() - 21 * DAY)).releases.length).toBeGreaterThan(
+			0,
+		);
+		expect(selectWorkspace(normal).milestones.length).toBeGreaterThan(2);
+		expect(selectPublicPage(normal).releases.length).toBeGreaterThan(5);
+		expect(selectPublicPage(normal).goodFirstIssues.length).toBeGreaterThan(0);
+		expect(decisionText(normal)).toContain("## Decision");
+	});
+
+	it("gives places and people with the same keys", () => {
+		expect(unknownPlaceKeys(normal)).toBe(0);
+		expect(unknownPlaceKeys(small)).toBe(0);
+		const { places, people } = selectPeople(normal);
+		expect(places.places.length).toBeGreaterThan(50);
+		expect(count(people, (person) => person.member === undefined)).toBeGreaterThan(5);
+		expect(
+			count(people, (person) =>
+				person.accounts.some((account) =>
+					account.places.some((place) => place.origin === "INVITED"),
+				),
+			),
+		).toBe(2);
+	});
+
 	it("has a winter break and a feature freeze", () => {
 		const opened = selectWorkspace(normal).weeks.map((week) => week.opened);
 		expect(opened.at(20)).toBeLessThan(Number(opened.at(14)) / 4);
@@ -171,8 +265,7 @@ describe("the story world", () => {
 		const activity = world.items
 			.filter((item) => item.readable)
 			.map((item) => toWire(sourceActivity(world, item)));
-		const details = Object.values({ ...world.picks })
-			.map((id) => selectItem(world, id).item)
+		const details = pickedItems(world)
 			.filter((item) => item.readable)
 			.map((item) => toWire(workDetail(world, item)));
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
