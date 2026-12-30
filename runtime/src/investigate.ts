@@ -76,6 +76,13 @@ interface Rejection {
 	attempt: number;
 }
 type Failure = Omit<Rejection, "attempt"> & { answer: string };
+// One request to the model, as sent. An absent answer means that no usable reply arrived.
+interface Turn {
+	instructions: string;
+	answer?: string;
+	rejected?: Omit<Rejection, "attempt">[];
+	read?: Query;
+}
 export type Reply = { answer: string } | { partial: string };
 export function conversation() {
 	return {
@@ -89,6 +96,8 @@ export function conversation() {
 		spent: 0,
 		calls: 0,
 		rejections: new Array<Rejection>(),
+		// The requests of the current round. Each round keeps its own detail.
+		turns: new Array<Turn>(),
 		failure: undefined as Failure | undefined,
 	};
 }
@@ -210,11 +219,9 @@ async function askOnce(
 	const final = last
 		? "Return the answer only. Use the existing evidence and do not request another read."
 		: undefined;
-	messages.push({
-		role: "user",
-		content:
-			typeof next === "string" ? next : JSON.stringify({ ...next, remainingCalls: left, final }),
-	});
+	const instructions =
+		typeof next === "string" ? next : JSON.stringify({ ...next, remainingCalls: left, final });
+	messages.push({ role: "user", content: instructions });
 	let format = !last && options.tools !== false ? answerOrRead : answerAlone;
 	if (short) {
 		format = toolFor(short.parameters, false);
@@ -231,7 +238,25 @@ async function askOnce(
 	) {
 		throw new WorkflowError("RESOURCE_LIMIT");
 	}
-	return ask([...messages], index, tool);
+	const sent: Turn = { instructions };
+	session.turns.push(sent);
+	const reply = await ask([...messages], index, tool);
+	sent.answer = "partial" in reply ? reply.partial : reply.answer;
+	return reply;
+}
+function refuse(session: Session, faults: Omit<Rejection, "attempt">[]) {
+	const rejected = faults.map(({ reason, field }) => ({ reason, field }));
+	session.rejections.push(...rejected.map((fault) => ({ attempt: session.calls, ...fault })));
+	const refused = session.turns.at(-1);
+	if (refused) {
+		refused.rejected = rejected;
+	}
+}
+function noteRead(session: Session, asking: Query) {
+	const sent = session.turns.at(-1);
+	if (sent) {
+		sent.read = asking;
+	}
 }
 // A model can stop at its output maximum. The answer continues where it stopped.
 async function complete(
@@ -249,7 +274,7 @@ async function complete(
 	let text = "";
 	let empty = false;
 	while ("partial" in reply) {
-		session.rejections.push({ attempt: session.calls, reason: "ANSWER_TOO_LONG", field: "answer" });
+		refuse(session, [{ reason: "ANSWER_TOO_LONG", field: "answer" }]);
 		if (reply.partial === "") {
 			// The same request stopped twice and wrote nothing. A third request cannot differ.
 			if (empty) {
@@ -317,6 +342,7 @@ export async function investigate(
 		}
 		const step = decode(raw, short, options, reads, answerOnly, limits);
 		if ("query" in step) {
+			noteRead(session, step.query);
 			const key = JSON.stringify(step.query);
 			const times = (asked.get(key) ?? 0) + 1;
 			asked.set(key, times);
@@ -339,9 +365,7 @@ export async function investigate(
 		if (step.faults.length === 0) {
 			return { value: step.kept, observations };
 		}
-		for (const { reason: why, field } of step.faults) {
-			session.rejections.push({ attempt: session.calls, reason: why, field });
-		}
+		refuse(session, step.faults);
 		// Go on while an answer improves. Then keep the parts that are right.
 		if (!better(step, best)) {
 			return settle(step, best, raw, session);

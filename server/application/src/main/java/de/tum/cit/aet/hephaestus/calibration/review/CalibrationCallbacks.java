@@ -89,8 +89,20 @@ class CalibrationCallbacks implements SessionCallbacks {
                     var run = UUID.fromString(data.required("run").asString());
                     if (saved == null) throw CalibrationSessions.denied();
                     history.requireScope(ws, account, run, workflow, saved);
-                    yield json.valueToTree(operations.inspect(
+                    var trial = json.valueToTree(operations.inspect(
                             ws, account, run, data.path("path").asString(null)));
+                    // The session has the input and the output of the step. The requests repeat them at full length.
+                    for (var step : trial.path("steps")) {
+                        if (step instanceof ObjectNode entry
+                                && entry.path("detail").isString()) {
+                            var detail = json.readTree(entry.path("detail").asString());
+                            if (detail instanceof ObjectNode packet) {
+                                packet.remove("turns");
+                                entry.put("detail", json.writeValueAsString(packet));
+                            }
+                        }
+                    }
+                    yield trial;
                 }
                 var head =
                         drafts.read(ws, account, workflow, data.path("version").asString(null), false);

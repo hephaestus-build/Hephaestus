@@ -22,33 +22,6 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	return equal(binding, auth);
 }
 export class Run extends DurableObject<Env> {
-	async inspect(auth: Binding, id: string, digest: string) {
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const saved = await this.ctx.storage.get<Registration>("registration");
-			if (!saved || saved.stopped || !equal(saved.binding, auth)) {
-				return refused("denied");
-			}
-			const value = await this.ctx.storage.get<string>(`detail:${id}`);
-			if (value === undefined || (await sha(value)) !== digest) {
-				return refused("gone");
-			}
-			return { ok: true, value };
-		});
-	}
-	async detail(id: string, text: string) {
-		return this.ctx.blockConcurrencyWhile(async () => {
-			if (await this.stopped()) {
-				throw new Error("STOPPED");
-			}
-			const key = `detail:${id}`;
-			const previous = await this.ctx.storage.get<string>(key);
-			if (previous !== undefined && previous !== text) {
-				throw new Error("WORKFLOW_FAILED");
-			}
-			await this.ctx.storage.put(key, text);
-			return { id, digest: await sha(text) };
-		});
-	}
 	async watch(type: string, w: Subscription) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			if (await this.stopped()) {

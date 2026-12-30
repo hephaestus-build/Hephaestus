@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -20,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -33,9 +32,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
 @Service
@@ -55,7 +52,6 @@ public class RunHistory {
     private final PinnedEvidence evidence;
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
-    private final ObjectProvider<RuntimeClient> clients;
 
     public record Reader(
             long workspace, long account, @Nullable UUID ownReview, BooleanSupplier trialAccess) {}
@@ -219,7 +215,15 @@ public class RunHistory {
 
     String availability(Reader reader, UUID run, Review review) {
         var pin = review.getRuntimePin();
-        if (pin == null) return "unavailable";
+        if (pin == null) {
+            // Expiry clears the pin and keeps the manifest. Erasure clears both.
+            if (review.getRuntimeManifestId() != null) return "expired";
+            return runs.findByWorkspaceIdAndRunId(reader.workspace(), run)
+                            .filter(row -> row.getLastPosition() > 0)
+                            .isPresent()
+                    ? "deleted"
+                    : "unavailable";
+        }
         return evidence.availability(
                 RuntimeBinding.of(review, run).access("run", run).forCase(review.getSavedCaseId()),
                 review.getId(),
@@ -232,17 +236,30 @@ public class RunHistory {
         return new EntityNotFoundException("Run", "unavailable");
     }
 
-    private record Reference(RuntimeBinding binding, String state, String digest, boolean failed) {}
+    private record Reference(
+            UUID review,
+            PinnedSources.Access access,
+            @Nullable JsonNode pin,
+            String state,
+            String digest,
+            boolean failed) {}
 
     private Reference reference(Reader reader, UUID run, String id) {
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
             var review = require(reader, run);
+            var access = RuntimeBinding.of(review, run).access("run", run).forCase(review.getSavedCaseId());
+            var pin = review.getRuntimePin();
+            var state = availability(reader, run, review);
+            // Expiry and erasure also remove the events, so the step can no longer be looked up.
+            if (!state.equals("available")) return new Reference(review.getId(), access, pin, state, "", false);
             var event = runs.step(reader.workspace(), run, id).orElseThrow(RunHistory::missing);
             var ref = event.getEvent().at("/progress/detail");
             if (!id.equals(ref.path("id").asString(""))) throw missing();
             return new Reference(
-                    RuntimeBinding.of(review, run),
-                    availability(reader, run, review),
+                    review.getId(),
+                    access,
+                    pin,
+                    state,
                     RuntimeProtocol.text(ref, "digest"),
                     "failed".equals(event.getEvent().at("/progress/state").asString("")));
         });
@@ -251,35 +268,18 @@ public class RunHistory {
     public RunDetailDTO step(Reader reader, UUID run, String id) {
         if (!id.matches("[0-9a-f]{64}")) throw new InvalidInputException("Use the detail ID of a step.");
         var ref = reference(reader, run, id);
-        if (!ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
-        var client = clients.getIfAvailable();
-        if (client == null) return unavailable();
-        var body = RuntimeProtocol.object().put("op", "detail").put("id", id).put("digest", ref.digest());
-        body.putObject("owner").put("kind", "run").put("id", run.toString());
-        var binding = ref.binding();
-        JsonNode reply;
+        var pin = ref.pin();
+        if (pin == null || !ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
+        PinnedEvidence.Detail detail;
         try {
-            reply = client.post(
-                    "inspect",
-                    reader.workspace(),
-                    binding.owner(),
-                    binding.principal(),
-                    binding.generation(),
-                    binding.audience(),
-                    run + "/inspect/" + id,
-                    body);
-        } catch (RestClientException unavailable) {
+            detail = evidence.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
+        } catch (IllegalStateException unreadable) {
             return unavailable();
         }
-        var value = reply.path("value");
-        if (!reply.path("ok").isBoolean()
-                || !reply.path("ok").asBoolean()
-                || !value.isString()
-                || !CanonicalDigest.sha256Hex(value.asString()).equals(ref.digest())) return unavailable();
-        var current = reference(reader, run, id);
-        if (!ref.equals(current)) return unavailable();
-        var text = value.asString();
-        return new RunDetailDTO("available", text, ref.failed() ? RunFailureDTO.from(text) : null);
+        // The reader can lose access while the bucket answers.
+        if (!ref.equals(reference(reader, run, id))) return unavailable();
+        var text = detail.text();
+        return new RunDetailDTO(detail.state(), text, text != null && ref.failed() ? RunFailureDTO.from(text) : null);
     }
 
     private static RunDetailDTO unavailable() {
@@ -289,9 +289,9 @@ public class RunHistory {
     public RunDetailDTO evidence(Reader reader, UUID run, UUID target) {
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
             var review = require(reader, run);
-            var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunHistory::missing);
             var state = availability(reader, run, review);
             if (!state.equals("available")) return new RunDetailDTO(state, null);
+            var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunHistory::missing);
             var resultId = closure.resultId();
             if (resultId != null
                     && results.findForStaff(resultId, reader.workspace())

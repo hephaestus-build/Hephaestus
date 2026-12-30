@@ -119,8 +119,9 @@ export interface Java {
 			id: string;
 			cursor?: string;
 		},
-		Detail<Ref | Executable>
+		Detail<Ref | Executable | { text: string; cursor?: string }>
 	>;
+	detail: Pair<{ owner: Run; part: number; parts: number; text: string } & Ref, Ref>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
 	profile: Pair<{ owner: Mentor }, Profile>;
 	cancel: Pair<

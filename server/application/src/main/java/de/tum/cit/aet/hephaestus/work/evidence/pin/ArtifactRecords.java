@@ -261,17 +261,33 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.PURGED);
     }
 
+    @Override
+    public void retireDetails(long workspaceId, List<UUID> reviews) {
+        bind(workspaceId);
+        retire(
+                workspaceId,
+                jdbc.query("""
+                SELECT id,review_id,request_key FROM artifact
+                WHERE workspace_id=? AND review_id=ANY(?) AND metadata->>'authority'=?
+                """, Candidate::of, workspaceId, new SqlArrayValue("uuid", reviews.toArray()), DETAIL),
+                Reason.PURGED);
+    }
+
     record Address(long workspaceId, UUID id) {}
 
-    /** Invalidate before any network call, including after a crash between PUT and publication. */
+    /**
+     * Invalidate before any network call, including after a crash between PUT and publication.
+     * The run repeats the write of a detail until it is published, so a pending detail waits for its expiry.
+     */
     List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         var candidates = jdbc.query("""
                   SELECT id,request_key,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
                   WHERE workspace_id=? AND erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
-                    OR (state='pending' AND created_at<now()-interval '5 minutes'))
+                    OR (state='pending' AND created_at<now()-interval '5 minutes'
+                      AND metadata->>'authority' IS DISTINCT FROM ?))
                   ORDER BY expires_at,id LIMIT ?
-                """, Candidate::of, workspaceId, limit);
+                """, Candidate::of, workspaceId, DETAIL, limit);
         retire(workspaceId, candidates, Reason.EXPIRED);
         return candidates.stream().map(c -> new Address(workspaceId, c.id())).toList();
     }

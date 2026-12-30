@@ -7,14 +7,17 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +30,10 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class ReviewOperations {
+    private static final int MAX_PARTS = 64;
+    /** The runtime reads at most 4 MiB. JSON escapes one character into at most six bytes. */
+    private static final int PART = 524_288;
+
     private final RunAuthority authority;
     private final RuntimePackages packages;
     private final PinnedEvidence evidence;
@@ -34,14 +41,18 @@ class ReviewOperations {
     private final RuntimePayments payments;
     private final ReviewMemberAiPolicy policy;
     private final ReviewMethodVerifier methods;
-    private final ReviewRunRepository runs;
+    private final RunHistory history;
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
             case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
             case "record" -> held(binding, locked -> outcomes.record(locked, body));
-            case "context" -> held(binding, locked -> context(locked, body));
+            case "context" ->
+                text(body, "op").equals("step")
+                        ? original(binding, body)
+                        : held(binding, locked -> context(locked, body));
+            case "detail" -> keep(binding, body);
             case "read" -> {
                 fields(body, "owner pin query audience");
                 require(text(body, "audience").equals(binding.audience()), "wrongAudience");
@@ -143,6 +154,10 @@ class ReviewOperations {
 
     private record Read(UUID review, PinnedSources.Access access) {}
 
+    private record Pinned(UUID review, PinnedSources.Access access, JsonNode pin) {}
+
+    private record Source(long account, UUID run, String digest) {}
+
     private Read check(RunAuthority.Locked locked, JsonNode body, boolean close) {
         var review = locked.review();
         require(body.path("pin").equals(review.getRuntimePin()), "stale");
@@ -156,14 +171,77 @@ class ReviewOperations {
         return new Read(review.getId(), locked.access());
     }
 
+    private JsonNode keep(RuntimeBinding binding, JsonNode body) {
+        fields(body, "owner id digest part parts text");
+        var text = body.path("text");
+        var part = new PinnedEvidence.DetailPart(
+                hash(body, "id"),
+                hash(body, "digest"),
+                RuntimeProtocol.positive(body, "part"),
+                RuntimeProtocol.positive(body, "parts"),
+                text.asString(""));
+        require(text.isString() && !part.text().isEmpty() && part.part() <= part.parts(), "invalid");
+        require(part.parts() <= MAX_PARTS, "invalid");
+        var source = held(binding, locked -> {
+            locked.active();
+            var review = locked.review();
+            return new Pinned(review.getId(), locked.access(), Objects.requireNonNull(review.getRuntimePin()));
+        });
+        evidence.keepDetail(source.access(), source.review(), binding.run(), source.pin(), part);
+        return object().put("id", part.id()).put("digest", part.digest());
+    }
+
+    private static String hash(JsonNode body, String name) {
+        var value = text(body, name);
+        require(value.matches("[0-9a-f]{64}"), "invalid");
+        return value;
+    }
+
+    /** A trial reads only the step that its request names, with the current access of the person who asked for it. */
+    private JsonNode original(RuntimeBinding binding, JsonNode body) {
+        fields(body, "owner op id cursor");
+        String id = hash(body, "id");
+        int from = 0;
+        if (body.has("cursor")) {
+            var cursor = text(body, "cursor");
+            require(cursor.matches("[1-9][0-9]{0,8}"), "invalid");
+            from = Integer.parseInt(cursor);
+        }
+        var source = source(binding, id);
+        var step = history.step(
+                new RunHistory.Reader(binding.workspace(), source.account(), null, () -> true), source.run(), id);
+        var text = step.value();
+        if (text == null) return object().put("state", step.state());
+        require(CanonicalDigest.sha256Hex(text).equals(source.digest()) && from < text.length(), "invalid");
+        require(source.equals(source(binding, id)), "denied");
+        int to = Math.min(from + PART, text.length());
+        if (to < text.length() && Character.isHighSurrogate(text.charAt(to - 1))) to--;
+        var value = object().put("text", text.substring(from, to));
+        if (to < text.length()) value.put("cursor", Integer.toString(to));
+        return object().put("state", "available").set("value", value);
+    }
+
+    private Source source(RuntimeBinding binding, String id) {
+        return held(binding, locked -> {
+            locked.active();
+            var review = locked.review();
+            var trial = review.getChecks().path("experiment");
+            var account = review.getRequestedById();
+            require(
+                    review.getKind() == ReviewKind.TRIAL
+                            && account != null
+                            && trial.hasNonNull("sourceRun")
+                            && id.equals(trial.at("/originalOutput/id").asString("")),
+                    "denied");
+            return new Source(
+                    Objects.requireNonNull(account),
+                    UUID.fromString(text(trial, "sourceRun")),
+                    text(trial.path("originalOutput"), "digest"));
+        });
+    }
+
     private JsonNode context(RunAuthority.Locked locked, JsonNode body) {
         fields(body, "owner op id");
-        if (text(body, "op").equals("step")) {
-            var step = runs.step(locked.review().getWorkspaceId(), locked.run().getRunId(), text(body, "id"));
-            if (step.isEmpty()) return object().put("state", "unavailable");
-            return object().put("state", "available")
-                    .set("value", step.orElseThrow().getEvent().at("/progress/detail"));
-        }
         require(text(body, "op").equals("workflow"), "unsupported");
         locked.active();
         var version = packages.published(locked.review().getWorkspaceId(), Long.parseLong(text(body, "id")))

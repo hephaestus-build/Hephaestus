@@ -2,7 +2,7 @@ import { z } from "zod";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
 import { equal, query, type Start } from "#src/schema.ts";
-import { ownerKey, policy, sha, type Host } from "#src/transport.ts";
+import { sha, type Host } from "#src/transport.ts";
 
 const packet = z.strictObject({
 	kind: z.literal("agent"),
@@ -23,6 +23,11 @@ const packet = z.strictObject({
 			}),
 		)
 		.optional(),
+	turns: z.array(z.unknown()),
+});
+const original = z.strictObject({
+	state: z.literal("available"),
+	value: z.strictObject({ text: z.string().min(1), cursor: z.string().optional() }),
 });
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {
 	return {
@@ -47,7 +52,7 @@ export function inputOf(target: Target | undefined, reads: Read[], focus: unknow
 }
 
 export function samePath(path: string[], saved: z.infer<typeof packet>, target?: Target) {
-	const original = saved.path;
+	const expected = saved.path;
 	if (
 		saved.target !== undefined &&
 		(!target ||
@@ -63,9 +68,9 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 		return false;
 	}
 	return (
-		path.length === original.length &&
+		path.length === expected.length &&
 		path.every(
-			(part, i) => part === original[i] || (part === target?.id && original[i] === saved.target),
+			(part, i) => part === expected[i] || (part === target?.id && expected[i] === saved.target),
 		)
 	);
 }
@@ -75,14 +80,18 @@ export async function replay(host: Host, a: Start) {
 		return;
 	}
 	const { sourceRun, originalOutput: ref, path } = a.trial;
-	const binding = { ...host.binding, run: sourceRun };
-	const source = host.env.RUN.getByName(await ownerKey(binding));
-	const raw = await host.step.do("trial-input", policy, async () => {
-		const result = z
-			.strictObject({ ok: z.literal(true), value: z.string() })
-			.parse(await source.inspect(binding, ref.id, ref.digest));
-		return result.value;
-	});
+	let raw = "";
+	let cursor: string | undefined;
+	do {
+		const page = await host.java(
+			"context",
+			`${ref.id}/${cursor ?? ""}`,
+			{ owner: host.owner, op: "step", id: ref.id, cursor },
+			original,
+		);
+		raw += page.value.text;
+		({ cursor } = page.value);
+	} while (cursor !== undefined);
 	if ((await sha(raw)) !== ref.digest) {
 		throw new WorkflowError("UNAVAILABLE");
 	}

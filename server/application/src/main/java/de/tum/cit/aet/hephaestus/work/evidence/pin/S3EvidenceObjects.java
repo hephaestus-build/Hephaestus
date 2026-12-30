@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
@@ -114,7 +115,7 @@ final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
                 throw new IllegalStateException("Evidence version mismatch");
             }
             return stream.readNBytes(bytes + 1);
-        } catch (IOException failure) {
+        } catch (IOException | SdkException failure) {
             throw new IllegalStateException("Evidence object unavailable", failure);
         }
     }

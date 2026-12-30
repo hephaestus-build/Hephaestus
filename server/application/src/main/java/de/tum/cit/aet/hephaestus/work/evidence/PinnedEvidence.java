@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** Operations that may read object storage. The caller checks assignment ownership before calling them. */
@@ -34,6 +35,21 @@ public interface PinnedEvidence {
 
     /** Check the original capture and the current reader against every dependency before disclosing a trace. */
     String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader);
+
+    /** One piece of the text that a step recorded. The pieces of a step share its id and the digest of the whole text. */
+    record DetailPart(String id, String digest, int part, int parts, String text) {}
+
+    /** The text, or the reason that nobody can open it. */
+    record Detail(String state, @Nullable String text) {}
+
+    /** Keep the piece beside the pin, with the same people, sources and expiry. A repeated call stores nothing new. */
+    void keepDetail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, DetailPart part);
+
+    /** The caller has checked the reader. */
+    Detail detail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String id, String digest);
+
+    /** The reviews are about to be deleted. The caller holds the transaction of the workspace. */
+    void retireDetails(long workspaceId, List<UUID> reviewIds);
 
     default boolean verify(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
         return verified(access, reviewId, runId, closure).isPresent();

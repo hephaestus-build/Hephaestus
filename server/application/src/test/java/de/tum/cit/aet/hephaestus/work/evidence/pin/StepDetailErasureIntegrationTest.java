@@ -1,0 +1,194 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String KEY = "step";
+
+    @Autowired
+    private ArtifactRecords records;
+
+    @Autowired
+    private ArtifactErasure erasure;
+
+    @Autowired
+    private PersonDataCopyFence fence;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private final long workspace = positiveId();
+    private final long other = positiveId();
+    private final long person = positiveId();
+    private final UUID review = UUID.randomUUID();
+    private final UUID detail = UUID.randomUUID();
+    private final InMemoryEvidenceObjects objects = new InMemoryEvidenceObjects();
+
+    /** The bucket has the object, but the run died before it could publish it. */
+    @BeforeEach
+    void keepAnUnpublishedDetailInTwoWorkspaces() {
+        for (long id : List.of(workspace, other)) {
+            String slug = "proof-" + id;
+            jdbc.update("""
+                    INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
+                    VALUES (?,?,'ORG',?,?,'ACTIVE')
+                    """, id, slug, slug, slug);
+            var metadata = new ArtifactIndex.Metadata(
+                    "input",
+                    ArtifactIndex.DETAIL,
+                    JsonNodeFactory.instance.objectNode().put("digest", "private"),
+                    1,
+                    List.of(person),
+                    List.of("origin/item"),
+                    review);
+            assertThat(records.begin(id, KEY, detail, Instant.now().plusSeconds(86_400), metadata))
+                    .isTrue();
+            objects.put(id, detail, new byte[1]);
+            // Another unpublished copy goes after five minutes.
+            age(id, "created_at=now()-interval '1 hour'");
+        }
+    }
+
+    @AfterEach
+    void removeTheWorkspaces() {
+        for (long id : List.of(workspace, other)) {
+            transactions.executeWithoutResult(_ -> {
+                owners.ofWorkspaceJob(id);
+                jdbc.update("DELETE FROM artifact WHERE workspace_id=? AND id=?", id, detail);
+            });
+            jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", id, "proof-" + id);
+        }
+    }
+
+    @Test
+    void shouldFinishADeletionThatStoppedBeforeTheSweep() {
+        records.retireDetails(workspace, List.of(review));
+        assertRetired(workspace);
+        assertThat(objects.recover(workspace, detail)).isPresent();
+        var failing = new InMemoryEvidenceObjects() {
+            @Override
+            public void erase(long workspaceId, UUID id) {
+                throw new IllegalStateException("Bucket unavailable");
+            }
+        };
+        assertThatThrownBy(() -> sweep(failing)).isInstanceOf(IllegalStateException.class);
+        assertThat(objects.recover(workspace, detail)).isPresent();
+
+        sweep(objects);
+
+        assertThat(objects.recover(workspace, detail)).isEmpty();
+        assertThat(records.due(workspace, 20)).isEmpty();
+        assertUntouched(other);
+    }
+
+    @Test
+    void shouldRemoveAnUnpublishedDetailAtItsExpiryAndNotBefore() {
+        sweep(objects);
+        assertUntouched(workspace);
+
+        age(workspace, "created_at=now()-interval '2 days',expires_at=now()-interval '1 second'");
+        sweep(objects);
+
+        assertThat(records.find(workspace, KEY).orElseThrow().state()).isEqualTo("expired");
+        assertThat(records.find(workspace, KEY).orElseThrow().metadata()).isNull();
+        assertThat(objects.recover(workspace, detail)).isEmpty();
+        assertThat(records.due(workspace, 20)).isEmpty();
+        assertUntouched(other);
+    }
+
+    @Test
+    void shouldRemoveAnUnpublishedDetailAtOnceWhenThePersonIsErased() {
+        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        var scope = new PersonScope(person, List.of(), List.of());
+        transactions.executeWithoutResult(_ -> {
+            owners.ofJob(person);
+            assertThat(store.erase(store.select(scope), scope)).isEqualTo(2);
+        });
+        for (long id : List.of(workspace, other)) assertRetired(id);
+
+        sweep(objects);
+
+        for (long id : List.of(workspace, other))
+            assertThat(objects.recover(id, detail)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAnUnpublishedDetailAtOnceWhenTheWorkspaceIsErased() {
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(workspace);
+            erasure.deleteBoundRows(workspace);
+        });
+        assertRetired(workspace);
+
+        sweep(objects);
+
+        assertThat(objects.recover(workspace, detail)).isEmpty();
+        assertUntouched(other);
+    }
+
+    private void sweep(InMemoryEvidenceObjects bucket) {
+        var spaces = mock(Workspaces.class);
+        when(spaces.allIds()).thenReturn(List.of(workspace, other));
+        new ArtifactExpiry(records, bucket, _ -> mock(CleanupRuns.Cleanup.class), fence, spaces).sweep();
+    }
+
+    /** Nobody can open or publish it, and it names nobody, before the sweep reaches the bucket. */
+    private void assertRetired(long id) {
+        assertThat(records.find(id, KEY).orElseThrow().state()).isEqualTo("deleted");
+        assertThat(records.find(id, KEY).orElseThrow().metadata()).isNull();
+        assertThat(records.publish(id, detail, "late")).isFalse();
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(id);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM artifact_dependency WHERE workspace_id=? AND artifact_id=?",
+                            Long.class,
+                            id,
+                            detail))
+                    .isZero();
+        });
+    }
+
+    private void assertUntouched(long id) {
+        assertThat(records.find(id, KEY).orElseThrow().state()).isEqualTo("pending");
+        assertThat(records.find(id, KEY).orElseThrow().metadata()).isNotNull();
+        assertThat(objects.recover(id, detail)).isPresent();
+    }
+
+    private void age(long id, String change) {
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(id);
+            jdbc.update("UPDATE artifact SET " + change + " WHERE workspace_id=? AND id=?", id, detail);
+        });
+    }
+
+    private static long positiveId() {
+        return UUID.randomUUID().getLeastSignificantBits() & Long.MAX_VALUE;
+    }
+}

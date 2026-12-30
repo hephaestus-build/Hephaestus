@@ -9,7 +9,6 @@ import { event as runEvent } from "./signals.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
 const runOwner = z.strictObject({ kind: z.literal("run"), id });
-const inspect = z.strictObject({ owner: runOwner, op: z.literal("detail"), id, digest: id });
 const draft = z.strictObject({ workflow: id, source: z.string().min(1).max(262_144) });
 const control = z.strictObject({
 	owner: runOwner,
@@ -30,9 +29,6 @@ const identity = z.strictObject({
 	audience: z.enum(["PERSONAL", "BOARD", "OPERATIONAL"]),
 });
 function parse(op: string, body: unknown) {
-	if (op === "inspect") {
-		return inspect.safeParse(body);
-	}
 	if (op === "event") {
 		return runEvent.safeParse(body);
 	}
@@ -40,7 +36,7 @@ function parse(op: string, body: unknown) {
 }
 function authenticate(
 	headers: Headers,
-	data: z.infer<typeof runEvent | typeof control | typeof start | typeof inspect>,
+	data: z.infer<typeof runEvent | typeof control | typeof start>,
 	workspace: string,
 ) {
 	let run: string;
@@ -121,7 +117,7 @@ const api = {
 		if (op !== "start" && headers.get("x-runtime-owner")?.startsWith("calibration:") === true) {
 			return receiveCalibration(env, headers, workspace, key, body, op);
 		}
-		if (op === "stream") {
+		if (op === "stream" || op === "inspect") {
 			return Response.json(refused("invalid"));
 		}
 		return operate(env, headers, m.data);
@@ -147,9 +143,6 @@ async function operate(
 	}
 	const instance = await ownerKey(auth);
 	try {
-		if ("op" in data && data.op === "detail") {
-			return Response.json(await env.RUN.getByName(instance).inspect(auth, data.id, data.digest));
-		}
 		if ("to" in data) {
 			if (data.cause.id !== key) {
 				return Response.json(refused("invalid"));

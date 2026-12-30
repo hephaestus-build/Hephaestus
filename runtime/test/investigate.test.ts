@@ -441,6 +441,21 @@ void test("a malformed judgment gets a field-specific correction without copying
 		{ attempt: 1, reason: "INVALID_ANSWER", field: "judgment.summary" },
 		{ attempt: 1, reason: "INVALID_ANSWER", field: "judgment.evidence" },
 	]);
+	assert.deepEqual(
+		session.turns.map((t) => t.instructions),
+		requests,
+	);
+	assert.match(session.turns[0]?.answer ?? "", /untrusted draft/u);
+	assert.deepEqual(
+		session.turns.map((t) => t.rejected),
+		[
+			[
+				{ reason: "INVALID_ANSWER", field: "judgment.summary" },
+				{ reason: "INVALID_ANSWER", field: "judgment.evidence" },
+			],
+			undefined,
+		],
+	);
 	assert.match(requests[1] ?? "", /judgment\.summary/u);
 	assert.doesNotMatch(requests[1] ?? "", /untrusted draft/u);
 });

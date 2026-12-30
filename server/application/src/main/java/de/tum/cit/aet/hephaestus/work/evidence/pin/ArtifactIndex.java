@@ -8,6 +8,9 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 interface ArtifactIndex {
+    /** The authority of a step's text. Its readers are those of the pin. */
+    String DETAIL = "run-detail";
+
     record Metadata(
             String requestDigest,
             String authority,
@@ -33,4 +36,6 @@ interface ArtifactIndex {
     boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata);
 
     boolean publish(long workspaceId, UUID id, String version);
+
+    void retireDetails(long workspaceId, List<UUID> reviews);
 }

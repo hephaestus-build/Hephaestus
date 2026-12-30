@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -37,10 +38,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 @Tag("unit")
 class RunHistoryTest {
@@ -52,9 +53,7 @@ class RunHistoryTest {
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final McpWorkspaceDirectory access = mock(McpWorkspaceDirectory.class);
-    private final RuntimeClient client = mock(RuntimeClient.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
-    private final DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
@@ -75,8 +74,7 @@ class RunHistoryTest {
             mock(WorkReadAccess.class),
             evidence,
             results,
-            authorization,
-            factory.getBeanProvider(RuntimeClient.class));
+            authorization);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
         var row = Review.builder()
@@ -93,7 +91,6 @@ class RunHistoryTest {
 
     @BeforeEach
     void prepare() {
-        factory.registerSingleton("client", client);
         when(transactions.writeOfWorkspace(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(runs.review(9, run)).thenReturn(Optional.of(review));
@@ -109,23 +106,28 @@ class RunHistoryTest {
     }
 
     private void respond(String text) {
-        when(client.post(
-                        eq("inspect"),
-                        eq(9L),
-                        eq("run:" + run),
-                        eq("account:8"),
-                        eq(1L),
-                        eq("OPERATIONAL"),
-                        any(),
-                        any()))
-                .thenReturn(RuntimeProtocol.object().put("ok", true).put("value", text));
+        respond("available", text);
+    }
+
+    private void respond(String state, @Nullable String text) {
+        when(evidence.detail(any(), eq(review), eq(run), any(), eq(STEP), anyString()))
+                .thenReturn(new PinnedEvidence.Detail(state, text));
+    }
+
+    private void verifyNothingRead() {
+        verify(evidence, never()).detail(any(), any(), any(), any(), anyString(), anyString());
     }
 
     @Test
     void shouldReturnOnlyTheOriginalBytesWhenTheReferenceIsCurrent() {
         respond("original");
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
-        respond("different");
+        for (var state : List.of("expired", "deleted", "unavailable")) {
+            respond(state, null);
+            assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO(state, null));
+        }
+        when(evidence.detail(any(), any(), any(), any(), anyString(), anyString()))
+                .thenThrow(new IllegalStateException("bucket"));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
     }
 
@@ -170,7 +172,7 @@ class RunHistoryTest {
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
         assertThatThrownBy(() -> history.step(new RunHistory.Reader(9, 8, null, () -> false), run, STEP))
                 .isInstanceOf(EntityNotFoundException.class);
-        verifyNoInteractions(client);
+        verifyNothingRead();
     }
 
     @Test
@@ -192,11 +194,9 @@ class RunHistoryTest {
         when(sibling.getPerson()).thenReturn(8L);
         when(sibling.getPracticeId()).thenReturn(11L);
         assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
-        verifyNoInteractions(client);
+        verifyNothingRead();
         when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target));
-        when(client.post(
-                        eq("inspect"), eq(9L), eq("run:" + run), eq("account:8"), eq(1L), eq("PERSONAL"), any(), any()))
-                .thenReturn(RuntimeProtocol.object().put("ok", true).put("value", "original"));
+        respond("original");
         assertThat(history.step(personal, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
         when(workspace.isMember(9, 8)).thenReturn(false);
         assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
@@ -221,7 +221,29 @@ class RunHistoryTest {
         when(evidence.availability(any(), eq(review), eq(run), any(), eq(8L))).thenReturn("expired", "deleted");
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("expired", null));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
-        verifyNoInteractions(client);
+        verifyNothingRead();
+    }
+
+    @Test
+    void shouldNameExpiryAndErasureAfterTheEventsOfTheRunAreGone() {
+        var row = Review.builder()
+                .workspaceId(9)
+                .id(review)
+                .requestedById(8L)
+                .audience(ReviewAudience.OPERATIONAL)
+                .kind(ReviewKind.ITEM)
+                .itemId(100L)
+                .build();
+        when(reviews.findByIdAndWorkspaceId(review, 9)).thenReturn(Optional.of(row));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.empty());
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
+        var recorded = new ReviewRun(9, review, RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
+        recorded.record(1, true, Instant.EPOCH);
+        when(runs.findByWorkspaceIdAndRunId(9, run)).thenReturn(Optional.of(recorded));
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
+        row.setRuntimeManifestId(UUID.randomUUID());
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("expired", null));
+        assertThat(history.evidence(reader, run, UUID.randomUUID())).isEqualTo(new RunDetailDTO("expired", null));
     }
 
     @Test
@@ -266,7 +288,7 @@ class RunHistoryTest {
         var hidden = history.call(reader, review, id).orElseThrow();
         assertThat(hidden.call().contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN);
         assertThat(hidden.answer()).isNull();
-        verifyNoInteractions(client);
+        verifyNothingRead();
     }
 
     @Test

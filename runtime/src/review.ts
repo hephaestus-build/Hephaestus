@@ -5,6 +5,7 @@ import { inputOf, replay, requireInput, samePath } from "./calibration/replay.ts
 import { execute, WorkflowError, code } from "./channel.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { model } from "./models.ts";
+import { partsOf } from "./parts.ts";
 import {
 	admission,
 	answers,
@@ -221,24 +222,38 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
+	// Java keeps the text beside the pinned evidence, with the same readers, expiry and erasure.
+	async function keep(where: string[], text: string) {
+		const detail = { id: await sha(JSON.stringify(where)), digest: await sha(text) };
+		const parts = partsOf(text);
+		for (const [index, part] of parts.entries()) {
+			await host.java(
+				"detail",
+				`${detail.id}/${index + 1}`,
+				{ owner: host.owner, ...detail, part: index + 1, parts: parts.length, text: part },
+				z.strictObject({ id: z.literal(detail.id), digest: z.literal(detail.digest) }),
+			);
+		}
+		return detail;
+	}
 	async function detailOf(
 		where: string[],
 		packet: object,
 		session?: ReturnType<typeof conversation>,
-		small?: object,
 	) {
 		const rejections = session && session.rejections.length > 0 ? session.rejections : undefined;
-		let raw = JSON.stringify({ ...packet, rejections });
-		if (new TextEncoder().encode(raw).length > 120_000) {
-			if (!rejections && !small) {
+		return keep(where, JSON.stringify({ ...packet, rejections, turns: session?.turns }));
+	}
+	// A refused detail must not replace the reason that ended the step.
+	async function detailOfFailure(...args: Parameters<typeof detailOf>) {
+		try {
+			return await detailOf(...args);
+		} catch (error) {
+			if (error instanceof WorkflowError) {
 				return;
 			}
-			raw = JSON.stringify(small ?? { kind: "agent", rejections });
+			throw error;
 		}
-		const key = await sha(JSON.stringify(where));
-		return host.step.do(`detail-${key}`, policy, async () =>
-			z.strictObject({ id, digest: id }).parse(await host.registry.detail(key, raw)),
-		);
 	}
 	const sessions = new Map<string, ReturnType<typeof conversation>>();
 	type Agent = Extract<z.infer<typeof command>, { op: "agent" }>;
@@ -301,6 +316,7 @@ export async function runReview(host: Host, a: Start) {
 			throw new WorkflowError("WORKFLOW_FAILED");
 		}
 		sessions.delete(key);
+		session.turns = [];
 		const collected: Read[] = [];
 		try {
 			const decision = await investigate(
@@ -342,10 +358,10 @@ export async function runReview(host: Host, a: Start) {
 			return { value: decision.value, detail };
 		} catch (error) {
 			const { failure } = session;
-			if (session.rejections.length === 0) {
+			if (session.turns.length === 0) {
 				throw error;
 			}
-			const detail = await detailOf(
+			const detail = await detailOfFailure(
 				["agent", ...group],
 				{
 					kind: "agent",
@@ -479,10 +495,7 @@ export async function runReview(host: Host, a: Start) {
 				try {
 					let value: unknown;
 					if (c.op === "log") {
-						const key = await sha(JSON.stringify(where));
-						detail = await host.step.do(`log-${key}`, policy, async () =>
-							z.object({ id, digest: id }).parse(await host.registry.detail(key, c.text)),
-						);
+						detail = await keep(where, c.text);
 					}
 					if (c.op === "wait") {
 						value = await wait(host, where, c.event, async (until) =>
@@ -493,12 +506,11 @@ export async function runReview(host: Host, a: Start) {
 					if (c.op === "read") {
 						const result = await collect(where, c.query, scope);
 						value = result;
-						detail = await detailOf(
-							["read", ...where],
-							{ kind: "read", input: c.query, output: result },
-							undefined,
-							{ kind: "read", input: c.query, output: { receipt: result.receipt } },
-						);
+						detail = await detailOf(["read", ...where], {
+							kind: "read",
+							input: c.query,
+							output: result,
+						});
 					}
 					if (c.op === "agent") {
 						const response = await agent(c, where, calls, scope, child);

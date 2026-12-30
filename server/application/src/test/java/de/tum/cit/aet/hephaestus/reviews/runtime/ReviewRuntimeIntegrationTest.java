@@ -376,9 +376,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             assertThat(details.detailForRequester(workspace, review, author).outcomes())
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
-            assertThatThrownBy(() -> history.step(reader, run, step)).isInstanceOf(EntityNotFoundException.class);
+            assertThat(history.step(reader, run, step)).isEqualTo(new RunDetailDTO("deleted", null));
             assertThatThrownBy(() -> resultDetails.get(workspace, result)).isInstanceOf(EntityNotFoundException.class);
-            assertThatThrownBy(() -> history.evidence(reader, run, target)).isInstanceOf(EntityNotFoundException.class);
+            assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("deleted", null));
         } else {
             var detail = details.detailForRequester(workspace, review, author);
             assertThat(detail.outcomes()).isEmpty();

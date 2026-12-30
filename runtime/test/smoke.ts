@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempDisposableSync, writeFileSync, readFileSync, unlinkSync } from "node:fs";
+import {
+	mkdtempDisposableSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { platform, argv } from "node:process";
+import { platform, argv, env } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { Workers } from "./workers.ts";
@@ -180,6 +188,9 @@ const calls: string[] = [];
 const records: string[] = [];
 const reservations = new Set<string>();
 const queries: unknown[] = [];
+const kept = new Map<string, string[]>();
+// Larger than the old limit of a stored detail, and than one part.
+const long = "One long line. ".repeat(50_000);
 
 function packageFor(body: object) {
 	assert.ok("id" in body);
@@ -266,6 +277,54 @@ async function completion(raw: string, res: ServerResponse) {
 		}),
 	);
 }
+/** A paid call that arrives again carries the same request. */
+function repeated(receipt: string, raw: string, reserved?: object) {
+	const prior = writes.get(receipt);
+	if (prior === undefined) {
+		writes.set(receipt, raw);
+	} else if (wide && reserved) {
+		assert.deepEqual(reserved, parseRequest(prior).body);
+	} else {
+		assert.equal(raw, prior);
+	}
+}
+function page(query: unknown) {
+	const text = JSON.stringify(query).includes('"cursor"') ? long : "One.";
+	return {
+		receipt: {
+			id: "receipt",
+			pin,
+			query,
+			scope: "record",
+			status: "complete",
+			omitted: [],
+			matches: 0,
+			total: 0,
+			scanned: 0,
+		},
+		pages: [
+			{
+				id: "p",
+				path: "page",
+				source: "s",
+				revision: "r",
+				receipt: "receipt",
+				from: 1,
+				to: 1,
+				text,
+				plain: text,
+			},
+		],
+	};
+}
+function keep(body: object) {
+	assert.ok("id" in body && "digest" in body && "part" in body && "text" in body);
+	assert.ok(typeof body.part === "number" && typeof body.text === "string");
+	const pieces = kept.get(String(body.digest)) ?? [];
+	pieces[body.part - 1] = body.text;
+	kept.set(String(body.digest), pieces);
+	return { id: body.id, digest: body.digest };
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -294,13 +353,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		if (await interrupt(`before-${op}`)) {
 			return;
 		}
-		if (prior === undefined) {
-			writes.set(receipt, raw);
-		} else if (wide && op === "reserve") {
-			assert.deepEqual(body, parseRequest(prior).body);
-		} else {
-			assert.equal(raw, prior);
-		}
+		repeated(receipt, raw, op === "reserve" ? body : undefined);
 	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
@@ -310,32 +363,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		case "read": {
 			assert.ok("query" in body);
 			queries.push(body.query);
-			return ok({
-				receipt: {
-					id: "receipt",
-					pin,
-					query: body.query,
-					scope: "record",
-					status: "complete",
-					omitted: [],
-					matches: 0,
-					total: 0,
-					scanned: 0,
-				},
-				pages: [
-					{
-						id: "p",
-						path: "page",
-						source: "s",
-						revision: "r",
-						receipt: "receipt",
-						from: 1,
-						to: 1,
-						text: "One.",
-						plain: "One.",
-					},
-				],
-			});
+			return ok(page(body.query));
+		}
+		case "detail": {
+			return ok(keep(body));
 		}
 		case "record": {
 			assert.ok("position" in body && "kind" in body && typeof body.kind === "string");
@@ -503,8 +534,30 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 		res.destroy();
 	}
 }
-using disk = mkdtempDisposableSync(path.join(tmpdir(), "review-state-"));
+using disks = mkdtempDisposableSync(path.join(tmpdir(), "review-state-"));
 await using workers = new Workers();
+// With a bucket, each engine starts on an empty disk: only the bucket can carry a run past a crash.
+const bucket = env.WORKERD_CLUSTER_BUCKET;
+const cluster: NodeJS.ProcessEnv =
+	bucket === undefined
+		? {}
+		: {
+				WORKERD_CLUSTER_BUCKET: `${bucket}/${run}`,
+				WORKERD_CLUSTER_KEY: randomBytes(32).toString("hex"),
+				AWS_ENDPOINT_URL_S3: env.AWS_ENDPOINT_URL_S3,
+				AWS_REGION: env.AWS_REGION,
+				AWS_ACCESS_KEY_ID: env.AWS_ACCESS_KEY_ID,
+				AWS_SECRET_ACCESS_KEY: env.AWS_SECRET_ACCESS_KEY,
+			};
+function disk() {
+	if (bucket === undefined) {
+		return disks.path;
+	}
+	for (const old of readdirSync(disks.path)) {
+		rmSync(path.join(disks.path, old), { recursive: true });
+	}
+	return mkdtempSync(path.join(disks.path, "engine-"));
+}
 const config = `smoke-${run}`;
 writeFileSync(
 	`dist/${config}.capnp`,
@@ -524,9 +577,11 @@ const engine = async () =>
 		[
 			`--external-addr=java=127.0.0.1:${callback}`,
 			`--external-addr=executor=127.0.0.1:${executor.port}`,
-			`--directory-path=do-storage=${disk.path}`,
+			`--directory-path=do-storage=${disk()}`,
+			...(bucket === undefined ? [] : ["--cluster-addr=127.0.0.1:0"]),
 		],
 		{
+			...cluster,
 			HEPHAESTUS_RUNTIME_TOKEN: token,
 			MODEL_BINDINGS: JSON.stringify({
 				"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
@@ -676,35 +731,19 @@ async function wake() {
 	assert.ok(!received.includes("end"));
 	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
 }
-async function inspectDetail() {
-	const entry = records.find((r) => r.includes(digest("sample detail")));
-	assert.ok(entry !== undefined);
-	const { body: event } = parseRequest(entry);
-	assert.ok("progress" in event && event.progress !== null && typeof event.progress === "object");
-	const body = event.progress;
-	assert.ok(
-		"detail" in body &&
-			body.detail !== null &&
-			typeof body.detail === "object" &&
-			"id" in body.detail,
-	);
-	const { id } = body.detail;
-	async function inspect(hash: string, generation = "1") {
-		const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/inspect`, {
-			method: "POST",
-			headers: { ...headers, "x-runtime-generation": generation },
-			body: JSON.stringify({
-				op: "inspect",
-				workspace: "17",
-				key: id,
-				body: { owner: { kind: "run", id: run }, op: "detail", id, digest: hash },
-			}),
-		});
-		return response.json();
+function inspectDetails() {
+	for (const [hash, pieces] of kept) {
+		assert.equal(digest(pieces.join("")), hash);
+		assert.ok(records.some((r) => r.includes(hash)));
 	}
-	assert.deepEqual(await inspect(digest("sample detail")), { ok: true, value: "sample detail" });
-	assert.deepEqual(await inspect(digest("wrong")), { ok: false, reason: "gone" });
-	assert.deepEqual(await inspect(digest("sample detail"), "2"), { ok: false, reason: "denied" });
+	const details = [...kept.values()].map((pieces) => pieces.join(""));
+	if (fault === "timeout") {
+		assert.deepEqual(details, ["sample detail"]);
+		return;
+	}
+	assert.ok(details.some((text) => text.startsWith('{"kind":"read"') && text.includes(long)));
+	const turns = details.find((text) => text.startsWith('{"kind":"agent"'));
+	assert.match(turns ?? "", /"turns":\[\{"instructions":".*Check\..*","answer":"/u);
 }
 async function compileDraft() {
 	const owner = "workflow:check";
@@ -767,7 +806,7 @@ async function exercise() {
 		await notify();
 	}
 	if (fault === "timeout") {
-		await inspectDetail();
+		inspectDetails();
 		await erasure();
 	}
 	if (fault === "child") {
@@ -858,6 +897,7 @@ function assertModelCalls() {
 		);
 	}
 	if (fault === undefined) {
+		inspectDetails();
 		for (const operation of ["read", "agent"]) {
 			const entry = records.find(
 				(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
