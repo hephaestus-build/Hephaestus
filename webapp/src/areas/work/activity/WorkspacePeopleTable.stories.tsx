@@ -24,7 +24,7 @@ import { GitHubComment } from "@/integrations/github/components/Comment";
 import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
 import { placeName, refKey, refText } from "@/integrations/items/ladder";
 import type { WherePlace } from "@/integrations/places/Where";
-import { adapters } from "@/integrations/registry";
+import { adapters, useArtwork } from "@/integrations/registry";
 import { dayAfterInstant } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -44,6 +44,9 @@ import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { worldPeople } from "@/stories/work-people";
+import { selectItem } from "@/stories/world/world-api";
+import { buildWorld, type World } from "@/stories/world/world-model";
 import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
@@ -861,7 +864,40 @@ function sampleItem(
 		},
 	};
 }
-function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
+function WorldItemPanel({ world, reference }: { world: World; reference: VisibleReference }) {
+	const artwork = useArtwork(reference.origin.provider);
+	const { detail } = selectItem(world, reference.id);
+	if (!detail) {
+		return null;
+	}
+	const native = artwork?.workDetail?.(detail, 3);
+	return (
+		<WorkItemDetails
+			frame="panel"
+			state={{
+				status: "ready",
+				...native,
+				reference,
+				asOf: detail.asOf,
+				discussion: detail.discussion,
+				links: [],
+				history:
+					detail.history.length > 0 ? (
+						<WorkHistory
+							provider={reference.origin.provider}
+							events={detail.history}
+							omitted={detail.omitted}
+							discussions={native?.discussions}
+						/>
+					) : undefined,
+			}}
+		/>
+	);
+}
+function WorkspaceExample({
+	world,
+	...args
+}: ComponentProps<typeof WorkspacePeopleTable> & { world?: World }) {
 	const [where, setWhere] = useState(args.where.value);
 	const [period, setPeriod] = useState(args.data.period);
 	const places = samplePlaces(args.data.tools);
@@ -911,26 +947,33 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 		<Stateful initial={args.view ?? "people"}>
 			{(view, setView) => (
 				<>
-					<WorkspacePeopleTable
-						{...args}
-
-						data={{
-							...result,
-							since: recent.length === 0 ? undefined : since,
-							latest: recent.length === 0 ? result.latest : recent,
-						}}
-						where={{
-							places,
-							value: where,
-							onChange: (key) => {
-								setWhere(key);
-								args.where.onChange(key);
-							},
-						}}
-						view={view}
-						onViewChange={setView}
-						onPeriodChange={setPeriod}
-					/>
+					{world ? (
+						<WorkspacePeopleList
+							{...workspaceLinks}
+							selectedKey={stack.find((entry) => entry.kind === "person")?.id}
+							state={{ status: "ready", ...result }}
+						/>
+					) : (
+						<WorkspacePeopleTable
+							{...args}
+							data={{
+								...result,
+								since: recent.length === 0 ? undefined : since,
+								latest: recent.length === 0 ? result.latest : recent,
+							}}
+							where={{
+								places,
+								value: where,
+								onChange: (key) => {
+									setWhere(key);
+									args.where.onChange(key);
+								},
+							}}
+							view={view}
+							onViewChange={setView}
+							onPeriodChange={setPeriod}
+						/>
+					)}
 					<DetailDrawerStack stack={stack} onClose={close}>
 						{(entry, drawer) => {
 							const at = { nested: drawer.nested, path: pathAt(drawer) };
@@ -947,7 +990,6 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 							}
 							const reference = byId.get(entry.id);
 							if (entry.kind === "item" && reference) {
-								const item = sampleItem(reference, result);
 								const group = result.connected.find((set) =>
 									set.some((other) => refKey(reference) === refKey(other)),
 								);
@@ -972,7 +1014,14 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 											</DrawerTitle>
 										</DetailDrawerHeader>
 										<DrawerBody data-agent-hidden>
-											<WorkItemDetails frame="panel" state={{ ...item, links }} />
+											{world ? (
+												<WorldItemPanel world={world} reference={reference} />
+											) : (
+												<WorkItemDetails
+													frame="panel"
+													state={{ ...sampleItem(reference, result), links }}
+												/>
+											)}
 										</DrawerBody>
 									</>
 								);
@@ -1472,4 +1521,20 @@ export const Retrying = meta.story({
 			}}
 		/>
 	),
+});
+
+function TidewaterList(args: ComponentProps<typeof WorkspacePeopleTable>) {
+	const [world] = useState(() => buildWorld({ size: "normal", now: minutesBefore(0) }));
+	const [rows] = useState(() => worldPeople(world));
+	return <WorkspaceExample {...args} data={rows} world={world} />;
+}
+
+export const Tidewater = meta.story({
+	render: (args) => <TidewaterList {...args} />,
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getAllByRole("row").length).toBeGreaterThan(20);
+		await expect(table.getByText("You")).toBeVisible();
+		await expectNoPageOverflow();
+	},
 });
