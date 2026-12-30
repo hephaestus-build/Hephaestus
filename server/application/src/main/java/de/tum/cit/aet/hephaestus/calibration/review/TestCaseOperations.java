@@ -163,6 +163,10 @@ public class TestCaseOperations {
                 version.practiceId(),
                 about == null ? null : Long.parseLong(about.account()),
                 about == null ? null : about.role());
+        // The report offers only the contributions that a test of the case judged.
+        if (about != null
+                && !history.tested(ws, id, version.practiceId(), Long.parseLong(about.account()), about.role()))
+            throw CalibrationOperations.invalid();
         var written = expectations.write(ws, account, key, versionId, body.expected(), body.why(), body.revision());
         var current = written.current();
         return new CalibrationDTO.ExpectationSavedDTO(

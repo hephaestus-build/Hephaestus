@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TryVersionDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -226,6 +227,22 @@ class TestCaseOperationsTest {
                 .extracting(CalibrationDTO.TestRowDTO::reading)
                 .containsExactly(TestReading.RIGHT, TestReading.WRONG);
         assertThat(report.rows()).allSatisfy(row -> assertThat(row.inUse()).isNull());
+    }
+
+    @Test
+    void shouldRefuseAnExpectedAnswerWhenNoTestOfTheCaseJudgedThatContribution() {
+        var body = new CalibrationDTO.ExpectationRequestDTO(
+                "51", new CalibrationDTO.AboutDTO("99", "AUTHOR"), ResultOutcome.MET, "why", 0);
+        when(expectations.write(anyLong(), anyLong(), any(), anyLong(), any(), any(), anyLong()))
+                .thenReturn(new Expectations.Written(false, null));
+
+        assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, body))
+                .isInstanceOf(InvalidInputException.class);
+        when(history.tested(WS, FIRST, 5, 99, "AUTHOR")).thenReturn(true);
+        operations.setExpectation(WS, ADMIN, FIRST, body);
+
+        verify(expectations, times(1))
+                .write(WS, ADMIN, new Key(FIRST, 5, 99L, "AUTHOR"), 51, ResultOutcome.MET, "why", 0);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.cases;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class Expectations {
     private final CaseExpectationRepository store;
     private final OwnerScope owners;
+    private final PersonDataCopyFence fence;
     private final WorkspaceLocks workspaces;
     private final StandingWorkspaceAccess access;
     private final Clock clock;
@@ -60,11 +63,12 @@ public class Expectations {
 
     /**
      * Writes the expectation if {@code revision} is the stored one. Revision 0 means that the admin saw none. An absent
-     * outcome leaves the expectation open.
+     * outcome leaves the expectation open. An erasure waits for the commit. After an erasure of the case, the write fails.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written write(
             long ws, long account, Key key, long version, @Nullable ResultOutcome expected, String why, long revision) {
+        fence.holdForCapture();
         owners.ofWorkspaceJob(ws);
         if (!workspaces.holdActive(ws) || !access.mayAdminister(ws, account))
             throw new EntityNotFoundException("We could not find this test case.");
