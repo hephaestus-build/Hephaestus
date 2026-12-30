@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -193,6 +194,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultStore store;
+
+    @Autowired
+    ResultAdmission admission;
 
     @Autowired
     SightingRepository sightings;
@@ -857,6 +861,60 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     assertThat(sighting.getStatement()).isNull();
                 });
         assertThat(stateOf(problem)).isEqualTo(state);
+    }
+
+    @Test
+    void shouldLetTheResultsOfTwoWorkflowsHoldForOnePracticeUntilTheSameWorkflowJudgesAgain() {
+        long namingVersion = workflowVersion("naming");
+        var first = admissions.pending(scenario, Instant.now().minusSeconds(120), scenarioAccountId);
+        var naming = admittedBy("naming", namingVersion, first, ResultOutcome.NOT_MET);
+        var tests = admittedBy("tests", workflowVersion("tests"), first, ResultOutcome.MET);
+
+        assertThat(holding()).containsExactlyInAnyOrder(naming, tests);
+        assertThat(notSeenBy(tests))
+                .as("a workflow says nothing about a problem that only another one saw")
+                .isEmpty();
+        assertThat(stateOf(seenBy(naming).getFirst())).isEqualTo(ProblemState.OPEN);
+
+        var next = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        var again = admittedBy("naming", namingVersion, next, ResultOutcome.NOT_MET);
+        assertThat(holding()).containsExactlyInAnyOrder(again, tests);
+        assertThat(seenBy(again)).isEqualTo(seenBy(naming));
+    }
+
+    private long workflowVersion(String key) {
+        return jdbc.sql("""
+                INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+                VALUES (:workspace, :key, 1, :digest, '{"workflow.ts": ""}', now()) RETURNING id
+                """)
+                .param("workspace", scenario.workspace().getId())
+                .param("key", key)
+                .param("digest", CanonicalDigest.sha256Hex(key))
+                .query(Long.class)
+                .single();
+    }
+
+    /** As one of the workflows of the review closes its target. */
+    private UUID admittedBy(String workflow, long version, ReviewAdmissionData.Pending pending, ResultOutcome outcome) {
+        long workspace = scenario.workspace().getId();
+        var closed = new ResultAdmission.Closed(
+                admissions.candidate(pending, outcome), null, null, workflow, version, null, CapturedTextProbe.NONE);
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                        .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
+                .result()
+                .getId();
+    }
+
+    private List<UUID> holding() {
+        return now
+                .holdsNow(
+                        scenario.workspace().getId(),
+                        scenario.item().getId(),
+                        scenario.practice().getId(),
+                        data.about(scenarioAccountId, scenario.practice()))
+                .stream()
+                .map(Result::getId)
+                .toList();
     }
 
     @Test
