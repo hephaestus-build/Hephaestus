@@ -1,6 +1,5 @@
 import { type SubmitEvent, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { isVisibleReference } from "@/lib/item-reference";
 
 import type { MentoringPlan } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -27,11 +26,10 @@ import {
 } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefGroup } from "@/integrations/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 import { nameOrder } from "@/lib/text";
 
-import { memberIdentities, type PlanMember } from "./PlanAudienceDialog";
+import { memberLabel, type PlanMember } from "./PlanAudienceDialog";
 
 export interface PlanContactDialogProps {
 	/** The plan whose contact is being chosen; `null` keeps the dialog closed. */
@@ -88,14 +86,17 @@ function ContactContent({
 		people.unshift({ ...contact, identities: [] });
 	}
 
-	const selected = people.find((person) => person.accountId === chosen);
+	const options = people.map((person) => ({
+		...memberLabel(person),
+		value: person.accountId,
+		name: person.name,
+	}));
+	const selected = options.find((person) => person.value === chosen);
 	const duplicate =
 		selected &&
 		people.some((person) => person.accountId !== chosen && person.name === selected.name);
 	const selection =
-		selected && duplicate === true
-			? `${selected.name} (${memberIdentities(selected) || `Member ${selected.accountId}`})`
-			: (selected?.name ?? "Nobody");
+		selected && duplicate === true ? selected.content : (selected?.name ?? "Nobody");
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -134,14 +135,7 @@ function ContactContent({
 							<FieldLabel htmlFor={id}>Person to ask</FieldLabel>
 							<Select
 								id={id}
-								items={[
-									{ value: NOBODY, label: "Nobody" },
-									...people.map((person) => ({
-										value: person.accountId,
-										label: person.name,
-										keywords: [memberIdentities(person)],
-									})),
-								]}
+								items={[{ value: NOBODY, label: "Nobody" }, ...options]}
 								value={chosen}
 								onValueChange={requireSelection(setChosen)}
 								disabled={pending}
@@ -154,23 +148,13 @@ function ContactContent({
 									<SelectEmpty>No members found.</SelectEmpty>
 									<SelectList aria-label="Members">
 										<SelectItem value={NOBODY}>Nobody</SelectItem>
-										{people.map(({ accountId, name, identities }) => {
-											const visible = identities.filter((ref) => isVisibleReference(ref));
-											return (
-												<SelectItem key={accountId} value={accountId}>
-													<span className="grid min-w-0 gap-0.5 wrap-anywhere whitespace-normal">
-														{name}
-														<span className="text-xs text-muted-foreground">
-															{visible.length > 0 ? (
-																<RefGroup items={visible} level="placed" interactive={false} />
-															) : (
-																`Member ${accountId}`
-															)}
-														</span>
-													</span>
-												</SelectItem>
-											);
-										})}
+										{options.map(({ value, content }) => (
+											<SelectItem key={value} value={value}>
+												<span className="grid min-w-0 gap-0.5 wrap-anywhere whitespace-normal">
+													{content}
+												</span>
+											</SelectItem>
+										))}
 									</SelectList>
 								</SelectContent>
 							</Select>
