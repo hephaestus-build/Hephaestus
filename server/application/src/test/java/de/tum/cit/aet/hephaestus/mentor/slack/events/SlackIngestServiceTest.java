@@ -381,7 +381,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDeletedMessageWhenItsAuthorDeletesAStoredMessage() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "T1", "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.2")).thenReturn(Optional.empty());
 

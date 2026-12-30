@@ -375,7 +375,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
      */
     private void stubAnnouncedChannelForTombstone() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
-        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1"))
+        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
                 .thenReturn(Optional.of(ANNOUNCED_BEFORE));
     }
 
@@ -421,7 +421,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     @Test
     void shouldTombstoneAMessageFromBeforeTheAnnouncement() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
-        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1"))
+        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
                 .thenReturn(Optional.of(Instant.ofEpochSecond(1_000L)));
 
         handle(handler, inboxMessage("""
@@ -435,7 +435,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     @Test
     void messageDeleted_onNeverAnnouncedChannel_tombstonesNothing() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
-        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1")).thenReturn(Optional.empty());
+        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
+                .thenReturn(Optional.empty());
 
         handle(handler, inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{

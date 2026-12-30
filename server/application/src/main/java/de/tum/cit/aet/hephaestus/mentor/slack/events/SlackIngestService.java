@@ -231,15 +231,14 @@ public class SlackIngestService {
         workspaceLocks.holdForErasure(List.of(workspaceId));
         boolean monitored =
                 monitoredChannelRepository.holdForWrite(workspaceId, channelId).isPresent();
-        // After the channel, as in its erasure. A message that is handled now commits before this looks for its row, or
-        // not at all, and one that still waits is never stored.
-        if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (!monitored
                 || monitoredChannelRepository
-                        .findConsentAnnouncedAt(workspaceId, channelId)
+                        .findConsentAnnouncedAt(workspaceId, teamId, channelId)
                         .isEmpty()) {
             return;
         }
+        // Waiting messages share the channel key. Check its owning team before ending any of them.
+        if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
             logChange(workspaceId, teamId, channelId, deletedTs, MessageChange.DELETED);

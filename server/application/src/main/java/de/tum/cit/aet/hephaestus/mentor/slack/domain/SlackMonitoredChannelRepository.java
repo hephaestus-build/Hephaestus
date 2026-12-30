@@ -42,9 +42,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * (null before the first {@code PENDING → ACTIVE} transition stamps it). A channel without it holds no message.
      */
     @Query("SELECT c.consentAnnouncedAt FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<Instant> findConsentAnnouncedAt(
-            @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackChannelId") String slackChannelId);
 
     /** All allow-listed channels for a workspace, newest-first — the admin activation control-plane listing. */
     List<SlackMonitoredChannel> findByWorkspaceIdOrderByCreatedAtDesc(Long workspaceId);

@@ -708,6 +708,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .contains(ConsentState.ACTIVE);
         assertThat(monitoredChannelRepository.findConsentState(workspaceId, sourceId, TEAM, C1))
                 .isEmpty();
+        assertThat(monitoredChannelRepository.findConsentAnnouncedAt(workspaceId, TEAM, C1))
+                .isEmpty();
+        ingestService.tombstoneMessage(TEAM, C1, "1790000000.000100", EventSteps.untracked());
+        assertThat(messageRepository.countByWorkspaceId(workspaceId)).isZero();
         ingestService.ingestChannelMessage(
                 TEAM,
                 C1,

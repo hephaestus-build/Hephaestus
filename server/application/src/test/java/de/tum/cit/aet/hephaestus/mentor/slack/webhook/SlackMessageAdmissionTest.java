@@ -101,7 +101,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
     @Test
     void shouldKeepOnlyTheChannelDeletionWithoutTheQuotedMessage() {
         when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
-        when(channels.findConsentAnnouncedAt(42L, "C1")).thenReturn(Optional.of(Instant.EPOCH));
+        when(channels.findConsentAnnouncedAt(42L, "T1", "C1")).thenReturn(Optional.of(Instant.EPOCH));
         var event = deletion(previousMessage()).put("channel", "C1").put("channel_type", "channel");
 
         var expected = MAPPER.readTree("""

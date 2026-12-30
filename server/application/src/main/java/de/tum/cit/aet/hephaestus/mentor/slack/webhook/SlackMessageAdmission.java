@@ -209,7 +209,7 @@ class SlackMessageAdmission implements EventAdmission {
                     || (previous.has("ts") && !deleted.equals(text(previous, "ts")))) return new Answer.StoreNothing();
             // A channel that is paused keeps its messages, so a deletion applies in each state after the first
             // activation.
-            return channels.findConsentAnnouncedAt(workspaceId, channelId).isPresent()
+            return channels.findConsentAnnouncedAt(workspaceId, team, channelId).isPresent()
                     ? new Answer.Later(deletion(team, channelId, event))
                     : withoutConsent(workspaceId);
         }
