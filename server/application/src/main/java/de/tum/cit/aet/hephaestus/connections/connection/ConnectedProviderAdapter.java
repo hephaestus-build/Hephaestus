@@ -58,7 +58,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
                 kinds.add(row.kind());
                 ScmOrigin.serverUrl(access.serverUrl()).ifPresent(origin -> {
                     var reference = ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin)
-                            .tool(null, false);
+                            .tool(row.accountPath(), false);
                     activitySources.add(reference);
                     if (origin.startsWith("https://")) sites.add(reference);
                 });

@@ -495,7 +495,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WorkspaceConfigRow(
-               c.id, c.workspaceId, c.kind, c.config)
+               c.id, c.workspaceId, c.kind, c.root.path, c.config)
         FROM Connection c
         WHERE c.workspaceId IN :workspaceIds AND c.kind IN :kinds
           AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
@@ -503,7 +503,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<WorkspaceConfigRow> findActiveWorkspaceConfigs(
             Collection<Long> workspaceIds, Collection<IntegrationKind> kinds);
 
-    record WorkspaceConfigRow(Long connectionId, Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
+    record WorkspaceConfigRow(
+            Long connectionId,
+            Long workspaceId,
+            IntegrationKind kind,
+            @Nullable String accountPath,
+            ConnectionConfig config) {}
 
     /** Connections in {@code state} whose removal at the provider is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")

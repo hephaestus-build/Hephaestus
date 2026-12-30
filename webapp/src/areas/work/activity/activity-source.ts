@@ -5,7 +5,13 @@ export function activitySources(sites: readonly ProviderReference[]) {
 	const sources = new Map<string, ProviderOrigin>();
 	for (const site of sites) {
 		if (isAvailableReference(site)) {
-			sources.set(site.origin.sourceKey, site.origin);
+			const { origin, title } = site;
+			const account =
+				site.kind === "tool" && title !== undefined && title.trim() !== "" && title !== origin.name;
+			sources.set(
+				origin.sourceKey,
+				account ? { ...origin, name: `${origin.name} · ${title}` } : origin,
+			);
 		}
 	}
 	return [...sources.values()].sort((a, b) => a.sourceKey.localeCompare(b.sourceKey));
