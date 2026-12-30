@@ -30,7 +30,7 @@ import { mergeRequest } from "./states";
 import { Age } from "./Timestamp";
 import { sidebarParts } from "./work-sidebar";
 import { Markdown, Thread, ThreadNotes } from "./WorkActivity";
-import { ChangedFile, ChangesPanel, jumpTo } from "./WorkChanges";
+import { ChangedFile, ChangesPanel } from "./WorkChanges";
 import { hasPipeline, PipelinePanel, PipelineWidget } from "./WorkPipeline";
 import page from "./WorkPage.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
@@ -354,8 +354,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 										placed.has(index)
 											? {
 													href: `#${threadId(index)}`,
-													onOpen: (event) =>
-														jumpTo(event, threadId(index), () => setView("changes")),
+													onOpen: () => setView("changes"),
 												}
 											: undefined
 									}
@@ -376,7 +375,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 	const side = <Side detail={detail} parts={parts} />;
 	const noun = capitalise(reference.noun.one);
 	return (
-		<div className={cn(css.base, page.page)} data-density={density}>
+		<article className={cn(css.base, page.page)} data-density={density}>
 			<Header detail={detail} parts={parts} />
 			{tabs ? (
 				<Tabs
@@ -422,6 +421,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 										notes={notes}
 										level={level}
 										uid={uid}
+										partLink={parts.partLink}
 									/>
 								</TabsContent>
 							)}
@@ -435,7 +435,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 					{side}
 				</div>
 			)}
-		</div>
+		</article>
 	);
 }
 
