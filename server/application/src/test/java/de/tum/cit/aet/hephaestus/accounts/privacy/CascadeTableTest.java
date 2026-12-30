@@ -317,10 +317,10 @@ class CascadeTableTest extends BaseUnitTest {
                             + " answer written before attempts recorded their basis has unknown sources: it stays app"
                             + " history, and Hephaestus never reads it again."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.DERIVED_ANSWER, Action.KEEP, List.of(), NARROWING_GAP),
-            // SLACK_POST
+            // WAITING_SLACK_MESSAGE
             new Cell(
                     CascadeCause.REMOVAL,
-                    CascadeDependent.SLACK_POST,
+                    CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.WITHDRAW,
                     List.of(
                             WITHDRAW_PROOF,
@@ -332,14 +332,14 @@ class CascadeTableTest extends BaseUnitTest {
                             + " withdrawn."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.SLACK_POST,
+                    CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
                     List.of(WITHDRAW_PROOF),
                     "A disconnect withdraws the pending replies of the Slack entries that it erases. Another source"
                             + " erasure removes no entry that a post replies to."),
             new Cell(
                     CascadeCause.ERASURE,
-                    CascadeDependent.SLACK_POST,
+                    CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
                     List.of(
                             SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure",
@@ -350,7 +350,7 @@ class CascadeTableTest extends BaseUnitTest {
                             + " ended reply is forgotten with the answer."),
             new Cell(
                     CascadeCause.NARROWING,
-                    CascadeDependent.SLACK_POST,
+                    CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
                     List.of(),
                     "No narrowing path changes a pending post: a narrowing revokes sandboxes only."),
@@ -614,7 +614,7 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("conversation_entry_tool_result_copy", EnumSet.of(CascadeDependent.CONVERSATION_COPY)),
             Map.entry("conversation_entry_feedback_copy", EnumSet.of(CascadeDependent.DERIVED_ANSWER)),
             Map.entry("conversation_turn", EnumSet.of(CascadeDependent.ANSWERING_TURN)),
-            Map.entry("agent_action", EnumSet.of(CascadeDependent.SLACK_POST)),
+            Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
             Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
             Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),

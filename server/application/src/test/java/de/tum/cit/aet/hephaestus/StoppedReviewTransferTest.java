@@ -14,7 +14,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.reviews.runtime.StoppedReviewHistory;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.StoppedEvidenceImport;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -64,9 +67,9 @@ class StoppedReviewTransferTest {
     @Test
     void shouldEndTheTransferredTextAfter30DaysAtMost() {
         var environment = new MockEnvironment().withProperty("hephaestus.agent.payload-retention", "P60D");
-        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(30));
+        assertThat(StoppedReviewHistory.retention(environment)).isEqualTo(Duration.ofDays(30));
         environment.setProperty("hephaestus.agent.payload-retention", "P3D");
-        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(3));
+        assertThat(StoppedReviewHistory.retention(environment)).isEqualTo(Duration.ofDays(3));
     }
 
     @Test
@@ -84,5 +87,29 @@ class StoppedReviewTransferTest {
                 .isInstanceOf(IllegalStateException.class);
         verify(evidence, never()).transfer(eq(5L), any());
         verify(history, never()).transfer(eq(5L), any());
+    }
+
+    @Test
+    void shouldFailWhenTheCountedRowsChangedAndNoReceiptWasWritten() throws SQLException {
+        var session = mock(Connection.class);
+        var statement = mock(Statement.class);
+        when(session.createStatement()).thenReturn(statement);
+        when(statement.executeUpdate(any())).thenReturn(0);
+        assertThatThrownBy(() -> StoppedReviewTransfer.record(session)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldFindNothingToDoAfterTheOldTablesWereDropped() throws SQLException {
+        var session = mock(Connection.class);
+        var statement = mock(Statement.class);
+        var rows = mock(ResultSet.class);
+        when(session.createStatement()).thenReturn(statement);
+        when(statement.executeQuery(any())).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        when(rows.getBoolean(1)).thenReturn(true);
+        var environment = new MockEnvironment().withProperty(StoppedReviewTransfer.PROPERTY, "inspect");
+        new StoppedReviewTransfer().run(session, environment);
+        verify(session).createStatement();
+        verify(statement, never()).executeUpdate(any());
     }
 }

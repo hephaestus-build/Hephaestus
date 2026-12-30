@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.evidence.pin;
+package de.tum.cit.aet.hephaestus.work.evidence.pin.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -37,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
         value = "artifact",
         dependents = @PersonDataStores.Dependent(table = "artifact_dependency", store = "artifact"))
 @ErasesColumns("artifact_dependency.account_id")
-class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor, WorkspaceBoundPurge {
+public class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor, WorkspaceBoundPurge {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ArtifactRecords records;

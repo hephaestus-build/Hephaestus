@@ -24,6 +24,11 @@ public final class PinnedInlineAnchors {
         files = patch.getErrors().isEmpty() ? List.copyOf(patch.getFiles()) : List.of();
     }
 
+    /** Whether a quote of this kind of source is from the change of a pull request. */
+    static boolean isChange(String source) {
+        return source.equals("scm.pull-request.diff");
+    }
+
     public @Nullable CitationSide placementSide(EvidenceCitation citation) {
         if (citation.sourceKind().value().equals("scm.repository.tree")) {
             if (citation.side() != null) return null;
@@ -31,7 +36,7 @@ public final class PinnedInlineAnchors {
             if (base.equals(citation.commit())) return CitationSide.OLD;
             return null;
         }
-        return citation.sourceKind().value().equals("scm.pull-request.diff") ? citation.side() : null;
+        return isChange(citation.sourceKind().value()) ? citation.side() : null;
     }
 
     public boolean permits(EvidenceCitation citation) {
@@ -44,7 +49,7 @@ public final class PinnedInlineAnchors {
                 || citation.endLine() < citation.startLine()) return false;
         var expected = side == CitationSide.OLD ? base : head;
         if (citation.commit() != null && !expected.equals(citation.commit())) return false;
-        if (!citation.sourceKind().value().equals("scm.pull-request.diff")
+        if (!isChange(citation.sourceKind().value())
                 && !citation.sourceKind().value().equals("scm.repository.tree")) return false;
         for (var file : files) {
             var path = side == CitationSide.OLD ? file.getOldPath() : file.getNewPath();

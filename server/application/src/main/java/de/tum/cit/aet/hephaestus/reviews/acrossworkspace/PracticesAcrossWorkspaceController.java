@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.PracticesAcrossWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.PracticesAcrossWorkspaceTilesDTO;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PracticesAcrossWorkspaceController {
     private final PracticesAcrossWorkspaceService service;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/workspace-overview")
     @Operation(
             operationId = "getPracticeWorkspaceOverview",
@@ -36,6 +39,7 @@ public class PracticesAcrossWorkspaceController {
         return service.read(ws);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/tiles")
     @Operation(
             operationId = "getPracticeWorkspaceTiles",

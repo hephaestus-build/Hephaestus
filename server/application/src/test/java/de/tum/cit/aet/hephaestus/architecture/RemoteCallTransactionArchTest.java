@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
@@ -164,6 +165,9 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
     /** Whether the call leaves the process for another system or a model. */
     static boolean isRemote(String owner, String method) {
         if (method.startsWith("<")) return false;
+        // The other methods of the contract read or write the database, or name the kind.
+        if (owner.equals(ActionAdapter.class.getName()))
+            return Set.of("execute", "check").contains(method);
         if (EGRESS_TYPES.contains(owner)) return true;
         return switch (owner) {
             case "org.springframework.web.client.RestClient",

@@ -77,12 +77,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "personal_goal",
                     "an account-owned row under row-level security; workspace_id only names the workspace whose private"
                             + " answers may use the goal, and is NULL when none may"),
-            Map.entry("mentor_event", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_request", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_attempt", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_attempt_basis", "row-level security checks the workspace and the owner of the review"),
-            Map.entry(
-                    "mentor_attempt_basis_edge", "row-level security checks the workspace and the owner of the review"),
             Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"

@@ -67,7 +67,7 @@ class AdmittedResults {
         long workspaceId = event.workspaceId();
         long itemId = event.itemId();
         Findings stored = findings.of(workspaceId, result.resultId());
-        FeedbackPlaces places = places(event, result, stored.feedbackMode());
+        FeedbackPlaces places = places(event, result, stored.automatic());
         String person = person(result);
         boolean onWork = AUTHOR.equals(result.aboutRole()) && places.allowsOnWork();
         // Only a person who can sign in has a Mentor, so what may not stand on the work reaches nobody else.
@@ -118,12 +118,12 @@ class AdmittedResults {
      * practice that stopped meanwhile, or whose comments on the work were turned off, has fewer places now. A review of
      * earlier work tells nobody.
      */
-    private FeedbackPlaces places(ResultsAdmitted event, Admitted result, @Nullable FeedbackMode recorded) {
+    private FeedbackPlaces places(ResultsAdmitted event, Admitted result, boolean automatic) {
         FeedbackPlaces none = FeedbackPlaces.of(FeedbackMode.OFF);
         boolean earlierWork = reviews.kindAndOrigin(event.workspaceId(), event.reviewId())
                 .filter(review -> review.origin() != ReviewOrigin.BACKFILL)
                 .isEmpty();
-        return earlierWork || recorded != FeedbackMode.AUTOMATIC
+        return earlierWork || !automatic
                 ? none
                 : modes.effectivePlaces(event.workspaceId(), List.of(result.practiceId()))
                         .getOrDefault(result.practiceId(), none);
@@ -144,6 +144,7 @@ class AdmittedResults {
         return finding == null
                 ? List.of()
                 : finding.lines().stream()
+                        .filter(lines -> PinnedInlineAnchors.isChange(lines.source()))
                         .map(lines -> new Where(lines.path(), lines.from(), lines.to()))
                         .toList();
     }

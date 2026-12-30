@@ -49,9 +49,14 @@ public record EvidenceCitationDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         @Nullable
         HiddenQuoteDTO hidden) {
-    /** The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key. */
+    /**
+     * The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key.
+     * A stored line 0 says that the quote has no line in the file, so it is no line here.
+     */
     public EvidenceCitationDTO {
         quote = quote == null ? null : CredentialForm.withoutValues(quote);
+        startLine = line(startLine);
+        endLine = line(endLine);
     }
 
     /** The place of a quote without its words, for a reader who cannot open the quoted work. */
@@ -68,5 +73,9 @@ public record EvidenceCitationDTO(
                 null,
                 null,
                 new HiddenQuoteDTO(link));
+    }
+
+    private static @Nullable Integer line(@Nullable Integer stored) {
+        return stored == null || stored == 0 ? null : stored;
     }
 }

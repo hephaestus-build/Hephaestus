@@ -238,7 +238,7 @@ public class DeclaredActions {
                 kind,
                 target.workspaceId(),
                 lane(target),
-                DeclaredActionAdapter.IDEMPOTENCY_PREFIX + proposal.key(),
+                DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key()),
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(
                         proposal.personAccountId(),
@@ -346,7 +346,7 @@ public class DeclaredActions {
                 kind,
                 workspaceId,
                 lane(stored.connectionId(), stored.itemKind(), stored.item()),
-                DeclaredActionAdapter.IDEMPOTENCY_PREFIX + removalKey,
+                DeclaredActionAdapter.idempotencyKey(workspaceId, removalKey),
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(
                         null,

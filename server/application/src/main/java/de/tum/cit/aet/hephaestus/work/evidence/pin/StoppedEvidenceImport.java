@@ -23,16 +23,18 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import software.amazon.awssdk.services.s3.S3Client;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Stopped migration only. The caller owns the session and S3 client. Inspect each workspace on the migration
- * session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
+ * Stopped migration only. The caller owns the session. Closing the import closes its store. Inspect each workspace on
+ * the migration session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
  * The archived bytes have no runtime authority. Only the original ids and disposition survive missing history.
  */
-public final class StoppedEvidenceImport implements ArchivedEvidence {
+@NamedInterface(name = "stopped-upgrade", propagate = false)
+public final class StoppedEvidenceImport implements ArchivedEvidence, AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();
@@ -42,21 +44,18 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
     private final LegacyReviewEvidence reviews;
     private final HistoricalConnections connections;
 
-    public static S3Client openStorage(Environment environment) {
-        return S3EvidenceObjects.client(
+    public static StoppedEvidenceImport open(
+            Connection session,
+            Environment environment,
+            LegacyReviewEvidence reviews,
+            HistoricalConnections connections) {
+        var objects = new S3EvidenceObjects(
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_BUCKET"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ENDPOINT", URI.class),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_REGION"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ACCESS_KEY"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_SECRET_KEY"));
-    }
-
-    public StoppedEvidenceImport(
-            Connection session,
-            S3Client client,
-            String bucket,
-            LegacyReviewEvidence reviews,
-            HistoricalConnections connections) {
-        this(session, new S3EvidenceObjects(client, bucket), reviews, connections);
+        return new StoppedEvidenceImport(session, objects, reviews, connections);
     }
 
     StoppedEvidenceImport(
@@ -71,7 +70,13 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
         this.objects = objects;
     }
 
+    @Override
+    public void close() {
+        objects.close();
+    }
+
     /** Counts of records, never excerpts or identity values. Backup-only counts do not include intentional erasures. */
+    @NamedInterface(name = "stopped-upgrade", propagate = false)
     public record Report(
             long workspace,
             int copies,
@@ -312,8 +317,7 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
                 proof.accounts(),
                 proof.sources(),
                 review);
-        boolean inserted =
-                ArtifactRecords.reserve(jdbc, JSON, workspace, key, id, copy.created(), expiry, details, gap);
+        boolean inserted = reserve(jdbc, JSON, workspace, key, id, copy.created(), expiry, details, gap);
         var saved = jdbc.queryForObject(
                 """
             SELECT a.state,a.object_version,a.metadata->>'requestDigest',a.review_id,
@@ -357,5 +361,47 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
 
     private static IllegalStateException changed() {
         return new IllegalStateException("Historical evidence changed during import");
+    }
+
+    private static boolean reserve(
+            JdbcTemplate jdbc,
+            JsonMapper mapper,
+            long workspaceId,
+            String request,
+            UUID id,
+            @Nullable Instant created,
+            Instant expires,
+            ArtifactIndex.Metadata metadata,
+            boolean unavailable) {
+        var details = new ArtifactRecords.Details(
+                metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
+        // One statement makes the copy discoverable by all its contributors before the object write can start.
+        return jdbc.update(
+                        """
+                WITH inserted AS (
+                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,erased_at)
+                    VALUES (?,?,?,?,coalesce(?,now()),?,CAST(? AS jsonb),?,CASE WHEN ? THEN now() END)
+                    ON CONFLICT (workspace_id,request_key) DO NOTHING
+                    RETURNING workspace_id,id
+                )
+                INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key,account_id)
+                SELECT i.workspace_id,i.id,s.n,s.source_key,NULL
+                FROM inserted i CROSS JOIN unnest(CAST(? AS text[])) WITH ORDINALITY s(source_key,n)
+                UNION ALL
+                SELECT i.workspace_id,i.id,-p.n,NULL,p.account_id
+                FROM inserted i CROSS JOIN unnest(CAST(? AS bigint[])) WITH ORDINALITY p(account_id,n)
+                """,
+                        workspaceId,
+                        id,
+                        request,
+                        unavailable ? "expired" : "pending",
+                        created == null ? null : Timestamp.from(created),
+                        Timestamp.from(expires),
+                        unavailable ? null : mapper.writeValueAsString(details),
+                        metadata.reviewId(),
+                        unavailable,
+                        new SqlArrayValue("text", metadata.dependencies().toArray()),
+                        new SqlArrayValue("bigint", metadata.accounts().toArray()))
+                > 0;
     }
 }

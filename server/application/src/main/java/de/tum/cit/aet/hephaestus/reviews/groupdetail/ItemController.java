@@ -84,6 +84,7 @@ public class ItemController {
                         .toList());
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/reviews")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "listOwnItemReviews", summary = "List your reviews of an item")

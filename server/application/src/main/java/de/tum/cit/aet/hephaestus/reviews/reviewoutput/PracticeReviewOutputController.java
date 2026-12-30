@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -59,6 +61,7 @@ public class PracticeReviewOutputController {
     private final ResultPresentation presentation;
     private final ReviewLineageService lineage;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/results")
     @Operation(operationId = "listReviewResults", summary = "List review results")
     @ApiResponse(responseCode = "200", description = "A page of results")
@@ -72,6 +75,7 @@ public class PracticeReviewOutputController {
         return OffsetPageDTO.from(query.list(ws.id(), filter.toFilter(), sort, PageRequest.of(page, size)));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/results/{resultId}")
     @ApiResponse(responseCode = "200", description = "The result")
     @ApiResponse(
@@ -87,6 +91,7 @@ public class PracticeReviewOutputController {
                 ws.id(), resultId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/problems")
     @Operation(
             operationId = "listReviewProblems",
@@ -103,6 +108,7 @@ public class PracticeReviewOutputController {
                 ws.id(), filter.toResultFilter(), filter.toProblemFilter(), PageRequest.of(page, size)));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/problems/{problemId}")
     @ApiResponse(responseCode = "200", description = "The problem")
     @ApiResponse(
@@ -168,6 +174,7 @@ public class PracticeReviewOutputController {
                         request.reason()));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/lineage")
     @ApiResponse(responseCode = "200", description = "The lineage")
     @ApiResponse(

@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -226,7 +228,9 @@ class GitHubReviewThreadCalls {
         try {
             return access.read(TIMEOUT, Comment.class, COMMENT, work.owner(), work.name(), id)
                     .getBody();
-        } catch (WebClientResponseException.NotFound gone) {
+        } catch (WebClientResponseException refusal) {
+            if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                    instanceof ProviderReply.NotFound)) throw refusal;
             access.read(
                     TIMEOUT,
                     Comment.class,

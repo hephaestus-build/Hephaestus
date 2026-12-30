@@ -63,7 +63,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepAdmissionAndFeedbackTextIndependentOfAgentJobs() {
         noClasses()
                 .that()
-                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".delivery.text..")
+                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".actions.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

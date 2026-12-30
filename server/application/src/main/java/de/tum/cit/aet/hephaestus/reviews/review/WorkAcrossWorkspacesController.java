@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.WorkAcrossWorkspacesDTO;
@@ -37,6 +39,7 @@ public class WorkAcrossWorkspacesController {
 
     private final WorkAcrossWorkspacesService work;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             summary = "Find a piece of work in every workspace of the caller",
