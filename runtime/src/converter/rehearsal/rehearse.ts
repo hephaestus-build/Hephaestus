@@ -14,7 +14,8 @@ import { Client } from "pg";
 import { z } from "zod";
 
 import { packageDigest } from "#src/converter/conversion.ts";
-import { checksum, record } from "#src/mentor/transfer.ts";
+import { checksum, transfer } from "#src/mentor/import.ts";
+import { control } from "#src/session/wire.ts";
 
 const environment = z
 	.object({
@@ -51,20 +52,29 @@ const admin = async <T>(database: string, body: (client: Client) => Promise<T>) 
 	}
 };
 
-const message = z.object({
-	body: z.object({ ordinal: z.int(), previous: z.string(), row: z.unknown() }),
-});
+const message = z.object({ body: z.union([control, transfer]) });
 // Acknowledges as the session store does: a repeated record must be the same, and no record may be skipped.
-// The store itself is tested in test/mentor-workerd.ts.
+// The store itself is tested in test/session-workerd.ts.
 async function engine(stopAfter = Number.POSITIVE_INFINITY) {
-	const stores = new Map<string, { digests: string[]; rows: z.infer<typeof record>[] }>();
+	const stores = new Map<
+		string,
+		{ digests: string[]; rows: NonNullable<z.infer<typeof transfer>["row"]>[]; closed: boolean }
+	>();
 	const state = { stopAfter, received: 0 };
 	const answer = async (request: IncomingMessage, response: ServerResponse) => {
 		state.received += 1;
 		const { body } = message.parse(await json(request));
-		const key = `${String(request.headers["x-runtime-workspace"])}/${String(request.headers["x-runtime-owner"])}`;
-		const store = stores.get(key) ?? { digests: [], rows: [] };
-		stores.set(key, store);
+		const { address } = body.owner;
+		assert.equal(request.headers["x-runtime-owner"], `session:${address}`);
+		const store = stores.get(address) ?? { digests: [], rows: [], closed: false };
+		stores.set(address, store);
+		if (body.op !== "import") {
+			assert.equal(body.op, "close");
+			store.closed = true;
+			response.writeHead(200, { "content-type": "application/json" });
+			response.end(JSON.stringify({ ok: true, value: { state: "canceled" } }));
+			return;
+		}
 		if (state.received > state.stopAfter || body.ordinal > store.digests.length) {
 			response.writeHead(503).end();
 			return;
@@ -72,7 +82,7 @@ async function engine(stopAfter = Number.POSITIVE_INFINITY) {
 		let count = body.ordinal;
 		let digest = body.previous;
 		if (body.row !== null) {
-			const row = record.parse(body.row);
+			const { row } = body;
 			digest = await checksum(body.previous, row);
 			if (body.ordinal < store.digests.length && store.digests[body.ordinal] !== digest) {
 				response.writeHead(409).end();
@@ -390,6 +400,11 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 
 					const rows = [...run.store.stores.values()].flatMap((store) => store.rows);
 					assert.equal(rows.length, 20);
+					// The store of a person who left is closed, as their session row is.
+					assert.deepEqual(
+						[...run.store.stores].flatMap(([address, store]) => (store.closed ? [address] : [])),
+						["mentor:9801/9812"],
+					);
 					assert.equal(new Set(rows.map((row) => row.id)).size, 20);
 					const sent = JSON.stringify(rows);
 					assert.ok(!sent.includes("INVENTED-PAYLOAD-MUST-NOT-ARRIVE"));
