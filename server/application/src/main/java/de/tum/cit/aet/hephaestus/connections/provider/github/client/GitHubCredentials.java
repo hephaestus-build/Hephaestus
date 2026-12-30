@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
@@ -50,11 +51,7 @@ class GitHubCredentials {
                     grant,
                     IntegrationKind.GITHUB,
                     ConnectionPurpose.WORK,
-                    connection -> connection
-                                    .config()
-                                    .sourceAccess()
-                                    .orElseThrow()
-                                    .isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
+                    connection -> accessOf(connection).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
                             && Objects.equals(
                                     connection.config().providerAccountId(),
                                     grant.connection().providerAccountId()));
@@ -100,7 +97,7 @@ class GitHubCredentials {
         return connections
                 .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
                 .flatMap(stored -> {
-                    Long installationId = accessOf(stored).installationId();
+                    Long installationId = accessOf(stored.connection()).installationId();
                     if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
                     return Optional.ofNullable(stored.token()).map(token -> GitHubLimits.user(token.token()));
                 });
@@ -132,12 +129,12 @@ class GitHubCredentials {
                 null);
     }
 
-    private static SourceAccess accessOf(StoredCredential stored) {
-        return stored.connection().config().sourceAccess().orElseThrow();
+    private static SourceAccess accessOf(StoredConnection connection) {
+        return connection.config().sourceAccess().orElseThrow();
     }
 
     private GitHubCredential current(@Nullable Long recordedOn, StoredCredential stored, Duration left) {
-        var access = accessOf(stored);
+        var access = accessOf(stored.connection());
         long connectionId = stored.connection().id();
         if (access.mode() == AuthMode.INSTALLATION_APP) {
             Long installationId = access.installationId();
