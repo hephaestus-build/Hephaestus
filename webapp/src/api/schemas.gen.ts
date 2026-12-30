@@ -384,6 +384,11 @@ export const ActivityLastWorkSchema = {
 export const ActivityOccurrenceSchema = {
 	type: "object",
 	properties: {
+		actedBy: {
+			$ref: "#/components/schemas/UserInfo",
+			description:
+				"Who merged or closed it; null when the provider did not say, or for another kind",
+		},
 		actorId: {
 			type: "integer",
 			format: "int64",
@@ -678,6 +683,35 @@ export const ActivityWeekSchema = {
 		},
 	},
 	required: ["breakdown", "counts", "start"],
+} as const;
+
+export const ActivityWordSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		counted: {
+			$ref: "#/components/schemas/Words",
+			description: "What a count is called for the person that it is credited to",
+		},
+		did: {
+			type: "string",
+			description: "What the person who acted did",
+		},
+		itemKinds: {
+			type: "array",
+			description: "Kinds of work that it happens on",
+			items: {
+				type: "string",
+			},
+		},
+		measure: {
+			type: "string",
+			description: "Activities with the same measure are counted together, and each item once",
+		},
+	},
+	required: ["code", "counted", "did", "itemKinds", "measure"],
 } as const;
 
 export const ActivityWorkSchema = {
@@ -4138,6 +4172,31 @@ export const CopyWordsSchema = {
 	required: ["notes"],
 } as const;
 
+export const CoverageSchema = {
+	type: "object",
+	properties: {
+		complete: {
+			type: "boolean",
+			description: "Whether everything the tool has here was read once",
+		},
+		gapFrom: {
+			type: "string",
+			format: "date-time",
+			description: "Work up to this time can be missing",
+		},
+		lastReadAt: {
+			type: "string",
+			format: "date-time",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+			description: "Start of what was read; absent if it is not known",
+		},
+	},
+	required: ["complete"],
+} as const;
+
 export const CreateConnectionRequestSchema = {
 	discriminator: {
 		mapping: {
@@ -4972,6 +5031,24 @@ export const CursorPageDTOMyReviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/MyReview",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOPersonSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Person",
 			},
 		},
 		nextCursor: {
@@ -7603,6 +7680,9 @@ export const GitHubDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		discussions: {
+			$ref: "#/components/schemas/WorkDiscussions",
+		},
 		headSha: {
 			type: "string",
 		},
@@ -7622,7 +7702,7 @@ export const GitHubDetailSchema = {
 			$ref: "#/components/schemas/WorkItem",
 		},
 	},
-	required: ["labels", "work"],
+	required: ["discussions", "labels", "work"],
 } as const;
 
 export const GitHubInstallationSchema = {
@@ -7743,6 +7823,9 @@ export const GitLabDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		discussions: {
+			$ref: "#/components/schemas/WorkDiscussions",
+		},
 		headSha: {
 			type: "string",
 		},
@@ -7764,11 +7847,14 @@ export const GitLabDetailSchema = {
 		targetBranch: {
 			type: "string",
 		},
+		testReport: {
+			$ref: "#/components/schemas/WorkTestReport",
+		},
 		work: {
 			$ref: "#/components/schemas/WorkItem",
 		},
 	},
-	required: ["labels", "work"],
+	required: ["discussions", "labels", "work"],
 } as const;
 
 export const GitLabGroupSchema = {
@@ -8638,6 +8724,11 @@ export const IdentityViewSchema = {
 		avatarUrl: {
 			type: "string",
 		},
+		canDisconnect: {
+			type: "boolean",
+			description:
+				"False while no other connected account can sign this person in. An account that is only linked can always be disconnected",
+		},
 		displayName: {
 			type: "string",
 		},
@@ -8672,7 +8763,7 @@ export const IdentityViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["id", "providerType", "reference", "subject"],
+	required: ["canDisconnect", "id", "providerType", "reference", "subject"],
 } as const;
 
 export const InapplicabilityWarrantSchema = {
@@ -12483,6 +12574,16 @@ export const PasskeyRecoveryCodesSchema = {
 	required: ["codes"],
 } as const;
 
+export const PasskeySignInSchema = {
+	type: "object",
+	properties: {
+		returnTo: {
+			type: "string",
+		},
+	},
+	required: ["returnTo"],
+} as const;
+
 export const PasskeyStatusSchema = {
 	type: "object",
 	properties: {
@@ -12520,6 +12621,52 @@ export const PasskeyStatusSchema = {
 		"verified",
 		"workspaceAdminRequired",
 	],
+} as const;
+
+export const PersonSchema = {
+	type: "object",
+	description:
+		"A workspace member with the accounts they linked, or an account in a tool that no member linked",
+	properties: {
+		accounts: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PersonAccount",
+			},
+		},
+		key: {
+			type: "string",
+			description: "Stable for one person. Actors in work and activity carry the same key",
+		},
+		member: {
+			$ref: "#/components/schemas/AccountRef",
+			description: "Absent if no current member linked this account",
+		},
+	},
+	required: ["accounts", "key"],
+} as const;
+
+export const PersonAccountSchema = {
+	type: "object",
+	properties: {
+		automated: {
+			type: "boolean",
+		},
+		key: {
+			type: "string",
+		},
+		places: {
+			type: "array",
+			description: "Memberships that you can see. An empty list does not say that there are none",
+			items: {
+				$ref: "#/components/schemas/PersonPlace",
+			},
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+	},
+	required: ["automated", "key", "places", "reference"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -12666,6 +12813,31 @@ export const PersonDataStoreSchema = {
 export const PersonDataWaitingForSchema = {
 	type: "string",
 	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
+} as const;
+
+export const PersonPlaceSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		grantedBy: {
+			type: "string",
+			description: "Key of the place that gives the membership; absent if it is not known",
+		},
+		origin: {
+			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
+		},
+		placeKey: {
+			type: "string",
+		},
+		role: {
+			type: "string",
+			description: "A role code of the place's kind; absent if it is not known",
+		},
+	},
+	required: ["placeKey"],
 } as const;
 
 export const PersonalAiModelSchema = {
@@ -12832,6 +13004,94 @@ export const PlaceSchema = {
 			type: "string",
 		},
 	},
+} as const;
+
+export const PlaceKindSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		name: {
+			$ref: "#/components/schemas/Words",
+		},
+		roles: {
+			type: "array",
+			description: "The tool's roles in such a place, highest first",
+			items: {
+				$ref: "#/components/schemas/PlaceRole",
+			},
+		},
+		within: {
+			type: "array",
+			description: "The kinds that can directly contain this one; empty at the top",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["code", "name", "roles", "within"],
+} as const;
+
+export const PlaceReaderMembershipOriginSchema = {
+	type: "string",
+	enum: ["DIRECT", "INHERITED", "INVITED"],
+} as const;
+
+export const PlaceRoleSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["code", "name"],
+} as const;
+
+export const PlaceToolSchema = {
+	type: "object",
+	properties: {
+		activities: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityWord",
+			},
+		},
+		placeKinds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PlaceKind",
+			},
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["activities", "placeKinds", "provider"],
+} as const;
+
+export const PlacesSchema = {
+	type: "object",
+	description:
+		"What each tool of the workspace calls its places and activities, and the places that you can see",
+	properties: {
+		places: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkPlace",
+			},
+		},
+		tools: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PlaceTool",
+			},
+		},
+	},
+	required: ["places", "tools"],
 } as const;
 
 export const PlanAudienceSchema = {
@@ -21970,6 +22230,13 @@ export const ReviewerSchema = {
 	type: "object",
 	description: "Someone reviewing a pull request, and where their review stands",
 	properties: {
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		requestedBy: {
+			$ref: "#/components/schemas/UserInfo",
+		},
 		state: {
 			$ref: "#/components/schemas/ReviewerState",
 			description:
@@ -23671,6 +23938,10 @@ export const TeamInfoSchema = {
 	type: "object",
 	description: "Detailed information about a team including members, repositories, and labels",
 	properties: {
+		connectionId: {
+			type: "integer",
+			format: "int64",
+		},
 		description: {
 			type: "string",
 			description: "Description of the team",
@@ -23679,10 +23950,16 @@ export const TeamInfoSchema = {
 			type: "boolean",
 			description: "Whether the team is hidden from workspace activity",
 		},
+		host: {
+			type: "string",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the team",
+		},
+		kind: {
+			type: "string",
 		},
 		labels: {
 			type: "array",
@@ -23690,6 +23967,10 @@ export const TeamInfoSchema = {
 			items: {
 				$ref: "#/components/schemas/LabelInfo",
 			},
+		},
+		lastSyncAt: {
+			type: "string",
+			format: "date-time",
 		},
 		members: {
 			type: "array",
@@ -23704,6 +23985,13 @@ export const TeamInfoSchema = {
 			description:
 				"Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction",
 		},
+		membershipUrl: {
+			type: "string",
+		},
+		nativeId: {
+			type: "integer",
+			format: "int64",
+		},
 		organization: {
 			type: "string",
 			description: "Organization the team belongs to",
@@ -23713,9 +24001,16 @@ export const TeamInfoSchema = {
 			format: "int64",
 			description: "ID of the parent team, if this is a sub-team",
 		},
+		path: {
+			type: "string",
+		},
 		privacy: {
 			$ref: "#/components/schemas/TeamPrivacy",
 			description: "Privacy level of the team (SECRET or VISIBLE)",
+		},
+		providerId: {
+			type: "integer",
+			format: "int64",
 		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
@@ -23732,20 +24027,36 @@ export const TeamInfoSchema = {
 				$ref: "#/components/schemas/RepositoryInfo",
 			},
 		},
+		roster: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamRosterMember",
+			},
+		},
 		slug: {
 			type: "string",
 			description: "Stable team key for URL filters",
 		},
+		webUrl: {
+			type: "string",
+		},
 	},
 	required: [
+		"connectionId",
 		"hidden",
+		"host",
 		"id",
+		"kind",
 		"labels",
 		"members",
 		"membershipCount",
+		"nativeId",
+		"path",
+		"providerId",
 		"reference",
 		"repoPermissionCount",
 		"repositories",
+		"roster",
 		"slug",
 	],
 } as const;
@@ -23767,8 +24078,35 @@ export const TeamRefSchema = {
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		requestedBy: {
+			$ref: "#/components/schemas/UserInfo",
+		},
 	},
 	required: ["id", "reference"],
+} as const;
+
+export const TeamRosterMemberSchema = {
+	type: "object",
+	properties: {
+		nativeId: {
+			type: "integer",
+			format: "int64",
+		},
+		nativeRole: {
+			type: "string",
+		},
+		origin: {
+			type: "string",
+		},
+		user: {
+			$ref: "#/components/schemas/UserInfo",
+		},
+	},
+	required: ["nativeId", "user"],
 } as const;
 
 export const TeamSummarySchema = {
@@ -25543,6 +25881,19 @@ export const WithheldCardSchema = {
 	required: ["copyState", "item", "reason"],
 } as const;
 
+export const WordsSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
 export const WorkAcrossWorkspacesSchema = {
 	type: "object",
 	description: "The workspaces of the caller that know a piece of work, by workspace name",
@@ -25563,6 +25914,38 @@ export const WorkAcrossWorkspacesSchema = {
 		},
 	},
 	required: ["unavailable", "workspaces"],
+} as const;
+
+export const WorkAnchorSchema = {
+	type: "object",
+	properties: {
+		line: {
+			type: "integer",
+			format: "int32",
+		},
+		original: {
+			type: "boolean",
+		},
+		path: {
+			type: "string",
+		},
+		sha: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/WorkAnchorSide",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["line", "original", "path", "sha", "side"],
+} as const;
+
+export const WorkAnchorSideSchema = {
+	type: "string",
+	enum: ["LEFT", "RIGHT"],
 } as const;
 
 export const WorkAttachmentSchema = {
@@ -25677,6 +26060,24 @@ export const WorkDiscussionSchema = {
 	required: ["messages", "partial", "threadTs"],
 } as const;
 
+export const WorkDiscussionsSchema = {
+	type: "object",
+	description:
+		"A position belongs to the revision that the provider reported. It need not be the current head.",
+	properties: {
+		partial: {
+			type: "boolean",
+		},
+		threads: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkReviewThread",
+			},
+		},
+	},
+	required: ["partial", "threads"],
+} as const;
+
 export const WorkEventSchema = {
 	type: "object",
 	properties: {
@@ -25783,8 +26184,7 @@ export const WorkItemSchema = {
 		},
 		requestedTeams: {
 			type: "array",
-			description:
-				"The member's teams the pull request asks for a review; only team review requests list them",
+			description: "Teams asked to review. The personal review queue lists the member's teams.",
 			items: {
 				$ref: "#/components/schemas/TeamRef",
 			},
@@ -25989,6 +26389,42 @@ export const WorkOptionsSchema = {
 	required: ["kinds"],
 } as const;
 
+export const WorkPlaceSchema = {
+	type: "object",
+	properties: {
+		connections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderOrigin",
+			},
+		},
+		coverage: {
+			$ref: "#/components/schemas/Coverage",
+			description: "How far work was read; absent if this kind of place holds none",
+		},
+		key: {
+			type: "string",
+			description: "Stable for one place, however many connections reach it",
+		},
+		kind: {
+			type: "string",
+			description: "A code of the tool's place kinds; absent if the connection is the place",
+		},
+		parentKey: {
+			type: "string",
+			description: "The place that contains this one, if you can see it",
+		},
+		peopleVisible: {
+			type: "boolean",
+			description: "Whether you can see who is in this place",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+	},
+	required: ["connections", "key", "peopleVisible", "reference"],
+} as const;
+
 export const WorkRelationSchema = {
 	type: "object",
 	properties: {
@@ -26005,6 +26441,29 @@ export const WorkRelationSchema = {
 export const WorkRelationKindSchema = {
 	type: "string",
 	enum: ["PARENT", "CHILD", "CLOSES", "CLOSED_BY"],
+} as const;
+
+export const WorkReplySchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		body: {
+			type: "string",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["body", "createdAt", "id"],
 } as const;
 
 export const WorkResultSchema = {
@@ -26026,6 +26485,31 @@ export const WorkResultSchema = {
 		},
 	},
 	required: ["outcome", "practiceName", "resultId"],
+} as const;
+
+export const WorkReviewThreadSchema = {
+	type: "object",
+	properties: {
+		anchor: {
+			$ref: "#/components/schemas/WorkAnchor",
+		},
+		comments: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkReply",
+			},
+		},
+		id: {
+			type: "string",
+		},
+		outdated: {
+			type: "boolean",
+		},
+		resolved: {
+			type: "boolean",
+		},
+	},
+	required: ["comments", "id"],
 } as const;
 
 export const WorkSourceSchema = {
@@ -26054,6 +26538,75 @@ export const WorkSourceSchema = {
 		},
 	},
 	required: ["active", "failed", "ready", "reference", "selected", "usable"],
+} as const;
+
+export const WorkTestReportSchema = {
+	type: "object",
+	properties: {
+		errors: {
+			type: "integer",
+			format: "int32",
+		},
+		failed: {
+			type: "integer",
+			format: "int32",
+		},
+		partial: {
+			type: "boolean",
+		},
+		passed: {
+			type: "integer",
+			format: "int32",
+		},
+		sha: {
+			type: "string",
+		},
+		skipped: {
+			type: "integer",
+			format: "int32",
+		},
+		suites: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkTestSuite",
+			},
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["errors", "failed", "partial", "passed", "sha", "skipped", "suites", "total"],
+} as const;
+
+export const WorkTestSuiteSchema = {
+	type: "object",
+	properties: {
+		errors: {
+			type: "integer",
+			format: "int32",
+		},
+		failed: {
+			type: "integer",
+			format: "int32",
+		},
+		name: {
+			type: "string",
+		},
+		passed: {
+			type: "integer",
+			format: "int32",
+		},
+		skipped: {
+			type: "integer",
+			format: "int32",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["errors", "failed", "name", "passed", "skipped", "total"],
 } as const;
 
 export const WorkflowSchema = {
