@@ -72,6 +72,21 @@ const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.
 const recorded = z.strictObject({ recorded: z.literal(true) });
 const authorized = z.strictObject({ state: z.literal("send") });
 
+export async function waitForGrant(
+	request: () => Promise<unknown>,
+	signal: AbortSignal,
+	wait = async (ms: number) => scheduler.wait(ms, { signal }),
+) {
+	for (;;) {
+		signal.throwIfAborted();
+		const result = grant.parse(await request());
+		if (result.state === "granted") {
+			return result;
+		}
+		await wait(Math.max(100, Date.parse(result.retryAt) - Date.now()));
+	}
+}
+
 export function metered(
 	env: Env,
 	storage: DurableObjectStorage,
@@ -102,19 +117,18 @@ export function metered(
 			? { kind: "mentor", person: binding.owner.slice(7) }
 			: { kind: "calibration", id: binding.owner.slice(12) };
 		const attempt = { owner, call, attempt: 1, inputDigest: await sha(content) };
-		const reservation = await javaRequest(env, binding, "reserve", call, {
-			...attempt,
-			role: owner.kind,
-			maxInput,
-			maxOutput: 8192,
-		});
-		if (!reservation.ok) {
-			throw new Error("Reservation refused");
-		}
-		const res = grant.parse(reservation.value);
-		if (res.state === "waiting") {
-			throw new Error("Waiting for capacity");
-		}
+		const res = await waitForGrant(async () => {
+			const reservation = await javaRequest(env, binding, "reserve", call, {
+				...attempt,
+				role: owner.kind,
+				maxInput,
+				maxOutput: 8192,
+			});
+			if (!reservation.ok) {
+				throw new Error("Reservation refused");
+			}
+			return reservation.value;
+		}, request.signal);
 		const info = { ...attempt, lease: res.lease };
 		const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
 		if (!model) {
