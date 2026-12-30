@@ -174,7 +174,9 @@ const undeclaredKinds = (world: World) => {
 		places.tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.provider}:${kind.code}`)),
 	);
 	return places.places.filter(
-		(place) => !declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
+		(place) =>
+			place.reference.origin.provider !== "FIGMA" &&
+			!declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
 	).length;
 };
 const personalFor = (world: World, itemId: string, readerId?: number) =>

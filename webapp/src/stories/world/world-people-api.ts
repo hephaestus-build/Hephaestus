@@ -224,10 +224,8 @@ const PLACE_TOOLS: PlaceTool[] = [
 	},
 	{
 		provider: "FIGMA",
-		placeKinds: [
-			kind("TEAM", "team", "teams", []),
-			kind("PROJECT", "project", "projects", ["TEAM"]),
-		],
+		// The manifest of Figma names no place kinds: its places have no kind and show no people.
+		placeKinds: [],
 		activities: [
 			word("SUBMITTED", "submitted", "board submitted", "boards submitted", ["design.board"]),
 		],
@@ -240,19 +238,17 @@ const KIND_CODES: Record<string, string> = {
 	"chat.workspace": "WORKSPACE",
 	"chat.channel": "CHANNEL",
 	"docs.collection": "COLLECTION",
-	"design.team": "TEAM",
-	"design.project": "PROJECT",
 };
 
 /** The code of the place kind in the manifest of its tool. `reference.kind` keeps the kind of the reference. */
-function kindCode(place: WorldPlace): string {
+function kindCode(place: WorldPlace): string | undefined {
 	if (place.kind === "scm.group") {
 		return place.parentId === undefined ? "GROUP" : "SUBGROUP";
 	}
 	if (place.kind === "scm.repository") {
 		return place.tool === "GITLAB" ? "PROJECT" : "REPOSITORY";
 	}
-	return need(KIND_CODES[place.kind], `kind of ${place.id}`);
+	return KIND_CODES[place.kind];
 }
 
 /** Whether the tool says who is in the place: not for a repository, a project, or anything in Figma. */
