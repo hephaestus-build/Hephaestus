@@ -56,20 +56,10 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             return;
         }
         var retention = retention(environment);
-        var bucket = environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_BUCKET");
-        var workspaces = new ArrayList<Long>();
-        try (var statement = session.createStatement();
-                var rows = statement.executeQuery("SELECT id FROM public.workspace ORDER BY id")) {
-            while (rows.next()) workspaces.add(rows.getLong(1));
-        }
-        try (var storage = StoppedEvidenceImport.openStorage(environment)) {
-            var evidence = new StoppedEvidenceImport(
-                    session,
-                    storage,
-                    bucket,
-                    new StoppedReviewEvidence(session, retention),
-                    new StoppedConnections(session));
+        try (var evidence = StoppedEvidenceImport.open(
+                session, environment, new StoppedReviewEvidence(session, retention), new StoppedConnections(session))) {
             var history = new StoppedReviewHistory(session, evidence, retention);
+            var workspaces = history.workspaces();
             var inventory = inspect(workspaces, evidence, history);
             if ("inspect".equals(mode)) {
                 log.info("Review history inspection complete. Use {} to transfer this inventory.", inventory.digest());

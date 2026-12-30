@@ -31,7 +31,9 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             // Whether the one review that the caller names is cancelled, and a trial can be cancelled too.
             "ReviewJobRepository#isReviewCancelled",
             // The board reviews that one member asked for on one captured version, and a trial is never one.
-            "ReviewRepository#countRetriableOfBoard");
+            "ReviewRepository#countRetriableOfBoard",
+            // The upgrade counts the jobs that it moves to the history, and the jobs of a trial move too.
+            "StoppedReviewHistory#inspectSource");
 
     private static final Pattern AGGREGATE =
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");

@@ -23,16 +23,15 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Stopped migration only. The caller owns the session and S3 client. Inspect each workspace on the migration
- * session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
+ * Stopped migration only. The caller owns the session. Closing the import closes its store. Inspect each workspace on
+ * the migration session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
  * The archived bytes have no runtime authority. Only the original ids and disposition survive missing history.
  */
-public final class StoppedEvidenceImport implements ArchivedEvidence {
+public final class StoppedEvidenceImport implements ArchivedEvidence, AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();
@@ -42,21 +41,18 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
     private final LegacyReviewEvidence reviews;
     private final HistoricalConnections connections;
 
-    public static S3Client openStorage(Environment environment) {
-        return S3EvidenceObjects.client(
+    public static StoppedEvidenceImport open(
+            Connection session,
+            Environment environment,
+            LegacyReviewEvidence reviews,
+            HistoricalConnections connections) {
+        var objects = new S3EvidenceObjects(
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_BUCKET"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ENDPOINT", URI.class),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_REGION"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ACCESS_KEY"),
                 environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_SECRET_KEY"));
-    }
-
-    public StoppedEvidenceImport(
-            Connection session,
-            S3Client client,
-            String bucket,
-            LegacyReviewEvidence reviews,
-            HistoricalConnections connections) {
-        this(session, new S3EvidenceObjects(client, bucket), reviews, connections);
+        return new StoppedEvidenceImport(session, objects, reviews, connections);
     }
 
     StoppedEvidenceImport(
@@ -69,6 +65,11 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
         this.session = session;
         this.jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
         this.objects = objects;
+    }
+
+    @Override
+    public void close() {
+        objects.close();
     }
 
     /** Counts of records, never excerpts or identity values. Backup-only counts do not include intentional erasures. */

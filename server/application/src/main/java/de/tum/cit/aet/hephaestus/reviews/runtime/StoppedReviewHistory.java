@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,6 +79,10 @@ public final class StoppedReviewHistory {
                     && details.mismatchedCopies() == 0
                     && ledger.open() == 0;
         }
+    }
+
+    public List<Long> workspaces() throws SQLException {
+        return stopped(() -> jdbc.query("SELECT id FROM workspace ORDER BY id", (rs, row) -> rs.getLong(1)));
     }
 
     /** Call once on each side of the switch. Never infer a workspace from a soft source or a payer. */
