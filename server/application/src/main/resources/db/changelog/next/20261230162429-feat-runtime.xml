@@ -2542,6 +2542,60 @@ CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_eve
             </addColumn>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-14" author="hephaestus">
+        <comment>Keep in each review item whose words an earlier review copied. A receipt that is not ready stays refused, and one that does not name everybody stays incomplete.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+SET LOCAL row_security = off;
+
+ALTER TABLE public.review_item DISABLE TRIGGER review_item_scope;
+ALTER TABLE public.review_item DISABLE TRIGGER review_item_write_update;
+
+-- A capture that never ended published no copy. It counts only for a job without another receipt.
+WITH used AS NOT MATERIALIZED (
+    SELECT c.workspace_id, c.job_id, c.state, c.payload FROM public.person_evidence_copy c
+    WHERE c.state <> 'CAPTURING' OR NOT EXISTS (SELECT FROM public.person_evidence_copy o
+        WHERE (o.workspace_id, o.job_id) = (c.workspace_id, c.job_id) AND o.state <> 'CAPTURING')
+), receipts AS (
+    SELECT workspace_id, job_id, bool_or(state <> 'READY') AS refused,
+           bool_and(state = 'READY' AND payload->>'dependencies' IS NOT DISTINCT FROM 'COMPLETE') AS complete
+    FROM used GROUP BY workspace_id, job_id
+), moved AS (
+    UPDATE public.review_item m
+    SET detail = COALESCE(m.detail, '{}') || jsonb_build_object('custody', jsonb_build_object(
+        'complete', r.complete, 'refused', r.refused,
+        'repositoryIds', (SELECT COALESCE(jsonb_agg(DISTINCT id ORDER BY id), '[]') FROM used u
+            CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.repositories[*]') AS copied(id)
+            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)),
+        'sourceJobIds', (SELECT jsonb_agg(id ORDER BY id) FROM (
+            SELECT to_jsonb(r.job_id) UNION
+            SELECT copied.id FROM used u CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.copiedJobs[*]') AS copied(id)
+            WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)) AS jobs(id))))
+    FROM receipts r
+    WHERE (r.workspace_id, r.job_id) = (m.workspace_id, m.job_id)
+      AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+      AND EXISTS (SELECT FROM public.result s
+          WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id) = (m.workspace_id, m.review_id, m.practice_id, m.item_id))
+    RETURNING m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id
+)
+-- An erasure of a writer or of a named person deleted such a result. It still does, so nobody is only named.
+INSERT INTO public.review_item_copied_identity (workspace_id, review_id, practice_id, item_id,
+    provider_type, provider_origin, subject, team_id, only_named, made_change)
+SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id,
+       p.person->>'providerType', p.person->>'providerOrigin', p.person->>'subject', p.person->>'teamId', false,
+       CASE WHEN bool_or((p.person->>'madeChange')::boolean) THEN true
+            WHEN bool_and(p.person->>'madeChange' IS NOT NULL) THEN false END
+FROM moved m JOIN used u ON (u.workspace_id, u.job_id) = (m.workspace_id, m.job_id)
+CROSS JOIN LATERAL (
+    SELECT jsonb_path_query(u.payload, '$.identities[*]')
+    UNION ALL SELECT jsonb_path_query(u.payload, '$.writers[*]')) AS p(person)
+GROUP BY 1, 2, 3, 4, 5, 6, 7, 8;
+
+ALTER TABLE public.review_item ENABLE TRIGGER review_item_write_update;
+ALTER TABLE public.review_item ENABLE TRIGGER review_item_scope;
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
     <changeSet id="1798604671463-18" author="hephaestus">
         <comment>The sessions of an item work together through rows: the item's number, its news, its feedback plan and each send that passed the check.</comment>
         <sql splitStatements="false"><![CDATA[

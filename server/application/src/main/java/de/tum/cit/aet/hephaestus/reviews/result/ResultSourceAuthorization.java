@@ -83,16 +83,14 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return custody(result, lookups(result.workspaceId()));
     }
 
+    /**
+     * The review item keeps whose words an earlier review copied. A result of a run names its accounts instead. A
+     * result with neither is not complete: only history reads it, and it names nobody.
+     */
     private HistoryCustody custody(ResultFacts result, Lookups lookups) {
-        var retained = lookups.retainedCustody(result);
-        if (retained.size() == 1) return retained.getFirst();
-        if (retained.size() > 1) return new HistoryCustody(false, true, List.of(), List.of(), List.of());
-        var job = lookups.producingJob(result);
-        if (job == null) {
-            var complete = lookups.permitsRun(result);
-            return new HistoryCustody(complete, false, List.of(), List.of(), List.of());
-        }
-        return lookups.receipts.computeIfAbsent(job, ignored -> custody.find(result.workspaceId(), List.of(job)));
+        return lookups.recordedCustody(result)
+                .orElseGet(
+                        () -> new HistoryCustody(lookups.permitsRun(result), false, List.of(), List.of(), List.of()));
     }
 
     static boolean produced(ResultFacts result, ReviewItem assignment) {
@@ -219,14 +217,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     /** Each row's custody, read after the rows' assignments and problem quotes and before what its checks read. */
     private Map<UUID, HistoryCustody> prefetchedCustody(long workspaceId, List<ResultFacts> owned, Lookups lookups) {
         lookups.prefetch(workspaceId, owned);
-        // Every producing job's receipt in one batch, not one fenced read per job.
-        var jobs = owned.stream()
-                .map(result -> lookups.receiptJob(result))
-                .filter(Objects::nonNull)
-                .filter(job -> !lookups.receipts.containsKey(job))
-                .distinct()
-                .toList();
-        if (!jobs.isEmpty()) lookups.receipts.putAll(this.custody.findEach(workspaceId, jobs));
         lookups.readRunCustody(workspaceId, owned);
         Map<UUID, HistoryCustody> custody = new HashMap<>();
         for (var result : owned) custody.put(result.id(), custody(result, lookups));
@@ -291,7 +281,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
-        private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
         private final Map<UUID, Boolean> runCustody = new HashMap<>();
         // The sources that each practice version declares; empty when its definition cannot be read.
         private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
@@ -331,7 +320,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .filter(prefetchedResults::add)
                     .toList();
             for (var chunk : chunks(owned.stream()
-                    .flatMap(result -> retained(result).stream())
+                    .flatMap(result -> producingItem(result).stream())
                     .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
                     .distinct()
                     .toList())) readCustody(workspaceId, chunk);
@@ -424,7 +413,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .filter(r -> producer(r)
                                     .filter(m -> produced(r, m) && m.getJobId() == null)
                                     .isPresent()
-                            && retainedCustody(r).isEmpty())
+                            && recordedCustody(r).isEmpty())
                     .map(ResultFacts::id)
                     .distinct()
                     .toList();
@@ -449,34 +438,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return runCustody.getOrDefault(result.id(), false);
         }
 
-        /** The job whose receipt decides {@link #custody} of {@code result}, absent when the result keeps its own. */
-        @Nullable
-        UUID receiptJob(ResultFacts result) {
-            return retainedCustody(result).isEmpty() ? producingJob(result) : null;
-        }
-
-        @Nullable
-        UUID producingJob(ResultFacts result) {
-            return producer(result)
-                    .filter(m -> produced(result, m)
-                            || (result.migratedHistory()
-                                    && m.getState() == ReviewItemState.WITHHELD
-                                    && ReviewItem.LEGACY_AMBIGUOUS_RESULTS.equals(m.getReason())))
-                    .map(m -> m.getJobId())
-                    .orElse(null);
-        }
-
-        List<HistoryCustody> retainedCustody(ResultFacts result) {
-            var members = retained(result);
-            readCustody(
-                    result.workspaceId(),
-                    members.stream()
-                            .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
-                            .toList());
-            return HistoryCustody.eachOnce(members.stream()
-                    .map(m -> storedCustody.get(ReviewItemCustody.id(m)))
-                    .flatMap(Optional::stream)
-                    .toList());
+        Optional<HistoryCustody> recordedCustody(ResultFacts result) {
+            return producingItem(result).flatMap(member -> {
+                if (!storedCustody.containsKey(ReviewItemCustody.id(member)))
+                    readCustody(result.workspaceId(), List.of(member));
+                return Objects.requireNonNull(storedCustody.get(ReviewItemCustody.id(member)));
+            });
         }
 
         /** Reads the custody of these members in one statement; a member without one records an empty value. */
@@ -495,8 +462,16 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     producers.get(new ReviewItem.Id(result.reviewId(), result.practiceId(), result.itemId())));
         }
 
-        List<ReviewItem> retained(ResultFacts result) {
-            return producer(result).filter(m -> produced(result, m)).stream().toList();
+        /**
+         * The review item whose review produced the result. One that is withheld because its review has several results
+         * for it still names whose words they copied.
+         */
+        Optional<ReviewItem> producingItem(ResultFacts result) {
+            return producer(result)
+                    .filter(m -> produced(result, m)
+                            || (result.migratedHistory()
+                                    && m.getState() == ReviewItemState.WITHHELD
+                                    && ReviewItem.LEGACY_AMBIGUOUS_RESULTS.equals(m.getReason())));
         }
 
         @Override
