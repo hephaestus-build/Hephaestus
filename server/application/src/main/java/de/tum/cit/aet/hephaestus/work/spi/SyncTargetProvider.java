@@ -38,13 +38,6 @@ public interface SyncTargetProvider
      */
     boolean isScopeActiveForSync(Long scopeId);
 
-    /** A relationship sync must wait for metadata to confirm that an unavailable repository is back. */
-    default List<SyncTarget> getAvailableSyncTargetsForScope(Long scopeId) {
-        return getSyncTargetsForScope(scopeId).stream()
-                .filter(target -> !isRepositoryUnavailable(scopeId, target.id()))
-                .toList();
-    }
-
     void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt);
 
     /** Record a failed resource pass, or clear only that pass's error after success. */

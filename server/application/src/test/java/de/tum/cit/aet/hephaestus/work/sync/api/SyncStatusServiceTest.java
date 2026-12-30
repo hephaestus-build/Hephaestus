@@ -504,7 +504,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void triggerSync_newJob_dispatchesAsyncAndReturnsCreatedTrue() {
         SyncJob created = pendingJob();
-        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class));
+        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class), 1L);
         when(syncJobService.beginJob(new SyncJobRequest(
                         WORKSPACE_ID,
                         CONNECTION_ID,
@@ -524,7 +524,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void shouldPermitImmediateRepositoryRecheckWhenAdminStartsConnectionSync() {
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
+        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
         when(syncJobService.beginJob(any())).thenReturn(started);
         doAnswer(invocation -> {
                     Runnable body = invocation.getArgument(0);
@@ -558,7 +558,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void shouldReadWhatTheWebhooksMissed() {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
+        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
         when(syncJobService.beginJob(any(), eq(event))).thenReturn(Optional.of(started));
         when(syncJobService.executeBody(eq(started), any())).thenReturn(true);
 
@@ -591,7 +591,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
         when(syncJobService.beginJob(any(), eq(event)))
-                .thenReturn(Optional.of(new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class))));
+                .thenReturn(Optional.of(new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L)));
         when(syncJobService.executeBody(any(), any())).thenReturn(false);
         var sync = listener();
         assertThatThrownBy(() -> sync.on(event)).isInstanceOf(TaskRejectedException.class);
@@ -612,7 +612,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
         var first = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
+        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
         when(syncJobService.beginJob(any(), any())).thenReturn(Optional.of(started));
         var sync = listener();
         var reads = new AtomicInteger();
@@ -761,7 +761,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         // async body. The row must be finalized (failStarted, so it doesn't hold the one-active slot)
         // and the TaskRejectedException must propagate so the controller maps it to 503 — not a 500.
         SyncJob created = pendingJob();
-        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class));
+        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class), 1L);
         when(syncJobService.beginJob(any())).thenReturn(started);
         doThrow(new TaskRejectedException("executor saturated"))
                 .when(taskExecutor)

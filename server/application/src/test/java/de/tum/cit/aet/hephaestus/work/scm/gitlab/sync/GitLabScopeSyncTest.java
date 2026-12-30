@@ -23,6 +23,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -1043,6 +1044,23 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
         verify(teams).syncTeamsForGroup(WORKSPACE_ID, "my-group");
         verifyWarning(SyncPhase.CONNECTION, "Connected group check did not complete.");
+    }
+
+    @Test
+    void shouldRecordOnlyACompleteTeamListingWithItsOriginalGrant() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        var source = new ConnectionFencingToken(67L, IntegrationKind.GITLAB, 3L, 7L);
+        when(syncTargetProvider.beginListing(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(source);
+        when(teams.syncTeamsForGroup(WORKSPACE_ID, "my-group"))
+                .thenReturn(new GitLabTeamSyncService.Result(2, false), new GitLabTeamSyncService.Result(0, true));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+        verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any(), any());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+        verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), eq(source), any());
     }
 
     @Test

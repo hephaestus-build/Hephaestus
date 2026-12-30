@@ -394,6 +394,7 @@ public class GitLabScopeSync {
         if (teamSync == null) return;
 
         try {
+            var source = syncTargetProvider.beginListing(session.scopeId(), IntegrationKind.GITLAB);
             GitLabTeamSyncService.Result result = teamSync.syncTeamsForGroup(session.scopeId(), session.accountLogin());
             log.info(
                     "GitLab team sync: scopeId={}, teams={}, complete={}",
@@ -401,8 +402,8 @@ public class GitLabScopeSync {
                     result.teams(),
                     result.complete());
             // An incomplete listing keeps the stored graph and leaves the watermark behind, so the next run retries.
-            if (result.complete()) {
-                syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
+            if (result.complete() && !Thread.currentThread().isInterrupted()) {
+                syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), source, Instant.now());
             } else {
                 GitLabSyncReports.warn(
                         handle, SyncResult.Status.ABORTED_ERROR, SyncPhase.TEAMS, "Team sync", session.accountLogin());

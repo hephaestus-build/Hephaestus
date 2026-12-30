@@ -154,10 +154,10 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @EnumSource(SyncType.class)
     void shouldStoreEachSyncTypeAsThePartOfTheSameName(SyncType type) {
         targets.updateSyncTimestamp(7L, type, AT);
-        targets.updateScopeSyncTimestamp(2L, type, AT);
+        targets.updateScopeSyncTimestamp(2L, GITLAB.fencingToken(), type, AT);
 
         verify(recorded).recordSynced(7L, SyncedPart.valueOf(type.name()), AT);
-        verify(recorded).recordScopeSynced(2L, SyncedPart.valueOf(type.name()), AT);
+        verify(recorded).recordScopeSynced(2L, GITLAB.fencingToken(), SyncedPart.valueOf(type.name()), AT);
     }
 
     @ParameterizedTest
@@ -290,6 +290,8 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true, false);
         when(sources.findActive(9)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
         assertThat(scope.allowedMonitors(workspace)).isEmpty();
+        when(repositoryToMonitorRepository.findById(90L)).thenReturn(Optional.of(monitor(workspace(9))));
+        assertThat(provider.findSyncTargetById(90L)).isEmpty();
     }
 
     /** Two active sources are refused by the database. If they exist, the excluded repository still stays out. */

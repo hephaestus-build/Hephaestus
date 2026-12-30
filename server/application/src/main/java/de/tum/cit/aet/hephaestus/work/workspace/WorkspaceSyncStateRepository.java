@@ -51,11 +51,11 @@ public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyn
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Query(value = """
-            SELECT s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
+            SELECT s.organization_id, s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
             FROM workspace_sync_state s JOIN workspace_source_provider src USING (workspace_id,connection_id)
-            WHERE s.workspace_id = :workspaceId
+            WHERE s.workspace_id = :workspaceId AND s.connection_id = :connectionId
             """, nativeQuery = true)
-    Optional<Times> findTimes(@Param("workspaceId") long workspaceId);
+    Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Modifying
     @Query(value = """
@@ -73,16 +73,18 @@ public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyn
             INSERT INTO workspace_sync_state AS stored (
                 workspace_id, connection_id, teams_synced_at, issue_types_synced_at, issue_dependencies_synced_at, sub_issues_synced_at)
             SELECT :workspaceId, src.connection_id, CAST(:teams AS timestamptz), CAST(:issueTypes AS timestamptz),
-                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz) FROM workspace_source_provider src WHERE src.workspace_id = :workspaceId
+                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz) FROM workspace_source_provider src
+            WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
             ON CONFLICT (workspace_id, connection_id) DO UPDATE SET
-                teams_synced_at = COALESCE(EXCLUDED.teams_synced_at, stored.teams_synced_at),
-                issue_types_synced_at = COALESCE(EXCLUDED.issue_types_synced_at, stored.issue_types_synced_at),
+                teams_synced_at = GREATEST(EXCLUDED.teams_synced_at, stored.teams_synced_at),
+                issue_types_synced_at = GREATEST(EXCLUDED.issue_types_synced_at, stored.issue_types_synced_at),
                 issue_dependencies_synced_at =
-                    COALESCE(EXCLUDED.issue_dependencies_synced_at, stored.issue_dependencies_synced_at),
-                sub_issues_synced_at = COALESCE(EXCLUDED.sub_issues_synced_at, stored.sub_issues_synced_at)
+                    GREATEST(EXCLUDED.issue_dependencies_synced_at, stored.issue_dependencies_synced_at),
+                sub_issues_synced_at = GREATEST(EXCLUDED.sub_issues_synced_at, stored.sub_issues_synced_at)
             """, nativeQuery = true)
-    void recordSynced(
+    int recordSynced(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("teams") @Nullable Instant teams,
             @Param("issueTypes") @Nullable Instant issueTypes,
             @Param("issueDependencies") @Nullable Instant issueDependencies,
@@ -91,8 +93,23 @@ public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyn
     /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
     @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it can"
             + " claim it")
-    @Query(value = "SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since)", nativeQuery = true)
-    boolean anyAwaitsTeamSync(@Param("workspaceIds") Long[] workspaceIds, @Param("since") Instant since);
+    // The function checks all stored clocks. A predecessor can have the only row. Require a row for
+    // the active source too, proved by its organization link, before the clock can release this team.
+    @Query(value = """
+            SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since) OR EXISTS (
+                SELECT FROM unnest(CAST(:workspaceIds AS bigint[])) asked(id)
+                WHERE NOT EXISTS (
+                    SELECT FROM workspace_source_provider src
+                    CROSS JOIN LATERAL public.workspace_organizations(ARRAY[src.workspace_id], ARRAY[src.connection_id]) link
+                    JOIN organization org ON org.id = link.organization_id
+                    WHERE src.workspace_id = asked.id AND src.provider_id = :providerId AND org.provider_id = :providerId
+                      AND NOT EXISTS (SELECT FROM workspace_source_provider peer
+                          WHERE peer.workspace_id = asked.id AND peer.connection_id <> src.connection_id)))
+            """, nativeQuery = true)
+    boolean anyAwaitsTeamSync(
+            @Param("workspaceIds") Long[] workspaceIds,
+            @Param("providerId") long providerId,
+            @Param("since") Instant since);
 
     @Modifying
     @Query("DELETE FROM WorkspaceSyncState s WHERE s.workspaceId = :workspaceId")

@@ -318,9 +318,11 @@ public class GitHubScopeSync {
 
         try {
             log.debug("Starting team sync: scopeId={}", session.scopeId());
+            var source = syncTargetProvider.beginListing(session.scopeId(), IntegrationKind.GITHUB);
             OptionalInt teams =
                     again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
-            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
+            if (teams.isPresent() && !Thread.currentThread().isInterrupted())
+                syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), source, Instant.now());
             log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
         } catch (Exception e) {
             rethrowIfStopped(e);

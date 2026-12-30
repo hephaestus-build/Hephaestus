@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,10 +40,9 @@ class GitHubIssueDependencySyncServiceTest {
         var repositories = mock(RepositoryRepository.class);
         var targets = mock(SyncTargetProvider.class);
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(targets.getSyncMetadata(1L))
+        when(targets.getSyncMetadata(eq(1L), any()))
                 .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null, null)));
-        when(targets.getAvailableSyncTargetsForScope(1L))
-                .thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
+        when(targets.getSyncTargetsForScope(1L)).thenReturn(List.of(mock(SyncTargetProvider.SyncTarget.class)));
         when(providers.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
         var service = new GitHubIssueDependencySyncService(
@@ -63,6 +63,6 @@ class GitHubIssueDependencySyncServiceTest {
                 .withMessage("IdentityProvider not found for type=GITHUB, serverUrl=https://github.com");
 
         verifyNoInteractions(clients, repositories);
-        verify(targets, never()).updateScopeSyncTimestamp(anyLong(), any(), any());
+        verify(targets, never()).updateScopeSyncTimestamp(anyLong(), any(), any(), any());
     }
 }

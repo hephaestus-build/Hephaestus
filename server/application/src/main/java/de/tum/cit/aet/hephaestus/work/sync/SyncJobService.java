@@ -103,7 +103,7 @@ public class SyncJobService implements SmartLifecycle {
         this.clock = clock;
     }
 
-    public record Started(SyncJob job, SyncJobHandle handle) {}
+    public record Started(SyncJob job, SyncJobHandle handle, long generation) {}
 
     /**
      * Creates a PENDING job that the caller runs at once, after reaping a stale predecessor. {@link SyncRuns} starts the
@@ -120,7 +120,8 @@ public class SyncJobService implements SmartLifecycle {
             throw new MaintenanceInProgressException();
         transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
                 request.workspaceId(), request.connectionId(), ABANDON_THRESHOLD.toSeconds())));
-        return requests.request(request, event).map(job -> new Started(job, handleOf(job)));
+        return requests.admit(request, event)
+                .map(admitted -> new Started(admitted.job(), handleOf(admitted.job()), admitted.generation()));
     }
 
     SyncJobHandle handleOf(SyncJob job) {
@@ -213,7 +214,11 @@ public class SyncJobService implements SmartLifecycle {
             @Nullable String summary = null;
             try {
                 if (running.get()) {
-                    SyncRunFence.run(started.job(), Objects.requireNonNull(handle.hold()), () -> body.accept(handle));
+                    SyncRunFence.run(
+                            started.job(),
+                            started.generation(),
+                            Objects.requireNonNull(handle.hold()),
+                            () -> body.accept(handle));
                 } else {
                     // Shutdown began before the body ran. Nothing was attempted, so this runner can
                     // honestly report CANCELLED itself — no interrupt, no outcome written by a canceller.

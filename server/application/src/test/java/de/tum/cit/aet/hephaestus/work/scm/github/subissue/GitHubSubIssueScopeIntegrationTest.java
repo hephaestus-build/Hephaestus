@@ -13,17 +13,19 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -42,7 +44,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Part;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -66,7 +67,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -135,7 +135,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     private GitHubGraphQlSyncCoordinator coordinator;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private SourceWrites writes;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -179,14 +179,14 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                writes,
                 coordinator,
                 mock(ApplicationEventPublisher.class));
 
         service.syncSubIssuesForScope(workspace.getId());
         Integer foreignSummary = summary(foreignIssue);
         Integer siblingSummary = summary(siblingIssue);
-        assertThat(service.syncSubIssuesForScope(workspace.getId())).isEqualTo(-1);
+        assertThat(subIssueClock(workspace)).isNull();
 
         var correct = repository(github, nativeId + 1, targetPath);
         var organization = new Organization();
@@ -197,7 +197,6 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://github.com/" + owner);
         correct.setOrganization(organizations.save(organization));
         repositories.save(correct);
-        syncStates.recordSynced(workspace.getId(), Part.SUB_ISSUES, Instant.EPOCH);
 
         @Nullable Throwable collisionFailure = catchThrowable(() -> service.syncSubIssuesForScope(workspace.getId()));
         Optional<Issue> recovered = Objects.requireNonNull(
@@ -273,7 +272,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                writes,
                 coordinator,
                 publisher);
 
@@ -297,8 +296,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "target",
                 complete.substring(0, complete.length() - 1)
                         + ",\"errors\":[{\"message\":\"Parent unavailable\",\"path\":[\"repository\",\"issues\",\"nodes\",0,\"parent\"]}]}");
-        resetSync(workspace);
+        assertThat(subIssueClock(workspace)).isNull();
         service.syncSubIssuesForScope(workspace.getId());
+        assertThat(subIssueClock(workspace)).isNull();
 
         assertThat(summary(parent)).isEqualTo(2);
         assertThat(itemSource.pin(item, null).version()).isEqualTo(canonical);
@@ -324,8 +324,19 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(occasion.getId());
     }
 
+    private @Nullable Instant subIssueClock(Workspace workspace) {
+        return syncStates
+                .times(workspace.getId(), syncTargets.beginListing(workspace.getId(), IntegrationKind.GITHUB))
+                .subIssues();
+    }
+
     private void resetSync(Workspace workspace) {
-        syncStates.recordSynced(workspace.getId(), Part.SUB_ISSUES, Instant.EPOCH);
+        assertThat(subIssueClock(workspace)).isNotNull();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE workspace_sync_state SET sub_issues_synced_at = NULL WHERE workspace_id = ? AND connection_id = ?",
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()));
     }
 
     private HttpGraphQlClient client(Map<String, String> pages) {

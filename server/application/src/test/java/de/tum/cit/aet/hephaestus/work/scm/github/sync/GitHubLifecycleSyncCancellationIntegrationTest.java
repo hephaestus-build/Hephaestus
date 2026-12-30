@@ -907,7 +907,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitHubIssueTypeSyncService issueTypeReader(RequestSpec page) {
         long id = workspace.getId();
         var scopes = mock(SyncTargetProvider.class);
-        when(scopes.getSyncMetadata(id))
+        when(scopes.getSyncMetadata(eq(id), any()))
                 .thenReturn(Optional.of(new SyncTargetProvider.SyncMetadata(id, "Acme", "acme", 7L, null, null, null)));
         var org = new Organization();
         org.setNativeId(1234L);

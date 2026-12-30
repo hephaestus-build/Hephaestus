@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -334,7 +336,15 @@ class SyncJobServiceTest extends BaseUnitTest {
     void executeBody_normalReturn_marksSucceeded() {
         SyncJobService.Started started = beginTestJob();
 
-        assertThat(service.executeBody(started, handle -> {})).isTrue();
+        assertThat(service.executeBody(started, handle -> {
+                    SyncRunFence.requireSource(
+                            WORKSPACE_ID, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 1, 7));
+                    assertThatThrownBy(() -> SyncRunFence.requireSource(
+                                    WORKSPACE_ID,
+                                    new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITHUB, 3, 7)))
+                            .isInstanceOf(ConnectionEndedException.class);
+                }))
+                .isTrue();
 
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();

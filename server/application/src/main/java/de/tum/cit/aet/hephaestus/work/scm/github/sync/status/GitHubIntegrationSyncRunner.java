@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
 import java.util.Optional;
@@ -75,6 +76,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         try {
             for (var target : recentReads.waitingRepositories(
                     ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
@@ -101,6 +103,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+        SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         if (type == SyncJobType.INITIAL) scopeSync.syncNewConnection(ref.workspaceId(), handle);
         else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
     }

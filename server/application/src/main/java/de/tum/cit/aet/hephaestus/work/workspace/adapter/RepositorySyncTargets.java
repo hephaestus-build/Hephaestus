@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -141,18 +144,27 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    public ConnectionFencingToken beginListing(long workspaceId, IntegrationKind kind) {
+        var source = sources.findActive(workspaceId)
+                .filter(active -> active.kind().equals(kind))
+                .orElseThrow(() -> new ConnectionEndedException(workspaceId));
+        SyncRunFence.requireSource(workspaceId, source.fencingToken());
+        return source.fencingToken();
+    }
+
+    @Override
     @Transactional(readOnly = true)
-    public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
+    public Optional<SyncMetadata> getSyncMetadata(Long scopeId, ConnectionFencingToken source) {
         return scope.workspace(scopeId)
                 .flatMap(workspace -> Optional.ofNullable(workspace.accountLogin())
-                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId))));
+                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId, source))));
     }
 
     @Override
     @Transactional
-    public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
-        writeCheck.checkWithConnection();
-        scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
+    public void updateScopeSyncTimestamp(
+            Long scopeId, ConnectionFencingToken source, SyncType syncType, Instant syncedAt) {
+        scope.recordScopeSynced(scopeId, source, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
     /**
@@ -165,7 +177,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 workspace.id(),
                 workspace.displayName(),
                 orgLogin,
-                workspace.organizationId(),
+                times.organizationId(),
                 times.issueTypes(),
                 times.issueDependencies(),
                 times.subIssues());
@@ -173,9 +185,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     @Override
     @Transactional
-    public void updateTeamsSyncTimestamp(Long scopeId, Instant syncedAt) {
-        writeCheck.checkWithConnection();
-        scope.recordTeamsSynced(scopeId, syncedAt);
+    public void updateTeamsSyncTimestamp(Long scopeId, ConnectionFencingToken source, Instant syncedAt) {
+        scope.recordTeamsSynced(scopeId, source, syncedAt);
     }
 
     @Override
@@ -308,6 +319,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
         long workspaceId = workspace.id();
         var source = sources.findActive(workspaceId);
+        if (source.isEmpty()) return Optional.empty();
+        SyncRunFence.requireSource(workspaceId, source.get().fencingToken());
         Long installationId = source.flatMap(InstallationFacts::installationOf).orElse(null);
         String serverUrl = source.map(ActiveConnection::serverUrl).orElse(null);
 

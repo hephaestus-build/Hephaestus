@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +32,8 @@ public final class SyncTargetFactory {
     public static Optional<SyncTarget> create(RepositoryToMonitor rtm, ActiveConnections sources) {
         long workspaceId = rtm.getWorkspaceId();
         var source = sources.findActive(workspaceId).orElse(null);
-        if (source == null) return Optional.empty();
+        if (source == null || source.connectionId() != rtm.getConnectionId()) return Optional.empty();
+        SyncRunFence.requireSource(workspaceId, source.fencingToken());
         // No call to the provider would work without the token, so an unreadable one ends the read of the workspace.
         if (source.authMode() == AuthMode.ACCESS_TOKEN) sources.hasToken(workspaceId, source.kind());
 

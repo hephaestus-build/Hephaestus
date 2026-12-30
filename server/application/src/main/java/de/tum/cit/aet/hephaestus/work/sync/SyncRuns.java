@@ -317,7 +317,7 @@ public class SyncRuns {
         handle.claimed(hold, job.getStartedAt());
         // The previous release only marked a waiting job that an admin canceled.
         handle.refreshCancellation(job.isCancelRequested());
-        return new Claim(new SyncJobService.Started(job, handle), source.toRef());
+        return new Claim(new SyncJobService.Started(job, handle, source.generation()), source.toRef());
     }
 
     private IntegrationSyncRunner runner(IntegrationKind kind) {

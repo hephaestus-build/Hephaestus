@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -32,11 +33,13 @@ class RepositoryRecentReads implements RecentRepositoryReads {
     @Transactional(readOnly = true)
     public List<SyncTarget> waitingRepositories(
             long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt) {
+        SyncRunFence.requireTarget(workspaceId, connectionId);
         if (sources.findActive(workspaceId, kind)
                 .filter(source -> source.connectionId() == connectionId)
                 .isEmpty()) return List.of();
         return scope.syncScope(workspaceId, kind).stream()
                 .flatMap(workspace -> scope.allowedMonitors(workspace).stream())
+                .filter(monitor -> monitor.getConnectionId() == connectionId)
                 .filter(monitor -> waitsForRead(monitor, jobStartedAt))
                 .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
                 .toList();

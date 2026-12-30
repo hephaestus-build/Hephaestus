@@ -32,11 +32,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -229,7 +231,8 @@ public class GitHubSubIssueSyncService {
      */
     public int syncSubIssuesForScope(Long scopeId) {
         // Load scope metadata via SPI
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, grant.connection());
         if (metadataOpt.isEmpty()) {
             throw new IllegalArgumentException("Scope not found: " + scopeId);
         }
@@ -245,28 +248,23 @@ public class GitHubSubIssueSyncService {
             return -1;
         }
 
-        var targets = syncTargetProvider.getAvailableSyncTargetsForScope(scopeId);
-        if (targets.isEmpty()) {
-            log.debug("No repositories found for scope: scopeId={}", scopeId);
-            // Still update timestamp to prevent repeated empty checks
-            updateSyncTimestamp(scopeId);
-            return 0;
-        }
+        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        if (targets.isEmpty()) return 0;
 
         var provider = identityProviders
                 .findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         log.info("Starting sub-issue sync: scopeId={}, repoCount={}", scopeId, targets.size());
 
         int totalLinked = 0;
-        int failedRepoCount = 0;
+        int completeRepos = 0;
 
         for (var target : targets) {
+            if (syncTargetProvider.isRepositoryUnavailable(scopeId, target.id())) continue;
             String repoNameWithOwner = target.repositoryNameWithOwner();
             // Check if rate limit is critically low before making API calls for next repo
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
@@ -285,10 +283,11 @@ public class GitHubSubIssueSyncService {
             }
 
             try {
-                totalLinked += syncSubIssuesForRepository(grant, client, repoOpt.get(), scopeId);
+                var result = syncSubIssuesForRepository(grant, client, repoOpt.get(), scopeId);
+                totalLinked += result.count();
+                if (result.isCompleted()) completeRepos++;
             } catch (Exception e) {
                 rethrowIfStopped(e);
-                failedRepoCount++;
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 graphQlSyncHelper.handleFinalGraphQlFailure(
                         classification,
@@ -299,32 +298,28 @@ public class GitHubSubIssueSyncService {
             }
         }
 
-        // Only update timestamp if at least some repos succeeded
-        if (failedRepoCount < targets.size()) {
-            updateSyncTimestamp(scopeId);
+        if (completeRepos == targets.size() && !Thread.currentThread().isInterrupted()) {
+            syncTargetProvider.updateScopeSyncTimestamp(
+                    scopeId, grant.connection(), SyncTargetProvider.SyncType.SUB_ISSUES, Instant.now());
         }
 
         log.info(
-                "Completed sub-issue sync: scopeId={}, subIssueCount={}, failedRepoCount={}",
+                "Completed sub-issue sync: scopeId={}, subIssueCount={}, incompleteRepoCount={}",
                 scopeId,
                 totalLinked,
-                failedRepoCount);
+                targets.size() - completeRepos);
 
         return totalLinked;
     }
 
-    private void updateSyncTimestamp(Long scopeId) {
-        syncTargetProvider.updateScopeSyncTimestamp(scopeId, SyncTargetProvider.SyncType.SUB_ISSUES, Instant.now());
-    }
-
-    private int syncSubIssuesForRepository(
+    private SyncResult syncSubIssuesForRepository(
             SourceGrant grant, HttpGraphQlClient client, Repository repository, Long scopeId) {
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repository.getNameWithOwner());
         if (parsedName.isEmpty()) {
             log.warn(
                     "Skipped sub-issue sync: reason=invalidNameFormat, repoName={}",
                     sanitizeForLog(repository.getNameWithOwner()));
-            return 0;
+            return SyncResult.abortedError(0);
         }
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
@@ -417,7 +412,7 @@ public class GitHubSubIssueSyncService {
                 GHIssueConnection issueConnection =
                         graphQlResponse.field("repository.issues").toEntity(GHIssueConnection.class);
 
-                if (issueConnection == null) {
+                if (issueConnection == null || issueConnection.getNodes() == null) {
                     log.warn(
                             "Skipped sub-issue sync: reason=emptyGraphQLResponse, repoName={}",
                             sanitizeForLog(repository.getNameWithOwner()));
@@ -429,21 +424,16 @@ public class GitHubSubIssueSyncService {
                 }
 
                 var pageInfo = issueConnection.getPageInfo();
-                if (pageInfo == null) {
-                    log.debug(
-                            "Received null pageInfo during sub-issue sync: repoName={}",
-                            sanitizeForLog(repository.getNameWithOwner()));
-                }
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
-                retryAttempt = 0;
-
-                issuesReceived += issueConnection.getNodes() != null
-                        ? issueConnection.getNodes().size()
-                        : 0;
-
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "repository.issues")) break;
+                boolean more = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                String next = pageInfo.getEndCursor();
+                if (more && (next == null || next.isBlank() || next.equals(cursor))) break;
                 linkedCount +=
                         sourceWrites.write(pageGrant, () -> processIssueNodes(issueConnection, repository, scopeId));
+                issuesReceived += issueConnection.getNodes().size();
+                hasNextPage = more;
+                cursor = next;
+                retryAttempt = 0;
             } catch (Exception e) {
                 rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -471,7 +461,9 @@ public class GitHubSubIssueSyncService {
                     "repoName=" + sanitizeForLog(repository.getNameWithOwner()));
         }
 
-        return linkedCount;
+        return !hasNextPage && issuesReceived == reportedTotalCount
+                ? SyncResult.completed(linkedCount)
+                : SyncResult.abortedError(linkedCount);
     }
 
     /** Processes a page of issues. The caller runs each page in its own transaction. */

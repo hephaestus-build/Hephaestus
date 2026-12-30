@@ -744,7 +744,8 @@ public class GitHubDataSyncService {
      * @param scopeId the scope ID
      */
     private void syncOrganizationAndMemberships(Long scopeId) {
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        var source = syncTargetProvider.beginListing(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, source);
         if (metadataOpt.isEmpty()) {
             log.debug("Skipped organization sync: reason=noMetadata, scopeId={}", scopeId);
             return;
@@ -835,7 +836,8 @@ public class GitHubDataSyncService {
      * @param scopeId the scope ID
      */
     private void syncTeams(Long scopeId) {
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        var source = syncTargetProvider.beginListing(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, source);
         if (metadataOpt.isEmpty()) {
             log.debug("Skipped team sync: reason=noMetadata, scopeId={}", scopeId);
             return;
@@ -854,7 +856,7 @@ public class GitHubDataSyncService {
                     again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin));
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
             if (teams.isPresent() && !Thread.currentThread().isInterrupted())
-                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
+                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, source, Instant.now());
         } catch (Exception e) {
             rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);
@@ -1010,7 +1012,9 @@ public class GitHubDataSyncService {
 
         int count = collaboratorSyncService.storeCollaborators(repositoryId, listing);
 
-        syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.COLLABORATORS, Instant.now());
+        if (listing.outcome() == CollaboratorListing.Outcome.COMPLETE
+                || listing.outcome() == CollaboratorListing.Outcome.NOT_LISTABLE)
+            syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.COLLABORATORS, Instant.now());
 
         return count;
     }

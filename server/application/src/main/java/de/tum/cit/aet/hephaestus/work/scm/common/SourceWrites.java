@@ -73,7 +73,10 @@ public class SourceWrites implements SyncRunWriteCheck {
                         .filter(WorkspaceState::active)
                         .isPresent())
                 .map(ActiveConnection::fencingToken)
-                .map(grant -> new SourceGrant(workspaceId, grant));
+                .map(grant -> {
+                    SyncRunFence.requireSource(workspaceId, grant);
+                    return new SourceGrant(workspaceId, grant);
+                });
     }
 
     /**
@@ -115,6 +118,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      * @throws ConnectionEndedException when the grant ended; nothing is written
      */
     public <T extends @Nullable Object> T write(SourceGrant grant, Supplier<T> write) {
+        SyncRunFence.requireSource(grant.workspaceId(), grant.connection());
         return transactions.execute(status -> {
             if (!locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
@@ -130,6 +134,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      * The change must keep the server address because a move would take the copy fence after the workspace lock.
      */
     public void writeSettings(SourceGrant grant, Runnable change) {
+        SyncRunFence.requireSource(grant.workspaceId(), grant.connection());
         transactions.executeWithoutResult(status -> {
             if (!workspaceLocks.holdActive(grant.workspaceId()))
                 throw new ConnectionEndedException(grant.workspaceId());

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
@@ -42,11 +43,11 @@ public interface RepositorySyncScope {
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
 
     /** When the sync last read the parts that belong to the whole account of the workspace. */
-    WorkspaceSyncStates.Times scopeTimes(Long workspaceId);
+    WorkspaceSyncStates.Times scopeTimes(Long workspaceId, ConnectionFencingToken source);
 
-    void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
+    void recordScopeSynced(Long workspaceId, ConnectionFencingToken source, SyncedPart part, Instant syncedAt);
 
-    void recordTeamsSynced(Long workspaceId, Instant syncedAt);
+    void recordTeamsSynced(Long workspaceId, ConnectionFencingToken source, Instant syncedAt);
 
     void recordSyncError(Long monitorId, ErrorPass pass, @Nullable String error);
 

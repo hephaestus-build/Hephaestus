@@ -363,6 +363,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
         @Test
         void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+            when(syncTargetProvider.beginListing(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(connection);
             stubSession("acme", List.of());
             when(deletionSweepService.sweepScope(WORKSPACE_ID, handle))
                     .thenReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0));
@@ -370,10 +372,10 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                     .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any());
+            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any(), any());
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), any());
+            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), eq(connection), any());
         }
 
         @Test

@@ -98,13 +98,13 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(value = """
         WITH locked AS MATERIALIZED (
             SELECT id FROM repository_to_monitor
-            WHERE workspace_id = :workspaceId AND unavailable_since IS NOT NULL
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND unavailable_since IS NOT NULL
             ORDER BY native_id, id FOR NO KEY UPDATE
         )
         UPDATE repository_to_monitor SET unavailable_retry_at = NULL
         WHERE workspace_id = :workspaceId AND id IN (SELECT id FROM locked)
         """, nativeQuery = true)
-    int recheckUnavailable(Long workspaceId);
+    int recheckUnavailable(Long workspaceId, long connectionId);
 
     @Modifying
     @Transactional

@@ -90,7 +90,8 @@ public class GitHubIssueTypeSyncService {
      * @return Number of issue types synced, or -1 if skipped due to cooldown
      */
     public int syncIssueTypesForScope(Long scopeId) {
-        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, grant.connection());
         if (metadataOpt.isEmpty()) {
             log.warn("Scope not found, cannot sync issue types: scopeId={}", scopeId);
             return 0;
@@ -123,8 +124,6 @@ public class GitHubIssueTypeSyncService {
         }
 
         log.info("Starting issue type sync: scopeId={}", logScopeId);
-
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
@@ -180,6 +179,8 @@ public class GitHubIssueTypeSyncService {
                     break;
                 }
 
+                if (!graphQlResponse.getErrors().isEmpty()) break;
+
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -217,6 +218,7 @@ public class GitHubIssueTypeSyncService {
                 }
                 hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo.getEndCursor();
+                if (hasNextPage && (cursor == null || cursor.isBlank())) break;
                 retryAttempt = 0;
             }
 
@@ -225,7 +227,9 @@ public class GitHubIssueTypeSyncService {
                         "issueTypes", fetched.size(), reportedTotalCount, hasNextPage, logScopeId);
             }
 
-            complete = !hasNextPage;
+            complete = !hasNextPage
+                    && fetched.size() == reportedTotalCount
+                    && !Thread.currentThread().isInterrupted();
         } catch (Exception e) {
             rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -244,7 +248,9 @@ public class GitHubIssueTypeSyncService {
             return 0;
         }
 
-        syncTargetProvider.updateScopeSyncTimestamp(scopeId, SyncTargetProvider.SyncType.ISSUE_TYPES, Instant.now());
+        if (complete)
+            syncTargetProvider.updateScopeSyncTimestamp(
+                    scopeId, grant.connection(), SyncTargetProvider.SyncType.ISSUE_TYPES, Instant.now());
         log.info("Completed issue type sync: scopeId={}, issueTypeCount={}", logScopeId, written);
         return written;
     }

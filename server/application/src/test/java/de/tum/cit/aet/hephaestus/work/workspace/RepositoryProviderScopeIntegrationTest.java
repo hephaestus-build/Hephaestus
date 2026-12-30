@@ -50,6 +50,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -570,28 +572,48 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldStoreTheTimeOfEachPartOnItsOwnAndGoOnToFollowEveryProject() {
         Workspace own = workspace("sync-times", persistUser("sync-times-owner"));
-        connect(own, provider("https://sync-times.example.test"));
+        var provider = provider("https://sync-times.example.test");
+        var source = connect(own, provider).fencingToken();
+        long providerId = Objects.requireNonNull(provider.getId());
+        var organization = new Organization();
+        organization.setNativeId(42L);
+        organization.setProviderId(providerId);
+        organization.setLogin("sync-times");
+        organization.setName("Sync times");
+        organization.setHtmlUrl("https://sync-times.example.test/sync-times");
+        WorkspaceTestFixtures.linkOrganization(
+                own,
+                beans.getBean(OrganizationRepository.class)
+                        .saveAndFlush(organization)
+                        .getId());
         long id = own.getId();
         Instant teams = Instant.parse("2026-10-22T08:00:00Z");
         Instant issueTypes = teams.plusSeconds(1);
         Instant issueDependencies = teams.plusSeconds(2);
         Instant subIssues = teams.plusSeconds(3);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.TEAMS, teams);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_TYPES, issueTypes);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, issueDependencies);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.TEAMS, teams);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, issueTypes);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, issueDependencies);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues);
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.TEAMS, teams.minusSeconds(1));
 
-        assertThat(syncStates.times(id))
-                .isEqualTo(new WorkspaceSyncStates.Times(issueTypes, issueDependencies, subIssues));
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams.minusMillis(1)))
+        assertThat(syncStates.times(id, source))
+                .isEqualTo(
+                        new WorkspaceSyncStates.Times(organization.getId(), issueTypes, issueDependencies, subIssues));
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams.minusMillis(1)))
                 .isFalse();
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams)).isTrue();
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams)).isTrue();
         assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))
                 .as("a workspace that stored times and no choice")
                 .isFalse();
 
+        assertThat(syncStates.anyAwaitsTeamSync(
+                        List.of(id),
+                        Objects.requireNonNull(ensureGitHubProvider().getId()),
+                        teams.minusMillis(1)))
+                .isTrue();
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.SELECTED);
-        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
+        syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
         assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))
                 .as("a later time keeps the choice")
                 .isTrue();

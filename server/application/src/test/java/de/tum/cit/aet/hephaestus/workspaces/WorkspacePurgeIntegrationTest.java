@@ -477,12 +477,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldStoreNoSyncTimeWhenTheSyncEndsDuringThePurge() {
         Workspace workspace = createGitLabWorkspaceWithData("purge-then-sync-time");
         long workspaceId = workspace.getId();
+        var source = sourceConnections.findActive(workspaceId).orElseThrow().fencingToken();
         var syncWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()),
                         "delete from workspace_sync_state wss1_0 where"),
                 Tx.running(() -> {
-                    syncStates.recordSynced(workspaceId, WorkspaceSyncStates.Part.TEAMS, Instant.now());
+                    syncStates.recordSynced(workspaceId, source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
                     return true;
                 }));
 

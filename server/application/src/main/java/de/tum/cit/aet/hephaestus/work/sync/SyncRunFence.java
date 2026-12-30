@@ -1,5 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,15 +23,38 @@ public class SyncRunFence {
 
     private final SyncRunRepository runs;
 
-    /** The workspace and connection that the job reads. */
-    public record RunConnection(long workspaceId, long connectionId) {}
+    private final ActiveConnections sources;
+
+    /** A credential can be renewed during a job. A disconnect ends the run even on the same server. */
+    public record RunConnection(long workspaceId, long connectionId, IntegrationKind kind, long generation) {}
+
+    /** A read must not follow the workspace to another source between pages. */
+    public static void requireSource(long workspaceId, ConnectionFencingToken token) {
+        if (!HOLD.isBound()) return;
+        var run = HOLD.get().connection();
+        if (run.workspaceId() != workspaceId
+                || run.connectionId() != token.connectionId()
+                || !run.kind().equals(token.kind())
+                || run.generation() != token.lifecycleGeneration()) throw new ConnectionEndedException(workspaceId);
+    }
+
+    public static void requireTarget(long workspaceId, long connectionId) {
+        if (!HOLD.isBound()) return;
+        var run = HOLD.get().connection();
+        if (run.workspaceId() != workspaceId || run.connectionId() != connectionId)
+            throw new ConnectionEndedException(workspaceId);
+    }
 
     private record Hold(RunConnection connection, long jobId, UUID value) {}
 
-    static void run(SyncJob job, UUID hold, Runnable body) {
+    static void run(SyncJob job, long generation, UUID hold, Runnable body) {
         ScopedValue.where(
                         HOLD,
-                        new Hold(new RunConnection(job.getWorkspaceId(), job.getConnectionId()), job.getId(), hold))
+                        new Hold(
+                                new RunConnection(
+                                        job.getWorkspaceId(), job.getConnectionId(), job.getKind(), generation),
+                                job.getId(),
+                                hold))
                 .run(body);
     }
 
@@ -47,6 +75,12 @@ public class SyncRunFence {
     }
 
     private void checkHold(Hold hold) {
+        var run = hold.connection();
+        if (run.kind().family() == IntegrationFamily.SCM) {
+            var active = sources.findActive(run.workspaceId())
+                    .orElseThrow(() -> new ConnectionEndedException(run.workspaceId()));
+            requireSource(run.workspaceId(), active.fencingToken());
+        }
         if (runs.shareHold(hold.jobId(), hold.value()).isEmpty()) throw new SyncRunLostException(hold.jobId());
     }
 }
