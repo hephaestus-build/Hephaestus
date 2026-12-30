@@ -48,7 +48,7 @@ function WorkspaceSetupPage() {
 	const stepRef = useFocusOnLeave(headingId);
 
 	return (
-		<PageLayout>
+		<PageLayout width="reading">
 			<PageHeader headingId={headingId} title={workspace.data?.displayName ?? workspaceSlug} />
 			<StepIndicator steps={CREATION_STEPS} current={people ? 3 : 2} />
 			{people ? (

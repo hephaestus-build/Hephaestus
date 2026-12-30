@@ -297,8 +297,8 @@ public class GitHubActivity {
         }
         List<Inline> discussion = new ArrayList<>();
         if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
-            for (var comment :
-                    comments.findRecentWithContextByPullRequestId(pull.getId(), false, Pageable.ofSize(LIMIT))) {
+            for (var comment : comments.findRecentWithContextByPullRequestId(
+                    pull.getId(), IntegrationKind.GITHUB.name(), Pageable.ofSize(LIMIT))) {
                 var at = comment.getCreatedAt();
                 var body = comment.getBody();
                 var author = comment.getAuthor();

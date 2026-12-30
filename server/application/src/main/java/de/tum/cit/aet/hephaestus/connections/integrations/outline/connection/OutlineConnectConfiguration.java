@@ -18,7 +18,9 @@ class OutlineConnectConfiguration {
                 IntegrationKind.OUTLINE,
                 turnedOn,
                 Set.of("/webhooks/outline/**"),
-                new ConnectableTool.ScopeWordsDTO("collection", "collections"));
+                new ConnectableTool.ScopeWordsDTO("collection", "collections"),
+                false,
+                true);
     }
 
     @Bean

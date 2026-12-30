@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Constants used across GitLab synchronization services.
@@ -18,7 +17,6 @@ import org.springframework.modulith.NamedInterface;
  *   <li>Rate limit headers: {@code RateLimit-Remaining} (not {@code X-RateLimit-*})</li>
  * </ul>
  */
-@NamedInterface(name = "gitlab-common", propagate = false)
 public final class GitLabSyncConstants {
 
     private GitLabSyncConstants() {

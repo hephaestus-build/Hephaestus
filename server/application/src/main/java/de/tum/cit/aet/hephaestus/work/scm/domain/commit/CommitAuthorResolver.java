@@ -94,7 +94,7 @@ public class CommitAuthorResolver {
      * @return the account id, or {@code null} if the email is no noreply address with an account id
      */
     @Nullable
-    static Long extractNativeIdFromNoreply(String email) {
+    public static Long extractNativeIdFromNoreply(String email) {
         Matcher matcher = GITHUB_NOREPLY_PATTERN.matcher(email);
         return matcher.matches() ? Long.valueOf(matcher.group(1)) : null;
     }

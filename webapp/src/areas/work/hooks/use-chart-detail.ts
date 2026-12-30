@@ -5,7 +5,7 @@ import {
 	type ActivityPeriod,
 	periodLabel,
 	periodQuery,
-	previousPeriodName,
+	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
@@ -84,7 +84,7 @@ export function useChartDetail({
 		const overview = overviewFromReads({
 			period: {
 				label: periodLabel(period),
-				previous: capitalise(previousPeriodName(period) ?? ""),
+				previous: previousPeriodLabel(period),
 			},
 			...reads,
 			activityLabel: (tool, kind) => {

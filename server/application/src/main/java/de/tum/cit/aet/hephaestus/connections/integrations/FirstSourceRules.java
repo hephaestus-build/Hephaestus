@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import java.util.Optional;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** What a tool demands before a new workspace reads from it, and who owns it. Each tool that can start a workspace has one. */
@@ -9,10 +9,11 @@ public interface FirstSourceRules {
     IntegrationKind kind();
 
     /**
-     * The address that the setup page shows and opens. Empty when this instance turns the tool off or lacks a setting
-     * that the setup needs. Blank when the operator left the address of the server blank.
+     * The addresses that the setup page shows and opens, one for each server of the tool, the usual one first. Empty when
+     * this instance turns the tool off or lacks a setting that the setup needs. An address is blank when the operator
+     * left it blank.
      */
-    Optional<String> setupUrl();
+    List<String> setupUrls();
 
     /**
      * The server that the token of a new workspace is sent to.

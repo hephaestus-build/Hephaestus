@@ -26,8 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
  * Pre-creation validation service for GitLab workspace setup.
  *
  * <p>Validates PATs and lists accessible groups and a group's projects, <b>before</b> a workspace entity exists.
- * {@link GitLabTokenCheck} confirms what the person then chose. Every request goes to the default
- * instance with the PAT from the request body. While GitLab is off on this server, {@link ConfiguredGitLabInstance} refuses each request before it is sent.
+ * {@link GitLabTokenCheck} confirms what the person then chose. Every request goes to a declared
+ * server with the PAT from the request body. While GitLab is off on this server, {@link GitLabServers} refuses each request before it is sent.
  */
 @Service
 @WorkspaceAgnostic("Checks a GitLab token against GitLab before a workspace exists, and reads no workspace data")
@@ -58,21 +58,21 @@ public class GitLabTokenValidationService {
             "/groups/{group}/projects?include_subgroups=true" + "&with_shared=false&simple=true&order_by=path&sort=asc";
 
     private final GitLabClient gitlab;
-    private final ConfiguredGitLabInstance instance;
+    private final GitLabServers servers;
 
-    public GitLabTokenValidationService(GitLabClient gitlab, ConfiguredGitLabInstance instance) {
+    public GitLabTokenValidationService(GitLabClient gitlab, GitLabServers servers) {
         this.gitlab = gitlab;
-        this.instance = instance;
+        this.servers = servers;
     }
 
     /**
      * The user that GitLab names for a token that may write.
      *
-     * @param serverUrl the default GitLab instance, or null for it
+     * @param serverUrl a declared GitLab server, or null for the default one
      * @throws ErrorResponseException 422 for a token without the {@code api} scope, else as {@link #refusal} says
      */
     public GitLabTokenValidationResponseDTO validateToken(String token, @Nullable String serverUrl) {
-        String resolvedUrl = instance.require(serverUrl);
+        String resolvedUrl = servers.require(serverUrl);
         @Nullable GitLabUserResponse user;
         boolean readOnly;
         try {
@@ -97,7 +97,7 @@ public class GitLabTokenValidationService {
      */
     public CursorPageDTO<GitLabGroupDTO> listAccessibleGroups(
             String token, @Nullable String serverUrl, @Nullable String cursor, @Nullable String search) {
-        CursorPageDTO<GitLabGroupListItem> page = read(GROUPS, instance.require(serverUrl), token, cursor, search);
+        CursorPageDTO<GitLabGroupListItem> page = read(GROUPS, servers.require(serverUrl), token, cursor, search);
         List<GitLabGroupDTO> groups = new ArrayList<>();
         for (GitLabGroupListItem item : page.content()) {
             Long id = item.id();
@@ -129,7 +129,7 @@ public class GitLabTokenValidationService {
             @Nullable String groupFullPath,
             @Nullable String cursor,
             @Nullable String search) {
-        String resolvedUrl = instance.require(serverUrl);
+        String resolvedUrl = servers.require(serverUrl);
         if (groupFullPath == null || groupFullPath.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a group to list its projects.");
         }

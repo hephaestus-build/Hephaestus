@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture.answer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -190,11 +191,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));
         var properties = context.getBean(GitHubSyncProperties.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
-        var reads = new GitHubReads(
-                context.getBean(RepositorySources.class),
-                content,
-                context.getBean(GitHubGraphQlConfig.class),
-                coordinator);
+        var reads = reads();
         sync = new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
@@ -313,12 +310,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldStoreTheOrganizationAndItsMembersOnlyWhileTheWorkspaceIsConnected(boolean disconnects) {
         var organization = organization();
         String login = organization.getLogin();
-        answerAfter(
-                disconnects ? this::disconnect : () -> {},
-                "GetOrganization",
-                "organization",
-                GHOrganization.class,
-                organization);
+        answerAfter(disconnects ? this::disconnect : () -> {}, "GetOrganization", answer("organization", organization));
         var organizationSync = organizationSync(context.getBean(GitHubUserProcessor.class));
 
         if (disconnects) {
@@ -338,7 +330,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldStoreTheMemberInANewTransactionWhenAnotherTransactionHoldsTheLoginFirst() {
         var organization = organization();
         String login = organization.getLogin();
-        answerAfter(() -> {}, "GetOrganization", "organization", GHOrganization.class, organization);
+        answerAfter(() -> {}, "GetOrganization", answer("organization", organization));
         var separately = new TransactionTemplate(transactions);
         separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var users = context.getBean(GitHubUserProcessor.class);
@@ -458,14 +450,11 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         page.setNodes(listed);
         page.setTotalCount(listed.size());
         page.setPageInfo(lastPage());
-        var response = answerAfter(event, "GetOrganizationTeams", "organization.teams", GHTeamConnection.class, page);
-        answersFor(
-                response,
-                "organization.databaseId",
-                organizations
-                        .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
-                        .orElseThrow()
-                        .getNativeId());
+        var nativeId = organizations
+                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .orElseThrow()
+                .getNativeId();
+        answerAfter(event, "GetOrganizationTeams", answer("organization.teams", page, nativeId));
     }
 
     private static GHUser member() {
@@ -503,16 +492,13 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
     private GitHubOrganizationSyncService organizationSync(GitHubUserProcessor users) {
         return new GitHubOrganizationSyncService(
-                clients,
                 context.getBean(GitHubOrganizationProcessor.class),
                 users,
                 context.getBean(ErasedScmPeople.class),
                 members,
-                context.getBean(GitHubSyncProperties.class),
-                context.getBean(GitHubExceptionClassifier.class),
-                context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(IdentityProviderLookup.class),
-                sourceWrites);
+                sourceWrites,
+                reads());
     }
 
     private GitHubTeamSyncService teamSync(GitHubUserProcessor users) {
@@ -521,27 +507,27 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 context.getBean(TeamMembershipRepository.class),
                 repositories,
                 organizations,
-                clients,
                 context.getBean(GitHubTeamProcessor.class),
                 users,
                 context.getBean(ErasedScmPeople.class),
-                context.getBean(GitHubSyncProperties.class),
-                context.getBean(GitHubExceptionClassifier.class),
-                context.getBean(GitHubGraphQlSyncCoordinator.class),
-                sourceWrites);
+                sourceWrites,
+                reads());
     }
 
     private final GitHubContent content = mock(GitHubContent.class);
 
-    private GitHubLabelSyncService labelSync() {
-        var pages = new GitHubReads(
+    private GitHubReads reads() {
+        return new GitHubReads(
                 context.getBean(RepositorySources.class),
                 content,
                 context.getBean(GitHubGraphQlConfig.class),
                 context.getBean(GitHubGraphQlSyncCoordinator.class));
+    }
+
+    private GitHubLabelSyncService labelSync() {
         return new GitHubLabelSyncService(
                 repositories,
-                pages,
+                reads(),
                 context.getBean(GitHubLabelProcessor.class),
                 sourceWrites,
                 labels,
@@ -582,8 +568,14 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitHub has read the data when {@code event} runs, and answers after it. */
-    private <T> ClientGraphQlResponse answerAfter(
-            Runnable event, String document, String path, Class<T> type, T entity) {
+    private void answerAfter(Runnable event, String document, GitHubContent.Data answer) {
+        when(content.read(any(), eq(document), any(), any())).thenAnswer(invocation -> {
+            event.run();
+            return answer;
+        });
+    }
+
+    private <T> void answerAfter(Runnable event, String document, String path, Class<T> type, T entity) {
         var field = mock(ClientResponseField.class);
         when(field.toEntity(type)).thenReturn(entity);
         var nextPageFlag = mock(ClientResponseField.class);
@@ -600,13 +592,6 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             event.run();
             return Mono.just(response);
         });
-        return response;
-    }
-
-    private static void answersFor(ClientGraphQlResponse response, String idPath, Long nativeId) {
-        var id = mock(ClientResponseField.class);
-        when(id.getValue()).thenReturn(nativeId);
-        when(response.field(idPath)).thenReturn(id);
     }
 
     private void disconnect() {

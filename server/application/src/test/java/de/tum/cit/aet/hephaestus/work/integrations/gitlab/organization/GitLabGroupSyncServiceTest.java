@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -105,7 +104,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 groupProcessor,
                 projectProcessor,
-                GitLabCallsFixture.at("https://gitlab.com"),
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,
@@ -125,14 +123,14 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
         @Test
         void nullGroupPath_returnsAborted() {
-            GitLabSyncResult result = service.syncGroupProjects(1L, null, null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, null, "https://gitlab.com");
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
         }
 
         @Test
         void blankGroupPath_returnsAborted() {
-            GitLabSyncResult result = service.syncGroupProjects(1L, "   ", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "   ", "https://gitlab.com");
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
         }
@@ -156,7 +154,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(groupProcessor.processId(any(), anyLong())).thenReturn(null);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
@@ -173,7 +171,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             mockSequentialExecute(mockClient(), page);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            var result = service.syncGroupProjects(1L, "my-org", null);
+            var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
@@ -195,7 +193,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(first), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(10L)));
 
-            var result = service.syncGroupProjects(1L, "my-org", null);
+            var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status())
                     .isEqualTo(
@@ -215,7 +213,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).isEmpty();
@@ -266,7 +264,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo2));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -298,7 +296,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(discovered), any(), anyLong(), any()))
                     .thenReturn(new Result(true, stored));
 
-            var result = service.syncGroupProjects(1L, "my-org", null);
+            var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).containsExactly(stored);
@@ -327,7 +325,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo2));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -352,7 +350,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
                     .thenReturn(null);
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
             assertThat(result.synced()).hasSize(1);
@@ -377,7 +375,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj2), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo2));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
             assertThat(result.synced()).hasSize(1);
@@ -406,7 +404,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj1), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo1));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             // Redacted nodes indicate data loss and should produce COMPLETED_WITH_ERRORS
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
@@ -459,7 +457,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(proj1), eq(subOrg.getId()), anyLong(), any()))
                     .thenReturn(new Result(true, repo1));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(1);
@@ -485,7 +483,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.synced()).isEmpty();
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
@@ -520,7 +518,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repoB));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -557,7 +555,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repoB));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -588,7 +586,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repoA));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             // Primary results preserved, but direct projects were never proven listed
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
@@ -618,7 +616,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repoB));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -649,7 +647,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repoB));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).hasSize(2);
@@ -669,7 +667,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(10L)));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
             assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
@@ -687,7 +685,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(10L)));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
@@ -705,7 +703,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(10L)));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
@@ -728,7 +726,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projB), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(20L)));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
             assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L, 20L);
@@ -758,7 +756,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(eq(projA), any(), anyLong(), any()))
                     .thenReturn(new Result(true, createTestRepository(10L)));
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED_WITH_ERRORS);
             assertThat(result.synced()).extracting(Repository::getNativeId).containsExactly(10L);
@@ -782,7 +780,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
-            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", null);
+            GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
             // API failure → hadApiFailure=true → reconciliation not attempted
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);

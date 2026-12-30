@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture.answer;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITHUB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueCommentConnection;
@@ -132,6 +131,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -275,23 +275,18 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var reviews = transactional(
                 GitHubPullRequestReviewSyncService.class,
                 new GitHubPullRequestReviewSyncService(
-                        clients,
                         context.getBean(GitHubPullRequestReviewProcessor.class),
-                        properties,
                         classifier,
-                        coordinator,
-                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                        reads));
         reviewComments = transactional(
                 GitHubPullRequestReviewCommentSyncService.class,
                 new GitHubPullRequestReviewCommentSyncService(
                         threads,
-                        clients,
                         context.getBean(GitHubPullRequestReviewCommentProcessor.class),
                         context.getBean(GitHubUserProcessor.class),
-                        properties,
-                        classifier,
-                        coordinator,
-                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                        reads));
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
@@ -390,7 +385,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetryTheOuterPullPageWhenTheClosingFieldIsNullAfterATransientError() {
+    void shouldRepeatOnlyTheClosingPageWhenItsFieldIsNullAfterATransientError() {
         var pulls = stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
         var gap = new GitHubContent.Gap("node.closingIssuesReferences", GitHubContent.Failure.RETRYABLE);
         when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
@@ -404,7 +399,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 sync.syncForRepository(workspaceId, repositoryId, null, null).result();
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-        verify(pulls, times(2)).execute();
+        verify(pulls).execute();
         verify(content, times(2)).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
     }
 
@@ -450,7 +445,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(pulls.execute()).thenReturn(Mono.just(one)).thenReturn(Mono.just(two));
         gitHub.enqueue(new MockResponse.Builder()
                 .code(429)
-                .addHeader("Retry-After", "180")
+                .addHeader("Retry-After", "3600")
                 .build());
         readClosingPagesOverHttp();
 
@@ -604,7 +599,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 Map.entry(noCount, discussion(empty, empty, counted(null))),
                 Map.entry(noCount, discussion(empty, empty, counted(-1))),
                 Map.entry(noCount, discussion(empty, empty, counted(0.5))))) {
-            answer("pullRequest", incomplete.getValue());
+            answerOverHttp("pullRequest", incomplete.getValue());
             assertThat(reader.read(workspaceId, integration().connectionId(), target))
                     .isEqualTo(incomplete.getKey());
             assertThat(jdbc.queryForObject(
@@ -804,14 +799,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private void answerDiscussion(String document, String field, Map<String, ?> result) {
         assertVendorCouldReturn(GITHUB, document, "repository." + field, result);
-        answer(field, result);
+        answerOverHttp(field, result);
     }
 
     /**
      * GitHub answers the next read with this discussion. The read goes through the client of the application, because
      * its mapper decides which Java types the reader sees. Only the address of GitHub differs.
      */
-    private void answer(String field, Map<String, ?> result) {
+    private void answerOverHttp(String field, Map<String, ?> result) {
         var body = JsonMapper.builder()
                 .build()
                 .writeValueAsString(Map.of(
@@ -1068,26 +1063,22 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         stubPage("GetRepositoryPullRequestsHistorical", first, second);
         stubNoIssues();
         if (reviews) {
-            var refused = new InstallationRefusedException(17L, new IllegalStateException("fixture"));
-            var tail = mock(RequestSpec.class);
-            when(client.documentName("GetPullRequestReviews")).thenReturn(tail);
-            when(tail.variable(anyString(), any())).thenReturn(tail);
             var empty = new GHPullRequestReviewConnection();
             empty.setNodes(List.of());
             empty.setPageInfo(page(false, null));
-            var answer = valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, empty);
-            when(tail.execute()).thenReturn(Mono.just(answer)).thenReturn(Mono.error(refused));
-            assertThatThrownBy(this::runBackfill).isSameAs(refused);
-            verify(tail, times(2)).execute();
+            answers(
+                    "GetPullRequestReviews",
+                    answer("repository.pullRequest.reviews", empty),
+                    new GitHubContent.Failed(new GitHubContent.Refused(17L)));
         } else {
             stubTheConversation(
                     conversationPage(base + 200, false), new GitHubContent.Failed(new GitHubContent.Refused(17L)));
-            assertThatThrownBy(this::runBackfill)
-                    .isInstanceOfSatisfying(
-                            InstallationRefusedException.class,
-                            failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
-            verify(content, times(2)).read(any(), eq("GetPullRequestComments"), any(), any());
         }
+        assertThatThrownBy(this::runBackfill)
+                .isInstanceOfSatisfying(
+                        InstallationRefusedException.class,
+                        failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
+        verifyRequests(reviews ? "GetPullRequestReviews" : "GetPullRequestComments", 2);
         assertThat(jdbc.queryForList(
                         "SELECT discussion_read_whole FROM issue WHERE repository_id = ? ORDER BY number",
                         Boolean.class,
@@ -1112,8 +1103,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(backfill.runBackfillBatch(storedTarget(), 1, BackfillPageObserver.NOOP))
                 .isFalse();
         critical.set(false);
-        var response = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", reviewPage());
         stubTheSixthThread();
         stubTheConversation(conversationPage(base + 200, false));
 
@@ -1133,10 +1123,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.getReviews().setPageInfo(page(true, "review"));
         stubPage("GetRepositoryPullRequestsHistorical", pull);
         stubNoIssues();
-        var reviews = reviewRequest();
-        var unavailable = mock(ClientGraphQlResponse.class);
-        var response = reviewPage();
-        when(reviews.execute()).thenReturn(Mono.just(unavailable)).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE), reviewPage());
 
         runStoredBatch();
 
@@ -1151,17 +1138,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"NOT_FOUND", "FORBIDDEN"})
-    void shouldLeaveAnUnavailablePullRequestPartialWithoutBlockingHistory(String type) {
+    @EnumSource(names = {"NOT_FOUND", "FORBIDDEN"})
+    void shouldLeaveAnUnavailablePullRequestPartialWithoutBlockingHistory(GitHubContent.Failure refusal) {
         seedCompletedHistory();
-        var response = GitHubGraphQlTestResponses.decode("""
-                {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"%s","path":["repository","pullRequest"],"message":"Unavailable"}]}
-                """.formatted(type));
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", new GitHubContent.Failed(refusal, "repository.pullRequest"));
 
         runScheduledBatch();
 
-        verify(client).documentName("GetPullRequestReviews");
+        verifyRequests("GetPullRequestReviews", 1);
         assertThat(storedTarget().isBackfillComplete()).isTrue();
         assertThat(storedPull().getDiscussionReadWhole()).isFalse();
     }
@@ -1169,8 +1153,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadPartialDiscussionsOnTheScheduledCheckOfCompletedHistory() {
         seedCompletedHistory();
-        var response = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", reviewPage());
         stubTheSixthThread();
         stubTheConversation(conversationPage(base + 200, false));
 
@@ -1180,11 +1163,38 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNotReadTheDiscussionAgainWhenGitHubDoesNotListTheReviewOfAComment() {
+        seedCompletedHistory();
+        var none = new GHPullRequestReviewConnection();
+        none.setNodes(List.of());
+        none.setTotalCount(0);
+        none.setPageInfo(page(false, null));
+        answers("GetPullRequestReviews", answer("repository.pullRequest.reviews", none));
+        stubTheSixthThread();
+        stubTheConversation(conversationPage(base + 200, false));
+
+        runScheduledBatch();
+
+        assertThat(storedPull().getDiscussionReadWhole()).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT review_id FROM pull_request_review_comment WHERE pull_request_id = ?",
+                        Long.class,
+                        storedPull().getId()))
+                .hasSize(1)
+                .containsOnlyNulls();
+        var monitor = monitors.findById(monitorId).orElseThrow();
+        monitor.setBackfillLastRunAt(AT.toInstant());
+        monitors.saveAndFlush(monitor);
+        runScheduledBatch();
+        verifyRequests("GetPullRequestReviews", 1);
+    }
+
+    @Test
     void shouldLeaveANewerRequestForAnotherPassWhenTheLastPageArrives() {
         seedCompletedHistory();
         long id = storedPull().getId();
         var response = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", response);
         stubTheSixthThread();
         var last = conversationPage(base + 200, false);
         when(content.read(any(), eq("GetPullRequestComments"), any(), any()))
@@ -1224,14 +1234,13 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         seedCompletedHistory();
         var higher = openedPullRequest(NUMBER + 1);
         pullRequests.recordDiscussionRead(higher.getId(), false);
-        var reviews = reviewRequest();
-        var unavailable = mock(ClientGraphQlResponse.class);
-        var higherRequest = mock(RequestSpec.class);
-        when(reviews.variable("number", NUMBER + 1)).thenReturn(higherRequest);
-        when(higherRequest.variable(anyString(), any())).thenReturn(higherRequest);
-        when(higherRequest.execute()).thenReturn(Mono.just(unavailable));
         var response = reviewPage();
-        when(reviews.execute()).thenReturn(Mono.just(response));
+        when(content.read(any(), eq("GetPullRequestReviews"), any(), any())).thenAnswer(call -> {
+            GitHubContent.Arguments args = call.getArgument(2);
+            return Objects.equals(args.numbers().get("number"), NUMBER + 1)
+                    ? new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE)
+                    : response;
+        });
         stubTheSixthThread();
         stubTheConversation(conversationPage(base + 200, false));
 
@@ -1244,7 +1253,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertRepaired();
         assertThat(pullRequests.findById(higher.getId()).orElseThrow().getDiscussionReadWhole())
                 .isFalse();
-        verify(higherRequest).execute();
+        verifyRequests("GetPullRequestReviews", 2);
     }
 
     @Test
@@ -1254,8 +1263,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         runScheduledBatch(0);
         assertThat(storedPull().getDiscussionReadWhole()).isFalse();
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
-        var response = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", reviewPage());
         stubTheSixthThread();
         stubTheConversation(conversationPage(base + 200, false));
         runScheduledBatch();
@@ -1267,8 +1275,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheCheckpointWhenTheDiscussionHitsARateLimit() {
         seedCompletedHistory();
-        var response = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        answers("GetPullRequestReviews", reviewPage());
         stubThreadPagerHittingACriticalRateLimit();
 
         runScheduledBatch(0);
@@ -1295,27 +1302,19 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         nested.getComments().setTotalCount(2);
         nested.getComments().setPageInfo(page(true, "after-first-comment"));
         boolean review = document.equals("GetReviewComments");
-        var response = reviewPage(review ? nested.getComments() : null);
+        answers("GetPullRequestReviews", reviewPage(review ? nested.getComments() : null));
         if (!review) {
             var threadsPage = new GHPullRequestReviewThreadConnection();
             threadsPage.setNodes(List.of(nested));
             threadsPage.setTotalCount(1);
             threadsPage.setPageInfo(page(false, null));
-            var first = valid(
-                    "repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, threadsPage);
-            when(threadRequest().execute()).thenReturn(Mono.just(first));
+            answers("GetPullRequestReviewComments", answer("repository.pullRequest.reviewThreads", threadsPage));
         }
-        when(reviewRequest().execute()).thenReturn(Mono.just(response));
-        var request = mock(RequestSpec.class);
-        when(client.documentName(document)).thenReturn(request);
-        when(request.variable(anyString(), any())).thenReturn(request);
-        when(request.execute())
-                .thenReturn(Mono.error(
-                        new ProviderReply.ThrottleException(Instant.now().plusSeconds(3600))));
+        answers(document, limited());
 
         runScheduledBatch(0);
 
-        verify(request).execute();
+        verifyRequests(document, 1);
         assertThat(critical.get()).isFalse();
         assertThat(storedTarget().pullRequestBackfillCheckpoint()).isEqualTo(NUMBER);
         assertThat(storedTarget().isBackfillComplete()).isFalse();
@@ -1370,18 +1369,24 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         return pullRequests.findByRepositoryIdAndNumber(repositoryId, NUMBER).orElseThrow();
     }
 
-    private RequestSpec reviewRequest() {
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestReviews")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        return spec;
+    /** GitHub answers these to the reads of a document, in order, and then repeats the last. */
+    private void answers(String document, GitHubContent.Answer first, GitHubContent.Answer... next) {
+        when(content.read(any(), eq(document), any(), any())).thenReturn(first, next);
     }
 
-    private ClientGraphQlResponse reviewPage() {
+    private void verifyRequests(String document, int count) {
+        verify(content, times(count)).read(any(), eq(document), any(), any());
+    }
+
+    private static GitHubContent.Failed limited() {
+        return new GitHubContent.Failed(new GitHubContent.Wait(Instant.now().plusSeconds(3600)));
+    }
+
+    private GitHubContent.Data reviewPage() {
         return reviewPage(null);
     }
 
-    private ClientGraphQlResponse reviewPage(@Nullable GHPullRequestReviewCommentConnection comments) {
+    private GitHubContent.Data reviewPage(@Nullable GHPullRequestReviewCommentConnection comments) {
         var review = new GHPullRequestReview();
         review.setId("R_" + base);
         review.setFullDatabaseId(BigInteger.valueOf(base + 500));
@@ -1395,7 +1400,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         page.setNodes(List.of(review));
         page.setTotalCount(1);
         page.setPageInfo(page(false, null));
-        return valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, page);
+        return answer("repository.pullRequest.reviews", page);
     }
 
     private void assertRepaired() {
@@ -1476,51 +1481,40 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"NOT_FOUND", "FORBIDDEN"})
-    void shouldStoreTheFirstThreadPageWhenGitHubRefusesTheNextDuringRepair(String type) {
+    @EnumSource(names = {"NOT_FOUND", "FORBIDDEN"})
+    void shouldStoreTheFirstThreadPageWhenGitHubRefusesTheNextDuringRepair(GitHubContent.Failure refusal) {
         seedCompletedHistory();
-        var reviews = reviewPage();
-        when(reviewRequest().execute()).thenReturn(Mono.just(reviews));
-        var first = threadPageWithMore();
-        var refused = GitHubGraphQlTestResponses.decode("""
-                {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"%s","path":["repository","pullRequest"],"message":"Unavailable"}]}
-                """.formatted(type));
-        var request = threadRequest();
-        when(request.execute()).thenReturn(Mono.just(first)).thenReturn(Mono.just(refused));
+        answers("GetPullRequestReviews", reviewPage());
+        answers(
+                "GetPullRequestReviewComments",
+                threadPageWithMore(),
+                new GitHubContent.Failed(refusal, "repository.pullRequest"));
 
         runScheduledBatch();
 
-        verify(request, times(2)).execute();
+        verifyRequests("GetPullRequestReviewComments", 2);
         var pull = storedPull();
         assertThat(threads.findRecentIdsByPullRequestId(pull.getId(), Pageable.unpaged()))
                 .hasSize(1);
         assertThat(pull.getDiscussionReadWhole()).isFalse();
     }
 
-    private static ClientGraphQlResponse threadPageWithMore() {
+    private static GitHubContent.Data threadPageWithMore() {
         var sixth = new GHPullRequestReviewThreadConnection();
         sixth.setNodes(List.of(thread(6, false)));
         sixth.setTotalCount(7);
         sixth.setPageInfo(page(true, "after-six"));
-        return valid("repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, sixth);
-    }
-
-    private RequestSpec threadRequest() {
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestReviewComments")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        return spec;
+        return answer("repository.pullRequest.reviewThreads", sixth);
     }
 
     /** A thread page that fails after another was read leaves the threads already read stored, and says it stopped. */
     @Test
     void shouldStoreTheThreadsAlreadyReadWhenALaterThreadPageFails() {
         stubPullRequestPage();
-        var spec = threadRequest();
-        var pager = threadPageWithMore();
-        when(spec.execute())
-                .thenReturn(Mono.just(pager))
-                .thenReturn(Mono.error(new IllegalStateException("GitHub answered nothing usable")));
+        answers(
+                "GetPullRequestReviewComments",
+                threadPageWithMore(),
+                new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
 
         sync.syncForRepository(workspaceId, repositoryId, null, null);
 
@@ -1651,10 +1645,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         rest.setNodes(List.of(reply));
         rest.setTotalCount(2);
         rest.setPageInfo(page(false, null));
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetThreadComments")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        answerRecordingTheTransaction(spec, valid("node.comments", GHPullRequestReviewCommentConnection.class, rest));
+        answerRecordingTheTransaction("GetThreadComments", answer("node.comments", rest));
     }
 
     /** The thread list continues on a second page, which holds the sixth thread. */
@@ -1663,17 +1654,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         sixth.setNodes(List.of(thread(6, false)));
         sixth.setTotalCount(6);
         sixth.setPageInfo(page(false, null));
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestReviewComments")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
         answerRecordingTheTransaction(
-                spec, valid("repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, sixth));
+                "GetPullRequestReviewComments", answer("repository.pullRequest.reviewThreads", sixth));
     }
 
-    private void answerRecordingTheTransaction(RequestSpec spec, ClientGraphQlResponse response) {
-        when(spec.execute()).thenAnswer(invocation -> {
+    private void answerRecordingTheTransaction(String document, GitHubContent.Data answer) {
+        when(content.read(any(), eq(document), any(), any())).thenAnswer(invocation -> {
             askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return Mono.just(response);
+            return answer;
         });
     }
 
@@ -1720,15 +1708,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void stubThreadPagerHittingACriticalRateLimit() {
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestReviewComments")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        var pager = mock(ClientGraphQlResponse.class);
-        lenient().when(pager.isValid()).thenReturn(true);
-        when(spec.execute()).thenAnswer(invocation -> {
-            critical.set(true);
-            return Mono.just(pager);
-        });
+        when(content.read(any(), eq("GetPullRequestReviewComments"), any(), any()))
+                .thenAnswer(invocation -> {
+                    critical.set(true);
+                    return limited();
+                });
     }
 
     private static <T> ClientGraphQlResponse valid(String path, Class<T> type, T entity) {

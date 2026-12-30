@@ -1,6 +1,7 @@
-package de.tum.cit.aet.hephaestus.mentor.integrations.github.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -311,6 +314,31 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
                 .hasSize(reviews);
+    }
+
+    @Test
+    void shouldStoreTheCommentAndItsCommandTogetherWhenTheFirstAttemptFailsAtTheCommand() throws Exception {
+        var command = json("issue_comment.created.pull-request");
+        ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
+        long source = importPullRequest(createTestPullRequest(1));
+        long commentId = command.get("comment").get("id").asLong();
+
+        try (var _ = new RefusedPublication(BotCommandReceivedEvent.class)) {
+            assertThatThrownBy(() -> deliver(source, command)).hasStackTraceContaining("refused by a test");
+        }
+        assertThat(commentRepository.findByNativeIdAndProviderId(commentId, gitProviderId()))
+                .isEmpty();
+        assertThat(commands()).isEmpty();
+
+        deliver(source, command);
+
+        assertThat(commentRepository.findByNativeIdAndProviderId(commentId, gitProviderId()))
+                .isPresent();
+        assertThat(commands()).hasSize(1);
+    }
+
+    private List<BotCommandReceivedEvent> commands() {
+        return events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId);
     }
 
     private long importPullRequest(PullRequest pull) {

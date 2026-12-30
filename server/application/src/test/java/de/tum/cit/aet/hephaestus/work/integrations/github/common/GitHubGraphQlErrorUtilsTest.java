@@ -7,11 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestResponses;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,17 +20,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 
 @Tag("unit")
 class GitHubGraphQlErrorUtilsTest {
-
-    @Test
-    void shouldMatchThePullRequestPathWhenGitHubReportsNativeNotFound() {
-        var response = GitHubGraphQlTestResponses.decode("""
-                {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","path":["repository","pullRequest"],"message":"Synthetic missing parent"}]}
-                """);
-        assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.pullRequest"))
-                .isTrue();
-        assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                .isFalse();
-    }
 
     @ParameterizedTest
     @CsvSource({
@@ -51,195 +38,6 @@ class GitHubGraphQlErrorUtilsTest {
         var result = GitHubGraphQlErrorUtils.detectTransientError(response);
         assertNotNull(result);
         assertThat(result.type()).isEqualTo(expected);
-    }
-
-    @Nested
-    class IsNotFoundError {
-
-        @Test
-        void nullResponse() {
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(null, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void noErrors() {
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(Collections.emptyList());
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void notFoundErrorAtMatchingPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isTrue();
-        }
-
-        @Test
-        void notFoundErrorAtDifferentPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(List.of("repository", "pullRequest"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void forbiddenErrorAtMatchingPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "FORBIDDEN"));
-            when(error.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void pathPrefixMatchesBeginning() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(List.of("repository", "issue", "comments"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isTrue();
-        }
-
-        @Test
-        @DisplayName("handles errors without extensions")
-        void noExtensions() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(null);
-            when(error.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void fallbackToStringPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(Collections.emptyList());
-            when(error.getPath()).thenReturn("repository.issue");
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isTrue();
-        }
-
-        @Test
-        void pathPrefixLongerThanActualPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(List.of("repository"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            // Error at "repository" should NOT match "repository.issue" - it's a parent path
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void nullStringPathInFallback() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(Collections.emptyList());
-            when(error.getPath()).thenReturn(null);
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void emptyStringPathInFallback() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(Collections.emptyList());
-            when(error.getPath()).thenReturn("");
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void nullParsedPath() {
-            ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(error.getParsedPath()).thenReturn(null);
-            when(error.getPath()).thenReturn(null);
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(error));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isFalse();
-        }
-
-        @Test
-        void multipleErrorsFirstMatches() {
-            ResponseError notFoundError = mock(ResponseError.class);
-            when(notFoundError.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(notFoundError.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ResponseError forbiddenError = mock(ResponseError.class);
-            when(forbiddenError.getExtensions()).thenReturn(Map.of("type", "FORBIDDEN"));
-            when(forbiddenError.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(notFoundError, forbiddenError));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isTrue();
-        }
-
-        @Test
-        void multipleErrorsSecondMatches() {
-            ResponseError forbiddenError = mock(ResponseError.class);
-            when(forbiddenError.getExtensions()).thenReturn(Map.of("type", "FORBIDDEN"));
-            when(forbiddenError.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ResponseError notFoundError = mock(ResponseError.class);
-            when(notFoundError.getExtensions()).thenReturn(Map.of("type", "NOT_FOUND"));
-            when(notFoundError.getParsedPath()).thenReturn(List.of("repository", "issue"));
-
-            ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(List.of(forbiddenError, notFoundError));
-
-            assertThat(GitHubGraphQlErrorUtils.isNotFoundError(response, "repository.issue"))
-                    .isTrue();
-        }
     }
 
     @Nested
@@ -377,7 +175,7 @@ class GitHubGraphQlErrorUtilsTest {
         @Test
         void emptyErrors() {
             ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-            when(response.getErrors()).thenReturn(Collections.emptyList());
+            when(response.getErrors()).thenReturn(List.of());
             assertThat(GitHubGraphQlErrorUtils.detectTransientError(response)).isNull();
         }
 

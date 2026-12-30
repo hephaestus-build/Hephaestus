@@ -10,11 +10,12 @@ import {
 import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import { isVisibleReference } from "@/lib/item-reference";
 
+import type { ActivityOverviewState } from "./activity-buckets";
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
-import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
+import { LazyMemberSections } from "./LazyActivityLists";
 
 export interface PersonActivityBodyProps {
 	userId?: number;
@@ -22,8 +23,7 @@ export interface PersonActivityBodyProps {
 	absent?: ActivityAbsence;
 	scope?: string;
 	period: ActivityPeriod;
-	summary: ReactElement;
-	repositories?: ActivityRepositoryState;
+	overview: ActivityOverviewState;
 	workLog: ActivityWorkLogState;
 	/** An admin's way to count the account as automation or as a person, where they may. */
 	automationAction?: ReactElement;
@@ -85,22 +85,20 @@ export function PersonActivityBody({
 	absent = false,
 	scope,
 	period,
-	summary,
-	repositories,
+	overview,
 	workLog,
 	automationAction,
 	hideAction,
 }: PersonActivityBodyProps) {
 	return (
 		<>
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<DrawerBody className="space-y-8 pt-2">
 				{scope !== undefined && <p className="text-sm text-muted-foreground">{scope}</p>}
 				{absent === false ? (
-					<PersonActivitySections
+					<LazyMemberSections
 						level={3}
 						period={period}
-						summary={summary}
-						repositories={repositories}
+						overview={overview}
 						workLog={workLog}
 						subject={{ people: "one", userId }}
 					/>

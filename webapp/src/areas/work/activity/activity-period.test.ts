@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { periodFromSearch, periodQuery, periodSearch, previousPeriod } from "./activity-period";
+import {
+	periodFromSearch,
+	periodQuery,
+	periodSearch,
+	previousPeriod,
+	previousPeriodLabel,
+} from "./activity-period";
 
 describe("periodFromSearch", () => {
 	it("reads a custom period only when both days are valid and in order", () => {
@@ -71,5 +77,19 @@ describe("previousPeriod", () => {
 		} as const;
 		expect(previousPeriod(custom, span)?.name).toBe("the previous 7 days");
 		expect(previousPeriod({ kind: "preset", preset: "all" }, span)).toBeUndefined();
+	});
+});
+
+describe("previousPeriodLabel", () => {
+	it("names the period before as the label of a figure, without an article", () => {
+		expect(previousPeriodLabel({ kind: "preset", preset: "90d" })).toBe("Previous 90 days");
+		expect(
+			previousPeriodLabel({
+				kind: "custom",
+				from: new Date(2026, 2, 1),
+				to: new Date(2026, 2, 1),
+			}),
+		).toBe("Day before");
+		expect(previousPeriodLabel({ kind: "preset", preset: "all" })).toBe("");
 	});
 });

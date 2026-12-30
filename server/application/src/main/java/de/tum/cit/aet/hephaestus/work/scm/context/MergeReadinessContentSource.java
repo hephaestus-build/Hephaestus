@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
@@ -393,8 +394,7 @@ public class MergeReadinessContentSource implements ContentSource {
             entry.put("commit", review.getCommitId());
             entry.put(
                     "commitFor",
-                    manifests
-                            .manifestFor(kind)
+                    ScmManifest.find(manifests, kind)
                             .map(manifest -> manifest.reviewCommitFor(review.getCommitId(), pr.getHeadRefOid()))
                             .orElse("UNKNOWN"));
             if (review.getBody() != null && !review.getBody().isBlank()) {

@@ -629,6 +629,41 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asMap(asList(people.get("groups")).getFirst())).containsEntry("viewer", true);
         assertThat(asMap(asList(people.get("groups")).getLast())).doesNotContainKeys("count", "viewer");
 
+        // Of a hidden person nothing is told, not even zero. A hidden reader still has their own work.
+        String ofPerson = "/counts?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&person=";
+        assertThat(count(body(workspace, ofPerson + "github.account." + peer.getId())
+                        .get("total")))
+                .isEqualTo(1);
+        for (User user : new User[] {peer, reader}) {
+            var membership = ensureMembership(workspace, user, WorkspaceRole.MEMBER);
+            membership.setHidden(true);
+            workspaceMembershipRepository.saveAndFlush(membership);
+        }
+        for (var key : List.of("github.account." + peer.getId(), "member." + accountId(peer), "member.999999999"))
+            assertThat(body(workspace, ofPerson + key)).as(key).doesNotContainKey("total");
+        assertThat(count(body(workspace, ofPerson + "me").get("total"))).isEqualTo(1);
+        assertThat(count(body(workspace, "/counts?type=github.pull_request&person=me")
+                        .get("total")))
+                .isEqualTo(1);
+        assertThat(titles(workspace, "/items?type=github.pull_request&person=me"))
+                .containsExactly("First");
+        assertThat(body(
+                        workspace,
+                        "/counts?of=activity&type=github.pull_request&from=2026-11-02&to=2026-11-09&person=me"))
+                .doesNotContainKey("total");
+        // An account that the hidden member no longer has linked stays without a name too.
+        jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", accountId(peer));
+        assertThat(body(workspace, ofPerson + "github.account." + peer.getId())).doesNotContainKey("total");
+        assertThat(asList(body(workspace, "/counts?of=activity&from=2026-12-14&to=2026-12-28&by=person")
+                        .get("groups")))
+                .extracting(group -> asMap(asMap(group).get("by")).get("person"))
+                .containsExactly("member." + accountId(reader));
+        // One person's open work says nothing about how long it waits.
+        assertThat(asList(body(workspace, "/counts?type=github.pull_request&by=status&person=me")
+                        .get("groups")))
+                .singleElement()
+                .satisfies(group -> assertThat(asMap(group)).doesNotContainKey("oldest"));
+
         // A request that names only a team waits for a review too.
         jdbc.update(
                 """

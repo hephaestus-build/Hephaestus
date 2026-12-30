@@ -1,14 +1,16 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { ada, readyOverview, OVERVIEW, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
+import { HeldCopy } from "@/stories/held-copy";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import { categoryChartStateOf } from "./activity-category-chart";
+import { loadActivityLists } from "./activity-lists";
 import { categoryLevel } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -30,6 +32,8 @@ const reviews = WORK_LOG.flatMap((item) => {
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
 const meta = preview.meta({
+	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
+	loaders: [loadActivityLists],
 	component: ActivityCategoryLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -56,14 +60,23 @@ const meta = preview.meta({
 			{(stack, setStack) => (
 				<DetailDrawerStack stack={stack} onClose={(depth) => setStack(stack.slice(0, depth))}>
 					{(_entry, level) => (
-						<ActivityCategoryLevel
-							{...args}
-							nested={level.nested}
-							path={{
-								behind: args.path.behind,
-								onClose: (depth) => setStack(stack.slice(0, depth)),
-							}}
-						/>
+						<HeldCopy copy={copy}>
+							{(held) => (
+								<ActivityCategoryLevel
+									{...args}
+									workLog={
+										args.workLog.status === "ready" && args.workLog.copy
+											? { ...args.workLog, copy: held }
+											: args.workLog
+									}
+									nested={level.nested}
+									path={{
+										behind: args.path.behind,
+										onClose: (depth) => setStack(stack.slice(0, depth)),
+									}}
+								/>
+							)}
+						</HeldCopy>
 					)}
 				</DetailDrawerStack>
 			)}
@@ -80,7 +93,8 @@ export const Default = meta.story({
 		await expect(panel.getByRole("link", { name: /^Ada Lovelace/u })).toBeVisible();
 		await expect(panel.getByRole("figure")).toHaveAccessibleName(/reviewed\. Busiest week/u);
 		await userEvent.click(panel.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await expect(await screen.findByRole("dialog", { name: "Copy as text" })).toBeVisible();
 	},
 });
 
