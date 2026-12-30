@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import java.time.Clock;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewOccasionPass {
-    private final ItemEventService events;
     private final ReviewOccasionRepository repository;
     private final ItemEventTiming properties;
     private final Clock clock;
@@ -58,7 +56,7 @@ public class ReviewOccasionPass {
         if (run(now, enabled, false, limit, stop)
                 && !now.isBefore(nextRetirement)
                 && run(now, enabled, true, limit, stop)) nextRetirement = now.plusSeconds(900);
-        if (enabled) events.requestPins(now, limit);
+        if (enabled) driver.requestPins(now, limit);
         if (!now.isBefore(nextRecovery)) recover(now, limit, stop);
     }
 

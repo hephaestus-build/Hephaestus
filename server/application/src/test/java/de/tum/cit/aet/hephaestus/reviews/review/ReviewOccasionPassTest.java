@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -31,7 +30,6 @@ class ReviewOccasionPassTest {
     private final ReviewDue driver = mock(ReviewDue.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewOccasionPass pass = new ReviewOccasionPass(
-            mock(ItemEventService.class),
             repository,
             properties,
             Clock.fixed(NOW, ZoneOffset.UTC),

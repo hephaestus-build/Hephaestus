@@ -132,6 +132,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -2571,6 +2572,34 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .occasions(Set.of(prepared.name()))
                 .coalesced(coalesced)
                 .build();
+    }
+
+    @Test
+    void shouldLeaveAnOccasionDueWhenAMigrationHoldsTheGlobalLock() throws Exception {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var occasion = waitingOccasion(prepared);
+        var item = prepared.item();
+        var due = Objects.requireNonNull(occasion.getRetryAt());
+        try (var _ = RunningMigration.start(Objects.requireNonNull(jdbc.getDataSource()))) {
+            transactions.executeWithoutResult(ignored -> {
+                occasionOwners.ofWorkspaceJob(item.workspaceId());
+                assertThat(occasions.claim(
+                                item.workspaceId(),
+                                item.itemId(),
+                                occasion.getId(),
+                                UUID.randomUUID(),
+                                due,
+                                due.plusSeconds(600),
+                                true))
+                        .isZero();
+            });
+            driver.run(item.workspaceId(), item.itemId(), occasion.getId(), due, true, Instant.EPOCH);
+            assertThat(itemReviews(prepared)).isEmpty();
+            assertThat(event(prepared).getRetryAt()).isEqualTo(due);
+            assertThat(event(prepared).getLastAttemptedAt()).isEqualTo(occasion.getLastAttemptedAt());
+        }
+        driver.run(item.workspaceId(), item.itemId(), occasion.getId(), due, true, Instant.EPOCH);
+        assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(occasion.getId());
     }
 
     @Test
@@ -5303,7 +5332,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 ledger.pullRequestQuietWindow(),
                 ledger.pullRequestQuietWindowCap());
         var replica = new ReviewOccasionPass(
-                itemEvents, occasions, batch, clock, new ReviewStarts(true), driver, attempts, listener, work);
+                occasions, batch, clock, new ReviewStarts(true), driver, attempts, listener, work);
         replica.tick();
         assertThat(event(first).getRetryAt()).isAfter(clock.instant());
         assertThat(event(second).getRetryAt()).isAfter(clock.instant());

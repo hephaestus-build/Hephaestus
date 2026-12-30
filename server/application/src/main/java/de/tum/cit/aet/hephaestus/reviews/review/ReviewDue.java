@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
@@ -39,6 +40,13 @@ public class ReviewDue {
     private final Clock clock;
     private final StoredGauges gauges;
     private final ReviewStarts starts;
+    private final ItemEventService events;
+
+    void requestPins(Instant now, int limit) {
+        transactions.run(() -> {
+            if (occasions.maintenanceBarrierLifted()) events.requestPins(now, limit);
+        });
+    }
 
     @PostConstruct
     void register() {

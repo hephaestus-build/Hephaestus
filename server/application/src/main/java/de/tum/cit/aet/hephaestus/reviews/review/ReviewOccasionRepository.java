@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewOccasion;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
@@ -69,6 +70,10 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     UUID observe(long workspaceId, long itemId, UUID id, Instant now);
 
+    @WorkspaceAgnostic("The migration lock applies to every workspace and reads no table.")
+    @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
+    boolean maintenanceBarrierLifted();
+
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET claim_id=:claim, claim_until=:until, last_attempted_at=:now,
@@ -76,7 +81,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:id AND retry_at<=:now
             AND (claim_until IS NULL OR claim_until<=:now)
             AND (waiting_since IS NOT NULL OR (:enabled AND item_version IS NOT NULL))
-        """, nativeQuery = true)
+            AND\s""" + MaintenanceBarrier.LIFTED, nativeQuery = true)
     int claim(long workspaceId, long itemId, UUID id, UUID claim, Instant now, Instant until, boolean enabled);
 
     @Query(value = """
