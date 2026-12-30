@@ -99,6 +99,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
                         "calibration_capture",
+                        "calibration_session",
                         "calibration_file",
                         "captured_version",
                         "mentor_check_in",

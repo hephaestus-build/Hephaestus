@@ -659,6 +659,7 @@ class CascadeTableTest extends BaseUnitTest {
             "config_audit_event_membership_subject",
             "captured_version",
             "calibration_capture",
+            "calibration_session",
             "calibration_file",
             "connection_audit",
             "consent_decision",

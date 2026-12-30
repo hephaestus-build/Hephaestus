@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor {
     private final Optional<RuntimeControls> controls;
     private final PracticesPrivacyRepository rows;
+    private final java.util.Optional<CalibrationCleanup> calibration;
     private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
 
@@ -34,6 +36,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         submitted.lockWorkspace(ws);
         controls.ifPresent(c -> c.eraseBeforeDeletion(ws, null));
         rows.lockWorkspaceReviews(ws);
+        calibration.ifPresent(c -> c.workspace(ws, true));
         rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);

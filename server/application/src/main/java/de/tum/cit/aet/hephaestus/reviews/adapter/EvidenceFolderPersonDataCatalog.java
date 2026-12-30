@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -72,9 +73,10 @@ import tools.jackson.databind.node.ObjectNode;
     "review_attempt_input",
     "review_step",
     "calibration_capture",
+    "calibration_session",
     "calibration_file"
 })
-@ErasesColumns({"calibration_capture.account_id", "review_step.reader_id"})
+@ErasesColumns({"calibration_session.account_id", "calibration_capture.account_id", "review_step.reader_id"})
 public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
@@ -85,6 +87,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     /** The attempt that a job folder's entry belongs to: {@code <attempt>-…}, or {@code .<attempt>-…} while staged. */
     private static final Pattern ENTRY_ATTEMPT = Pattern.compile("\\.?([0-9]+)-");
 
+    private final ObjectProvider<CalibrationCleanup> calibration;
     private final FabricLayout layout;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -108,7 +111,9 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
             ObjectProvider<ReviewJobLifecycleService> lifecycles,
-            ObjectProvider<UnattributedResults> unattributed) {
+            ObjectProvider<UnattributedResults> unattributed,
+            ObjectProvider<CalibrationCleanup> calibration) {
+        this.calibration = calibration;
         this.layout = layout;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
@@ -126,6 +131,43 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new CaseCaptures(),
+                new LiveJdbcPersonDataStore(
+                        namedJdbc,
+                        mapper,
+                        "calibration_session",
+                        "calibration_session",
+                        "t.account_id=:account",
+                        "id,workspace_id,workflow_key,case_id,source_run,created_at,stopped",
+                        "id,workspace_id",
+                        "") {
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope person) {
+                        var rows = super.export(selection, person);
+                        var account = person.accountId();
+                        if (account != null)
+                            calibration.ifAvailable(service -> {
+                                for (var row : rows) {
+                                    if (row instanceof ObjectNode data)
+                                        data.set(
+                                                "inputs",
+                                                service.inputs(
+                                                        data.required("workspace_id")
+                                                                .asLong(),
+                                                        account,
+                                                        UUID.fromString(data.required("id")
+                                                                .asString())));
+                                }
+                            });
+                        return rows;
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope person) {
+                        var account = person.accountId();
+                        if (account != null) calibration.ifAvailable(c -> c.account(account));
+                        return super.erase(selection, person);
+                    }
+                },
                 new LiveJdbcPersonDataStore(
                         namedJdbc,
                         mapper,
@@ -314,6 +356,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     }
 
     void eraseOwnedCases(long account) {
+        calibration.ifAvailable(c -> c.account(account));
         var scope = new PersonScope(account, List.of(), List.of());
         var cases = new CaseCaptures();
         cases.erase(cases.select(scope), scope);
@@ -386,6 +429,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                 var ids = entry.getValue().stream()
                         .map(key -> UUID.fromString(key.columns().get("id")))
                         .toArray();
+                calibration.ifAvailable(c -> c.workspace(Long.parseLong(entry.getKey()), false));
                 count += Objects.requireNonNull(EvidenceFolderPersonDataCatalog.this.jdbc.queryForObject(
                         "SELECT public.erase_calibration_captures(?,?)",
                         Long.class,

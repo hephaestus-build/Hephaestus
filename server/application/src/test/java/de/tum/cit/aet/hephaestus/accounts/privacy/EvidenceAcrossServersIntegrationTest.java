@@ -1408,7 +1408,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
                     lifecycles,
-                    new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class));
+                    new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
+                    new org.springframework.beans.factory.support.DefaultListableBeanFactory()
+                            .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class));
             inputs = new AttemptInputs(
                     inputRows,
                     checkouts.apply(new ScmCapturedCheckouts(

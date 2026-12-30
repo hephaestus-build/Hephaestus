@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
@@ -35,6 +36,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
+    private final java.util.Optional<CalibrationCleanup> calibration;
     private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
     private final ReviewCopies copies;
@@ -81,6 +83,7 @@ class DerivedResultEraser {
         // A person's erasure uses the copy identities, not every item of that provider.
         if (work.personal()) return;
         String kinds = work.kinds();
+        calibration.ifPresent(c -> c.workspace(ws, false));
         rows.eraseCases(
                 ws,
                 kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,

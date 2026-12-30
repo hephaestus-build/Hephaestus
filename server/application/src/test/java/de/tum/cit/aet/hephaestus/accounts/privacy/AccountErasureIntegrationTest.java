@@ -2632,7 +2632,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                 new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
                 lifecycles,
-                new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class));
+                new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory()
+                        .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class));
         List<Path> targetFolders = new ArrayList<>();
         List<Path> otherFolders = new ArrayList<>();
         List<DerivedConversation> targetDerived = new ArrayList<>();

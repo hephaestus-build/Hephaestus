@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SessionViewDTO;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class CalibrationSessions {
     private final OwnerScope owners;
+    private final PersonDataCopyFence fence;
+    private final Removals removals;
+    private final WorkspaceLocks workspaces;
     private final EntityManager em;
     private final TransactionTemplate transactions;
     private final StandingWorkspaceAccess access;
@@ -77,8 +83,12 @@ class CalibrationSessions {
         var id = UUID.nameUUIDFromBytes(
                 ("calibration/" + ws + "/" + account + "/" + input.requestKey()).getBytes(StandardCharsets.UTF_8));
         transactions.executeWithoutResult(status -> {
+            fence.holdForCapture();
             owners.ofJob(account);
-            if (!access.mayAdminister(ws, account)) throw denied();
+            if (workspaces.lockActive(ws).isEmpty()
+                    || !removals.holdForAccount(account, Removals.AccountWrite.RECORD)
+                    || !access.mayAdminister(ws, account)) throw denied();
+            if (saved != null) trials.pin(ws, account, saved);
             var row = em.find(CalibrationSession.class, id);
             if (row == null)
                 em.persist(new CalibrationSession(

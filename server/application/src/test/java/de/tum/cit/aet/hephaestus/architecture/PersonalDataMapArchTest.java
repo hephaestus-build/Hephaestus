@@ -175,6 +175,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Programs and prompts that check practices. It records no author; practice_version records its own.
             "workflow_version",
             // Version pointers, the revision and conversion refusal codes keyed by version.
+            "workflow_decision",
             "workflow_head",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",

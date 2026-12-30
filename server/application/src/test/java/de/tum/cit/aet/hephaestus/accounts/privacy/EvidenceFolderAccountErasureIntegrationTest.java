@@ -203,7 +203,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         runtime.getBeanProvider(AgentSandboxes.class),
                         runtime.getBeanProvider(SandboxGatewaySessions.class),
                         lifecycles,
-                        new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
+                        new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
+                        new org.springframework.beans.factory.support.DefaultListableBeanFactory()
+                                .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class)),
                 receipts,
                 new EvidenceCaptures(
                         layout,

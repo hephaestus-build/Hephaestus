@@ -449,7 +449,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),
                 beans.getBeanProvider(ReviewJobLifecycleService.class),
-                beans.getBeanProvider(UnattributedResults.class));
+                beans.getBeanProvider(UnattributedResults.class),
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory()
+                        .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class));
         var files = new JobEvidenceFiles(
                 layout,
                 jobs,

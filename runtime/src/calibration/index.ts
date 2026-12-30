@@ -89,6 +89,8 @@ export async function receiveCalibration(
 			return Response.json(
 				body.cause.id === key ? await agent.accept(binding, key, body.event) : refused("invalid"),
 			);
+		if ("op" in body && body.op === "export")
+			return Response.json(await agent.exportInputs(binding));
 		if ("op" in body && (body.op === "erase" || body.op === "revoke"))
 			return Response.json(await agent.erase(binding, body.op));
 		return Response.json(await agent.inspect(binding, "after" in body ? body.after : 0));
@@ -281,6 +283,21 @@ export class Calibration extends DurableObject<Env> {
 			kv.put("input:" + position, key);
 			return success({ position });
 		});
+	}
+	// Export only what the owner typed. An answer or trial report can quote evidence they can no longer read.
+	async exportInputs(binding: SessionBinding) {
+		const { kv } = this.ctx.storage;
+		if (!kv.get("binding")) return success({ inputs: [] });
+		if (!this.allowed(binding)) return refused("denied");
+		const inputs = [];
+		const position = kv.get<number>("position") ?? 0;
+		for (let i = 1; i <= position; i++) {
+			const key = kv.get<string>("input:" + i);
+			if (!key || key.startsWith("report:")) continue;
+			const entry = kv.get<RequestEntry>("request:" + key);
+			if (entry?.text) inputs.push({ position: i, text: entry.text });
+		}
+		return success({ inputs });
 	}
 	async inspect(binding: SessionBinding, after: number) {
 		if (!this.allowed(binding)) return refused("denied");

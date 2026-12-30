@@ -43,8 +43,8 @@ class DerivedResultEraserOrderTest {
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final DerivedResultEraser eraser =
-            new DerivedResultEraser(rows, calls, termination, copies, erasure, reports, results, context, items);
+    private final DerivedResultEraser eraser = new DerivedResultEraser(
+            rows, java.util.Optional.empty(), calls, termination, copies, erasure, reports, results, context, items);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {

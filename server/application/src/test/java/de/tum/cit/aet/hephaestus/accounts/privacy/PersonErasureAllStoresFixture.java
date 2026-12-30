@@ -38,6 +38,7 @@ final class PersonErasureAllStoresFixture {
             "card_command",
             "resource_reader",
             "calibration_capture",
+            "calibration_session",
             "calibration_file",
             "captured_work",
             "captured_version",
@@ -867,6 +868,20 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "note_edited_at",
                 now);
+        row(
+                "calibration_session",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                person.account(),
+                "workflow_key",
+                "demo",
+                "created_at",
+                now,
+                "stopped",
+                false);
         row(
                 "calibration_file",
                 "id",

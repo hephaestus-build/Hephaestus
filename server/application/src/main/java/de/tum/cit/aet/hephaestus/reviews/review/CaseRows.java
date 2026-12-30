@@ -35,6 +35,7 @@ class CaseRows {
     private final SavedCaseRepository store;
     private final JsonMapper json;
     private final OwnerScope owners;
+    private final Optional<CalibrationCleanup> cleanup;
 
     void insert(Capture c, @Nullable String note) {
         store.insertCapture(
@@ -179,6 +180,7 @@ class CaseRows {
     /** SET NULL updates these same trials. As for source erasure, take their locks before the capture. */
     boolean delete(long workspace, long owner, UUID capture) {
         store.lockTrials(workspace, owner, capture);
+        cleanup.ifPresent(c -> c.workspace(workspace, false));
         return store.deleteCapture(workspace, owner, capture) == 1;
     }
 

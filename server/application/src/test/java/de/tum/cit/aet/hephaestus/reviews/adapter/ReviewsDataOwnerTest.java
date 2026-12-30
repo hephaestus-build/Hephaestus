@@ -34,6 +34,7 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
                 "review_attempt_input",
                 "review_step",
                 "calibration_capture",
+                "calibration_session",
                 "calibration_file");
         var occasion = stores("review_occasion");
         when(folders.contributors()).thenReturn(stores);

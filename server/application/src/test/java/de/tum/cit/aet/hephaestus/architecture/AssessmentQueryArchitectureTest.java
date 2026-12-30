@@ -158,6 +158,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "review_attempt_input,content",
         "calibration_capture,note",
         "calibration_capture,dependencies",
+        "calibration_capture,runtime_case",
         "calibration_file,content",
         "review_step,content",
         "review,report",
