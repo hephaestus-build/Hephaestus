@@ -75,17 +75,6 @@ public class AdmittedWorkController {
         return activity.sources(workspace.id(), PersonAct.fromPrincipal());
     }
 
-    @GetMapping("/items")
-    @RateLimited(RateLimit.PROVIDER_CALL)
-    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    @Operation(operationId = "listWorkItems", summary = "List work you can read, newest additions first")
-    public CursorPageDTO<AdmittedWorkItemDTO> listWorkItems(
-            WorkspaceContext workspace,
-            @RequestParam(required = false) @Nullable String cursor,
-            @RequestParam(defaultValue = "20") int size) {
-        return work.list(workspace.id(), PersonAct.fromPrincipal(), cursor, size);
-    }
-
     @GetMapping("/items/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")

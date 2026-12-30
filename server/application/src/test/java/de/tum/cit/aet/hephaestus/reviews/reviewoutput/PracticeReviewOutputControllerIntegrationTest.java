@@ -295,6 +295,24 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .doesNotHaveJsonPath();
     }
 
+    @Test
+    void shouldShowAProblemOfTheLastReviewWhenAnEarlierReviewWasRecordedLater() {
+        var now = Instant.now();
+        var last = data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30), now.minusSeconds(20));
+        data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(60), now.minusSeconds(10));
+        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? GROUP BY problem_id"
+                        + " HAVING count(*)=2")
+                .param(scenario.workspace().getId())
+                .query(UUID.class)
+                .single();
+        get("/practices/reviews/problems/" + problem)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resultId")
+                .isEqualTo(last.getId().toString());
+    }
+
     /**
      * ADR 0164, amendment of 2026-12-05: a private disagreement is the developer's alone. No staff route returns its
      * text, its time or that it exists, and no filter selects by it.

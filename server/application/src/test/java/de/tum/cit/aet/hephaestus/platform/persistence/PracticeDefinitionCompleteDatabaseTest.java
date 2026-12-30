@@ -53,6 +53,15 @@ class PracticeDefinitionCompleteDatabaseTest {
         assertThat(complete(definition)).isFalse();
     }
 
+    @Test
+    void shouldCompleteOnlyFileExtensionsThatADefinitionCanDeclare() {
+        assertThat(complete(withExtensions("[\".ts\",\".tsx\"]"))).isTrue();
+        assertThat(complete(withExtensions("[]"))).isFalse();
+        assertThat(complete(withExtensions("null"))).isFalse();
+        assertThat(complete(withExtensions("[\".ts\",\".ts\"]"))).isFalse();
+        assertThat(complete(withExtensions("[\"ts\"]"))).isFalse();
+    }
+
     private static ObjectNode definition(String slug) {
         return MAPPER.valueToTree(
                 Objects.requireNonNull(ScmCaptureFixtures.bundledPractices().get(slug), slug)
@@ -62,6 +71,12 @@ class PracticeDefinitionCompleteDatabaseTest {
     private static ObjectNode withClause(String clause) {
         var definition = definition(MERGE_GATED);
         ((ObjectNode) definition.path("appliesWhen")).putArray("anyOf").add(MAPPER.readTree(clause));
+        return definition;
+    }
+
+    private static ObjectNode withExtensions(String extensions) {
+        var definition = definition(MERGE_GATED);
+        ((ObjectNode) definition.path("reads")).set("extensions", MAPPER.readTree(extensions));
         return definition;
     }
 

@@ -137,7 +137,8 @@ await test("the generated Secret holds every key that the chart reads", () => {
 	]) {
 		assert.ok((first[key] ?? "").length > 0, key);
 	}
-	// Workerd refuses a shorter key and does not start.
+	// Workerd refuses a bucket without its scheme and a shorter key, and does not start.
+	assert.match(first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET ?? "", /^s3:\/\//u);
 	assert.ok((first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY ?? "").length >= 32);
 });
 

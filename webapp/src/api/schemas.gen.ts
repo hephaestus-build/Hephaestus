@@ -4861,24 +4861,6 @@ export const CursorPageDTOActivityWorkSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOAdmittedWorkItemSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AdmittedWorkItem",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTOAuthEventViewSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5121,6 +5103,24 @@ export const CursorPageDTOSourceActivitySchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/SourceActivity",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOWorkItemRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkItemRow",
 			},
 		},
 		nextCursor: {
@@ -7660,6 +7660,12 @@ export const GitHubDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		assignees: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/UserInfo",
+			},
+		},
 		body: {
 			type: "string",
 		},
@@ -7673,8 +7679,20 @@ export const GitHubDetailSchema = {
 		checkRuns: {
 			$ref: "#/components/schemas/WorkCheckRuns",
 		},
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		closedBy: {
+			$ref: "#/components/schemas/UserInfo",
+			description: "who closed work that is closed now; null when the tool named nobody",
+		},
 		commitUrl: {
 			type: "string",
+		},
+		commits: {
+			$ref: "#/components/schemas/WorkCommits",
+			description: "null on an issue",
 		},
 		deletions: {
 			type: "integer",
@@ -7691,6 +7709,13 @@ export const GitHubDetailSchema = {
 			items: {
 				$ref: "#/components/schemas/LabelInfo",
 			},
+		},
+		merge: {
+			$ref: "#/components/schemas/GitHubMerge",
+			description: "null on an issue",
+		},
+		milestone: {
+			$ref: "#/components/schemas/WorkMilestone",
 		},
 		sourceBranch: {
 			type: "string",
@@ -7796,12 +7821,46 @@ export const GitHubInstallationWaitSchema = {
 	enum: ["APPROVAL", "CONNECTION", "DELETION"],
 } as const;
 
+export const GitHubMergeSchema = {
+	type: "object",
+	description: "What GitHub says about merging a pull request. Each null value is not known.",
+	properties: {
+		mergeCommitSha: {
+			type: "string",
+		},
+		mergeCommitUrl: {
+			type: "string",
+		},
+		mergeStateStatus: {
+			$ref: "#/components/schemas/MergeStateStatus",
+			description: "GitHub's <code>mergeStateStatus</code>",
+		},
+		mergeable: {
+			type: "boolean",
+			description: "GitHub's <code>mergeable</code>: false when the branches conflict",
+		},
+		mergedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		mergedBy: {
+			$ref: "#/components/schemas/UserInfo",
+		},
+	},
+} as const;
+
 export const GitLabDetailSchema = {
 	type: "object",
 	properties: {
 		additions: {
 			type: "integer",
 			format: "int32",
+		},
+		assignees: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/UserInfo",
+			},
 		},
 		body: {
 			type: "string",
@@ -7816,8 +7875,20 @@ export const GitLabDetailSchema = {
 		checkRuns: {
 			$ref: "#/components/schemas/WorkCheckRuns",
 		},
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		closedBy: {
+			$ref: "#/components/schemas/UserInfo",
+			description: "who closed work that is closed now; null when the tool named nobody",
+		},
 		commitUrl: {
 			type: "string",
+		},
+		commits: {
+			$ref: "#/components/schemas/WorkCommits",
+			description: "null on an issue",
 		},
 		deletions: {
 			type: "integer",
@@ -7834,6 +7905,13 @@ export const GitLabDetailSchema = {
 			items: {
 				$ref: "#/components/schemas/LabelInfo",
 			},
+		},
+		merge: {
+			$ref: "#/components/schemas/GitLabMerge",
+			description: "null on an issue",
+		},
+		milestone: {
+			$ref: "#/components/schemas/WorkMilestone",
 		},
 		pipelineStatus: {
 			type: "string",
@@ -7889,6 +7967,26 @@ export const GitLabGroupSchema = {
 		},
 	},
 	required: ["fullPath", "id", "name"],
+} as const;
+
+export const GitLabMergeSchema = {
+	type: "object",
+	description: "What GitLab says about the merge of a merge request. Each null value is not known.",
+	properties: {
+		mergeCommitSha: {
+			type: "string",
+		},
+		mergeCommitUrl: {
+			type: "string",
+		},
+		mergeUser: {
+			$ref: "#/components/schemas/UserInfo",
+		},
+		mergedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
 } as const;
 
 export const GitLabProjectSchema = {
@@ -10946,6 +11044,11 @@ export const MentoringPlanVersionSummarySchema = {
 	required: ["number", "publishedAt"],
 } as const;
 
+export const MergeStateStatusSchema = {
+	type: "string",
+	enum: ["BEHIND", "BLOCKED", "CLEAN", "DIRTY", "HAS_HOOKS", "UNKNOWN", "UNSTABLE"],
+} as const;
+
 export const MessageSchema = {
 	type: "object",
 	properties: {
@@ -12850,6 +12953,28 @@ export const PersonPlaceSchema = {
 		},
 	},
 	required: ["placeKey"],
+} as const;
+
+export const PersonRefSchema = {
+	type: "object",
+	description: "A pointer to a person of this workspace",
+	properties: {
+		account: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "The account that did this work",
+		},
+		avatarUrl: {
+			type: "string",
+		},
+		key: {
+			type: "string",
+			description: "Key of the person, as the list of people gives it",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["account", "key", "name"],
 } as const;
 
 export const PersonalAiModelSchema = {
@@ -23438,6 +23563,11 @@ export const SourceOccurrenceSchema = {
 		decision: {
 			type: "string",
 		},
+		id: {
+			type: "string",
+			description:
+				"names the entry among the occurrences of its work; null where the source gives none",
+		},
 		kind: {
 			type: "string",
 		},
@@ -25973,6 +26103,7 @@ export const WorkAttachmentSchema = {
 
 export const WorkChangesSchema = {
 	type: "object",
+	description: "The changed files between two commits, read from the Git mirror.",
 	properties: {
 		baseSha: {
 			type: "string",
@@ -25988,6 +26119,12 @@ export const WorkChangesSchema = {
 		},
 		partial: {
 			type: "boolean",
+		},
+		totalFiles: {
+			type: "integer",
+			format: "int32",
+			description:
+				"how many files changed, also when <code>files</code> is cut (<code>partial</code>)",
 		},
 	},
 	required: ["baseSha", "files", "headSha", "partial"],
@@ -26046,6 +26183,156 @@ export const WorkCheckRunsSchema = {
 	required: ["complete", "observedAt", "runs", "sha"],
 } as const;
 
+export const WorkCommitSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/UserInfo",
+			description: "the account that the tool names as the author; null when it names none",
+		},
+		authoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+		sha: {
+			type: "string",
+		},
+		title: {
+			type: "string",
+			description: "the first line of the message",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["authoredAt", "sha", "title"],
+} as const;
+
+export const WorkCommitsSchema = {
+	type: "object",
+	description: "The commits of a pull request or merge request at its current head.",
+	properties: {
+		commits: {
+			type: "array",
+			description:
+				"oldest first, read from the Git mirror; empty when the mirror could not be read",
+			items: {
+				$ref: "#/components/schemas/WorkCommit",
+			},
+		},
+		partial: {
+			type: "boolean",
+			description: "whether <code>commits</code> holds fewer commits than the work has",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+			description:
+				"the commit count: counted in the Git mirror when <code>commits</code> was read there, otherwise the count\n     that the tool reported; null when neither is known",
+		},
+	},
+	required: ["commits", "partial"],
+} as const;
+
+export const WorkCountSchema = {
+	type: "object",
+	description: "A number of work items with the query that lists exactly those items",
+	properties: {
+		before: {
+			$ref: "#/components/schemas/WorkCountBefore",
+			description:
+				"The same question for the period of equal length before; absent without a period",
+		},
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		query: {
+			type: "string",
+			description:
+				"Pass unchanged to the list of work items. Its keys are sorted, so one question has one text",
+		},
+	},
+	required: ["count", "query"],
+} as const;
+
+export const WorkCountBeforeSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		query: {
+			type: "string",
+		},
+	},
+	required: ["count", "query"],
+} as const;
+
+export const WorkCountGroupSchema = {
+	type: "object",
+	properties: {
+		by: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+			description:
+				"The value of each key in `by`. A key is absent where the item has no value for it",
+		},
+		count: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		latest: {
+			type: "string",
+			format: "date-time",
+			description: "When the latest item of the group was opened",
+		},
+		oldest: {
+			type: "string",
+			format: "date-time",
+			description: "When the oldest item of the group was opened",
+		},
+	},
+	required: ["by", "count"],
+} as const;
+
+export const WorkCountsSchema = {
+	type: "object",
+	description: "The work that a query selects, counted as a whole and by the asked keys",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+			description: "When the stored work was read",
+		},
+		from: {
+			type: "string",
+			format: "date",
+			description: "First UTC day of the period; absent if the query has none",
+		},
+		groups: {
+			type: "array",
+			description: "One entry for each value of the keys in `by`; empty without `by`",
+			items: {
+				$ref: "#/components/schemas/WorkCountGroup",
+			},
+		},
+		to: {
+			type: "string",
+			format: "date",
+			description: "The UTC day after the last day of the period",
+		},
+		total: {
+			$ref: "#/components/schemas/WorkCount",
+			description:
+				"Absent if you can read no project with this kind of work, which is not the same as zero",
+		},
+	},
+	required: ["asOf", "groups"],
+} as const;
+
 export const WorkDiscussionSchema = {
 	type: "object",
 	description: "The permitted part of the current thread. It is not evidence for a past review.",
@@ -26084,6 +26371,55 @@ export const WorkDiscussionsSchema = {
 	required: ["partial", "threads"],
 } as const;
 
+export const WorkDurationGroupSchema = {
+	type: "object",
+	properties: {
+		by: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+		},
+		median: {
+			type: "integer",
+			format: "int64",
+			description: "Seconds; absent if no item of the group has the step",
+		},
+		n: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "The items that have the step, with the query that lists them",
+		},
+		quartiles: {
+			$ref: "#/components/schemas/WorkQuartiles",
+		},
+	},
+	required: ["by", "n"],
+} as const;
+
+export const WorkDurationsSchema = {
+	type: "object",
+	description: "How long a step of the work took, for the work that a query selects",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+			description: "When the stored work was read",
+		},
+		groups: {
+			type: "array",
+			description: "One entry for each value of the keys in `by`; one entry for all without `by`",
+			items: {
+				$ref: "#/components/schemas/WorkDurationGroup",
+			},
+		},
+		measure: {
+			type: "string",
+			description: "The measured step",
+		},
+	},
+	required: ["asOf", "groups", "measure"],
+} as const;
+
 export const WorkEventSchema = {
 	type: "object",
 	properties: {
@@ -26107,9 +26443,21 @@ export const WorkFileSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		binary: {
+			type: "boolean",
+			description: "whether Git treats the file as binary; null when the file is too large to tell",
+		},
 		deletions: {
 			type: "integer",
 			format: "int32",
+		},
+		hunks: {
+			type: "array",
+			description:
+				"the hunks of <code>lines</code> in order; each one owns its next <code>lines</code> entries. Null if\n     the hunks are not known",
+			items: {
+				$ref: "#/components/schemas/WorkHunk",
+			},
 		},
 		lines: {
 			type: "array",
@@ -26123,14 +26471,50 @@ export const WorkFileSchema = {
 		path: {
 			type: "string",
 		},
+		previousPath: {
+			type: "string",
+			description: "the path before a rename, otherwise null",
+		},
 		status: {
 			type: "string",
+			description: "ADDED, MODIFIED, DELETED or RENAMED",
 		},
 		url: {
 			type: "string",
 		},
 	},
 	required: ["lines", "partial", "path", "status"],
+} as const;
+
+export const WorkHunkSchema = {
+	type: "object",
+	description: "One hunk header as Git writes it, and how many of the file's lines follow it.",
+	properties: {
+		header: {
+			type: "string",
+		},
+		lines: {
+			type: "integer",
+			format: "int32",
+		},
+		newLines: {
+			type: "integer",
+			format: "int32",
+		},
+		newStart: {
+			type: "integer",
+			format: "int32",
+		},
+		oldLines: {
+			type: "integer",
+			format: "int32",
+		},
+		oldStart: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["header", "lines", "newLines", "newStart", "oldLines", "oldStart"],
 } as const;
 
 export const WorkInWorkspaceSchema = {
@@ -26242,9 +26626,113 @@ export const WorkItemListSchema = {
 	required: ["content", "hasMore"],
 } as const;
 
+export const WorkItemRowSchema = {
+	type: "object",
+	description: "One item of work with the facts its tool shows in a list",
+	properties: {
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		commentCount: {
+			type: "integer",
+			format: "int32",
+			description: "Absent if the tool did not report a count",
+		},
+		draft: {
+			type: "boolean",
+			description: "Absent for an issue",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			description: "The stored kind of the item",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkLabel",
+			},
+		},
+		lastEventAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the tool last recorded a change of the item",
+		},
+		lastEventKind: {
+			type: "string",
+			description: "What that change was, where the tool told it",
+		},
+		mergedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		milestone: {
+			type: "string",
+			description: "Title of the milestone",
+		},
+		openedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		people: {
+			type: "array",
+			description:
+				"The author, assignees and requested reviewers. A person you cannot see is left out",
+			items: {
+				$ref: "#/components/schemas/WorkPerson",
+			},
+		},
+		place: {
+			type: "string",
+			description: "Key of the place that holds the item, as the list of places gives it",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		reviewRequestedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest open review request with a stored time; absent if none is open or no time is stored",
+		},
+		sourceBranch: {
+			type: "string",
+		},
+		state: {
+			type: "string",
+			description:
+				"The tool's own state code in lower case; absent for a thread, document or board",
+		},
+		targetBranch: {
+			type: "string",
+		},
+		tool: {
+			type: "string",
+			description: "The tool that holds the item",
+		},
+	},
+	required: ["id", "kind", "labels", "people", "reference", "tool"],
+} as const;
+
 export const WorkItemTypeSchema = {
 	type: "string",
 	enum: ["PULL_REQUEST", "ISSUE"],
+} as const;
+
+export const WorkLabelSchema = {
+	type: "object",
+	properties: {
+		color: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["name"],
 } as const;
 
 export const WorkMessageSchema = {
@@ -26304,6 +26792,30 @@ export const WorkMessageDetailsSchema = {
 		},
 	},
 	required: ["files", "observedAt", "reactions"],
+} as const;
+
+export const WorkMilestoneSchema = {
+	type: "object",
+	description: "The milestone of a pull request, merge request or issue.",
+	properties: {
+		dueOn: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+			description: "OPEN or CLOSED",
+		},
+		title: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+			description:
+				"null for a milestone that is not in the repository of the work, such as a GitLab group milestone",
+		},
+	},
+	required: ["state", "title"],
 } as const;
 
 export const WorkNounSchema = {
@@ -26395,6 +26907,20 @@ export const WorkOptionsSchema = {
 	required: ["kinds"],
 } as const;
 
+export const WorkPersonSchema = {
+	type: "object",
+	properties: {
+		person: {
+			$ref: "#/components/schemas/PersonRef",
+		},
+		role: {
+			type: "string",
+			enum: ["author", "assignee", "reviewer"],
+		},
+	},
+	required: ["person", "role"],
+} as const;
+
 export const WorkPlaceSchema = {
 	type: "object",
 	description: "A place of a connected tool that you can see",
@@ -26433,6 +26959,22 @@ export const WorkPlaceSchema = {
 		},
 	},
 	required: ["connections", "key", "membersVisible", "reference", "tool"],
+} as const;
+
+export const WorkQuartilesSchema = {
+	type: "object",
+	description: "The lower and upper quartile in seconds",
+	properties: {
+		lower: {
+			type: "integer",
+			format: "int64",
+		},
+		upper: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["lower", "upper"],
 } as const;
 
 export const WorkRelationSchema = {

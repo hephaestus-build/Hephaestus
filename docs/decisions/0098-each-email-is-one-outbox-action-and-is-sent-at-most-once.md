@@ -39,7 +39,7 @@ Thus, the server must choose between a possible duplicate and a possible loss.
 
 1. **The `notification` module owns notification email.** It holds the listeners, the templates and the subscriptions. `EmailKind` lists every email. Thymeleaf renders HTML and text from one model.
    Enforced by: `NotificationArchitectureTest#shouldKeepPersistenceOutOfEmailTransport` and `EmailRendererTest#shouldRenderSubjectTextAndHtmlForEveryKind`.
-2. **One SMTP gateway.** `EmailAdapter` is the only adapter of `ActionKind.EMAIL` and the only SMTP writer. Each message has text and HTML, a Message-ID from its idempotency key, and the RFC 3834 headers. Logs name the kind and the Message-ID, never the address.
+2. **One SMTP gateway.** `EmailAdapter` is the only adapter of the kind `EMAIL` and the only SMTP writer. Each message has text and HTML, a Message-ID from its idempotency key, and the RFC 3834 headers. Logs name the kind and the Message-ID, never the address.
    Enforced by: `OutboundEgressArchitectureTest#shouldKeepSmtpWritesInsideDeclaredGateway`, and `EmailAdapterTest` (`#shouldSendMultipartMessageWithSenderIdentityAndAutomationHeaders`, `#shouldGiveEachActionOneStableMessageId`, `#shouldNeverLogRelayRepliesOrExceptionsEvenAtDebugLevel`).
 3. **Each email is one `email` action** in the outbox of [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) rule 10, with the key `email:<kind>:<address key>`.
 4. **The deciding transaction enqueues the action.** A `BEFORE_COMMIT` listener in `notification` inserts it, so the action commits with the change or not at all.

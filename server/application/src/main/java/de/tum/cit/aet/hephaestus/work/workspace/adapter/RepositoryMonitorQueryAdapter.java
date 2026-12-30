@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,14 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
         return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .map(monitor -> monitor.getNameWithOwner())
                 .toList();
+    }
+
+    @Override
+    public Optional<String> monitoredPath(long workspaceId, long connectionId, long nativeId) {
+        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
+                .filter(monitor -> monitor.getNativeId() == nativeId)
+                .map(monitor -> monitor.getNameWithOwner())
+                .findFirst();
     }
 
     @Override

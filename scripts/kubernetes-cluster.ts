@@ -250,7 +250,7 @@ const stores = [
 export function testStorageSettings() {
 	return {
 		HEPHAESTUS_RUNTIME_MODEL_BINDINGS: "{}",
-		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "runtime-state",
+		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "s3://runtime-state",
 		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: secretValue(32),
 		HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "http://runtime-state:9000",
 		HEPHAESTUS_RUNTIME_AWS_REGION: "us-east-1",

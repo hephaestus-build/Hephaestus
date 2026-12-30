@@ -73,7 +73,7 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String revision = sent.versionId().toString();
 
         var list = http.get()
-                .uri(ITEMS)
+                .uri(ITEMS + "?tool=FIGMA")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -85,8 +85,8 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var row = rows.path(0);
         assertThat(row.at("/reference/title").asString()).isEqualTo("Welcome flow");
         assertThat(row.at("/reference/origin/provider").asString()).isEqualTo("FIGMA");
-        assertThat(Instant.parse(row.path("lastActivityAt").asString())).isEqualTo(sent.capturedAt());
-        assertThat(row.path("lastActivityKind").asString()).isEqualTo("SUBMITTED");
+        assertThat(Instant.parse(row.path("lastEventAt").asString())).isEqualTo(sent.capturedAt());
+        assertThat(row.path("lastEventKind").asString()).isEqualTo("SUBMITTED");
         String id = row.path("id").asString();
         http.get()
                 .uri(ITEMS + "/" + id)
@@ -100,7 +100,7 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.item.id")
                 .isEqualTo(id);
         http.get()
-                .uri(ITEMS)
+                .uri(ITEMS + "?tool=FIGMA")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + theirs))
                 .exchange()
                 .expectStatus()

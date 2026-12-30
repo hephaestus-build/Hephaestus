@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
@@ -62,6 +64,9 @@ import tools.jackson.databind.ObjectMapper;
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
     WaitingConnectionReads.class,
+    // A tool that only the tests have, with actions that no other code names.
+    QuillroomConnection.Stored.class,
+    StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Spring resets the spy after each test.
 @MockitoSpyBean(types = ProviderEventReceiver.class)

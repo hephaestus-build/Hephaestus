@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -88,7 +87,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 WORKSPACE,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11",
                 "v0:key",
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),
@@ -226,7 +225,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         return new ActionCheck(
                 UUID.randomUUID(),
                 WORKSPACE,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11",
                 "slack_join:42:11",
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),

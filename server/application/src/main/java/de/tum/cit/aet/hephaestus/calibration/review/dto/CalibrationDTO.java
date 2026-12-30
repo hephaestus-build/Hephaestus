@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.calibration.review.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.calibration.review.TestReading;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -113,6 +118,113 @@ public final class CalibrationDTO {
             @NotNull UUID sessionId,
             @NotBlank @Size(max = 16384) String text,
             @NotNull UUID requestKey) {}
+
+    /** The contribution of one tool account in one role. Without it, an expectation is about the work. */
+    public record AboutDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull @Pattern(regexp = ID)
+            String account,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) @NotBlank @Size(max = 64)
+            String role) {}
+
+    /**
+     * @param expected absent leaves the expectation open
+     * @param revision the revision that the admin read, 0 if there was none
+     */
+    public record ExpectationRequestDTO(
+            @NotNull @Pattern(regexp = ID) String practiceVersion,
+            @Nullable @Valid AboutDTO about,
+            @Nullable ResultOutcome expected,
+
+            @NotNull @Size(max = 4000) @Pattern(regexp = "[^\\x00]*")
+            String why,
+
+            @PositiveOrZero long revision) {
+        @Schema(hidden = true)
+        @AssertTrue(message = "Give the reason for the expected answer.")
+        public boolean isReasonGiven() {
+            return expected == null || (why != null && !why.isBlank());
+        }
+    }
+
+    /** @param decidedAtVersion the practice version whose criteria the admin read */
+    public record ExpectationDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String practice,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String decidedAtVersion,
+            @Schema(requiredMode = RequiredMode.REQUIRED) int decidedAtVersionNumber,
+            @Nullable AboutDTO about,
+            @Nullable ResultOutcome expected,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String why,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long revision,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean changedByYou,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant changedAt) {}
+
+    /** @param state saved, or conflict with the expectation that another admin wrote first */
+    public record ExpectationSavedDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
+            @Nullable ExpectationDTO expectation) {}
+
+    /** Saved work with what each practice must find on it. */
+    public record TestCaseDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID id,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String itemId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) ProviderReference reference,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String itemVersion,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant capturedAt,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant expiresAt,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limitations,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<ExpectationDTO> expectations) {}
+
+    public record RunTestsDTO(
+            @NotNull @Pattern(regexp = KEY) String workflow,
+            @NotNull @Pattern(regexp = ID) String version,
+            @NotEmpty @Size(max = 32) List<@NotNull UUID> cases,
+            @NotNull UUID requestKey) {}
+
+    public record TestReportRequestDTO(
+            @NotNull @Pattern(regexp = KEY) String workflow,
+            @NotNull @Pattern(regexp = ID) String version,
+            @NotNull @Size(max = 64) List<@NotNull UUID> cases) {}
+
+    /** The newest full test of one workflow version on one case and practice. */
+    public record TestSideDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID review,
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID run,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String state,
+            @Nullable String outcome,
+            @Nullable String summary,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limits,
+            @Nullable BigDecimal costUsd,
+            @Schema(requiredMode = RequiredMode.REQUIRED) Instant startedAt) {}
+
+    /**
+     * @param about the target of the result, absent for the work
+     * @param expectation the expectation that the target is read against, absent when the case has none for it
+     */
+    public record TestRowDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID caseId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String practice,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String practiceVersion,
+            @Nullable AboutDTO about,
+            @Nullable ExpectationDTO expectation,
+            @Nullable TestSideDTO inUse,
+            @Nullable TestSideDTO tested,
+            @Schema(requiredMode = RequiredMode.REQUIRED) TestReading reading) {}
+
+    /** A test that did not start, with the reason to show. */
+    public record TestRefusalDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID caseId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String practice,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String version,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String reason) {}
+
+    /** @param active the version in use, the other side of each reading */
+    public record TestReportDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String version,
+            @Nullable String active,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<TestRowDTO> rows,
+            @Schema(requiredMode = RequiredMode.REQUIRED) List<TestRefusalDTO> refused) {}
 
     public record VersionDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) String id,

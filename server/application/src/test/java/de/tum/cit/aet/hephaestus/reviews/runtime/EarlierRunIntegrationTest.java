@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -75,9 +76,11 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 () -> jdbc.update("UPDATE review_target SET result_id=NULL WHERE run_id=?", withoutResult.getRunId()));
         var cancelled = run(reviewed(scenario, NOON, NOON), "default", true);
-        jdbc.update(
-                "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED_BY_ADMIN' WHERE id=?",
-                cancelled.getReviewId());
+        // A review keeps its last status, so only the fixture can turn a complete one into a cancelled one.
+        PostgreSQLTestContainer.ownerJdbc()
+                .execute("BEGIN; ALTER TABLE review DISABLE TRIGGER USER; UPDATE review SET status='CANCELLED',"
+                        + " stop_reason='CANCELLED_BY_ADMIN' WHERE id='" + cancelled.getReviewId()
+                        + "'; ALTER TABLE review ENABLE TRIGGER USER; COMMIT;");
         var elsewhere = data.inAnotherWorkspace(scenario);
         run(reviewed(elsewhere, NOON, NOON), "default", true);
 

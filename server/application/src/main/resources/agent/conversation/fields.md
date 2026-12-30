@@ -138,7 +138,9 @@ A bounded recent sample of the observations about this developer. Each entry in 
 `endedAt` and `endReason` when it ended, `capturedAt` when it is known, `storedWorkVersion`, `activeMarks`, the detail
 `resource`, and `work` (the reviewed work's `number` and `url` as its source names it now; absent when it cannot). The
 `title` in `work` is a reference and not the work's own title: its number as the provider writes it, such as `#41`, for
-a review `Review of #41`, or the kind of work that has no number, such as `document`. Each entry also has `summary`,
+a review `Review of #41`, or the kind of work that has no number, such as `document`. An entry without `itemId` is about
+work that the developer cannot open in its tool now: it has no `itemVersion` and no `work` either. Its observation is
+still theirs. Say that the work is not available to them, and do not guess which work it is. Each entry also has `summary`,
 the observation's one-line summary, and `problems`, each with its `problemId`, `severity`, `summary` and any recorded
 source location: the words that their practice page shows. Quote and link them with `resultId` and `problemId`. It is
 not a list of only current observations or a complete history. Read the exact `resource` for the captured evidence,
@@ -176,6 +178,9 @@ evidence of progress.
 `storedWorkVersion` compares `itemVersion` with the work as Hephaestus stores it now. `DIFFERENT` means they differ,
 possibly only in the title or description. `SAME` is not a live read, does not cover every part of the work, and does
 not show that a problem was fixed. `UNKNOWN` shows neither.
+
+`hiddenQuotes` in `evidence` counts quotes from work that the developer cannot open in its tool now. Say that such a
+quote is not available to them. Do not say that the observation has no evidence, and do not guess what the quote says.
 
 A detail with `status: NOT_FOUND` is unavailable. `status: INCOMPLETE` or `detailLoaded: false` means the detail
 could not fit. Missing criteria, evidence or source locations are unknown; do not fill them from the current catalog

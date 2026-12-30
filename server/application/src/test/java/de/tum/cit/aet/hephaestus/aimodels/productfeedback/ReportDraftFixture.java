@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import org.mockito.Mockito;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,7 +58,9 @@ public class ReportDraftFixture {
         return transport;
     }
 
+    // With a runtime, the test server has the production bean.
     @Bean
+    @ConditionalOnProperty(name = "hephaestus.runtime.url", havingValue = "false", matchIfMissing = true)
     ReportDraftRuns reportDraftRunsForTest(
             Transport transport,
             ProductFeedbackDrafts drafts,

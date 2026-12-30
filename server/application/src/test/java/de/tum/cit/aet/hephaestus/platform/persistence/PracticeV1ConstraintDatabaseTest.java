@@ -101,6 +101,9 @@ class PracticeV1ConstraintDatabaseTest {
                 database,
                 insert + NativePracticeFixture.insertProblem(second, 1, "MAJOR", basis, null) + "COMMIT",
                 "incomplete problem proof");
+        assertRefused(
+                database, insert.replace("\"issue\"", "{\"text\":\"issue\"}") + "COMMIT", "incomplete problem proof");
+        assertRefused(database, insert.replace("\"Title\"", "7") + "COMMIT", "incomplete problem proof");
         PracticeMigrationFixture.execute(
                 database, insert + NativePracticeFixture.insertProblem(second, 1, "MAJOR", basis, "text") + "COMMIT");
     }
@@ -124,14 +127,14 @@ class PracticeV1ConstraintDatabaseTest {
                 .hasMessageContaining("frozen review assignment");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"978003,'AUTHOR'", "NULL,NULL"})
-    void shouldRefuseASecondResultOfOneReviewAboutTheSameSubject(String about) {
+    @Test
+    void shouldRefuseASecondResultOfOneTarget() {
         var database = NativePracticeFixture.resultParent("prod");
-        var insert = NativePracticeFixture.insertResult("MET", "'{}'").replace("978003,'AUTHOR'", about);
+        var insert = NativePracticeFixture.insertResult("MET", "'{}'")
+                .replace("recorded_at)", "recorded_at,target_id)")
+                .replace("now() FROM", "now(),'00000000-0000-0000-0000-000000978041' FROM");
         PracticeMigrationFixture.execute(database, insert);
-        assertRefused(
-                database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_result_review_claim");
+        assertRefused(database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_result_target");
     }
 
     @ParameterizedTest

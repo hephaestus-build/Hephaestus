@@ -854,6 +854,10 @@ A Disagree or Not applicable answer that stands closes the point for the convers
 `delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
 The item paths keep the words, because the developer can ask about the point.
 
+`results_history.json` keeps a result of the person when the person can no longer open its work.
+It names the work, and its detail quotes the work, only if the person can open that work in its tool now.
+`ResultReaders` makes this decision.
+
 Each document obeys these rules:
 
 - It covers the developer's own or assigned work and the developer's activity on it.

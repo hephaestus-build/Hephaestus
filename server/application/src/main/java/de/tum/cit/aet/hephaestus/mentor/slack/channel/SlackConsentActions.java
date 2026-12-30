@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -43,7 +43,7 @@ public class SlackConsentActions {
                 SlackConsentAnnouncement.readFrom(firstActivation),
                 retry);
         actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_CONSENT,
+                SlackMessageAdapter.CONSENT,
                 workspace,
                 SlackChannelJoinActions.lane(workspace, channel.getSlackChannelId()),
                 SlackConsentAnnouncement.idempotencyKey(workspace, requestId),

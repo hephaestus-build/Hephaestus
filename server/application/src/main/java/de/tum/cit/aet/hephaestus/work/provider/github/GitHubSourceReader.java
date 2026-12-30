@@ -223,6 +223,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                         current.connectionEpoch(), current.grant().dependency(), kind.value(), path, text)
                 .value();
         return new SourceOperations.Entry(
-                source, current.version().value(), path, text, author, null, null, List.of(), kind, null);
+                source, current.version().value(), path, text, author, null, null, List.of(), kind, null, List.of());
     }
 }

@@ -130,10 +130,9 @@ public class ConversationController {
             WorkspaceContext workspace,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + ConversationTimeline.DEFAULT_PAGE) int size) {
-        return scope.read(account -> {
-            long scopeEpoch = timeline.scopeEpoch(workspace.id(), account);
-            return inScope(scopeEpoch, timeline.entries(workspace.id(), account, cursor, size));
-        });
+        var page = scope.read(account -> new InScope<>(
+                timeline.scopeEpoch(workspace.id(), account), timeline.entries(workspace.id(), account, cursor, size)));
+        return inScope(page.epoch(), scope.withOpenWork(workspace.id(), page.body()));
     }
 
     @GetMapping("/entries/{entryId}/thread")
@@ -158,11 +157,14 @@ public class ConversationController {
             @PathVariable UUID entryId,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + ConversationTimeline.DEFAULT_PAGE) int size) {
-        return scope.read(account -> {
-            long scopeEpoch = timeline.scopeEpoch(workspace.id(), account);
-            return inScope(scopeEpoch, timeline.thread(workspace.id(), account, entryId, cursor, size));
-        });
+        var thread = scope.read(account -> new InScope<>(
+                timeline.scopeEpoch(workspace.id(), account),
+                timeline.thread(workspace.id(), account, entryId, cursor, size)));
+        return inScope(thread.epoch(), scope.withOpenWork(workspace.id(), thread.body()));
     }
+
+    /** What one transaction read, with the epoch that it read in. */
+    private record InScope<T>(long epoch, T body) {}
 
     private static <T> ResponseEntity<T> inScope(long scopeEpoch, T body) {
         return ResponseEntity.ok()

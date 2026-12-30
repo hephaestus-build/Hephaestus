@@ -106,13 +106,13 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             // Only an operator reads another developer's result, so only such a row asks whether they administer.
             if (administrator == null
                     && purpose == SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
-                    && rows.stream().anyMatch(r -> !Objects.equals(r.getAboutAccountId(), viewerAccountId)))
+                    && rows.stream().anyMatch(r -> !ResultRule.isAbout(r, viewerAccountId)))
                 administrator = memberships.isAdministrator(workspaceId, viewerAccountId);
             boolean others = Boolean.TRUE.equals(administrator);
             history(
                             workspaceId,
                             rows.stream()
-                                    .filter(r -> others || Objects.equals(r.getAboutAccountId(), viewerAccountId))
+                                    .filter(r -> others || ResultRule.isAbout(r, viewerAccountId))
                                     .toList(),
                             purpose)
                     .stream()

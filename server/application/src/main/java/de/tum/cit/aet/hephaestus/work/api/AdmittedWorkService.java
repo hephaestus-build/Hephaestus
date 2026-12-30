@@ -1,22 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkAdmission.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
@@ -32,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -44,13 +40,12 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
-class AdmittedWorkService {
+public class AdmittedWorkService {
     private static final int MAX_SIZE = 50;
     private static final int MAX_RELATIONS = 10;
     private final WorkDirectoryIndex index;
+    private final WorkAdmission admission;
     private final IntegrationManifestRegistry manifests;
-    private final ItemOrigins.References words;
-    private final List<ItemReferenceSource> readers;
     private final List<WorkRelations> links;
     private final ActivityOutcomes outcomes;
     private final List<WorkDetailReader> details;
@@ -58,11 +53,24 @@ class AdmittedWorkService {
     private final SystemSecrets secrets;
     private final Clock clock;
 
-    public CursorPageDTO<AdmittedWorkItemDTO> list(long workspaceId, PersonAct act, @Nullable String cursor, int size) {
+    /**
+     * Work of one tool or one kind, newest additions first. Each batch is admitted by its tool, so the list has no
+     * count.
+     *
+     * @param tool the stored code of a tool, or null for every tool
+     */
+    public CursorPageDTO<AdmittedWorkItemDTO> list(
+            long workspaceId,
+            PersonAct act,
+            @Nullable String tool,
+            @Nullable String kind,
+            @Nullable String cursor,
+            int size) {
         if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
         long accountId = act.requireSelf();
         long before = cursor == null ? Long.MAX_VALUE : position(workspaceId, accountId, cursor);
-        var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
+        var visible = collect(
+                workspaceId, accountId, before, size + 1, tool, key -> index.page(workspaceId, act, key, tool, kind));
         var current = recheck(workspaceId, act, visible, List.of());
         visible.removeIf(row -> !current.containsKey(row.ref().itemId()));
         var page =
@@ -111,6 +119,7 @@ class AdmittedWorkService {
                         act.requireSelf(),
                         Long.MAX_VALUE,
                         MAX_RELATIONS - relations.size(),
+                        null,
                         key -> index.children(workspaceId, act, id, connection, key));
                 for (var child : children) {
                     if (sameOrigin(root, child)) {
@@ -188,7 +197,7 @@ class AdmittedWorkService {
 
     private Optional<Admitted> one(long workspaceId, PersonAct act, long id) {
         return index.item(workspaceId, act, id)
-                .flatMap(row -> admit(workspaceId, act.requireSelf(), List.of(row)).stream()
+                .flatMap(row -> admission.admit(workspaceId, act.requireSelf(), List.of(row)).stream()
                         .findFirst());
     }
 
@@ -198,13 +207,21 @@ class AdmittedWorkService {
 
     // Only an admitted row can fill a page, prove another page exists or supply a cursor.
     private List<Admitted> collect(
-            long workspaceId, long accountId, long before, int limit, LongFunction<List<Candidate>> fetch) {
+            long workspaceId,
+            long accountId,
+            long before,
+            int limit,
+            @Nullable String tool,
+            LongFunction<List<Candidate>> fetch) {
         long cursor = before;
         var result = new ArrayList<Admitted>();
         while (result.size() < limit) {
             var rows = fetch.apply(cursor);
             if (rows.isEmpty()) break;
-            for (var admitted : admit(workspaceId, accountId, rows)) {
+            for (var admitted : admission.admit(workspaceId, accountId, rows)) {
+                // A submission stores no tool: its kind names it, and only the admitted row carries that name.
+                if (tool != null
+                        && !admitted.item().reference().origin().provider().equals(tool)) continue;
                 result.add(admitted);
                 if (result.size() == limit) break;
             }
@@ -212,19 +229,6 @@ class AdmittedWorkService {
             cursor = rows.getLast().id();
         }
         return result;
-    }
-
-    record Admitted(
-            ItemRef ref,
-            AdmittedWorkItemDTO item,
-            @Nullable String revision,
-            @Nullable Batch proof) {
-        boolean matches(@Nullable Admitted current) {
-            return current != null
-                    && ref.equals(current.ref())
-                    && item.equals(current.item())
-                    && Objects.equals(revision, current.revision());
-        }
     }
 
     /** Recheck the page, its lookahead and both ends of each link after all provider I/O. */
@@ -240,7 +244,7 @@ class AdmittedWorkService {
         var current = new HashMap<>(index.current(workspaceId, act, List.copyOf(ids)));
         var checked = new HashMap<Long, Admitted>();
         var rows = ids.stream().map(current::get).filter(Objects::nonNull).toList();
-        for (var row : read(workspaceId, act.requireSelf(), rows, proofs)) {
+        for (var row : admission.recheck(workspaceId, act.requireSelf(), rows, proofs)) {
             checked.put(row.ref().itemId(), row);
         }
         for (var root : roots) {
@@ -253,104 +257,6 @@ class AdmittedWorkService {
             if (row == null || !peer.equals(row.item())) current.remove(id);
         }
         return current;
-    }
-
-    public List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
-        return read(workspaceId, accountId, rows, null);
-    }
-
-    private List<Admitted> read(long workspaceId, long accountId, List<Candidate> rows, @Nullable Set<Batch> proofs) {
-        var live = new HashMap<Long, Batch>();
-        var imports = new ArrayList<ItemRef>();
-        var previews = new HashMap<Long, Preview>();
-        for (var row : rows) {
-            if (row.workspaceId() != workspaceId) continue;
-            var tool = row.sourceTool();
-            if (tool == null) {
-                submitted(row).ifPresent(preview -> previews.put(row.id(), preview));
-            } else {
-                var ref = row.ref();
-                if (manifests
-                        .manifestFor(IntegrationKind.fromName(tool))
-                        .filter(manifest ->
-                                manifest.reviewContribution().observes().contains(ref.kind()))
-                        .isPresent()) imports.add(ref);
-            }
-        }
-        if (!imports.isEmpty()) {
-            var batch = List.copyOf(imports);
-            for (var reader : readers) {
-                if (reader instanceof ItemReferenceSource.Local) {
-                    merge(batch, previews, reader.preview(workspaceId, accountId, batch));
-                } else if (proofs == null && reader instanceof ItemReferenceSource.Live source) {
-                    var proof = source.authorize(workspaceId, accountId, batch);
-                    var found = proof.recheck();
-                    merge(batch, previews, found);
-                    found.keySet().forEach(id -> live.put(id, proof));
-                }
-            }
-            if (proofs != null) {
-                for (var proof : proofs) merge(batch, previews, proof.recheck());
-            }
-        }
-        var result = new ArrayList<Admitted>();
-        for (var row : rows) {
-            var preview = previews.get(row.id());
-            if (preview == null
-                    || !(preview.reference() instanceof ProviderReference.Visible visible)
-                    || !"AVAILABLE".equals(visible.availability())) continue;
-            if (visible.place() instanceof ProviderReference.VisiblePlace place
-                    && (!place.origin().equals(visible.origin()) || !"AVAILABLE".equals(place.availability())))
-                continue;
-            var item = new AdmittedWorkItemDTO(
-                    Long.toString(row.id()),
-                    row.kind(),
-                    visible,
-                    preview.lastActivityAt(),
-                    preview.lastActivityAt() == null ? null : preview.lastActivityKind());
-            result.add(new Admitted(row.ref(), item, preview.revision(), live.get(row.id())));
-        }
-        return result;
-    }
-
-    private static void merge(List<ItemRef> batch, Map<Long, Preview> previews, Map<Long, Preview> found) {
-        for (var ref : batch) {
-            var value = found.get(ref.itemId());
-            if (value != null
-                    && value.reference() instanceof ProviderReference.Visible visible
-                    && visible.kind().equals(ref.kind().value())
-                    && visible.origin().provider().equals(ref.sourceTool())
-                    && visible.origin().sourceKey().equals(String.valueOf(ref.connectionId()))) {
-                previews.merge(
-                        ref.itemId(), value, (left, right) -> new Preview(ProviderReference.UNAVAILABLE, null, null));
-            }
-        }
-    }
-
-    private Optional<Preview> submitted(Candidate row) {
-        var version = row.version();
-        if (version == null || row.capturedAt() == null || row.connectionId() != null || row.parentId() != null)
-            return Optional.empty();
-        return words.submission(row.kind()).map(source -> {
-            var origin = new ProviderReference.Origin(source.sourceKey(), source.tool(), source.toolName(), null);
-            var noun = new ProviderReference.Noun(
-                    source.name().one(), source.name().many());
-            var reference = new ProviderReference.Visible(
-                    "AVAILABLE",
-                    Long.toString(row.id()),
-                    row.kind(),
-                    origin,
-                    noun,
-                    null,
-                    row.title(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            return new Preview(reference, row.capturedAt(), version.toString(), "SUBMITTED");
-        });
     }
 
     private String cursor(long workspaceId, long accountId, String id) {

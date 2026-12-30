@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.GitLabMergeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -44,9 +45,22 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                                 read.pipelineUrl(),
                                 read.testReport(),
                                 read.discussions(),
-                                read.changes()),
+                                read.changes(),
+                                read.commits(),
+                                read.assignees(),
+                                read.closedAt(),
+                                read.closedBy(),
+                                merge(read.merge()),
+                                read.milestone()),
                         null,
                         null));
+    }
+
+    private static @Nullable GitLabMergeDTO merge(ScmWorkDetail.@Nullable Merge merge) {
+        return merge == null
+                ? null
+                : new GitLabMergeDTO(
+                        merge.mergedAt(), merge.mergedBy(), merge.mergeCommitSha(), merge.mergeCommitUrl());
     }
 
     private static @Nullable String pipeline(@Nullable CheckState state) {

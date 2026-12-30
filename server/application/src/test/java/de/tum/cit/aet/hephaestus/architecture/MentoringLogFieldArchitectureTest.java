@@ -83,6 +83,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".delivery.spi",
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
+                    BASE_PACKAGE + ".work.contract",
                     BASE_PACKAGE + ".workspaces.authority.spi",
                     BASE_PACKAGE + ".workspaces.contract",
                     BASE_PACKAGE + ".workspaces.spi",
@@ -99,6 +100,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.data.repository",
                     "org.springframework.data.repository.query",
                     // Component wiring, request mapping, scheduling and transactions.
+                    "net.javacrumbs.shedlock.spring.annotation",
                     "org.springframework.boot.context.properties",
                     "org.springframework.core.annotation",
                     "org.springframework.scheduling.annotation",
@@ -214,7 +216,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder",
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
-            // The sessions of the runtime. Their calls carry words, and none of these types writes a log, meter or span.
+            // The sessions of the runtime. None of these types writes a call to a log, meter or span.
             "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes",

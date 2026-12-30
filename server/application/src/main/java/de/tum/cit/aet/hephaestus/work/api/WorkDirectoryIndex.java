@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +23,9 @@ class WorkDirectoryIndex {
     private final WorkReaders members;
     private final WorkDirectoryRepository rows;
 
-    public List<Candidate> page(long workspaceId, PersonAct act, long before) {
-        return rows.page(workspaceId, members.require(act, workspaceId), before, BATCH);
+    public List<Candidate> page(
+            long workspaceId, PersonAct act, long before, @Nullable String tool, @Nullable String kind) {
+        return rows.page(workspaceId, members.require(act, workspaceId), before, tool, kind, BATCH);
     }
 
     /** Membership, withdrawal and expiry can change during a provider call. */

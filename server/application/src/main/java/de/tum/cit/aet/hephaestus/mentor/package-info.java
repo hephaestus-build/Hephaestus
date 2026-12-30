@@ -47,6 +47,7 @@
             "delivery::action",
             "delivery::contract",
             "delivery::spi",
+            "delivery::text",
             "platform::egress",
             "platform::errors",
             "platform::evaluation",

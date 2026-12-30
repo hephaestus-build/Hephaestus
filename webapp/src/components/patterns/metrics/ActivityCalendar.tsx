@@ -122,18 +122,32 @@ export function ActivityCalendar({
 	const marksOf = (week: number) =>
 		marks.filter(({ day }) => day.getTime() >= week && day.getTime() < week + millisecondsInWeek);
 	const words = (count: number) => `${formatNumber(count)} ${count === 1 ? noun.one : noun.many}`;
-	let busiest: number | undefined;
-	for (const week of weeks) {
-		if (busiest === undefined || weekTotal(week) > weekTotal(busiest)) {
-			busiest = week;
+	// The facts under the picture, counted over the weeks that the picture draws and no other.
+	const factsOf = (drawn: readonly number[]) => {
+		let busiest: number | undefined;
+		for (const week of drawn) {
+			if (busiest === undefined || weekTotal(week) > weekTotal(busiest)) {
+				busiest = week;
+			}
 		}
-	}
-	const totalDays = weeks
-		.flatMap((week) =>
-			Array.from({ length: 7 }, (_, weekday) => week + weekday * millisecondsInDay),
-		)
-		.filter(inSpan);
-	const activeDays = totalDays.filter((time) => (counts.get(time) ?? 0) > 0).length;
+		const totalDays = drawn
+			.flatMap((week) =>
+				Array.from({ length: 7 }, (_, weekday) => week + weekday * millisecondsInDay),
+			)
+			.filter(inSpan);
+		const activeDays = totalDays.filter((time) => (counts.get(time) ?? 0) > 0).length;
+		return (
+			<>
+				Active on {formatNumber(activeDays)} of {formatNumber(totalDays.length)} days
+				{busiest !== undefined && weekTotal(busiest) > 0 && (
+					<>
+						{" · "}busiest week {weekLabel(busiest)} with {words(weekTotal(busiest))}
+					</>
+				)}
+				{" · "}UTC days
+			</>
+		);
+	};
 	// On a narrow surface the weeks before this one are not drawn.
 	const cut = Math.max(0, weeks.length - NARROW_WEEKS);
 	const columns = {
@@ -231,18 +245,12 @@ export function ActivityCalendar({
 				</div>
 			</div>
 			<figcaption className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
-				<span>
-					{cut > 0 && (
-						<span className="@2xl:hidden">The latest {formatNumber(NARROW_WEEKS)} weeks · </span>
-					)}
-					Active on {formatNumber(activeDays)} of {formatNumber(totalDays.length)} days
-					{busiest !== undefined && weekTotal(busiest) > 0 && (
-						<>
-							{" · "}busiest week {weekLabel(busiest)} with {words(weekTotal(busiest))}
-						</>
-					)}
-					{" · "}UTC days
-				</span>
+				<span className={cut > 0 ? "hidden @2xl:inline" : undefined}>{factsOf(weeks)}</span>
+				{cut > 0 && (
+					<span className="@2xl:hidden">
+						The latest {formatNumber(NARROW_WEEKS)} weeks · {factsOf(weeks.slice(cut))}
+					</span>
+				)}
 				<span aria-hidden className="flex items-center gap-1">
 					Less
 					{LEVELS.map((level) => (

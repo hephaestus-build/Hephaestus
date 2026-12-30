@@ -232,23 +232,20 @@ class GrantedOutlineContent implements OutlineContent {
                     || row.getCreatedAt() == null
                     || row.getUpdatedAt() == null
                     || row.getUpdatedAt().isBefore(row.getCreatedAt())) throw invalid();
-            var text = new StringBuilder();
-            if (!(row.getData() instanceof Map<?, ?> doc) || !"doc".equals(doc.get("type"))) throw invalid();
-            append(doc, text, 0);
+            String text = textOf(row.getData());
             var parent = row.getParentCommentId();
             if (parent == null) roots.add(id(row.getId()));
             String anchor = row.getAnchorText();
             if (anchor != null && (anchor.isBlank() || anchor.length() > 4096)) anchor = null;
             remaining -= text.length() + (anchor == null ? 0 : anchor.length());
-            if (remaining < 0 || text.indexOf("\u0000") >= 0 || (anchor != null && anchor.indexOf(0) >= 0))
-                throw invalid();
+            if (remaining < 0 || text.indexOf(0) >= 0 || (anchor != null && anchor.indexOf(0) >= 0)) throw invalid();
             result.add(new Comment(
                     id(row.getId()),
                     parent,
                     id(row.getCreatedById()),
                     row.getCreatedAt(),
                     row.getUpdatedAt(),
-                    text.toString().strip(),
+                    text,
                     anchor,
                     row.getResolvedAt(),
                     row.getResolvedAt() == null || row.getResolvedById() == null ? null : id(row.getResolvedById())));
@@ -257,6 +254,13 @@ class GrantedOutlineContent implements OutlineContent {
             if (comment.parent() != null && !roots.contains(comment.parent())) throw invalid();
         }
         return List.copyOf(result);
+    }
+
+    static String textOf(@Nullable Object data) {
+        if (!(data instanceof Map<?, ?> doc) || !"doc".equals(doc.get("type"))) throw invalid();
+        var text = new StringBuilder();
+        append(doc, text, 0);
+        return text.toString().strip();
     }
 
     /** Read text nodes, never attributes, mentions, attachments or reaction identities. */

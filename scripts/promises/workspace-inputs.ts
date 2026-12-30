@@ -29,6 +29,7 @@ const KIND: Readonly<Record<string, string>> = {
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
+	person: "personKey",
 	personKey: "personKey",
 	place: "placeKey",
 	placeKey: "placeKey",
@@ -54,6 +55,7 @@ const KIND: Readonly<Record<string, string>> = {
 	turnId: "turn",
 	url: "address",
 	userId: "user",
+	waitsFor: "personKey",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -164,6 +166,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A choice from a list, or a type of work.": [
 		"sort",
+		"by",
 		"changedKey",
 		"choices",
 		"op",
@@ -175,10 +178,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"followed",
 		"itemKind",
 		"kind",
+		"state",
 		"status",
 		"tool",
 	],
-	"A place in a list or a period.": ["cursor", "month", "at"],
+	"A place in a list or a period.": ["cursor", "month", "at", "from", "to", "olderThan"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
 	"The version of the thing that the request names.": [
 		"If-Match",

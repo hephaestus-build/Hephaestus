@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -57,7 +56,7 @@ class ThreadRestoreCheckTest {
         when(writer.readResolved(place, address)).thenReturn(state);
         var adapter = new ThreadMessageAdapter(messages, owner, List.of(writer), sources, mapper);
         var check = new ActionCheck(
-                id, 1L, ActionKind.WORK_THREAD, "key", "delivery", payload, null, null, Instant.EPOCH, false);
+                id, 1L, ThreadMessageAdapter.KIND, "key", "delivery", payload, null, null, Instant.EPOCH, false);
 
         when(connection.has(ConnectionProblemType.PROVIDER_SUSPENDED)).thenReturn(true, false);
         assertThat(adapter.toolPaused(1L, payload)).isTrue();

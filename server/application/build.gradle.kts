@@ -1018,7 +1018,7 @@ tasks.jacocoTestCoverageVerification {
         mapOf(
                 "reviews.review.admission" to "0.81",
                 "reviews.review.admission.candidate" to "0.83",
-                "mentor.feedback.text" to "0.85",
+                "delivery.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
@@ -44,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The two directions between what a workflow concluded and its stored rows: a candidate becomes a result with its
  * {@link Evidence} rows, and the rows of an admitted result become its candidate again. A quote is a row and never
- * JSON, so a reader and an erasure find it by its item and its author.
+ * JSON, so a reader and an erasure find it by its item and its writers.
  */
 @Component
 @RequiredArgsConstructor
@@ -120,6 +121,7 @@ public class ResultProofMapper {
             EvidenceCitation citation) {
         var anchor = citation.anchor();
         var proof = citation.verification();
+        var writers = citation.writers();
         return Evidence.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
@@ -142,7 +144,8 @@ public class ResultProofMapper {
                 .quote(citation.quote())
                 .digest(proof == null ? CanonicalDigest.sha256Hex(citation.quote()) : proof.quoteSha256())
                 .sourceDigest(proof == null ? null : proof.itemSha256())
-                .authorAccountId(citation.authorAccountId())
+                .writerKeys(writers == null ? null : writers.keys().toArray(String[]::new))
+                .writerAccountIds(writers == null ? null : writers.accounts().toArray(Long[]::new))
                 .call(citation.call())
                 .build();
     }
@@ -182,7 +185,13 @@ public class ResultProofMapper {
                 null,
                 row.getCall(),
                 row.getItemId(),
-                row.getAuthorAccountId());
+                writers(row));
+    }
+
+    private static @Nullable QuoteWriters writers(Evidence row) {
+        var keys = row.getWriterKeys();
+        var accounts = row.getWriterAccountIds();
+        return keys == null || accounts == null ? null : new QuoteWriters(List.of(keys), List.of(accounts));
     }
 
     /**
@@ -247,7 +256,7 @@ public class ResultProofMapper {
                 null,
                 quote.call(),
                 quote.itemId() == null ? candidate.itemId() : quote.itemId(),
-                quote.authorAccountId());
+                quote.writers());
     }
 
     /**

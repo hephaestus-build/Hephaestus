@@ -55,3 +55,21 @@ export function overviewRows(blocks: readonly OverviewBlock[]): OverviewBlock[][
 	}
 	return rows;
 }
+
+const TITLES: Partial<Record<OverviewBlock, string>> = {
+	openRequests: "Open work",
+	measures: "Activity",
+	places: "Places",
+	flows: "Time to merge",
+	years: "Year",
+	reviewing: "Code reviews",
+	newcomers: "New contributors",
+};
+
+/**
+ * The name of a chart: its heading on the page and the title of its detail. The slot of the page
+ * brings its own heading and has no name here.
+ */
+export function chartTitle(block: OverviewBlock): string | undefined {
+	return TITLES[block];
+}
