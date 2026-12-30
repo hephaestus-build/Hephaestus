@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardPost;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AcceptedResultAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
@@ -139,7 +140,11 @@ public class BoardSession {
                 ws,
                 held.board(),
                 id,
-                event.resultId(),
+                FeedbackIds.boardDecision(
+                        ws,
+                        event.accountId(),
+                        event.resultId(),
+                        action.path("decision").asString()),
                 text.asString(),
                 Set.of(id),
                 List.of(

@@ -128,14 +128,20 @@ class BoardSessionTest {
         var body = request();
         var first = session.invoke(binding, "deliver", body);
         assertThat(first.path("nativeId").asString()).isEqualTo(post.toString());
+        var written = ArgumentCaptor.forClass(BoardPost.class);
+        verify(store).write(written.capture());
+        var decision = written.getValue().requestId();
         when(store.recorded(7, 13, review))
-                .thenReturn(Optional.of(new BoardFeedbackStore.Recorded(post, result, "Feedback")));
+                .thenReturn(Optional.of(new BoardFeedbackStore.Recorded(post, decision, "Feedback")));
         assertThat(session.invoke(binding, "deliver", body)).isEqualTo(first);
+        var later = request();
+        later.withObject("/action").put("decision", "4");
+        assertThat(session.invoke(binding, "deliver", later).path("state").asString())
+                .isEqualTo("refused");
         body.withObject("/action").put("text", "Changed");
         assertThat(session.invoke(binding, "deliver", body).path("state").asString())
                 .isEqualTo("refused");
-        var written = ArgumentCaptor.forClass(BoardPost.class);
-        verify(store).write(written.capture());
+        verify(store).write(any());
         verify(feedback).delivered(7, review);
         assertThat(written.getValue().sources())
                 .containsExactly(
