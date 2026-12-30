@@ -38,7 +38,7 @@ class CaseRepositoryAccess {
                 discussion.stream().anyMatch(entry -> entry.kind() == DiscussionEntries.Kind.LINKED_ISSUE);
         return sources.stream().allMatch(id -> {
             var features = grants.getOrDefault(new Source(connection, id), Set.of());
-            return WorkReadAccess.covers(item.kind(), features)
+            return WorkReadAccess.covers(item.kind(), features, false)
                     && (!includesIssues || features.contains(Feature.ISSUES));
         });
     }

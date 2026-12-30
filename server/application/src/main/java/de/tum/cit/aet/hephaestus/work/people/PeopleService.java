@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -42,6 +43,7 @@ public class PeopleService {
 
     private final WorkPlaces places;
     private final PersonKeys keys;
+    private final MembershipService memberships;
 
     static String memberKey(long accountId) {
         return PersonKeys.ofMember(accountId);
@@ -67,7 +69,7 @@ public class PeopleService {
     }
 
     public CursorPageDTO<PersonDTO> page(
-            long workspaceId, long accountId, Filter filter, @Nullable String cursor, int size) {
+            long workspaceId, long accountId, Filter filter, @Nullable String cursor, int size, boolean withRoles) {
         var place = filter.place();
         var query = filter.q();
         if (size < 1 || size > 100) throw new InvalidInputException("Choose a page size from 1 to 100.");
@@ -82,18 +84,36 @@ public class PeopleService {
                 .sorted(ORDER)
                 .limit(size + 1L)
                 .toList();
-        return people.size() <= size
-                ? new CursorPageDTO<>(people, null)
-                : new CursorPageDTO<>(
-                        people.subList(0, size),
-                        Position.of(people.get(size - 1)).encode());
+        var shown = people.subList(0, Math.min(size, people.size()));
+        return new CursorPageDTO<>(
+                withRoles ? withRoles(workspaceId, shown) : shown,
+                people.size() <= size ? null : Position.of(people.get(size - 1)).encode());
     }
 
-    public PersonDTO one(long workspaceId, long accountId, String key) {
-        return all(places.seen(workspaceId, accountId)).stream()
-                .filter(person -> person.key().equals(key))
+    public PersonDTO one(long workspaceId, long accountId, String key, boolean withRoles) {
+        var person = all(places.seen(workspaceId, accountId)).stream()
+                .filter(candidate -> candidate.key().equals(key))
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Person", key));
+        return withRoles ? withRoles(workspaceId, List.of(person)).getFirst() : person;
+    }
+
+    private List<PersonDTO> withRoles(long workspaceId, List<PersonDTO> people) {
+        var roles = memberships.standingRoles(
+                workspaceId,
+                people.stream()
+                        .flatMap(person -> Stream.ofNullable(person.member()))
+                        .map(PeopleService::accountId)
+                        .toList());
+        return people.stream()
+                .map(person -> person.member() == null
+                        ? person
+                        : person.withWorkspaceRole(roles.get(accountId(person.member()))))
+                .toList();
+    }
+
+    private static long accountId(AccountRefDTO member) {
+        return Long.parseLong(member.id());
     }
 
     /** The accounts that the key names for this reader. Empty for a person that the reader may not see. */
@@ -203,7 +223,7 @@ public class PeopleService {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        return new PersonDTO(draft.key(), name, avatarUrl, member, accounts);
+        return new PersonDTO(draft.key(), name, avatarUrl, member, null, accounts);
     }
 
     private static Stream<String> names(PersonDTO person) {

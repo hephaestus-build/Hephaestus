@@ -5,6 +5,7 @@ import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
 import { worldOverview } from "./world-overview";
 import { findPlace } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
+import { need } from "./world/world-types";
 
 // The world on its own fixed clock: the numbers of a test must not move with the day it runs on.
 const world = buildWorld();
@@ -34,7 +35,7 @@ function numbersOf(placeId: string | undefined) {
 	const overview = worldOverview(world, { placeId });
 	const places = placesOf(placeId);
 	const items = world.items.filter((item) => places === undefined || places.includes(item.placeId));
-	const { from, to } = overview.period.span;
+	const { from, to } = need(overview.period.span, "span of the period");
 	const openWork = overview.openWork ?? [];
 	const flows = overview.flows ?? [];
 	const tables = overview.places ?? [];

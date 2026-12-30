@@ -45,7 +45,7 @@ class FileIssueQueue {
     }
 
     /**
-     * Queues the draft of a report that just entered {@link FilingState#DRAFT_QUEUED}, as one sandbox run. A report
+     * Queues the draft of a report that just entered {@link FilingState#DRAFT_QUEUED}, as one run of the runtime. A report
      * whose author was not told about the model, or that no model or daily limit lets draft, goes to routing without a
      * draft instead.
      */
@@ -64,8 +64,7 @@ class FileIssueQueue {
         filing.setAttempt(filing.getAttempt() + 1);
         filing.setDraftingStartedAt(now);
         filing.setUpdatedAt(now);
-        queue.enqueue(
-                new ProductFeedbackDrafts.Subject(filing.getFeedbackId(), filing.getAttempt()), DraftingService.EXPIRY);
+        queue.enqueue(new ProductFeedbackDrafts.Subject(filing.getFeedbackId(), filing.getAttempt()));
     }
 
     private boolean overBudget(ProductFeedback report, ProductFeedbackDestination destination, Instant now) {

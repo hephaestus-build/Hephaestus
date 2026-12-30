@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -51,6 +52,7 @@ class RuntimeController {
 
     private final ReviewOperations operations;
     private final SessionOperations sessions;
+    private final TextOperations texts;
 
     @PostMapping(value = "/internal/runtime/{op}", consumes = MediaType.APPLICATION_JSON_VALUE)
     JsonNode invoke(@PathVariable String op, HttpServletRequest request) throws IOException {
@@ -67,6 +69,17 @@ class RuntimeController {
             String generation = header(request, "Generation");
             String principal = header(request, "Principal");
             String audience = header(request, "Audience");
+            if (workspace.equals(RuntimeClient.INSTANCE)) {
+                require(
+                        owner.startsWith("run:")
+                                && principal.equals("system")
+                                && audience.equals("OPERATIONAL")
+                                && generation.equals("1"),
+                        "denied");
+                String run = owner.substring(4);
+                sameRun(op, envelope.path("body"), run);
+                return object().put("ok", true).set("value", texts.invoke(run, op, envelope.path("body")));
+            }
             long ws = Long.parseLong(workspace);
             long epoch = Long.parseLong(generation);
             require(
@@ -102,16 +115,7 @@ class RuntimeController {
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");
-            if (op.equals("close") || op.equals("record")) {
-                require(binding.run().toString().equals(text(body, "run")), "denied");
-            } else {
-                var declared = body.path("owner");
-                fields(declared, "kind id");
-                require(
-                        "run".equals(text(declared, "kind"))
-                                && binding.run().toString().equals(text(declared, "id")),
-                        "denied");
-            }
+            sameRun(op, body, binding.run().toString());
             return object().put("ok", true).set("value", operations.invoke(binding, op, body));
         } catch (SecurityException denied) {
             return object().put("ok", false).put("reason", "denied");
@@ -120,6 +124,16 @@ class RuntimeController {
             return object().put("ok", false)
                     .put("reason", message != null && REFUSALS.contains(message) ? message : "invalid");
         }
+    }
+
+    private static void sameRun(String op, JsonNode body, String run) {
+        if (op.equals("close") || op.equals("record")) {
+            require(run.equals(text(body, "run")), "denied");
+            return;
+        }
+        var declared = body.path("owner");
+        fields(declared, "kind id");
+        require("run".equals(text(declared, "kind")) && run.equals(text(declared, "id")), "denied");
     }
 
     private static String header(HttpServletRequest request, String name) {

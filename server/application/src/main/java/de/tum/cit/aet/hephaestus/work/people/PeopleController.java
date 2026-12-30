@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.people;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "People", description = "Members of a workspace and the accounts in its connected tools")
 public class PeopleController {
     private final PeopleService people;
+    private final WorkspaceAccessService access;
 
     @GetMapping("/people")
     @Operation(
@@ -32,12 +34,12 @@ public class PeopleController {
             @ParameterObject PeopleService.Filter filter,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") int size) {
-        return people.page(workspace.id(), CurrentAccount.requireId(), filter, cursor, size);
+        return people.page(workspace.id(), CurrentAccount.requireId(), filter, cursor, size, access.isAdmin());
     }
 
     @GetMapping("/people/{personKey}")
     @Operation(operationId = "getPerson", summary = "Read one person and the memberships that you can see")
     public PersonDTO getPerson(WorkspaceContext workspace, @PathVariable String personKey) {
-        return people.one(workspace.id(), CurrentAccount.requireId(), personKey);
+        return people.one(workspace.id(), CurrentAccount.requireId(), personKey, access.isAdmin());
     }
 }

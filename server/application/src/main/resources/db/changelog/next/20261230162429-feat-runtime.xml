@@ -2047,4 +2047,57 @@ END $$;
 ]]></sql>
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
     </changeSet>
+    <changeSet id="1798604671463-12" author="hephaestus">
+        <comment>The draft of a product feedback report runs on the runtime. Its open call belongs to the report, not to an agent run.</comment>
+        <sql splitStatements="false"><![CDATA[
+DROP TRIGGER llm_usage_report_draft_call ON public.llm_usage_event;
+DROP FUNCTION public.guard_report_draft_call();
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL)
+        OR (job_type = 'REPORT_DRAFT' AND source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+            AND source_id IS NOT NULL AND settle_after IS NOT NULL));
+CREATE UNIQUE INDEX uq_llm_usage_event_instance_runtime_call ON public.llm_usage_event (source_id, runtime_call, source_attempt)
+    WHERE workspace_id IS NULL AND runtime_call IS NOT NULL;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP INDEX public.uq_llm_usage_event_instance_runtime_call;
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+CREATE FUNCTION public.guard_report_draft_call() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM public.agent_run
+                WHERE id=NEW.run_id AND workspace_id IS NULL AND kind='DRAFT_REPORT'
+                  AND state='LEASED' AND lease_epoch=NEW.lease_epoch
+                  AND concurrency_key='draft:' || NEW.source_id || ':' || NEW.source_attempt) THEN
+  RAISE EXCEPTION 'A report call needs its own leased draft run' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_event FOR EACH ROW WHEN ((((new.source_type)::text = 'PRODUCT_FEEDBACK_DRAFT'::text) AND ((new.call_state)::text = 'OPEN'::text))) EXECUTE FUNCTION public.guard_report_draft_call();
+]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
