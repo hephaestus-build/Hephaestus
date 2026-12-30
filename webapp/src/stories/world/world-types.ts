@@ -67,8 +67,6 @@ export interface WorldPerson {
 	/** Weeks away, both included. Requests to this person wait. */
 	away?: readonly [number, number];
 	weight: number;
-	/** Whether the person chose to be shown to visitors. Most were never asked. */
-	shown: "YES" | "NO" | "NOT_ASKED";
 	/** Not a member of the organization: a contributor from outside. */
 	outside: boolean;
 	/** The course team, for a student. */
@@ -100,8 +98,11 @@ export interface WorldLinkTo {
 	/** Where the other work names this one. */
 	to?: WorldSpot;
 }
-/** Who reads the world. A visitor is nobody: no person, no account. */
-export type WorldViewer = { kind: "MEMBER" | "ADMIN"; personId: number } | { kind: "VISITOR" };
+/** Who reads the world: "you" on a page. */
+export interface WorldViewer {
+	kind: "MEMBER" | "ADMIN";
+	personId: number;
+}
 
 export interface WorldReviewer {
 	personId: number;

@@ -90,7 +90,7 @@ const worlds = new Map<string, World>();
 /** The world of one size with the fixed seed and clock, built once. */
 export function storyWorld(
 	size: WorldSize = "normal",
-	viewer: "member" | "admin" | "visitor" = "member",
+	viewer: "member" | "admin" = "member",
 ): World {
 	const key = `${size}:${viewer}`;
 	const known = worlds.get(key);
@@ -1376,13 +1376,12 @@ export function selectWorkspace(world: World) {
 		now: world.now,
 		calendar: world.calendar,
 		totals: totals(world, items),
-		// A tool without a place for this viewer is not named.
 		tools: TOOLS.map((tool) => ({
 			tool,
 			host: HOSTS[tool],
 			places: placeTree(world, tool),
 			itemCount: items.filter((item) => item.tool === tool).length,
-		})).filter((tool) => tool.places.length > 0),
+		})),
 		weeks: weeklyFlow(world),
 		viewer: world.viewer,
 		visits: world.visits,

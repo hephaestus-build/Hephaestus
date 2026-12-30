@@ -55,7 +55,6 @@ function castPerson(entry: CastEntry, index: number, random: Random): WorldPerso
 		hasAvatar: entry.noAvatar !== true,
 		activeFrom,
 		activeTo,
-		shown: "NOT_ASKED",
 		outside: entry.role === "occasional" || entry.role === "newcomer",
 		weight: ROLE_WEIGHT[entry.role] * (kind === "PERSON" ? random.logNormal(1, 0.7) : 1),
 	};
@@ -90,38 +89,10 @@ function student(
 		activeFrom: member === 3 ? 11 : 9,
 		// One student of the smallest team stopped after the winter break.
 		activeTo: teamIndex === 4 && member === 1 ? 18 : LAST_WEEK,
-		shown: "NOT_ASKED",
 		outside: false,
 		weight: random.logNormal(1, 0.8),
 		teamPlaceId,
 	};
-}
-
-const OFTEN = new Set(["core", "regular", "tutor"]);
-
-/** Who chose to be shown to visitors. An automated account was never asked: the tools have no rule for it. */
-function shownOf(person: WorldPerson, random: Random): WorldPerson["shown"] {
-	if (person.kind !== "PERSON") {
-		return "NOT_ASKED";
-	}
-	if (person.role === "maintainer") {
-		return "YES";
-	}
-	return OFTEN.has(person.role)
-		? random.byRoll(
-				[
-					[0.5, "YES"],
-					[0.7, "NO"],
-				],
-				"NOT_ASKED",
-			)
-		: random.byRoll(
-				[
-					[0.12, "YES"],
-					[0.22, "NO"],
-				],
-				"NOT_ASKED",
-			);
 }
 
 export function buildPeople(
@@ -143,10 +114,6 @@ export function buildPeople(
 			people.push(student(id, teamPlaceId, teamIndex, member, studentRandom));
 			id += 1;
 		}
-	}
-	const asked = root.fork("shown");
-	for (const person of people) {
-		person.shown = shownOf(person, asked);
 	}
 	return people;
 }
