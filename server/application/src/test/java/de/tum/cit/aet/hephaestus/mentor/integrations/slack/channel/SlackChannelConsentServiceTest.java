@@ -191,9 +191,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(c);
         stubActor(5L);
 
-        SlackMonitoredChannelDTO dto = service().transition(WS, CHANNEL, ConsentState.ACTIVE, "pilot go");
+        SlackMonitoredChannel dto = service().transition(WS, CHANNEL, ConsentState.ACTIVE, "pilot go");
 
-        assertThat(dto.consentState()).isEqualTo(ConsentState.ACTIVATING);
+        assertThat(dto.getConsentState()).isEqualTo(ConsentState.ACTIVATING);
         assertThat(c.getConsentAnnouncedAt()).isNull();
         assertThat(c.getConsentAnnouncementId()).isNotNull();
         verifyNoInteractions(slackMessageService);
@@ -290,10 +290,10 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(c);
         stubActor(5L);
 
-        SlackMonitoredChannelDTO dto = service().transition(WS, CHANNEL, ConsentState.PAUSED, null);
+        SlackMonitoredChannel dto = service().transition(WS, CHANNEL, ConsentState.PAUSED, null);
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
-        assertThat(dto.consentState()).isEqualTo(ConsentState.PAUSED);
+        assertThat(dto.getConsentState()).isEqualTo(ConsentState.PAUSED);
         verify(monitoredChannelRepository).save(c);
         verifyNoInteractions(ingestService, slackMessageService);
     }
@@ -343,8 +343,8 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
         switch (outcome) {
             case NOOP -> {
-                SlackMonitoredChannelDTO dto = svc.transition(WS, CHANNEL, target, null);
-                assertThat(dto.consentState()).isEqualTo(from);
+                SlackMonitoredChannel dto = svc.transition(WS, CHANNEL, target, null);
+                assertThat(dto.getConsentState()).isEqualTo(from);
                 verify(monitoredChannelRepository, never()).save(any());
                 verifyNoInteractions(ingestService, consentEventRepository, slackMessageService);
             }
@@ -417,7 +417,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 service().register(WS, CHANNEL, "general", EventSteps.untracked());
 
         assertThat(outcome.created()).isTrue();
-        assertThat(outcome.channel().consentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(outcome.channel().getConsentState()).isEqualTo(ConsentState.PENDING);
         verify(monitoredChannelRepository).save(any());
     }
 
@@ -466,7 +466,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(existing.getIngestAfter()).isNull();
         assertThat(existing.getConsentAnnouncementId()).isNull();
         assertThat(existing.getChannelName()).isEqualTo("new-name");
-        assertThat(outcome.channel().consentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(outcome.channel().getConsentState()).isEqualTo(ConsentState.PENDING);
         verify(monitoredChannelRepository).save(existing);
         // Re-adding a revoked channel is a fresh pending channel: it queues its join again.
         verify(joins).enqueue(existing, 42L);

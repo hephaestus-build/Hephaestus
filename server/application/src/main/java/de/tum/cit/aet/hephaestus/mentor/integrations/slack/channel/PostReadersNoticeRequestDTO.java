@@ -8,8 +8,8 @@ import org.jspecify.annotations.NonNull;
 
 /** Names each channel, so that the notice goes only where the admin saw that it goes. */
 @Schema(description = "The channels that get the notice about who can read them")
-public record PostSlackReadersNoticeRequestDTO(
+public record PostReadersNoticeRequestDTO(
         @NonNull
         @Size(min = 1, max = 1000)
-        @Schema(description = "Slack channel IDs", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<@NonNull @NotBlank @Size(min = 1, max = 32) String> slackChannelIds) {}
+        @Schema(description = "IDs of the channels in Slack", requiredMode = Schema.RequiredMode.REQUIRED)
+        List<@NonNull @NotBlank @Size(min = 1, max = 32) String> nativeIds) {}
