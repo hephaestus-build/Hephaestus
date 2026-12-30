@@ -162,7 +162,14 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
-        support.seedChannel(workspaceId, "T" + workspaceId, channelId, consentState);
+        new SlackThreadTestSupport(
+                        jdbc,
+                        slackConnections
+                                .findActive(workspaceId)
+                                .orElseThrow()
+                                .connection()
+                                .connectionId())
+                .seedChannel(workspaceId, "T" + workspaceId, channelId, consentState);
     }
 
     /** Seed a thread aggregate with an explicit participant member-id set (text array literal → bigint[]). */

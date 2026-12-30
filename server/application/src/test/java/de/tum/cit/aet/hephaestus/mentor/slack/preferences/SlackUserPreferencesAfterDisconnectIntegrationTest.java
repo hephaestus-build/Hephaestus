@@ -539,11 +539,12 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         }
         ids.append('}');
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids, created_at) VALUES (?, ?, 'root.1',"
+                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                        + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, 'root.1',"
                         + " '1700000000.000000', '1700000000.000000', 1, ?::bigint[], now()) RETURNING id",
                 Long.class,
                 workspace.getId(),
+                team,
                 CHANNEL,
                 ids.toString()));
     }

@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -130,6 +133,11 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     private final String team = "T" + UUID.randomUUID().toString().substring(0, 8);
     private final String channel = "C" + UUID.randomUUID().toString().substring(0, 8);
+
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    private MessageTeam source;
     private long workspaceId;
 
     @BeforeEach
@@ -139,6 +147,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 .getId();
         var monitored = new SlackMonitoredChannel();
         monitored.setWorkspaceId(workspaceId);
+        source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, team);
+        monitored.setConnectionId(source.connection().connectionId());
         monitored.setSlackTeamId(team);
         monitored.setSlackChannelId(channel);
         monitored.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
@@ -161,6 +171,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     private SlackChannelMessageHandler handler(SlackMessageService gateway) {
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory history = mock(MessageHistory.class);
+        when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         when(teams.findWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         when(history.findStoredWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(

@@ -704,7 +704,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void seedChannel(String channelId, ConsentState state) {
-        new SlackThreadTestSupport(jdbc).seedChannel(workspaceId, TEAM, channelId, state.name());
+        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
     }
 
     private byte[] channelDelivery(String eventId, String channelId, ObjectNode event) {

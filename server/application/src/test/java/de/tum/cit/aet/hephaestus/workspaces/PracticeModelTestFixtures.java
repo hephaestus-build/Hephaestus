@@ -77,6 +77,7 @@ public class PracticeModelTestFixtures {
         return work(workspace, slug, kind, sourceId, audience, null);
     }
 
+    /** Persist the importing connection with the item when the source has one. */
     @Transactional
     public Work work(
             Workspace workspace,

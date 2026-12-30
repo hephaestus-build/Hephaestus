@@ -629,6 +629,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId("T1");
+        if (workspaceId == workspace.getId()) channel.setConnectionId(connectionId);
         channel.setSlackChannelId(channelId);
         channel.setConsentState(state);
         channel.setConsentAnnouncedAt(announcedAt);
@@ -639,6 +640,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     private long seedThread(long workspaceId, String channelId, String threadTs) {
         SlackThread thread = new SlackThread();
         thread.setSlackTeamId("T1");
+        if (workspaceId == workspace.getId()) thread.setConnectionId(connectionId);
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);

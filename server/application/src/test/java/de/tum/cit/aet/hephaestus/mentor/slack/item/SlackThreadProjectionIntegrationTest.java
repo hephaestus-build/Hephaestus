@@ -107,7 +107,11 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
-        support.seedChannel(workspaceId, "T" + workspaceId, channelId, consentState);
+        String team = "T" + workspaceId;
+        var connection = connections
+                .findByProviderAccount(workspaceId, IntegrationKind.SLACK, team)
+                .orElseThrow();
+        new SlackThreadTestSupport(jdbc, connection.getId()).seedChannel(workspaceId, team, channelId, consentState);
     }
 
     private void seedThread(

@@ -18,11 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -30,10 +28,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -169,6 +167,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         // Channel is ACTIVE (the admin/channel gate is open) so only the person firewall can differ the two authors.
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        var source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM);
+        channel.setConnectionId(source.connection().connectionId());
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(CHANNEL);
         channel.setConsentState(ConsentState.ACTIVE);
@@ -180,6 +180,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
         teams = mock(MessageTeams.class);
+        when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         history = mock(MessageHistory.class);
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
@@ -575,9 +576,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void permanentErasureControl_survivesConsentOptIn_andDoesNotSuppressAnotherTeamOrPerson() {
-        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
-        connectionRepository.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, null, null)));
         IdentityProvider provider = identityProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);

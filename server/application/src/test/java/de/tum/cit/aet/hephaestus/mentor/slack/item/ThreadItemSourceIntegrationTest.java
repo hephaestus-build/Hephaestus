@@ -244,6 +244,27 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadTheOriginalImportAndRejectAReplacementSource() {
+        var fixture = fixture();
+        var original = fixture.item();
+        var other = new ItemRef(
+                original.workspaceId(),
+                original.itemId(),
+                ThreadEvents.THREAD,
+                original.sourceId(),
+                null,
+                null,
+                Long.MAX_VALUE,
+                "SLACK");
+        assertThat(source.permits(original, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        assertThat(source.permits(other, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertThat(references.references(original.workspaceId(), fixture.secondAccountId(), List.of(other)))
+                .isEmpty();
+    }
+
+    @Test
     void shouldCaptureOnlyThePinnedTenantAndKeepEveryHumanTurn() {
         var fixture = fixture();
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -974,6 +995,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
         var thread = new SlackThread();
         thread.setSlackTeamId(teamId);
+        thread.setConnectionId(connection.getId());
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");
@@ -1010,6 +1032,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var message = new SlackMessage();
         message.setWorkspaceId(workspaceId);
         message.setSlackTeamId(teamId);
+        message.setConnectionId(channels.findByWorkspaceIdAndSlackChannelId(workspaceId, "C1")
+                .orElseThrow()
+                .getConnectionId());
         message.setSlackChannelId("C1");
         message.setSlackTs(ts);
         message.setSlackThreadTs("1700000000.000000");

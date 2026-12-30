@@ -837,7 +837,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");
-        var slack = new SlackThreadTestSupport(jdbc);
+        var slack = new SlackThreadTestSupport(jdbc, connection.getId());
         slack.seedChannel(id, team, "C1", "ACTIVE");
         slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
         slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, WORDS);
@@ -845,7 +845,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
-        return items.upsert(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null));
+        return items.importRoot(new ItemRegistration(id, Kind.THREAD.item(), thread, null, null), connection.getId());
     }
 
     private ItemRef document(Workspace workspace) {

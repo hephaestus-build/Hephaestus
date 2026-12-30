@@ -2026,7 +2026,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
         connectSlack(team, Instant.now());
-        return new SlackThreadTestSupport(jdbc)
+        return new SlackThreadTestSupport(
+                        jdbc,
+                        connections
+                                .findByProviderAccount(workspaceId, IntegrationKind.SLACK, team)
+                                .orElseThrow()
+                                .getId())
                 .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
     }
 

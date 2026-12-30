@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -213,6 +213,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private SlackIngestService ingestService;
     private SlackInteractivityHandler handler;
 
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    private long sourceId;
     private long workspaceId;
     private long u1MemberId;
     private long u2MemberId;
@@ -242,7 +246,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         MessageHistory history = mock(MessageHistory.class);
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
-        var grant = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
+        var grant = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM)
+                .connection();
+        sourceId = grant.connectionId();
         when(teams.findActive(workspaceId))
                 .thenReturn(Optional.of(new MessageTeam(workspaceId, TEAM, null, grant, null)));
         ConnectionLocks locks = mock(ConnectionLocks.class);
@@ -483,6 +489,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         var marker = UUID.randomUUID();
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setConnectionId(sourceId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.FAILED);
@@ -690,15 +697,16 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId("TOTHER");
+        channel.setConnectionId(sourceId);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.ACTIVE);
         channel.setConsentAnnouncedAt(floor);
         channel.setIngestAfter(floor);
         monitoredChannelRepository.saveAndFlush(channel);
 
-        assertThat(monitoredChannelRepository.findConsentState(workspaceId, "TOTHER", C1))
+        assertThat(monitoredChannelRepository.findConsentState(workspaceId, sourceId, "TOTHER", C1))
                 .contains(ConsentState.ACTIVE);
-        assertThat(monitoredChannelRepository.findConsentState(workspaceId, TEAM, C1))
+        assertThat(monitoredChannelRepository.findConsentState(workspaceId, sourceId, TEAM, C1))
                 .isEmpty();
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -714,6 +722,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         Instant floor = Instant.now().minusSeconds(60);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setConnectionId(sourceId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.ACTIVE);
