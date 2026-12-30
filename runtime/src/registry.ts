@@ -136,6 +136,20 @@ export class Run extends DurableObject<Env> {
 			}
 		}
 	}
+	async erase(instance: string) {
+		const { storage } = this.ctx;
+		const deleted = await this.env.FLOW.deleteBatch([instance]);
+		if (deleted.errors.some((e) => e.code !== 10_400)) {
+			throw new Error("Erase failed");
+		}
+		await storage.transaction(async (tx) => {
+			const keys = await tx.list();
+			for (const key of keys.keys()) {
+				await tx.delete(key);
+			}
+			await tx.put("erased", true);
+		});
+	}
 	async accept(instance: string, auth: Binding, op: string, raw: string) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
@@ -181,21 +195,15 @@ export class Run extends DurableObject<Env> {
 					}
 				}
 			} else if (!existing) {
+				// An earlier start may still be in transit when Java retires its owner.
+				if (op !== "status") {
+					await storage.put("erased", true);
+				}
 				return status("absent");
 			} else if (op !== "status") {
 				await storage.put("registration", { ...existing, stopped: true });
 				if (op === "erase") {
-					const deleted = await this.env.FLOW.deleteBatch([instance]);
-					if (deleted.errors.some((e) => e.code !== 10_400)) {
-						throw new Error("Erase failed");
-					}
-					await storage.transaction(async (tx) => {
-						const keys = await tx.list();
-						for (const key of keys.keys()) {
-							await tx.delete(key);
-						}
-						await tx.put("erased", true);
-					});
+					await this.erase(instance);
 					return status("absent");
 				}
 				return status("canceled");

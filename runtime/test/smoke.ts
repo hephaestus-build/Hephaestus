@@ -414,6 +414,39 @@ async function signal(id: string, author: string, thread: string) {
 	});
 	return response.json();
 }
+async function control(op: string, id = run, generation = 1) {
+	const req = await fetch("http://127.0.0.1:18620/internal/runtime/control", {
+		method: "POST",
+		headers: { ...headers, "x-runtime-owner": `run:${id}` },
+		body: JSON.stringify({
+			op: "control",
+			workspace: "17",
+			key: op,
+			body: { owner: { kind: "run", id }, op, generation },
+		}),
+	});
+	return req.json();
+}
+async function erasure() {
+	const absent = { ok: true, value: { state: "absent" } };
+	assert.deepEqual(await control("erase", run, 2), { ok: false, reason: "denied" });
+	assert.deepEqual(await control("erase"), absent);
+	assert.deepEqual(await control("erase"), absent);
+	assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
+	const late = randomUUID();
+	assert.deepEqual(await control("erase", late), absent);
+	const req = await fetch("http://127.0.0.1:18620/internal/runtime/start", {
+		method: "POST",
+		headers: { ...headers, "x-runtime-owner": `run:${late}` },
+		body: JSON.stringify({
+			op: "start",
+			workspace: "17",
+			key: late,
+			body: { ...assignment, run: late },
+		}),
+	});
+	assert.deepEqual(await req.json(), { ok: false, reason: "gone" });
+}
 async function wake() {
 	for (let n = 0; n < 40 && !records.some((r) => r.includes('"waiting"')); n += 1) {
 		await delay(50);
@@ -461,6 +494,9 @@ try {
 	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
+	if (fault === "timeout") {
+		await erasure();
+	}
 	if (fault === "sibling") {
 		assert.deepEqual(calls, ["a=WITHHELD", "b=RESOURCE_LIMIT"]);
 	} else if (fault === "child-unbound" || fault === "child-missing") {
