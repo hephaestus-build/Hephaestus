@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -63,17 +62,6 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
             @Param("jobId") UUID jobId,
             @Param("path") String path,
             @Param("maxBytes") long maxBytes);
-
-    @Modifying
-    @Query(value = """
-        DELETE FROM review_attempt_input
-        WHERE workspace_id=:workspaceId AND job_id=:jobId AND copy_id=:copyId AND path IN (:paths)
-        """, nativeQuery = true)
-    int deleteFiles(
-            @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
-            @Param("copyId") UUID copyId,
-            @Param("paths") Collection<String> paths);
 
     /**
      * Deletes the rows that no attempt can use: those of an ended job, of a copy that is not its job's current one, that

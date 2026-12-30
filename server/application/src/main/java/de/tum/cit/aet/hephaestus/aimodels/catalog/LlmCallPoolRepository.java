@@ -131,17 +131,4 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
                             + " window_first_token_ms = NULL, window_samples = 0, throttled_at = clock_timestamp() WHERE id = :id",
             nativeQuery = true)
     int throttled(@Param("id") long id, @Param("limit") int limit);
-
-    /** Writes what first tokens taught; the caller holds the pool row lock. */
-    @Modifying
-    @Query(
-            value = "UPDATE llm_call_pool SET updated_at = clock_timestamp(), baseline_first_token_ms = :baseline,"
-                    + " window_first_token_ms = :window,"
-                    + " window_samples = :samples WHERE id = :id",
-            nativeQuery = true)
-    int firstTokens(
-            @Param("id") long id,
-            @Param("baseline") @Nullable Integer baseline,
-            @Param("window") @Nullable Integer window,
-            @Param("samples") int samples);
 }

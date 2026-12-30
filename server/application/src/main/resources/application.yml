@@ -513,7 +513,7 @@ hephaestus:
     # RUNTIME ROLES (single JAR, deploy-config-selected mode)
     # ═══════════════════════════════════════════════════════════════════════════
     # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
-    # the event consumer, WorkspaceStartupListener, the agent gateway and the review executor.
+    # the event consumer and WorkspaceStartupListener.
     # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
@@ -566,12 +566,6 @@ hephaestus:
     # The workspace MCP endpoint (accounts.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
-
-    # The mentor takes up the sealed reviews that chose it, such as a board's (MentorReviewProperties). Off until
-    # an operator turns it on. docs/admin/practice-review-operations.mdx.
-    mentor:
-        review:
-            enabled: ${HEPHAESTUS_MENTOR_REVIEW_ENABLED:false}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # EMAIL — sender identity for the notification module (notification.email.EmailProperties).
@@ -645,39 +639,18 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
-    sandbox:
-        gateway:
-            port: ${SANDBOX_API_PORT:8081}
-            max-request-bytes: ${SANDBOX_API_MAX_REQUEST_BYTES:4194304}
-            requests-per-minute: ${SANDBOX_API_REQUESTS_PER_MINUTE:680}
-            source-requests-per-minute: ${SANDBOX_API_SOURCE_REQUESTS_PER_MINUTE:12000}
-            max-connections: ${SANDBOX_API_MAX_CONNECTIONS:4096}
-
     # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
 
     # ═══════════════════════════════════════════════════════════════════════════
-    # REVIEW JOB QUEUE (PostgreSQL-backed)
+    # STORED REVIEW JOBS
     # ═══════════════════════════════════════════════════════════════════════════
-    # Review jobs wait on agent runs, which review sandboxes claim. Disabled by default.
+    # The jobs of the reviews that earlier releases ran (ReviewRetentionProperties).
     agent:
-        enabled: ${AGENT_ENABLED:false}
         # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
         payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}
         row-retention: ${AGENT_ROW_RETENTION:P90D}
-        # The one home of the agent runtime's capacity numbers (AgentCapacityProperties).
-        capacity:
-          lease-ttl: 5m
-          lease-renewal: 25s
-          # Lost leases a review survives; requeues for sandbox room, drains and progress spend none.
-          review-retries: 5
-          # A queued run that waited this long orders one band higher, never into the interactive band.
-          band-aging: 10m
-          # A model call that waited this long for its call pool orders one band higher, never into the interactive band.
-          permit-aging: 30s
-          # The conversation turns that the whole installation runs at once; unset runs as many as are asked.
-          turns: ${HEPHAESTUS_CONVERSATION_TURN_CAPACITY:}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE

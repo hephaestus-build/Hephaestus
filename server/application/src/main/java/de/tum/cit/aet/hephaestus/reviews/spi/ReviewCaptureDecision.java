@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,22 +35,6 @@ public record ReviewCaptureDecision(
     @Override
     public JsonNode facts() {
         return facts.deepCopy();
-    }
-
-    /**
-     * The codes to record for one source, without the refusal of a person whose words were left out. A wording of its own
-     * would tell the reader about the refusal, so beside another code it is dropped, and alone it reads as an ordinary
-     * gap of the source.
-     *
-     * @param ordinaryGap a code that the source also gives for another reason, or null to record a gap without a cause
-     */
-    public static List<String> leftOutCodes(List<String> limitations, @Nullable String ordinaryGap) {
-        if (!limitations.contains(SourceCaptureState.Available.WORDS_LEFT_OUT)) return limitations;
-        var others = limitations.stream()
-                .filter(code -> !code.equals(SourceCaptureState.Available.WORDS_LEFT_OUT))
-                .toList();
-        if (!others.isEmpty() || ordinaryGap == null) return others;
-        return List.of(ordinaryGap);
     }
 
     public static boolean leftSomethingOut(@Nullable JsonNode facts) {

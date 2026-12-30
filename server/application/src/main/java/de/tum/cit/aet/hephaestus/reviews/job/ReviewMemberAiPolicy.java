@@ -27,9 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 /**
  * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
@@ -53,18 +51,6 @@ public class ReviewMemberAiPolicy {
     private final SharedWorkAiCheck sharedWorkAi;
     private final BoardReviewRequesters requesters;
 
-    /** The model route of the job; none for a review that its members or the board review switch keep from every model. */
-    public Optional<ModelRoute> route(ReviewJob job) {
-        if (!permitsReview(job) || !permitsSharedWork(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
-        return scope(job, assignments.load(job)).route(routing, job.getWorkspaceId());
-    }
-
-    public Optional<ModelRoute> route(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        if (!permitsReview(job, assigned) || !permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
-            return Optional.empty();
-        return scope(job, assigned).route(routing, job.getWorkspaceId());
-    }
-
     /**
      * The model route of the review's assignments that a run asks for; none when the board review switch, a removal or a
      * person's choice keeps them from every model. The run itself limits the route to the models of the requester
@@ -77,25 +63,6 @@ public class ReviewMemberAiPolicy {
         if (suppressed(workspaceId, pinned)) return Optional.empty();
         var people = people(pinned);
         return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
-    }
-
-    /**
-     * Whether the workspace has a ready review model, and the AI choice of a person of the job keeps every one from it.
-     * An empty {@link #route(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
-     * under erasure. A board review switch that refuses the work is no cause here: the claim checks that rule earlier.
-     */
-    public boolean choiceExcludesEveryReadyModel(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return scope(job, assigned).choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
-    }
-
-    /**
-     * Whether the board review switch keeps the review from every model ({@link SharedWorkAiCheck}), read in a transaction of its
-     * own. A read that fails throws, and only its own transaction rolls back: the caller can still put its work back
-     * without recording a reason of the board.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public boolean refusesBoardReview(long workspaceId, UUID reviewId) {
-        return !permitsSharedWork(workspaceId, reviewId);
     }
 
     /** As {@link #refusesBoardReview}, the other way round and in the caller's transaction. */
@@ -115,35 +82,6 @@ public class ReviewMemberAiPolicy {
         public BoardSwitchUnreadable(Throwable cause) {
             super("The board review switch could not be read", cause);
         }
-    }
-
-    /**
-     * Whether the person's current AI choice excludes the job's frozen model. For a review with no model, ask
-     * whether the choice excludes the workspace's review assignments, as the planner does.
-     */
-    public boolean choiceExcludesModel(ReviewJob job, long accountId) {
-        var snapshot = ReviewSandboxBinding.activeModelConfig(job.getConfigSnapshot());
-        if (snapshot == null)
-            return ReviewModelScope.of(null, List.of(accountId))
-                    .choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
-        var model = models.read(snapshot).target();
-        return routing.allowsInReview(job.getWorkspaceId(), null, model)
-                && !routing.allowsInReview(job.getWorkspaceId(), accountId, model);
-    }
-
-    public boolean isJobSuppressed(ReviewJob job) {
-        // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        return job.inputsErased() || isJobHeld(job.getId());
-    }
-
-    /** Whether a removal holds the job now: the newest answer, whatever the caller has read before. */
-    public boolean isJobHeld(UUID jobId) {
-        return removals.held(Removals.Held.REVIEW_JOB, Set.of(jobId)).contains(jobId);
-    }
-
-    /** As {@link #isJobHeld}, in the caller's transaction, which holds the copy fence. */
-    public boolean isJobHeldInSnapshot(UUID jobId) {
-        return removals.heldInSnapshot(Removals.Held.REVIEW_JOB, Set.of(jobId)).contains(jobId);
     }
 
     /**
@@ -174,19 +112,6 @@ public class ReviewMemberAiPolicy {
                 || removals.removedAccounts(Set.of(requester.accountId())).contains(requester.accountId());
     }
 
-    public boolean permitsReview(ReviewJob job) {
-        return !isJobSuppressed(job) && permitsPeopleAndSources(job, assignments.load(job));
-    }
-
-    public boolean permitsReview(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return !isJobSuppressed(job) && permitsPeopleAndSources(job, assigned);
-    }
-
-    private boolean permitsPeopleAndSources(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return !suppressed(job.getWorkspaceId(), assigned)
-                && permitsAi(job.getWorkspaceId(), job.getReviewId(), assigned);
-    }
-
     /** Whether no person whose work the review reads, and not the member who asked for a board review, chose No AI. */
     public boolean permitsAi(long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
         return permitsAi(people(assigned)) && permitsRequester(requesters.requesterOf(workspaceId, reviewId));
@@ -203,19 +128,6 @@ public class ReviewMemberAiPolicy {
         return account == null
                 ? Set.of()
                 : AiModelScope.PERSON.models(preferences.forDeveloper(account).choice());
-    }
-
-    /**
-     * The kinds of model that may stand in the place of the model that the job froze. The place for undeclared models
-     * accepts every kind.
-     */
-    public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
-        var active = ReviewSandboxBinding.activeModelConfig(configSnapshot);
-        if (active == null) return EnumSet.allOf(DataHandlingTier.class);
-        var place = models.read(active).tier();
-        var kinds = EnumSet.allOf(DataHandlingTier.class);
-        if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
-        return kinds;
     }
 
     /** No AI, an erasure and a membership that ended each stop a board review; any other review has no requester. */

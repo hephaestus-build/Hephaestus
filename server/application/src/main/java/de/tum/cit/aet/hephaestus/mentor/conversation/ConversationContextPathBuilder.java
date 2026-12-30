@@ -20,7 +20,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,18 +58,6 @@ public class ConversationContextPathBuilder {
     private final ConversationBasis basis;
     private final SurfaceRemovals removals;
 
-    /**
-     * What a host needs to run a turn: the path through everything before the turn, and the turn's question
-     * rendered as the prompt. The live session then appends the entries that later path rebuilds read.
-     */
-    public record TurnContext(UUID sessionId, List<ObjectNode> entries, UUID questionEntryId, String prompt) {
-        /** Whether a summary stands for older messages, which the path then does not hold. */
-        public boolean holdsASummary() {
-            return entries.stream()
-                    .anyMatch(entry -> "compaction".equals(entry.path("type").asString("")));
-        }
-    }
-
     record Coverage(@Nullable Long fromSeq, @Nullable Long toSeq) {}
 
     /** One entry without its payload: enough to order, select and mark the path. */
@@ -89,44 +76,6 @@ public class ConversationContextPathBuilder {
             UUID turn = turnId;
             return turn != null ? turn : id;
         }
-    }
-
-    /**
-     * Reads under a shared lock of the main conversation row, so no redaction of the tree runs meanwhile, and binds what
-     * it releases to the basis of the turn's attempt before it commits. A turn that has not started has no attempt, so
-     * nothing reads its path but a check.
-     */
-    @Transactional
-    public TurnContext forTurn(long workspaceId, UUID turnId, ZoneId zone) {
-        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
-        Conversation conversation = conversation(workspaceId, turn.getConversationId());
-        conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
-        ConversationEntry.Surface own = turn.getSurface().entrySurface();
-        List<Head> before = new ArrayList<>();
-        for (Head head : visible(conversation)) {
-            if (!readable.contains(head.surface())
-                    || (head.kind() == ConversationEntry.Kind.SUMMARY && head.surface() != own)) {
-                continue;
-            }
-            if (turnId.equals(head.turnId())) {
-                break;
-            }
-            before.add(head);
-        }
-        ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
-        if (question.isRedacted()) {
-            throw new IllegalStateException("The question of conversation turn " + turnId + " was deleted");
-        }
-        List<UUID> released = new ArrayList<>();
-        List<ObjectNode> path = render(workspaceId, fromNewestSummary(before), zone, released);
-        released.add(question.getId());
-        UUID attemptBasis = turn.getBasisId();
-        if (attemptBasis != null) {
-            basis.bind(workspaceId, attemptBasis, released);
-        }
-        return new TurnContext(conversation.getId(), path, question.getId(), userText(question, zone));
     }
 
     /** Which of the conversation's own entries a summary that keeps {@code firstKeptEntryId} replaces. */
@@ -226,21 +175,6 @@ public class ConversationContextPathBuilder {
      * @param summaryId the newest valid summary, when the path starts at its first kept entry
      */
     private record Selection(List<Head> heads, @Nullable UUID summaryId) {}
-
-    /** From the newest valid summary's first kept entry on, without omitted heads. */
-    private static Selection fromNewestSummary(List<Head> visible) {
-        for (int i = visible.size() - 1; i >= 0; i--) {
-            Head head = visible.get(i);
-            if (head.kind() == ConversationEntry.Kind.SUMMARY && !head.omitted()) {
-                int firstKept = indexOf(visible.subList(0, i + 1), head.firstKeptEntryId());
-                if (firstKept >= 0) {
-                    return new Selection(shown(visible.subList(firstKept, visible.size())), head.id());
-                }
-                break;
-            }
-        }
-        return new Selection(shown(visible), null);
-    }
 
     private static List<Head> shown(List<Head> heads) {
         return heads.stream().filter(head -> !head.omitted()).toList();

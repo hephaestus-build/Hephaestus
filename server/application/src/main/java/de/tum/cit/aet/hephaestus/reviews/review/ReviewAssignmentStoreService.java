@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFence;
@@ -21,7 +20,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewAssignmentStoreService
-        implements ReviewAssignmentStore, ReviewAssignmentProgress, EndedVersionAssignments {
+        implements ReviewAssignmentStore, EndedVersionAssignments {
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
     private final ReviewPracticeRepository practices;
@@ -90,15 +88,6 @@ public class ReviewAssignmentStoreService
                 .filter(member -> member.getState() != ReviewItemState.LISTED)
                 .map(ReviewItem::getPracticeId)
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<UUID, Integer> endedPracticeCounts(List<UUID> jobIds) {
-        if (jobIds.isEmpty()) return Map.of();
-        return items.countEndedPracticesByJob(jobIds).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        ReviewItemRepository.EndedPracticeCount::getJobId, row -> Math.toIntExact(row.getCount())));
     }
 
     @Override

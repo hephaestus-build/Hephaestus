@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A pool's limit of calls in flight, as its provider taught it: additive increase, multiplicative decrease. Nobody has
  * to guess the provider's capacity. The limit rises while served calls find it binding, and falls on a provider's
- * refusal or on {@link LlmCallDelay queueing}. An instance admin's maximum is a ceiling on it.
+ * refusal. An instance admin's maximum is a ceiling on it.
  *
  * <p>While {@code probing}, each served call raises the limit, which doubles it per call duration. Once the provider
  * has refused recently, a whole limit's worth of served calls raises it by one.
@@ -17,8 +17,7 @@ public record LlmCallLimit(int learned, int credit) {
 
     /**
      * One call outside the reserve beside one interactive call. Below this, a pool could not keep its reserve. No
-     * higher value is safe, as a server with one slot queues from the second call on, and a delay from elsewhere cannot
-     * hold a pool here: at this floor, {@link LlmCallDelay} takes a new baseline.
+     * higher value is safe, as a server with one slot queues from the second call on.
      */
     public static final int FLOOR = 2;
 
@@ -28,12 +27,6 @@ public record LlmCallLimit(int learned, int credit) {
      */
     public LlmCallLimit afterThrottle() {
         return new LlmCallLimit(Math.max(FLOOR, learned * 7 / 10), 0);
-    }
-
-    /** Lowers the limit by what the delay asks for, by one call at least and never by more than a refusal. */
-    public LlmCallLimit afterDelay(double keep) {
-        int asked = (int) (learned * keep);
-        return new LlmCallLimit(Math.max(afterThrottle().learned, Math.min(learned - 1, asked)), 0);
     }
 
     public LlmCallLimit afterServedCall(boolean probing) {

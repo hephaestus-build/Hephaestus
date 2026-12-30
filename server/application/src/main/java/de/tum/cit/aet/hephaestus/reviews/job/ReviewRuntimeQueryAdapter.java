@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.JobRow;
@@ -189,7 +190,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                         .filter(run ->
                                 run.kind() == AgentRunKind.REVIEW && run.startedAt() != null && run.leaseEpoch() > 0)
                         .map(run -> new ClaimedAttempt(
-                                job.reviewId(), job.jobId(), ReviewRunKind.attempt(run.leaseEpoch()))))
+                                job.reviewId(), job.jobId(), ReviewAttemptNumber.ofEpoch(run.leaseEpoch()))))
                 .toList();
     }
 

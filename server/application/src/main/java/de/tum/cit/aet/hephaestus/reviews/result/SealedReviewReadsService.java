@@ -147,19 +147,6 @@ public class SealedReviewReadsService implements SealedReviewReads {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId) {
-        var item = item(workspaceId, boardId);
-        if (item == null) return Optional.empty();
-        return results.findPreviousBoardReview(workspaceId, item, reviewId).flatMap(previous -> {
-            var rows = readForBoard(workspaceId, boardId, item, previous.getId());
-            return rows.isEmpty()
-                    ? Optional.empty()
-                    : Optional.of(new PreviousBoardReview(previous.getId(), previous.getSealedAt(), rows));
-        });
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId) {
         return Optional.ofNullable(item(workspaceId, boardId))
                 .flatMap(item -> results.findBoardReviewSeal(workspaceId, item, reviewId));

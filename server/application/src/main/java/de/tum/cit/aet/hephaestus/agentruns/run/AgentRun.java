@@ -241,10 +241,6 @@ public class AgentRun {
         return workspaceId == null ? AgentRunRef.INSTANCE_SCOPE : workspaceId;
     }
 
-    void inheritFirstClaim(@Nullable Instant firstClaim) {
-        startedAt = firstClaim;
-    }
-
     public AgentRunRef ref() {
         return new AgentRunRef(id, getWorkspaceId());
     }

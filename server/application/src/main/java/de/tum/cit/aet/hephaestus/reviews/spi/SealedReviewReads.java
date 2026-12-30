@@ -18,12 +18,6 @@ public interface SealedReviewReads {
      */
     List<SealedBoardResult> forBoard(long workspaceId, long boardId, UUID reviewId);
 
-    /**
-     * The latest review of the same board that sealed before {@code reviewId}, with its rows as {@link #forBoard} reads
-     * them. Empty when {@link #forBoard} returns none for it: an older review is never read in its place.
-     */
-    Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId);
-
     /** When {@code reviewId} of the board sealed, if the mentor writes its feedback; empty for any other review. */
     Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId);
 

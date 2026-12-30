@@ -15,24 +15,9 @@ import tools.jackson.databind.JsonNode;
 public record ProxyTokenUsage(
         int billableInputTokens, int outputTokens, int reasoningTokens, int cacheReadTokens, int cacheWriteTokens) {
 
-    /** The prompt total: the billable input and the cache reads and writes that it excludes. */
-    public long promptTokens() {
-        return (long) billableInputTokens + cacheReadTokens + cacheWriteTokens;
-    }
-
     LlmUsageRecorder.CallUsage toCallUsage() {
         return new LlmUsageRecorder.CallUsage(
                 billableInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, 0);
-    }
-
-    /**
-     * The input that counts against the provider's rate limit. Anthropic counts no cache reads there, and every other
-     * provider counts the whole prompt.
-     */
-    long rateInputTokens(LlmApiProtocol protocol) {
-        return protocol == LlmApiProtocol.ANTHROPIC_MESSAGES
-                ? (long) billableInputTokens + cacheWriteTokens
-                : promptTokens();
     }
 
     /**

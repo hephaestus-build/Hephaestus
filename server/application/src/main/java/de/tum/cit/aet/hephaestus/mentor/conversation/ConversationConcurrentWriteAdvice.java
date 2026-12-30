@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
 import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationRoute;
 import org.springframework.core.Ordered;
@@ -10,10 +9,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Answers a version conflict on the developer's conversation routes. {@link AgentConcurrentWriteAdvice} answers it on the
- * routes a sandbox calls, so one advice names the exception on each route.
- */
+/** Answers a version conflict on the developer's conversation routes. */
 @RestControllerAdvice(annotations = ConversationRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConversationConcurrentWriteAdvice {

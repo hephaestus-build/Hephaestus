@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -15,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -147,21 +145,6 @@ public class LlmUsageRecorder {
                     null,
                     null);
         }
-    }
-
-    /** Serializes reservations for the same job. The lock ends at the receipt insert, before the provider call. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean agentHasRoom(OpenCall call, int modelCallLimit) {
-        long workspaceId = Objects.requireNonNull(call.workspaceId());
-        var session = Objects.requireNonNull(call.session());
-        usageRepository.lockPracticeCalls(workspaceId, call.sourceId());
-        return usageRepository.agentCalls(
-                        workspaceId,
-                        Objects.requireNonNull(call.reviewId()),
-                        call.sourceId(),
-                        call.sourceAttempt(),
-                        Objects.requireNonNull(session.stepId()))
-                < modelCallLimit;
     }
 
     /**
@@ -372,12 +355,6 @@ public class LlmUsageRecorder {
         return true;
     }
 
-    /** Whether this instance draft claim already opened its one model call. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hasReportDraftCall(UUID runId, int epoch) {
-        return usageRepository.hasReportDraftCall(runId, epoch);
-    }
-
     /**
      * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls,
      * mentor attempts' calls and report drafts. Late measurement stays possible.
@@ -391,13 +368,6 @@ public class LlmUsageRecorder {
         if (count == 0) return;
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNVERIFIABLE).increment(count);
         meterRegistry.counter(AgentMetrics.LLM_USAGE_UNCOSTED).increment(count);
-    }
-
-    /** Keeps a refused step as the claim's latest failure without opening a call or charging a budget. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordStepRefusal(
-            AgentRunFence fence, UUID jobId, int attempt, UsageFundingSource purse, ModelCallFailure failure) {
-        usageRepository.recordStepRefusal(TimeOrderedIds.next(), fence, jobId, attempt, purse, failure);
     }
 
     /** Reads the failed call on any replica, scoped to the exact run claim that ends. */

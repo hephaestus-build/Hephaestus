@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.call;
 
-import java.io.Serial;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -20,12 +19,6 @@ public interface AttemptCallBilling extends CallOwner {
 
     /** The call's row committed. A failure here cannot refuse the call. */
     default void opened(CallAttempt attempt) {}
-
-    /** The step or its practice is wrong for this call. The attempt can still make other calls. */
-    final class StepRefused extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-    }
 
     /** @param stepId the workflow step whose session makes the call; null for a practice outside a workflow */
     record PracticeSession(@Nullable UUID stepId, @Nullable Long practiceId) {}

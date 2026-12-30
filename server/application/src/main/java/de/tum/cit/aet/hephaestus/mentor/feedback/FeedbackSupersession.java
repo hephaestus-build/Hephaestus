@@ -23,34 +23,6 @@ public class FeedbackSupersession {
     private final ResultRepository results;
     private final ReviewRepository reviews;
 
-    /**
-     * The practice queued conversation feedback may still be replaced for: its recorded primary result's practice, or
-     * else the one practice all its support shares. Null when the piece cannot be replaced.
-     */
-    @Nullable
-    Long replaceablePractice(Feedback previous, long developerId) {
-        long workspaceId = previous.getWorkspaceId();
-        UUID previousId = previous.getId();
-        if (previous.getDeveloperId() != developerId
-                || previous.getDestination() != FeedbackDestination.CONVERSATION
-                || previous.getState() != FeedbackState.READY
-                || previous.getDeliveredAt() != null
-                || visibility.withdrawn(workspaceId, previousId)
-                || copies.hasWriteFence(workspaceId, previousId)) return null;
-        var ids = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, previousId).stream()
-                .map(TextSource::getResultId)
-                .distinct()
-                .toList();
-        var review = reviews.findByIdAndWorkspaceId(previous.getReviewId(), workspaceId)
-                .orElse(null);
-        if (review == null) return null;
-        var primary = review.getChecks()
-                .path("feedbackComposition")
-                .path(previousId.toString())
-                .path("primaryResultId");
-        return practice(workspaceId, ids, primary.isString() ? primary.asString() : null);
-    }
-
     /** The one practice of these results, or of the primary one among them; null without exactly one. */
     private @Nullable Long practice(long workspaceId, List<UUID> ids, @Nullable String primary) {
         var practices = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()

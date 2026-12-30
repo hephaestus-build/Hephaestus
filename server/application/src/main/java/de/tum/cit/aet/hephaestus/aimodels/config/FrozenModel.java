@@ -70,14 +70,6 @@ public record FrozenModel(
         return isResolvedAs(admitted.connection(), admitted.resolved());
     }
 
-    /** {@link #isAdmittedAs}, for a model that was resolved and not admitted. */
-    public boolean isResolvedAs(LlmModelResolver.ConnectionRef connection, ResolvedLlmModel resolved) {
-        return connection.equals(connectionRef())
-                && resolved.upstreamModelId().equals(upstreamModelId)
-                && resolved.apiProtocol().equals(apiProtocol.wire())
-                && Objects.equals(resolved.reasoningEffort(), reasoningEffort);
-    }
-
     public FrozenModel withPriceSnapshot(@Nullable LlmPriceSnapshot price) {
         return new FrozenModel(
                 apiProtocol,

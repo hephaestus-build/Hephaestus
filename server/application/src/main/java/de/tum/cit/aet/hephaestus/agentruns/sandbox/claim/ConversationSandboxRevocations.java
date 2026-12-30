@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationSandboxAccess;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -18,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** The conversation sandboxes as their readers' access changes: what a change revokes, and what an erasure deletes. */
 @Component
 @NamedInterface(name = "sandbox", propagate = false)
-public class ConversationSandboxRevocations implements ConversationSandboxAccess {
+public class ConversationSandboxRevocations {
     private final AgentSandboxRepository sandboxes;
     private final ConversationContextShare context;
     private final TransactionTemplate transactions;
@@ -60,37 +58,5 @@ public class ConversationSandboxRevocations implements ConversationSandboxAccess
         if (sandboxes.releaseCopy(copy, workspaceId).isPresent()) sandboxes.deleteGone(copy, workspaceId);
         else if (sandboxes.existsById(copy))
             throw new IllegalArgumentException("The sandbox does not belong to the copy's workspace");
-    }
-
-    /** Whether a conversation turn's model request may go to its provider now. */
-    @NamedInterface(name = "sandbox", propagate = false)
-    public enum ModelCallAdmission {
-        /** No eraser holds the context fence, and the run's sandbox is live. */
-        ADMITTED,
-        /** An erasure of what the workspace's turns read holds the context fence: the call may ask again. */
-        BUSY,
-        /** A change revoked the run's sandbox, though the attempt's lease still runs: the attempt has ended. */
-        ENDED
-    }
-
-    /**
-     * Decides a conversation turn's model request. The caller's transaction keeps the fence shared through the
-     * handoff, so an erasure waits for it.
-     */
-    public ModelCallAdmission admitModelCall(long workspaceId, UUID runId) {
-        if (!context.tryShare(workspaceId)) return ModelCallAdmission.BUSY;
-        return sandboxes.servesRunLive(workspaceId, runId) ? ModelCallAdmission.ADMITTED : ModelCallAdmission.ENDED;
-    }
-
-    @Override
-    public void revokeAll(long workspaceId) {
-        transactions.executeWithoutResult(status -> sandboxes.revokeConversations(workspaceId));
-    }
-
-    @Override
-    public void revoke(long workspaceId, Collection<String> subjects) {
-        if (subjects.isEmpty()) return;
-        transactions.executeWithoutResult(
-                status -> sandboxes.revokeConversationTree(workspaceId, subjects.toArray(String[]::new)));
     }
 }

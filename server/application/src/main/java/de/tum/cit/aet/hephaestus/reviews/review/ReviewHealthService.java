@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
@@ -19,15 +18,12 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +42,6 @@ public class ReviewHealthService {
     private final ReviewPracticeQueries practices;
     private final FeedbackModeQuery feedbackModes;
     private final StoppedPractices stopped;
-    private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
     private final FeedbackSending sending;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -135,23 +130,8 @@ public class ReviewHealthService {
                         snapshot.waiting(),
                         readableOldest == null ? null : seconds(Duration.between(readableOldest, snapshot.asOf())),
                         snapshot.finishedLastHour(),
-                        p90,
-                        dispatchEvidence(workspaceId)),
+                        p90),
                 "get_review_queue");
-    }
-
-    private @Nullable DispatchHoldEvidenceDTO dispatchEvidence(long workspaceId) {
-        var dispatch = dispatchHolds.getIfAvailable();
-        if (dispatch == null) {
-            return null;
-        }
-        var held = dispatch.heldByReason(workspaceId);
-        return new DispatchHoldEvidenceDTO(
-                held.getOrDefault(ReviewHoldReason.STARTING, 0L),
-                held.getOrDefault(ReviewHoldReason.ADMITTED, 0L),
-                held.getOrDefault(ReviewHoldReason.FULL, 0L),
-                held.getOrDefault(ReviewHoldReason.CONGESTED, 0L),
-                held.getOrDefault(ReviewHoldReason.SPACING, 0L));
     }
 
     private static double seconds(Duration duration) {

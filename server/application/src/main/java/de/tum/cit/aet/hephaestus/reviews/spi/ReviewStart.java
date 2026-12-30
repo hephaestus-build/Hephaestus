@@ -55,26 +55,4 @@ public interface ReviewStart {
      */
     @Nullable
     ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId);
-
-    /**
-     * Ends a review that never started and whose every listed practice is about a hidden person. The review ends as it
-     * would end after a run: each listed practice is withheld with {@code ROLE_UNAVAILABLE}, and the review is partial
-     * with {@code READINESS_REFUSED}. The caller asked {@link #endIfUnwanted} first and must cancel the job in the same
-     * commit.
-     *
-     * @return false, and nothing changes, when the review has ended or its cancellation was requested
-     * @throws IllegalStateException when the review started and has not ended, or lists no practice
-     */
-    boolean endForHiddenPeople(long workspaceId, UUID reviewId);
-
-    /** Why a review of the item waits for its tool now, or null when it need not wait. */
-    @Nullable
-    SourceWait sourceWait(long workspaceId, long itemId);
-
-    enum SourceWait {
-        /** The tool refuses this server's access to the item, and can accept it again. */
-        REFUSED,
-        /** Access to the source is paused. The review checks whether it may still use stored work. */
-        PAUSED
-    }
 }

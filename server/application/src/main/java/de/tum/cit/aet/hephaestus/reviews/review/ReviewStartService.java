@@ -145,28 +145,6 @@ public class ReviewStartService implements ReviewStart {
         return replaced != null ? replaced : endBeforeStart(workspaceId, reviewId);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean endForHiddenPeople(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
-        var listed =
-                memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
-                        .filter(member -> member.getState() == ReviewItemState.LISTED)
-                        .toList();
-        if (review.getStatus() != ReviewStatus.QUEUED || review.getChecks().has("startedAt") || listed.isEmpty())
-            throw new IllegalStateException("Only a review that never started and lists a practice ends here");
-        end(
-                review,
-                listed,
-                ReviewStatus.PARTIAL,
-                ReviewStopReason.READINESS_REFUSED,
-                ReviewWithholdings.ROLE_UNAVAILABLE,
-                "The person whose work this practice reads is not reviewed in this workspace.",
-                clock.instant());
-        return true;
-    }
-
     private ReviewStopReason end(
             Review review, List<ReviewItem> listed, ReviewStopReason stop, String reason, String message, Instant at) {
         return end(review, listed, ReviewStatus.CANCELLED, stop, reason, message, at);
@@ -183,13 +161,5 @@ public class ReviewStartService implements ReviewStart {
         closure.withholdListed(review, listed, reason, message, at);
         closure.close(review, status, stop, at);
         return stop;
-    }
-
-    @Override
-    public @Nullable SourceWait sourceWait(long workspaceId, long itemId) {
-        var item = items.find(workspaceId, itemId).orElse(null);
-        if (item == null) return null;
-        if (items.toolPaused(item)) return SourceWait.PAUSED;
-        return items.refusedForNow(item) ? SourceWait.REFUSED : null;
     }
 }

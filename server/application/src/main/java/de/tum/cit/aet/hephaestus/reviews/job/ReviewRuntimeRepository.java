@@ -139,15 +139,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
 
     record ReviewJobStateCount(UUID reviewId, ReviewJobStatus status, long count) {}
 
-    /** The jobs of the given reviews, each with its review, in one read. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository$JobOfReview(j.id,j.reviewId)
-        FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId IN :reviewIds
-        """)
-    List<JobOfReview> jobsOf(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
-
-    record JobOfReview(UUID jobId, UUID reviewId) {}
-
     record TimingJob(
             UUID id,
             UUID reviewId,

@@ -77,17 +77,17 @@ public class LlmCallPool {
     @Column(name = "throttled_at", insertable = false, updatable = false)
     private Instant throttledAt;
 
-    /** See {@link LlmCallDelay#baselineMillis()}. */
+    /** The time to the first token that the pool showed without a queue, as an earlier release measured it. */
     @Nullable
     @Column(name = "baseline_first_token_ms", insertable = false, updatable = false)
     private Integer baselineFirstTokenMs;
 
-    /** See {@link LlmCallDelay#windowMillis()}. */
+    /** The shortest time to the first token of the last measured window. */
     @Nullable
     @Column(name = "window_first_token_ms", insertable = false, updatable = false)
     private Integer windowFirstTokenMs;
 
-    /** See {@link LlmCallDelay#samples()}. */
+    /** How many calls the last measured window holds. */
     @ColumnDefault("0")
     @Generated(event = EventType.INSERT)
     @Column(name = "window_samples", nullable = false, insertable = false, updatable = false)

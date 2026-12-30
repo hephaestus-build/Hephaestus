@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import java.util.UUID;
@@ -18,6 +17,6 @@ public class ReviewAttemptGuardService implements ReviewAttemptGuard {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireOwner(long workspaceId, UUID jobId, int attempt) {
         if (jobs.lockRunningAttempt(jobId, workspaceId, null, attempt).isEmpty())
-            throw new ResultAdmissionService.StaleAttemptException();
+            throw new IllegalStateException("The attempt no longer runs its review job");
     }
 }

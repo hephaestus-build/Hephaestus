@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -15,7 +14,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /**
  * {@link RunModelUsage} from the ledger. Reads join the caller's transaction; {@code latestFailure} and the
@@ -34,29 +32,8 @@ class RunModelUsageAdapter implements RunModelUsage, ReviewCosts {
     }
 
     @Override
-    public @Nullable ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt) {
-        // A failure that a later call made good does not count, so only the last call is read.
-        return events.findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
-                        workspaceId, UsageSourceType.MENTOR_ATTEMPT, attemptId, attempt)
-                .map(LlmUsageEvent::getCallFailure)
-                // A local deadline, an interruption or our own capacity can also leave a call without a status.
-                // The proxy records a failed upstream connection by the exception's simple name.
-                .filter(failure -> failure.kind().equals(ModelCallFailure.UPSTREAM_STATUS)
-                        || failure.kind().equals(ModelCallFailure.UPSTREAM_STALLED)
-                        || failure.kind().equals(ModelCallFailure.UPSTREAM_PAUSED)
-                        || failure.kind().equals(WebClientRequestException.class.getSimpleName()))
-                .map(ProviderOutage::of)
-                .orElse(null);
-    }
-
-    @Override
     public @Nullable BigDecimal turnAttemptCost(long workspaceId, UUID turnId, int attempt) {
         return events.sumAttemptCost(workspaceId, UsageSourceType.CONVERSATION_TURN.name(), turnId, attempt);
-    }
-
-    @Override
-    public long mentorAttemptCalls(long workspaceId, UUID attemptId, int leaseEpoch) {
-        return events.countAttemptCalls(workspaceId, UsageSourceType.MENTOR_ATTEMPT.name(), attemptId, leaseEpoch);
     }
 
     @Override
