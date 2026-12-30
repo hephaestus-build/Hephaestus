@@ -13,6 +13,7 @@ import {
 	chen,
 	hephaestusRepo,
 } from "@/stories/activity-story-data";
+import { atlasReaderId, atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { board, thread, notes } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -647,6 +648,35 @@ export const NoCodeAccount = meta.story({
 			canvas.getByRole("button", { name: /Crossing the river.*Published/u }),
 		).toBeVisible();
 		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expectNoPageOverflow();
+	},
+});
+
+/**
+ * Maya sees the team's work for 7–13 December 2026 and her review on GitHub #219.
+ * This fictional week includes a FigJam board submission and two Outline document events.
+ * The log has no individual board edits, Outline comments, check runs, commits or line counts.
+ */
+export const AtlasWeek = meta.story({
+	args: {
+		state: { ...memberState, ...atlasWeek },
+		subject: { people: "one", userId: atlasReaderId },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const groups = canvas.getAllByRole("list");
+		await expect(groups).toHaveLength(5);
+		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
+		await expect(groups[1]).toHaveAccessibleName(/atlas\/maps/u);
+		await expect(groups[2]).toHaveAccessibleName(/#field-tests/u);
+		await expect(groups[3]).toHaveAccessibleName(/Field manual/u);
+		await expect(groups[4]).toHaveAccessibleName(/Figma/u);
+		await expect(
+			await canvas.findByRole("button", { name: /Trail planning.*Submitted/u }),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*#219.*Reviewed/u }));
+		await expect(
+			await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" }),
+		).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
