@@ -163,13 +163,8 @@ export type Closure = {
 	target: string;
 	coverage: Some<Coverage>;
 } & Answer;
-export type Reader =
-	| { kind: "person"; account: string; place: "page" | "conversation" }
-	| { kind: "work"; destination: string }
-	| { kind: "admin"; work: string };
 export type Result = Extract<Closure, { kind: "result" }> & {
 	id: string;
-	readers: readonly Reader[];
 };
 export type Detail<T> =
 	| { state: "available"; value: T }

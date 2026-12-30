@@ -131,7 +131,7 @@ export type Activity = { cause: Cause; conversation: string; run?: string } & (
 export type MentorEvent =
 	| { kind: "message"; message: Message }
 	| { kind: "correct" | "stop"; message: Message; target: Generation | { turn: string } }
-	| { kind: "results"; review: string; results: Some<string> }
+	| { kind: "result"; review: string; result: string }
 	| { kind: "revision" | "checks" | "reply"; pin: Pin; thread?: string }
 	| { kind: "reaction"; copy: string; actor: string; reaction: string }
 	| { kind: "plan"; version: string; occurrence: string }
