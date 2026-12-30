@@ -246,7 +246,7 @@ function workflows() {
 			(9865, 9801, 9855, 1, ${quoted(definition)}, 9842, 'our-own-check');`;
 }
 // The step that moves the unchanged copies of shipped practices writes only these tables.
-const moved = [
+const rewritten = [
 	"practice",
 	"practice_version",
 	"practice_version_publication",
@@ -258,7 +258,7 @@ const moved = [
 async function untouched(run: Scenario) {
 	const names =
 		await run.query(`SELECT relname AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
-		AND relname <> ALL (${quoted(`{${[...moved, ...dropped, "databasechangelog", "databasechangeloglock"].join(",")}}`)}) ORDER BY 1`);
+		AND relname <> ALL (${quoted(`{${[...rewritten, ...dropped, "databasechangelog", "databasechangeloglock"].join(",")}}`)}) ORDER BY 1`);
 	const sums = names.map(({ name }) => {
 		const table = z.string().parse(name);
 		return `SELECT '${table}' AS name, count(*)::int AS rows, md5(string_agg(h, ',' ORDER BY h)) AS sum
@@ -279,18 +279,20 @@ const applied = async (run: Scenario) => {
 	return row?.applied;
 };
 async function practicesMoved(run: Scenario) {
-	const practices = () =>
+	const practices = async () =>
 		run.query(`SELECT p.id::int, to_jsonb(p) - 'current_version_id' - 'catalog_base' AS kept, v.number, v.definition,
 				v.meaning_key::text AS meaning, w.workflow_key AS workflow, w.runtime_package IS NOT NULL AS converted,
 				p.catalog_base #- '{workflow,files}' AS base, p.catalog_base #> '{workflow,files}' = w.files AS same_as_base
 			FROM practice p JOIN practice_version v ON v.id = p.current_version_id
 			LEFT JOIN workflow_version w ON w.id = v.workflow_version_id ORDER BY p.id`);
-	const versions = () =>
+	const versions = async () =>
 		run.query("SELECT * FROM practice_version WHERE id BETWEEN 9861 AND 9865 ORDER BY id");
 	const all = async () => ({
 		others: await untouched(run),
 		tables: await Promise.all(
-			moved.map((table) => run.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`)),
+			rewritten.map(async (table) =>
+				run.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`),
+			),
 		),
 	});
 	const before = {
@@ -306,11 +308,11 @@ async function practicesMoved(run: Scenario) {
 	assert.deepEqual(
 		await practices(),
 		before.practices.map((row) =>
-			row["id"] === 9851 || row["id"] === 9854 ? { ...row, number: 2, converted: true } : row,
+			row.id === 9851 || row.id === 9854 ? { ...row, number: 2, converted: true } : row,
 		),
 	);
 	assert.deepEqual(
-		before.practices.map((row) => [row["id"], row["same_as_base"]]),
+		before.practices.map((row) => [row.id, row.same_as_base]),
 		[
 			[9851, true],
 			[9852, null],
