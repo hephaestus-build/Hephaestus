@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -2085,6 +2087,65 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         work.workspace().getId()))
                 .containsExactly("REVIEW");
         assertNoResultAndNoFeedback(work, trial);
+    }
+
+    /** The repository closes after the trial. Its outcome stays, and a second trial does not start. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldQuoteATrialOnlyWhileItsRequesterCanOpenTheWork(IdentityProviderType type) {
+        var work = workWithCurrentAccess(
+                type == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
+        WorkspaceTestFixtures.enabledGitLabFeatures(
+                jdbc, Objects.requireNonNull(work.pull().getRepository()).getId());
+        long admin = caseAdmin(work);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+        var started = Objects.requireNonNull(startTrial(work, practice, admin)
+                .expectStatus()
+                .isAccepted()
+                .expectBody(TrialDTO.class)
+                .returnResult()
+                .getResponseBody());
+        runtime.settle(started.id());
+        var open = Objects.requireNonNull(outcome(work, started.id(), admin));
+        assertThat(open.summary()).isNotEmpty();
+
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL WHERE workspace_id=?",
+                work.workspace().getId());
+
+        var closed = Objects.requireNonNull(outcome(work, started.id(), admin));
+        assertThat(closed.outcome()).isEqualTo(open.outcome());
+        assertThat(closed.summary()).isEmpty();
+        assertThat(closed.explanation()).isEmpty();
+        assertThat(closed.problems()).isEmpty();
+        assertThat(closed.citations()).isEmpty();
+        startTrial(work, practice, admin).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    private WebTestClient.ResponseSpec startTrial(Work work, Practice practice, long account) {
+        return client.post()
+                .uri("/workspaces/{slug}/practice-trials", work.workspace().getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .bodyValue(Map.of(
+                        "practiceSlug",
+                        practice.getSlug(),
+                        "itemId",
+                        Long.toString(work.item().itemId())))
+                .exchange();
+    }
+
+    private @Nullable TrialOutcomeDTO outcome(Work work, UUID trial, long account) {
+        return Objects.requireNonNull(readTrial(work, trial, account)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrialDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .outcome();
     }
 
     private ReviewRequest trialRequest(Work work, Practice practice, long account) {

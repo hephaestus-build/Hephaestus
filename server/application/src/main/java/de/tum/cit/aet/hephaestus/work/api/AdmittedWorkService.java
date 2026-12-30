@@ -13,10 +13,12 @@ import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
+import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
@@ -44,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
-public class AdmittedWorkService {
+public class AdmittedWorkService implements OpenWork {
     private static final int MAX_SIZE = 50;
     private static final int MAX_RELATIONS = 10;
     private final WorkDirectoryIndex index;
@@ -198,6 +200,18 @@ public class AdmittedWorkService {
 
     private static boolean sameOrigin(Admitted root, Admitted other) {
         return root.item().reference().origin().equals(other.item().reference().origin());
+    }
+
+    @Override
+    public boolean opens(long workspaceId, PersonAct act, long itemId) {
+        try {
+            return one(workspaceId, act, itemId)
+                    .filter(root ->
+                            recheck(workspaceId, act, List.of(root), List.of()).containsKey(itemId))
+                    .isPresent();
+        } catch (CaptureRefusedException notAMember) {
+            return false;
+        }
     }
 
     private Optional<Admitted> one(long workspaceId, PersonAct act, long id) {
