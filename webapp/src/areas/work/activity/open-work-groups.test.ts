@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Reviewer, WorkItem } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { groupOpenWork, OPEN_WORK_GROUPS } from "./open-work-groups";
+import { bySource, groupOpenWork, OPEN_WORK_GROUPS } from "./open-work-groups";
 
 const person = (login: "ada" | "bob" | "chen", id = { ada: 1, bob: 2, chen: 3 }[login]) => ({
 	id,
@@ -53,6 +53,52 @@ function groupsOf(work: {
 		OPEN_WORK_GROUPS.flatMap((group) => groups[group].map((item) => [item.id, group])),
 	);
 }
+
+function requestFrom(provider: string, sourceKey: string, host: string, id = 1) {
+	return pullRequest(id, {
+		reference: exampleReference({
+			provider,
+			sourceKey,
+			host,
+			kind: "scm.pull_request",
+			id: String(id),
+		}),
+	});
+}
+
+describe("bySource", () => {
+	it("keeps local numbers, connections and servers independent in first-seen order", () => {
+		const first = requestFrom("GITLAB", "one", "code.example.org");
+		const hub = requestFrom("GITHUB", "one", "code.example.org");
+		const second = requestFrom("GITLAB", "two", "code.example.org");
+		const mirror = requestFrom("GITLAB", "one", "mirror.example.org");
+		const later = requestFrom("GITLAB", "one", "code.example.org", 2);
+		const lists = bySource([first, hub, second, mirror, later]);
+		expect(Array.from(lists.values(), (list) => list.items)).toStrictEqual([
+			[first, later],
+			[hub],
+			[second],
+			[mirror],
+		]);
+		expect(Array.from(lists.values(), (list) => list.ordinal)).toStrictEqual([
+			"1 of 2",
+			undefined,
+			"2 of 2",
+			undefined,
+		]);
+	});
+
+	it("does not borrow a provider from a neighboring row or a hidden reference", () => {
+		const known = pullRequest(1);
+		const hidden = pullRequest(2, { reference: { availability: "UNAVAILABLE" } });
+		const future = pullRequest(3, { reference: { ...known.reference, availability: "UNKNOWN" } });
+		const lists = bySource([hidden, known, future]);
+		expect([...lists.values()]).toMatchObject([
+			{ origin: undefined, items: [hidden, future] },
+			{ origin: { provider: "GITHUB" }, items: [known] },
+		]);
+	});
+});
 
 describe("groupOpenWork", () => {
 	it("does not attribute another person’s review to the viewer when their logins match", () => {

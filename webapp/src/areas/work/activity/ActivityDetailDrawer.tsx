@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { useActivityGrammar } from "./activity-grammar";
 
 import type { UserInfo } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
@@ -6,7 +7,7 @@ import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { categoryChartStateOf } from "./activity-category-chart";
-import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
+import { activityCategory } from "./activity-kind-defs";
 import { activityPersonName } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { ActivityStackEntry } from "./activity-search";
@@ -54,10 +55,13 @@ export function ActivityDetailDrawer({
 	period,
 	owner,
 }: ActivityDetailDrawerProps) {
+	const grammar = useActivityGrammar();
 	const nameOf = (login: string): string =>
 		activityPersonName(owner.user?.login === login ? owner.user : undefined);
 	const labelOf = ({ target }: ActivityStackEntry): string =>
-		target.kind === "person" ? nameOf(target.login) : ACTIVITY_CATEGORY_DEFS[target.category].label;
+		target.kind === "person"
+			? nameOf(target.login)
+			: activityCategory(target.category, grammar).label;
 	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 
 	return (

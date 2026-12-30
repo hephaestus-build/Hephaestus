@@ -1,15 +1,16 @@
 import { cn } from "cn";
-import { UsersIcon, type LucideIcon } from "lucide-react";
-import { definitionFor } from "@/components/patterns/status/status-def";
+import { UsersIcon } from "lucide-react";
+import type { Glyph } from "@/integrations/define-integration";
 import { count } from "@/integrations/items/phrasing";
 import { capitalise } from "@/lib/text";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { formatNumber } from "@/lib/numbers";
 import { CountChip, NoneMark } from "./ActionChip";
 import {
-	UNKNOWN_ACTIVITY_KIND_DEF,
-	ACTIVITY_CATEGORY_DEFS,
-	ACTIVITY_KIND_DEFS,
+	type ActivityGrammar,
+	activityCategory,
+	activityKind,
 	type ActivityKind,
 	countPhrase,
 } from "./activity-kind-defs";
@@ -33,7 +34,7 @@ export interface ActivityCountCellProps {
  * part leaves no slot.
  */
 export function ActivityCountCell({ category, counts }: ActivityCountCellProps) {
-	const parts = PARTS[category](counts);
+	const parts = PARTS[category](counts, useActivityGrammar());
 	if (parts.every((part) => part.count === 0)) {
 		return <NoneMark />;
 	}
@@ -64,49 +65,46 @@ export function ActivityCountCell({ category, counts }: ActivityCountCellProps) 
 }
 
 export function ActivityCountHeader({ category }: { category: CountedCategory }) {
-	const Icon = HEADER_ICONS[category];
+	const grammar = useActivityGrammar();
+	const Icon =
+		category === "pull-requests"
+			? activityKind("PULL_REQUEST_OPENED", grammar).icon
+			: activityCategory(category, grammar).icon;
 	return (
 		// The sort button must reveal a four-digit figure past the pinned name on a phone.
 		<span className="inline-flex min-w-12 items-center justify-end gap-1.5 whitespace-normal sm:min-w-0 sm:whitespace-nowrap">
 			<Icon aria-hidden size={16} className="hidden shrink-0 sm:block" />
-			{ACTIVITY_CATEGORY_DEFS[category].label}
+			{activityCategory(category, grammar).label}
 		</span>
 	);
 }
 
-/** The code changes column sorts by the number opened. */
-const HEADER_ICONS: Record<CountedCategory, LucideIcon> = {
-	"pull-requests": ACTIVITY_KIND_DEFS.PULL_REQUEST_OPENED.icon,
-	reviews: ACTIVITY_CATEGORY_DEFS.reviews.icon,
-	issues: ACTIVITY_KIND_DEFS.ISSUE_OPENED.icon,
-};
-
 interface Part {
 	key: string;
 	count: number;
-	icon: LucideIcon;
+	icon: Glyph;
 	tone: ActivityTone;
 	phrase: string;
 }
 
-function kindPart(kind: ActivityKind, total: number): Part {
-	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
+function kindPart(kind: ActivityKind, total: number, grammar: ActivityGrammar): Part {
+	const def = activityKind(kind, grammar);
 	return {
 		key: kind,
 		count: total,
 		icon: def.icon,
 		tone: def.tone,
-		phrase: capitalise(countPhrase(kind, total)),
+		phrase: capitalise(countPhrase(kind, total, grammar)),
 	};
 }
 
-const PARTS: Record<CountedCategory, (counts: PersonCounts) => Part[]> = {
-	"pull-requests": (counts) => [
-		kindPart("PULL_REQUEST_OPENED", counts.pullRequestsOpened),
-		kindPart("PULL_REQUEST_MERGED", counts.pullRequestsMerged),
+const PARTS: Record<CountedCategory, (counts: PersonCounts, grammar: ActivityGrammar) => Part[]> = {
+	"pull-requests": (counts, grammar) => [
+		kindPart("PULL_REQUEST_OPENED", counts.pullRequestsOpened, grammar),
+		kindPart("PULL_REQUEST_MERGED", counts.pullRequestsMerged, grammar),
 	],
-	reviews: (counts) => {
-		const def = ACTIVITY_CATEGORY_DEFS.reviews;
+	reviews: (counts, grammar) => {
+		const def = activityCategory("reviews", grammar);
 
 		const reviewed = counts.pullRequestsReviewed;
 		const helped = counts.peopleHelped;
@@ -127,5 +125,5 @@ const PARTS: Record<CountedCategory, (counts: PersonCounts) => Part[]> = {
 			},
 		];
 	},
-	issues: (counts) => [kindPart("ISSUE_OPENED", counts.issuesOpened)],
+	issues: (counts, grammar) => [kindPart("ISSUE_OPENED", counts.issuesOpened, grammar)],
 };

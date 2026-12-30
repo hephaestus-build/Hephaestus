@@ -42,7 +42,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list", { name: "Stopped projects" });
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-		canvas.getByText(/add it under Manage repositories with its current path/iu);
+		canvas.getByText(/add it under Manage projects with its current path/iu);
 	},
 });
 

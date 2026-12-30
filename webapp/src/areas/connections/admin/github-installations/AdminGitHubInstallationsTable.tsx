@@ -16,6 +16,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useWorkGlyph } from "@/integrations/registry";
 import { asDate, formatDate } from "@/lib/dates";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -59,6 +60,16 @@ const ACCOUNT_TYPE_LABELS: Record<GitHubInstallation["accountType"], string> = {
 	USER: "Personal account",
 	ORGANIZATION: "Organization",
 };
+
+function AccountType({ type }: { type: GitHubInstallation["accountType"] }) {
+	const Icon = useWorkGlyph(type === "ORGANIZATION" ? "scm.organization" : "scm.account", "GITHUB");
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<Icon aria-hidden className="size-4 shrink-0" />
+			{ACCOUNT_TYPE_LABELS[type]}
+		</span>
+	);
+}
 
 /**
  * A personal account's login is removed when its adopted workspace is deleted or the person is erased. The record
@@ -211,7 +222,7 @@ export function AdminGitHubInstallationsTable({
 								)}
 							</TableHead>
 							<TableCell className="text-muted-foreground">
-								{ACCOUNT_TYPE_LABELS[installation.accountType]}
+								<AccountType type={installation.accountType} />
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>

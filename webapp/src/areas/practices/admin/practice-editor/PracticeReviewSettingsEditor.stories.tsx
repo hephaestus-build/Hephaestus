@@ -1,6 +1,7 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { WorkOptionsContext } from "@/lib/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
@@ -9,6 +10,7 @@ import {
 	mockDocumentItemType,
 	mockIssueItemType,
 	mockPullRequestItemType,
+	mergeRequestOption,
 	mockThreadItemType,
 } from "./fixtures";
 import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
@@ -54,6 +56,29 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByRole("group", { name: "Reads" })).toBeVisible();
 		// Feedback can appear on a pull request, so the editor names no other place.
 		await expect(canvas.queryByText(/puts no feedback on the work itself/u)).toBeNull();
+	},
+});
+
+export const GitLab = meta.story({
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={[mergeRequestOption]}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas, userEvent: user, args }) => {
+		await expect(canvas.getByText("Merge request")).toBeVisible();
+		const merged = canvas.getByRole("checkbox", { name: /^Merged/u });
+		await user.click(merged);
+		await expect(merged).toBeChecked();
+		await expect(args.onChange).toHaveBeenCalledWith({
+			...args.value,
+			reviewOn: {
+				...args.value.reviewOn,
+				events: [...args.value.reviewOn.events, "scm.pull_request.merged"].sort(),
+			},
+		});
 	},
 });
 

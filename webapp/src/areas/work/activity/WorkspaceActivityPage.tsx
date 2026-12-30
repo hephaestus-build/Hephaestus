@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ActivityPeople } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -8,6 +9,7 @@ import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/Qu
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { capitalise } from "@/lib/text";
+import { useActivityGrammar } from "./activity-grammar";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import { coverageNote } from "./activity-coverage";
@@ -31,6 +33,7 @@ import { personLevelLink } from "./people-links";
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
 
 export interface WorkspaceActivityPageProps {
+	sourcePicker?: ReactNode;
 	/** The title's id. The title takes focus when the row whose link had it leaves the people table. */
 	headingId: string;
 	/** A sync is running, so an empty table may not stay empty. */
@@ -61,6 +64,7 @@ export interface WorkspaceActivityPageProps {
  * work.
  */
 export function WorkspaceActivityPage({
+	sourcePicker,
 	headingId,
 	syncing,
 	view,
@@ -78,6 +82,7 @@ export function WorkspaceActivityPage({
 	facetsError,
 	timeline,
 }: WorkspaceActivityPageProps) {
+	const grammar = useActivityGrammar();
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
 	const repositories = facets?.repositories ?? [];
@@ -88,13 +93,14 @@ export function WorkspaceActivityPage({
 			<PageHeader
 				headingId={headingId}
 				title={PAGE_LABELS["workspace-activity"]}
-				description={ready && coverageNote(ready.coverage, repositoryNoun(ready.repositories))}
+				description={ready && coverageNote(ready.coverage, noun)}
 			/>
 			{facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+					{sourcePicker}
 					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
 					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 						{(options.length > 1 || repo.length > 0) && (
@@ -129,7 +135,11 @@ export function WorkspaceActivityPage({
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
 						{view === "people" && <LatestActivity state={timeline} />}
-						<Section size="lg" title="Activity by person" description={contributionsNote()}>
+						<Section
+							size="lg"
+							title="Activity by person"
+							description={contributionsNote(grammar.adapter?.change)}
+						>
 							<ActivityPeopleTable
 								state={people}
 								audience="members"

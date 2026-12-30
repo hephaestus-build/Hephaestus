@@ -1,19 +1,14 @@
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
-import type { LucideIcon } from "lucide-react";
 import type { ActivityAction } from "@/api/types.gen";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { Glyph } from "@/integrations/define-integration";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
+import { useActivityGrammar } from "./activity-grammar";
 
-import {
-	UNKNOWN_ACTIVITY_KIND_DEF,
-	ACTIVITY_KIND_DEFS,
-	actionPhrase,
-	countPhrase,
-} from "./activity-kind-defs";
+import { activityKind, actionPhrase, countPhrase } from "./activity-kind-defs";
 import { ACTIVITY_TONES, type ActivityTone } from "./activity-tones";
 
 /**
@@ -28,14 +23,16 @@ export type ActionChipDisplay = "count" | "labelled" | "work";
 export interface ActionChipProps {
 	action: ActivityAction;
 	display: ActionChipDisplay;
+	provider?: string;
 }
 
 /** The accessible name and tooltip spell out counts even in a compact cell. */
-export function ActionChip({ action, display }: ActionChipProps) {
-	const def = definitionFor(ACTIVITY_KIND_DEFS, action.kind, UNKNOWN_ACTIVITY_KIND_DEF);
+export function ActionChip({ action, display, provider }: ActionChipProps) {
+	const grammar = useActivityGrammar(provider);
+	const def = activityKind(action.kind, grammar);
 	const byLabel = display === "work" && def.chip === "label";
 	const phrase = capitalise(
-		byLabel ? actionPhrase(action) : countPhrase(action.kind, action.count),
+		byLabel ? actionPhrase(action) : countPhrase(action.kind, action.count, grammar),
 	);
 	return (
 		<CountChip icon={def.icon} tone={def.tone} phrase={phrase}>
@@ -60,7 +57,7 @@ export function ActionChip({ action, display }: ActionChipProps) {
 }
 
 export interface CountChipProps {
-	icon: LucideIcon;
+	icon: Glyph;
 	tone: ActivityTone;
 	/** The whole phrase, its tooltip and its accessible name: "12 code changes reviewed". */
 	phrase: string;
@@ -101,17 +98,18 @@ export interface ActionChipsProps {
 	/** In the registry's order; a zero count shows nothing. */
 	actions: readonly ActivityAction[];
 	display: ActionChipDisplay;
+	provider?: string;
 	className?: string;
 }
 
 /** A row of chips, read aloud as a list of phrases: "3 approvals, 1 review requesting changes". */
-export function ActionChips({ actions, display, className }: ActionChipsProps) {
+export function ActionChips({ actions, display, provider, className }: ActionChipsProps) {
 	const shown = actions.filter((action) => action.count > 0);
 	return (
 		<span className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
 			{shown.map((action, index) => (
 				<span key={action.kind} className="inline-flex">
-					<ActionChip action={action} display={display} />
+					<ActionChip action={action} display={display} provider={provider} />
 					{index < shown.length - 1 && <span className="sr-only">, </span>}
 				</span>
 			))}

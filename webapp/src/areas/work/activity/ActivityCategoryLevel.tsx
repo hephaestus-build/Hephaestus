@@ -3,12 +3,13 @@ import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { DrawerBody } from "@/components/ui/drawer";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { useActivityGrammar } from "./activity-grammar";
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
 import type { ActivityCategory } from "./activity-search";
 
 import type { ActivityCategoryChartState } from "./activity-category-chart";
-import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
+import { activityCategory } from "./activity-kind-defs";
 import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import { ActivityTrendChart } from "./ActivityTrendChart";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
@@ -42,7 +43,8 @@ export function ActivityCategoryLevel({
 	subject,
 	absent = false,
 }: ActivityCategoryLevelProps) {
-	const title = ACTIVITY_CATEGORY_DEFS[category].label;
+	const grammar = useActivityGrammar();
+	const title = activityCategory(category, grammar).label;
 	return (
 		<>
 			<LevelHeader

@@ -16,7 +16,9 @@ const PROVIDER_LABELS: Record<string, string> = {
  * `fallback` — "that provider" in prose; a badge passes its own — and never as the wire value.
  */
 export function getProviderLabel(providerType?: string | null, fallback = "that provider"): string {
-	return (
-		(hasText(providerType) ? PROVIDER_LABELS[providerType.toUpperCase()] : undefined) ?? fallback
-	);
+	if (!hasText(providerType)) {
+		return fallback;
+	}
+	const key = providerType.toUpperCase();
+	return Object.hasOwn(PROVIDER_LABELS, key) ? (PROVIDER_LABELS[key] ?? fallback) : fallback;
 }

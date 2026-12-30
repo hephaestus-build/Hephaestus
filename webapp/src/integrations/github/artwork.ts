@@ -1,5 +1,10 @@
 import {
 	CommentIcon,
+	PencilIcon,
+	LinkIcon,
+	EyeIcon,
+	BugIcon,
+	LightBulbIcon,
 	GitPullRequestIcon,
 	IssueOpenedIcon,
 	RepoIcon,
@@ -84,6 +89,24 @@ const kinds = new Map<string, Glyph>([
 	["app", AppsIcon],
 	["bot", HubotIcon],
 	["organization", OrganizationIcon],
+	["scm.organization", OrganizationIcon],
+	["scm.account", PersonIcon],
+	["scm.team", PeopleIcon],
+	["monitor", RepoIcon],
+	["scm.bug", BugIcon],
+	["scm.idea", LightBulbIcon],
+	["scm.pull_request.opened", pulls.OPEN.icon],
+	["scm.pull_request.ready", EyeIcon],
+	["scm.pull_request.synchronized", GitCommitIcon],
+	["scm.pull_request.checks_completed", ChecklistIcon],
+	["scm.pull_request.edited", PencilIcon],
+	["scm.pull_request.linked_issue_updated", LinkIcon],
+	["scm.pull_request.merged", pulls.MERGED.icon],
+	["scm.pull_request.closed", pulls.CLOSED.icon],
+	["scm.pull_request_review.submitted", CodeReviewIcon],
+	["scm.issue.opened", issues.OPEN.icon],
+	["scm.issue.updated", PencilIcon],
+	["scm.issue.closed", issues.CLOSED.icon],
 ]);
 const commentStates = {
 	EDITED: { ...conversation.EDITED, icon: CommentIcon },
@@ -120,7 +143,11 @@ export const adapter = {
 	...integration,
 	...nativeViews(async () => import("@/integrations/github/components/Preview")),
 
-	kind: (kind) => kinds.get(kind),
+	kind(kind: string, traits?: readonly { code: string }[]) {
+		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
+			? pulls.DRAFT.icon
+			: kinds.get(kind);
+	},
 	state(kind, state): GitHubSignal | undefined {
 		const known = states.get(kind);
 		return known && Object.hasOwn(known, state) ? known[state] : undefined;

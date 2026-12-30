@@ -2,6 +2,8 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -115,6 +117,13 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	decorators: [
+		(Story) => (
+			<EvidenceOrigin value={gitlabMergeRequest.reference}>
+				<Story />
+			</EvidenceOrigin>
+		),
+	],
 	play: async ({ canvas }) => {
 		canvas.getByText("3 passages from 2 sources.");
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });

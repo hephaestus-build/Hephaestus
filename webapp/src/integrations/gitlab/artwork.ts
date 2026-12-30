@@ -1,6 +1,6 @@
 import {
-	GitLabCommentIcon,
 	GitLabGroupIcon,
+	GitLabCommentIcon,
 	GitLabReviewListIcon,
 } from "@/components/icons/gitlab-icons";
 import {
@@ -68,6 +68,21 @@ const workIcons = new Map<string, Glyph>([
 	["scm.epic", kinds.epic.icon],
 	["scm.comment", GitLabCommentIcon],
 	["team", GitLabGroupIcon],
+	["scm.team", GitLabGroupIcon],
+	["monitor", icon.Project],
+	["scm.check_rollup", icon.Pipeline],
+	["scm.pull_request.opened", mergeRequest.OPEN.icon],
+	["scm.pull_request.ready", GitLabReviewListIcon],
+	["scm.pull_request.synchronized", icon.Commit],
+	["scm.pull_request.checks_completed", icon.Pipeline],
+	["scm.pull_request.edited", icon.Pencil],
+	["scm.pull_request.linked_issue_updated", icon.Related],
+	["scm.pull_request.merged", mergeRequest.MERGED.icon],
+	["scm.pull_request.closed", mergeRequest.CLOSED.icon],
+	["scm.pull_request_review.submitted", GitLabReviewListIcon],
+	["scm.issue.opened", issue.OPEN.icon],
+	["scm.issue.updated", icon.Pencil],
+	["scm.issue.closed", issue.CLOSED.icon],
 	["account", icon.User],
 	["person", icon.User],
 ]);
@@ -92,8 +107,18 @@ export const adapter = {
 	...integration,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 
-	kind: (kind: string) => workKinds.get(kind)?.icon ?? workIcons.get(kind),
+	kind(kind: string, traits?: readonly { code: string }[]) {
+		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
+			? mergeRequest.DRAFT.icon
+			: (workKinds.get(kind)?.icon ?? workIcons.get(kind));
+	},
 	state: (kind, code) => {
+		if (kind === "scm.check_rollup") {
+			const check = checks.get(code);
+			return check && code !== "NO_PIPELINE"
+				? { ...check, label: `Pipeline ${check.label.toLowerCase()}` }
+				: check;
+		}
 		if (
 			kind === "job" ||
 			kind === "pipeline" ||

@@ -2,8 +2,10 @@ import { cn } from "cn";
 import type { ItemEventOption, PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkOptions } from "@/lib/work-options";
 
-import { eventBands, eventDef, PHASE_LABEL, withdrawnEvents } from "./review-events";
+import { eventBands, eventDef, eventProvider, PHASE_LABEL, withdrawnEvents } from "./review-events";
 import { normalizeReviewOn, REVIEW_ON_ID_PREFIX, reviewOnFieldId } from "./review-settings";
 
 export interface ReviewOnEditorProps {
@@ -186,7 +188,9 @@ function EventNode({
 	onToggle,
 }: EventNodeProps) {
 	const def = eventDef(option.name);
-	const Icon = def.icon;
+	const provider = eventProvider(option, useWorkOptions());
+	const nativeIcon = useWorkGlyph(option.name, provider);
+	const Icon = provider === undefined ? def.icon : nativeIcon;
 	return (
 		<label
 			htmlFor={controlId}

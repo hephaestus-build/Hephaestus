@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
+import { GitHubIcon as GitHubMark } from "@/components/icons/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -111,7 +112,10 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 			<Card className="w-full">
 				<CardHeader>
 					<CardTitle>
-						<h1>{title}</h1>
+						<h1 className="flex items-center gap-2">
+							<GitHubMark aria-hidden size={20} className="shrink-0" />
+							{title}
+						</h1>
 					</CardTitle>
 					<CardDescription aria-live="polite" aria-atomic="true">
 						{description}

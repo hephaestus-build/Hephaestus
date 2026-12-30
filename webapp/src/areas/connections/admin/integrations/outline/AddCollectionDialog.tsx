@@ -1,6 +1,7 @@
 import { matchRanges } from "@ui-sdk/core/text-match";
-import { CheckIcon, LibraryIcon, LockIcon } from "lucide-react";
+import { CheckIcon, LockIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { useScopeGlyph } from "@/integrations/registry";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
@@ -181,6 +182,7 @@ function CollectionPicker({
 	onSelectedIdsChange,
 	disabled,
 }: CollectionPickerProps): ReactNode {
+	const CollectionIcon = useScopeGlyph("OUTLINE");
 	const searchId = useId();
 	const countId = useId();
 	const [query, setQuery] = useState("");
@@ -221,7 +223,7 @@ function CollectionPicker({
 	if (state.items.every((candidate) => candidate.alreadyMirrored)) {
 		return (
 			<EmptyState
-				icon={<LibraryIcon />}
+				icon={<CollectionIcon aria-hidden />}
 				title="Every visible collection is already mirrored"
 				description="Grant the bot user access to another collection in Outline to mirror more."
 			/>

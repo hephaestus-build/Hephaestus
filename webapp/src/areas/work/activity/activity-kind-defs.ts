@@ -10,10 +10,10 @@ import {
 	GitPullRequestIcon,
 	CircleCheckIcon,
 	CircleDotIcon,
-	type LucideIcon,
 } from "lucide-react";
 import type { ActivityAction, WorkNoun } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import type { Glyph, Artwork, LibraryAdapter } from "@/integrations/define-integration";
 import { count, countable } from "@/integrations/items/phrasing";
 import { collective, ITEM_KIND } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
@@ -25,7 +25,7 @@ import type { ActivityTone } from "./activity-tones";
 export type ActivityKind = ActivityAction["kind"];
 
 export interface ActivityKindDef {
-	icon: LucideIcon;
+	icon: Glyph;
 	tone: ActivityTone;
 	fill: string;
 	/**
@@ -66,12 +66,12 @@ export const UNKNOWN_ACTIVITY_KIND_DEF: Omit<ActivityKindDef, "credit"> = {
 	work: "any",
 };
 
-// The counts span code sources. A workspace connection or one page of work cannot name that population.
+// An unavailable source has no provider vocabulary.
 const work = collective(ITEM_KIND.pullRequest);
 export const CODE_CHANGES = countable(work);
 
-function changeNoun(verb: string) {
-	return { one: `${CODE_CHANGES.one} ${verb}`, many: `${CODE_CHANGES.many} ${verb}` };
+function changeNoun(verb: string, change = CODE_CHANGES) {
+	return { one: `${change.one} ${verb}`, many: `${change.many} ${verb}` };
 }
 
 /**
@@ -209,8 +209,8 @@ export const ACTIVITY_KINDS = [
 ] as const satisfies readonly ActivityKind[];
 
 /** "3 comments on code", "1 approval": a count of a kind as its chip and its copied line name it. */
-export function countPhrase(kind: ActivityKind, amount: number) {
-	return count(amount, definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).noun);
+export function countPhrase(kind: ActivityKind, amount: number, grammar?: ActivityGrammar) {
+	return count(amount, activityKind(kind, grammar).noun);
 }
 
 /**
@@ -237,12 +237,12 @@ export function tallyActions(
 }
 
 /** An absent work record can keep its event counts without identifying a source. */
-export function goneWork(kinds: readonly ActivityKind[]) {
+export function goneWork(kinds: readonly ActivityKind[], change = CODE_CHANGES) {
 	const works = new Set(
 		kinds.map((kind) => definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).work),
 	);
 	if (works.has("change")) {
-		return `A ${CODE_CHANGES.one} that is no longer available`;
+		return `A ${change.one} that is no longer available`;
 	}
 	if (works.has("issue")) {
 		return "An issue that is no longer available";
@@ -252,7 +252,7 @@ export function goneWork(kinds: readonly ActivityKind[]) {
 
 export interface ActivityCategoryDef {
 	label: string;
-	icon: LucideIcon;
+	icon: Glyph;
 	tone: ActivityTone;
 	fill: string;
 	/** Every kind it holds, in the registry's order: its chart rows and its level's timeline. */
@@ -331,3 +331,79 @@ export const ACTIVITY_CATEGORY_DEFS = {
 		chips: ["ISSUE_CLOSED"],
 	},
 } as const satisfies Record<ActivityCategory, ActivityCategoryDef>;
+
+export interface ActivityGrammar {
+	adapter?: LibraryAdapter;
+	artwork?: Artwork;
+}
+
+const actions: Record<ActivityKind, [kind: string, state?: string]> = {
+	PULL_REQUEST_OPENED: [ITEM_KIND.pullRequest, "OPEN"],
+	PULL_REQUEST_CLOSED: [ITEM_KIND.pullRequest, "CLOSED"],
+	PULL_REQUEST_MERGED: [ITEM_KIND.pullRequest, "MERGED"],
+	REVIEW_APPROVED: [ITEM_KIND.pullRequestReview, "APPROVED"],
+	REVIEW_COMMENTED: [ITEM_KIND.pullRequestReview, "COMMENTED"],
+	REVIEW_CHANGES_REQUESTED: [ITEM_KIND.pullRequestReview, "CHANGES_REQUESTED"],
+	COMMENTED: ["scm.comment"],
+	CODE_COMMENTED: ["scm.comment"],
+	ISSUE_OPENED: [ITEM_KIND.issue, "OPEN"],
+	ISSUE_CLOSED: [ITEM_KIND.issue, "CLOSED"],
+};
+
+function glyph(
+	{ adapter, artwork }: ActivityGrammar,
+	fallback: Glyph,
+	kind: string,
+	state?: string,
+) {
+	return (
+		(state === undefined ? undefined : artwork?.state?.(kind, state)?.icon) ??
+		artwork?.kind?.(kind) ??
+		adapter?.mark ??
+		fallback
+	);
+}
+
+export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) {
+	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
+	if (!grammar.adapter || !Object.hasOwn(actions, kind)) {
+		return def;
+	}
+	const noun =
+		kind === "PULL_REQUEST_OPENED" ||
+		kind === "PULL_REQUEST_MERGED" ||
+		kind === "PULL_REQUEST_CLOSED"
+			? changeNoun(
+					kind === "PULL_REQUEST_CLOSED" ? "closed without merging" : def.countLabel,
+					grammar.adapter.change,
+				)
+			: def.noun;
+	return { ...def, noun, icon: glyph(grammar, def.icon, ...actions[kind]) };
+}
+
+const categoryKinds = {
+	"pull-requests": ITEM_KIND.pullRequest,
+	reviews: ITEM_KIND.pullRequestReview,
+	issues: ITEM_KIND.issue,
+	comments: "scm.comment",
+} satisfies Record<ActivityCategory, string>;
+
+export function activityCategory(
+	category: ActivityCategory,
+	grammar: ActivityGrammar = {},
+): ActivityCategoryDef {
+	const def = ACTIVITY_CATEGORY_DEFS[category];
+	const change = grammar.adapter?.change;
+	return {
+		...def,
+		icon: glyph(grammar, def.icon, categoryKinds[category]),
+		label: category === "pull-requests" && change ? capitalise(change.many) : def.label,
+		headline:
+			category === "pull-requests" || category === "reviews"
+				? {
+						...def.headline,
+						noun: changeNoun(category === "reviews" ? "reviewed" : "merged", change),
+					}
+				: def.headline,
+	};
+}

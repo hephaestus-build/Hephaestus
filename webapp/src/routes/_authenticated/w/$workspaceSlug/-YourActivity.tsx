@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+
+import { useActivitySource } from "./-use-activity-source";
+
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -10,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { getWorkspaceOptions, resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
+import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
 	parseActivityStack,
@@ -58,6 +62,10 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const { selection, grammar, provider, sourcePicker } = useActivitySource(
+		workspace?.sites,
+		search.source,
+	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const account = accountOf(
@@ -75,6 +83,7 @@ export function YourActivity() {
 		workspaceSlug,
 		period,
 		own: true as const,
+		repo: selection.repo,
 		enabled: account.status === "ready",
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
@@ -89,7 +98,7 @@ export function YourActivity() {
 		...scope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
 		copy: {
-			title: workLogTitle(category ? ACTIVITY_CATEGORY_DEFS[category].label : "Activity"),
+			title: workLogTitle(category ? activityCategory(category, grammar).label : "Activity"),
 			people: false,
 		},
 		enabled: scope.enabled && category !== undefined,
@@ -152,8 +161,9 @@ export function YourActivity() {
 		) : undefined;
 
 	return (
-		<>
+		<ActivityProvider value={provider}>
 			<ActivityPage
+				sourcePicker={sourcePicker}
 				reviewNow={
 					mayRequestReview
 						? {
@@ -199,7 +209,7 @@ export function YourActivity() {
 				period={period}
 				owner={{ overview, workLog: timeline, categoryWorkLog }}
 			/>
-		</>
+		</ActivityProvider>
 	);
 }
 

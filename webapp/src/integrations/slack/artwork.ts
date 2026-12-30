@@ -20,6 +20,11 @@ import { adapter as integration } from "./integration";
 
 const kinds = new Map<string, Glyph>([
 	["chat.thread", Thread],
+	["chat.thread.settled", Thread],
+	["message", Message],
+	["team", Group],
+	["person", Direct],
+	["account", Direct],
 	["chat.message", Message],
 	["chat.canvas", Canvas],
 	["chat.list", List],
@@ -47,7 +52,7 @@ export const adapter = {
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
-		if (kind !== "chat.channel") {
+		if (kind !== "chat.channel" && kind !== "channel") {
 			return kinds.get(kind);
 		}
 		const { visibility, external } = channelTraits(traits);
@@ -61,7 +66,7 @@ export const adapter = {
 	},
 	state(kind, state) {
 		// A quiet thread can trigger a review. Slack does not give the thread a settled state.
-		if (kind === "chat.message") {
+		if (kind === "chat.message" || kind === "message") {
 			if (state === "EDITED") {
 				return messageState.edited;
 			}
@@ -69,6 +74,8 @@ export const adapter = {
 				return messageState.deleted;
 			}
 		}
-		return kind === "chat.channel" && state === "ARCHIVED" ? channelState.archived : undefined;
+		return (kind === "chat.channel" || kind === "channel") && state === "ARCHIVED"
+			? channelState.archived
+			: undefined;
 	},
 } satisfies Artwork;

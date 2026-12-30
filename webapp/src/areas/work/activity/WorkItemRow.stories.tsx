@@ -40,7 +40,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// Someone else's work names its author; a failing check and each review are named, not only coloured.
 		await expect(canvas.getByRole("link", { name: /^Bob Brenner/u })).toBeVisible();
-		await expect(canvas.getByText("Checks failed")).toBeVisible();
+		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Pull request.*Open/u })).toBeVisible();
 		await expect(
 			canvas.getByRole("img", { name: /Ada Lovelace.*review requested/u }),

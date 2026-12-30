@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { ChevronDownIcon, CircleHelpIcon, HistoryIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -405,7 +406,9 @@ export function ReviewResultDetails({
 			<CurrentnessNotice freshness={result} />
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
-			<ReasonSections reasons={reasons} resultId={resultId} />
+			<EvidenceOrigin value={result.item.reference}>
+				<ReasonSections reasons={reasons} resultId={resultId} />
+			</EvidenceOrigin>
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (
 				<DetailSection label="Feedback from this observation" className="gap-2">

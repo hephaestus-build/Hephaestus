@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
@@ -15,12 +16,7 @@ import {
 } from "@/components/ui/table";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import {
-	ACTIVITY_CATEGORY_DEFS,
-	CODE_CHANGES,
-	ACTIVITY_KIND_DEFS,
-	type ActivityCategoryDef,
-} from "./activity-kind-defs";
+import { activityCategory, CODE_CHANGES, type ActivityCategoryDef } from "./activity-kind-defs";
 import { contributionsNote, type PeopleRow } from "./activity-people-rows";
 import { type ActivityCategory, categoryLevel } from "./activity-search";
 import { contributionWeekRows } from "./activity-tally";
@@ -47,34 +43,36 @@ export function PublicPersonSummary({
 	stale: boolean;
 	span: { from: Date; to: Date };
 }) {
+	const grammar = useActivityGrammar();
+	const change = grammar.adapter?.change ?? CODE_CHANGES;
 	const { counts } = row;
 	const spanLabel = publicActivitySpanLabel(span.from, span.to);
 	const others: Total[] = [
 		{
-			title: ACTIVITY_CATEGORY_DEFS["pull-requests"].label,
+			title: activityCategory("pull-requests", grammar).label,
 			category: "pull-requests",
 			value: counts.pullRequestsMerged,
-			qualifier: ACTIVITY_CATEGORY_DEFS["pull-requests"].headline.qualifier,
+			qualifier: "merged",
 			secondary: { count: counts.pullRequestsOpened, label: "opened" },
-			mark: ACTIVITY_CATEGORY_DEFS["pull-requests"],
+			mark: activityCategory("pull-requests", grammar),
 		},
 		{
 			title: "Reviews",
 			category: "reviews",
 			value: counts.pullRequestsReviewed,
-			qualifier: `distinct ${CODE_CHANGES.many}`,
+			qualifier: `distinct ${change.many}`,
 			secondary: {
 				count: counts.peopleHelped,
 				label: `${counts.peopleHelped === 1 ? "person" : "people"} helped`,
 			},
-			mark: ACTIVITY_CATEGORY_DEFS.reviews,
+			mark: activityCategory("reviews", grammar),
 		},
 		{
 			title: "Issues",
 			category: "issues",
 			value: counts.issuesOpened,
 			qualifier: "opened",
-			mark: ACTIVITY_KIND_DEFS.ISSUE_OPENED,
+			mark: activityCategory("issues", grammar),
 		},
 	];
 	return (
@@ -118,7 +116,9 @@ export function PublicPersonSummary({
 						</li>
 					))}
 				</ul>
-				<p className="text-xs text-muted-foreground">{contributionsNote()}</p>
+				<p className="text-xs text-muted-foreground">
+					{contributionsNote(grammar.adapter?.change)}
+				</p>
 			</div>
 			<Collapsible>
 				<CollapsibleSummary>Show weekly contributions</CollapsibleSummary>
@@ -144,7 +144,7 @@ export function PublicPersonSummary({
 						</Table>
 					)}
 					<p className="text-xs text-muted-foreground">
-						Only active weeks appear. If you review the same {CODE_CHANGES.one} in several weeks, it
+						Only active weeks appear. If you review the same {change.one} in several weeks, it
 						counts once per week and once in the total.
 					</p>
 				</CollapsibleContent>

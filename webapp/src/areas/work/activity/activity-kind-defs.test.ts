@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { byProvider } from "@/integrations/registry";
 
 import {
 	ACTIVITY_CATEGORY_DEFS,
+	activityCategory,
+	activityKind,
 	ACTIVITY_KIND_DEFS,
 	UNKNOWN_ACTIVITY_KIND_DEF,
 	ACTIVITY_KINDS,
@@ -12,6 +15,27 @@ import {
 } from "./activity-kind-defs";
 import { tallyOf } from "./activity-tally";
 
+it.each([
+	["GITHUB", "pull request"],
+	["GITLAB", "merge request"],
+])("names and draws activity from %s", async (provider, noun) => {
+	const adapter = byProvider.get(provider);
+	const artwork = await adapter?.artwork?.();
+	const grammar = { adapter, artwork };
+	expect(activityCategory("pull-requests", grammar).headline.noun.one).toBe(`${noun} merged`);
+	expect(countPhrase("PULL_REQUEST_OPENED", 3, grammar)).toBe(`3 ${noun}s opened`);
+	expect(activityCategory("reviews", grammar).headline.noun.many).toBe(`${noun}s reviewed`);
+	expect(activityKind("PULL_REQUEST_MERGED", { adapter }).icon).toBe(adapter?.mark);
+	expect(activityKind("PULL_REQUEST_MERGED", grammar).icon).toBe(
+		artwork?.state?.("scm.pull_request", "MERGED")?.icon,
+	);
+	expect(activityKind("ISSUE_CLOSED", grammar).icon).toBe(
+		artwork?.state?.("scm.issue", "CLOSED")?.icon,
+	);
+	expect(activityKind("REVIEW_APPROVED", grammar).icon).toBe(
+		artwork?.state?.("scm.pull_request_review", "APPROVED")?.icon,
+	);
+});
 describe("ACTIVITY_KINDS", () => {
 	it("lists every kind the registry defines, in the registry's order", () => {
 		expect(ACTIVITY_KINDS).toStrictEqual(Object.keys(ACTIVITY_KIND_DEFS));

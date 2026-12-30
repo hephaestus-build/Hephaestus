@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
@@ -121,7 +122,9 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 							title="Evidence"
 							foldKey={levelFoldKey("problem", "evidence")}
 						>
-							<ResultEvidence citations={problem.citations} />
+							<EvidenceOrigin value={state.problem.item.reference}>
+								<ResultEvidence citations={problem.citations} />
+							</EvidenceOrigin>
 						</Section>
 					)}
 					{!state.problem.evidenceHidden && hasText(problem.nextStep) && (

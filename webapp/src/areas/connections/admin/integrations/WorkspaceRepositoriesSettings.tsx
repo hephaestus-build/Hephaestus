@@ -1,8 +1,9 @@
-import { CircleStopIcon, FolderGitIcon, Trash2Icon } from "lucide-react";
+import { CircleStopIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionScope, scmSettings, type ScmSettings } from "@/areas/connections/lib/settings";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { useScopeGlyph } from "@/integrations/registry";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -26,7 +27,14 @@ import {
 	InputGroupButton,
 	InputGroupInput,
 } from "@/components/ui/input-group";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import {
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemGroup,
+	ItemMedia,
+	ItemTitle,
+} from "@/components/ui/item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -58,11 +66,13 @@ function StopDescription({ settings }: { settings: ScmSettings }) {
 
 function RepositoryRow({
 	repo,
+	icon,
 	settings,
 	pending,
 	onRemove,
 }: {
 	repo: RepositoryItem;
+	icon: ReactNode;
 	settings: ScmSettings;
 	pending: boolean;
 	onRemove: (nameWithOwner: string) => void;
@@ -78,6 +88,7 @@ function RepositoryRow({
 
 	return (
 		<Item variant="outline" size="sm" role="listitem">
+			<ItemMedia variant="icon">{icon}</ItemMedia>
 			<ItemContent>
 				<ItemTitle className="truncate font-mono" title={repo.nameWithOwner}>
 					{repo.nameWithOwner}
@@ -149,6 +160,7 @@ export function WorkspaceRepositoriesSettings({
 }: WorkspaceRepositoriesSettingsProps) {
 	const [repositoryInput, setRepositoryInput] = useState("");
 	const settings = scmSettings(entry?.kind);
+	const ScopeIcon = useScopeGlyph(entry?.kind);
 	if (!entry || !settings) {
 		return null;
 	}
@@ -205,6 +217,7 @@ export function WorkspaceRepositoriesSettings({
 						<RepositoryRow
 							key={repo.nameWithOwner}
 							repo={repo}
+							icon={<ScopeIcon aria-hidden />}
 							settings={settings}
 							pending={removingRepository === repo.nameWithOwner}
 							onRemove={onRemoveRepository}
@@ -217,7 +230,7 @@ export function WorkspaceRepositoriesSettings({
 		list = (
 			<EmptyState
 				variant="plain"
-				icon={<FolderGitIcon />}
+				icon={<ScopeIcon aria-hidden />}
 				title={`No ${scope.many} monitored yet`}
 				description={`Add a ${scope.one} below to start monitoring it for practice reviews.`}
 			/>

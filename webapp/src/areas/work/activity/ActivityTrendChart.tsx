@@ -7,6 +7,7 @@ import {
 } from "@/components/patterns/metrics/time-buckets";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { cn } from "cn";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -32,7 +33,8 @@ import { averagePerBucket, busiestWeek, countedWeeksSummary } from "./activity-b
 import type { ActivityCategoryChart, ActivityCategoryChartState } from "./activity-category-chart";
 import {
 	UNKNOWN_ACTIVITY_KIND_DEF,
-	ACTIVITY_CATEGORY_DEFS,
+	activityCategory,
+	activityKind,
 	ACTIVITY_KIND_DEFS,
 	type ActivityCategoryDef,
 } from "./activity-kind-defs";
@@ -52,6 +54,7 @@ export interface ActivityTrendChartProps {
  * also in the table under the charts, which is the path that needs no pointer.
  */
 export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
+	const grammar = useActivityGrammar();
 	const nowMs = useNow();
 	const summaryId = useId();
 	if (state.status === "error") {
@@ -77,7 +80,7 @@ export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
 	const { chart } = state;
 	const span = state.stale ? undefined : state.span;
 	const previous = state.stale ? undefined : state.previous;
-	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[chart.category];
+	const def: ActivityCategoryDef = activityCategory(chart.category, grammar);
 	const headline = chart.total;
 	const busiest = busiestWeek(chart.weeks);
 	const difference = previous && headline - previous.total;
@@ -189,7 +192,7 @@ function KindRow({
 	nowMs: number;
 	last: boolean;
 }) {
-	const def = definitionFor(ACTIVITY_KIND_DEFS, series.kind, UNKNOWN_ACTIVITY_KIND_DEF);
+	const def = activityKind(series.kind, useActivityGrammar());
 	const Icon = def.icon;
 	const rows = weeks.flatMap((week) =>
 		week.kinds

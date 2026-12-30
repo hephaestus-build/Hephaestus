@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkOption } from "@/api/types.gen";
+import { mergeRequestOption } from "@/areas/practices/admin/practice-editor/fixtures";
 import { WorkOptionsContext } from "@/lib/work-options";
 
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
@@ -14,6 +15,32 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story();
+
+export const NativeAndSharedLabels = meta.story({
+	render: () => (
+		<div className="flex flex-col gap-2">
+			<WorkOptionsContext value={[mergeRequestOption]}>
+				<WorkTypeLabel itemKind={mergeRequestOption.kind} />
+			</WorkOptionsContext>
+			<WorkOptionsContext
+				value={[
+					mergeRequestOption,
+					{
+						...mergeRequestOption,
+						provider: "GITHUB",
+						name: { one: "pull request", many: "pull requests" },
+					},
+				]}
+			>
+				<WorkTypeLabel itemKind={mergeRequestOption.kind} />
+			</WorkOptionsContext>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merge request")).toBeVisible();
+		await expect(canvas.getByText("Code change")).toBeVisible();
+	},
+});
 
 const proposal = {
 	provider: "WRITING",

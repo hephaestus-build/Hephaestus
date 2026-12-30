@@ -7,8 +7,8 @@ import type {
 	ReviewedByKind,
 	ReviewOn,
 } from "@/api/types.gen";
+import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { FieldError } from "@/components/ui/field";
-import { workGlyph } from "@/integrations/registry";
 import { hasText } from "@/lib/text";
 
 import { PracticeReadsEditor } from "./PracticeReadsEditor";
@@ -50,7 +50,6 @@ export function PracticeReviewSettingsEditor({
 	disabled = false,
 }: PracticeReviewSettingsEditorProps) {
 	const wholeBefore = useRef(new Set<string>());
-	const KindIcon = workGlyph(itemType.kind);
 	const errorFor = (field: "events" | "state" | "reads") =>
 		errorFocusId === reviewOnFieldId(field) && hasText(error)
 			? REVIEW_SETTINGS_ERROR_ID
@@ -61,8 +60,7 @@ export function PracticeReviewSettingsEditor({
 		<div className="space-y-4">
 			<div className="space-y-1.5">
 				<p className="flex items-center gap-2 text-sm font-medium">
-					<KindIcon className="size-4 text-muted-foreground" aria-hidden />
-					{itemType.label}
+					<WorkTypeLabel itemKind={itemType.kind} fallbackLabel={itemType.label} />
 				</p>
 				<p className="text-sm text-muted-foreground">
 					{automated

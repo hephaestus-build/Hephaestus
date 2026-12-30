@@ -11,6 +11,9 @@ import type { CheckState, WorkItem } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
+import { useArtwork, byProvider } from "@/integrations/registry";
+import { isAvailableReference } from "@/lib/item-reference";
+
 const checks = {
 	SUCCESS: {
 		label: "Checks passed",
@@ -57,6 +60,30 @@ const checks = {
 } satisfies StatusDefs<CheckState>;
 
 /** A missing observation says nothing about whether checks ran. */
-export function WorkCheck({ work }: { work: Pick<WorkItem, "checks"> }) {
-	return work.checks && <StatusBadge def={definitionFor(checks, work.checks)} wrap />;
+export function WorkCheck({
+	work,
+}: {
+	work: Pick<WorkItem, "checks" | "reference"> | { checks?: CheckState; reference?: undefined };
+}) {
+	const provider = isAvailableReference(work.reference)
+		? work.reference.origin.provider
+		: undefined;
+	const artwork = useArtwork(provider);
+	if (!work.checks) {
+		return null;
+	}
+	const def = definitionFor(checks, work.checks);
+	const native = artwork?.state?.("scm.check_rollup", work.checks);
+	const mark = provider === undefined ? undefined : byProvider.get(provider)?.mark;
+	return (
+		<StatusBadge
+			def={{
+				...def,
+				icon: native?.icon ?? mark ?? def.icon,
+				label: native?.label ?? def.label,
+				description: native?.label ?? def.description,
+			}}
+			wrap
+		/>
+	);
 }

@@ -108,7 +108,7 @@ export function NativePreview({ to, facts, register = "native" }: Props) {
 	const path = pathOf(to);
 	const title = name(to);
 	const value = status(to);
-	const Kind = adapter.kind(to.kind) ?? QuestionIcon;
+	const Kind = adapter.kind(to.kind, to.state ? undefined : to.traits) ?? QuestionIcon;
 	const labels = facts?.labels ?? [];
 	const traits =
 		to.traits?.filter((trait) => trait.name !== to.state?.name && trait.name !== value?.label) ??

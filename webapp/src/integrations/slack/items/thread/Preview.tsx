@@ -53,7 +53,7 @@ function Heading({ to, facts, register, message }: SlackReferenceProps & { messa
 	const place = container && referenceLabel(container);
 	const parent =
 		place !== undefined &&
-		container?.kind === "chat.channel" &&
+		(container?.kind === "chat.channel" || container?.kind === "channel") &&
 		((container.traits?.length ?? 0) > 0 || container.state?.code === "ARCHIVED") ? (
 			<SlackChannel
 				register={register}
@@ -74,7 +74,7 @@ function Heading({ to, facts, register, message }: SlackReferenceProps & { messa
 	if (profile) {
 		return <SlackPerson person={profile} register={register} />;
 	}
-	if (to.kind === "chat.channel" && label !== undefined) {
+	if ((to.kind === "chat.channel" || to.kind === "channel") && label !== undefined) {
 		return (
 			<SlackChannel
 				register={register}
@@ -123,7 +123,9 @@ function messageAuthor(kind: string, people: RefFacts["people"]) {
 	const writer = people?.find(({ role }) => role.code === "MESSAGE_AUTHOR");
 	const actor = (
 		writer ??
-		(kind === "chat.message" ? people?.find(({ role }) => role.code === "AUTHOR") : undefined)
+		(kind === "chat.message" || kind === "message"
+			? people?.find(({ role }) => role.code === "AUTHOR")
+			: undefined)
 	)?.person;
 	return isAvailableReference(actor) ? identity(actor) : undefined;
 }
@@ -131,7 +133,7 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 	if (isRemovedReference(to)) {
 		return <span>Removed</span>;
 	}
-	if (to.kind === "chat.message" && to.state?.code === "DELETED") {
+	if ((to.kind === "chat.message" || to.kind === "message") && to.state?.code === "DELETED") {
 		return (
 			<div className={cn(register === "native" && slackSurface)}>
 				<SlackMessage register={register} message={{ state: "deleted" }} />
@@ -139,11 +141,12 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 		);
 	}
 	const excerpt = hasText(facts?.evidence?.text) ? facts.evidence : undefined;
-	const time = to.kind === "chat.message" ? asDate(facts?.at) : undefined;
+	const time = to.kind === "chat.message" || to.kind === "message" ? asDate(facts?.at) : undefined;
 	const author = messageAuthor(to.kind, facts?.people);
 	const isMessage = excerpt?.kind === "message" || excerpt?.kind === "comment";
 	const known = to.state && adapter.state(to.kind, to.state.code);
-	const edited = to.kind === "chat.message" && to.state?.code === "EDITED";
+	const edited =
+		(to.kind === "chat.message" || to.kind === "message") && to.state?.code === "EDITED";
 	return (
 		<div
 			className={cn(s.root, s.stack, register === "native" && slackSurface)}

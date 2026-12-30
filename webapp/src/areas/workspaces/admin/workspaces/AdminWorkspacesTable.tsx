@@ -30,6 +30,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { providerGrammar } from "@/integrations/items/grammar";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { asDate, formatDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
@@ -40,6 +42,21 @@ export interface AdminWorkspacesTableProps {
 	hasSearch: boolean;
 	/** Opens the appointment of an owner for an active or closed workspace that has none. */
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
+}
+
+const grammar = providerGrammar({ kinds: [] });
+
+function WorkspaceAccount({ workspace }: { workspace: AdminWorkspaceView }) {
+	if (!hasText(workspace.accountLogin)) {
+		return null;
+	}
+	const source = grammar.source({ provider: workspace.providerType });
+	return (
+		<div className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
+			{source.mark && <SourceLabel source={source} />}
+			<bdi className="wrap-anywhere">{workspace.accountLogin}</bdi>
+		</div>
+	);
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -179,11 +196,7 @@ export function AdminWorkspacesTable({
 						<TableRow key={ws.id}>
 							<TableCell className="font-medium">
 								{ws.displayName}
-								{hasText(ws.accountLogin) && (
-									<div className="text-xs font-normal text-muted-foreground">
-										<bdi>{ws.accountLogin}</bdi>
-									</div>
-								)}
+								<WorkspaceAccount workspace={ws} />
 							</TableCell>
 							<TableCell className="font-mono text-xs text-muted-foreground">
 								{ws.workspaceSlug}

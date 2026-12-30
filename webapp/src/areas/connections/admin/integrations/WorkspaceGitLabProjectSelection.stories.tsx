@@ -40,7 +40,7 @@ export const SelectedProjects = meta.story({
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toBeChecked();
 		canvas.getByText(/New projects in the group are not added/u);
-		canvas.getByText(/To change the list, use Manage repositories below\./u);
+		canvas.getByText(/To change the list, use Manage projects below\./u);
 	},
 });
 

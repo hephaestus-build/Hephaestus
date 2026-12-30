@@ -3,6 +3,7 @@ import { Mark } from "@/integrations/figma/components/Mark";
 
 export const adapter = {
 	provider: "FIGMA",
+	scopeKind: "design.board",
 	name: "Figma",
 	mark: Mark,
 	order: 4,

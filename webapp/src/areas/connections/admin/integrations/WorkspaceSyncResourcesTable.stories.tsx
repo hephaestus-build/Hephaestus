@@ -850,6 +850,27 @@ export const ErrorState = meta.story({
 
 export const Empty = meta.story({ args: { resources: [] } });
 
+export const EmptyGitLab = meta.story({
+	args: { entry: { kind: "GITLAB" }, resources: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No projects synced yet")).toBeVisible();
+	},
+});
+
+export const EmptySlack = meta.story({
+	args: { entry: { kind: "SLACK" }, resources: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No channels synced yet")).toBeVisible();
+	},
+});
+
+export const EmptyOutline = meta.story({
+	args: { entry: { kind: "OUTLINE" }, resources: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No collections synced yet")).toBeVisible();
+	},
+});
+
 /** A failed refresh keeps the rows last read, and their search, under the failure. */
 export const RefreshFailed = meta.story({
 	args: {

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { capitalise } from "@/lib/text";
+import { useActivityGrammar } from "./activity-grammar";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
@@ -27,6 +28,7 @@ import { personLevelLink } from "./people-links";
 import { PublicPersonDrawer, type PublicPersonDrawerProps } from "./PublicPersonDrawer";
 
 export interface PublicActivityPageProps {
+	sourcePicker?: ReactNode;
 	/** Undefined while the page could not read the workspace at all. */
 	workspaceName: string | undefined;
 	/** Who reads the page decides how a person on it hides themselves. */
@@ -55,6 +57,7 @@ export interface PublicActivityPageProps {
  * repositories in a period, in the table that members see, with only what the public page carries.
  */
 export function PublicActivityPage({
+	sourcePicker,
 	workspaceName,
 	viewer,
 	period,
@@ -71,6 +74,7 @@ export function PublicActivityPage({
 	detail,
 	personActivity,
 }: PublicActivityPageProps) {
+	const grammar = useActivityGrammar();
 	const headingId = useId();
 
 	const noun = repositoryNoun(repositories);
@@ -116,6 +120,7 @@ export function PublicActivityPage({
 				}
 			/>
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+				{sourcePicker}
 				<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 					{(options.length > 1 || repo.length > 0) && (
 						<FacetMultiSelect
@@ -136,7 +141,7 @@ export function PublicActivityPage({
 				title="Activity by person"
 				description={
 					<>
-						{contributionsNote()}
+						{contributionsNote(grammar.adapter?.change)}
 						{note !== undefined && ` ${note}`}
 					</>
 				}

@@ -10,17 +10,25 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { ItemScope } from "@/integrations/items/ItemReference";
+import { groupCount } from "@/integrations/items/phrasing";
+import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { useWorkGlyph } from "@/integrations/registry";
+import { ITEM_KIND, workNames } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
 
 import { ACTIVITY_TONES } from "./activity-tones";
 import {
 	AUTHORED_GROUPS,
+	bySource,
 	groupOpenWork,
 	OPEN_WORK_GROUP_DEFS,
 	OPEN_WORK_GROUPS,
 	type OpenWorkGroup,
+	type OpenWorkSource,
 } from "./open-work-groups";
 import { WorkItemRow } from "./WorkItemRow";
 
@@ -44,6 +52,7 @@ export interface OpenWorkSectionsProps {
 
 const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].counted);
 const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
+const grammar = providerGrammar({ kinds: [] });
 
 /** Review requests that other reviewers covered stay available under Waiting on others. */
 export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
@@ -87,7 +96,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 									Nothing needs you
 								</p>
 								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus checks your access to each repository before showing its work.</p>
+								<p>Hephaestus checks which work you can access before showing it here.</p>
 							</div>
 						)}
 						<WaitingOnOthers
@@ -98,7 +107,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 						<Truncation
 							lists={[
 								{ list: ready.openWork.reviewRequests, of: "your review requests" },
-								{ list: ready.openWork.teamReviewRequests, of: "your teams’ review requests" },
+								{ list: ready.openWork.teamReviewRequests, of: "your shared review requests" },
 								{
 									list: ready.openWork.pullRequests,
 									of: "your open work",
@@ -140,25 +149,15 @@ interface GroupListsProps {
 function GroupLists({ groups, items, viewerId, reviewNow }: GroupListsProps) {
 	return groups
 		.filter((group) => items[group].length > 0)
-		.map((group) => {
-			const def = OPEN_WORK_GROUP_DEFS[group];
-			const Icon = def.icon;
-			const count = items[group].length;
-			return (
-				<div key={group} className="space-y-2">
-					<h3 className={cn(sectionTitleVariants({ size: "sm" }), "flex items-center gap-2")}>
-						<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[def.tone])} />
-						{def.label}
-						<Badge variant="secondary">{count}</Badge>
-					</h3>
-					<WorkList
-						items={items[group]}
-						viewerId={viewerId}
-						reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
-					/>
-				</div>
-			);
-		});
+		.map((group) => (
+			<WorkList
+				key={group}
+				group={group}
+				items={items[group]}
+				viewerId={viewerId}
+				reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
+			/>
+		));
 }
 
 /**
@@ -178,8 +177,10 @@ function Truncation({ lists }: { lists: readonly { list: WorkItemList; of: strin
 
 /** What waits on someone else, folded under one count until the reader asks for it. */
 function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
-	const count = WAITING.reduce((sum, group) => sum + items[group].length, 0);
-	if (count === 0) {
+	const waiting = WAITING.flatMap((group) => items[group]);
+	const count =
+		bySource(waiting).size > 1 ? groupCount(waiting.map((item) => item.reference)) : waiting.length;
+	if (waiting.length === 0) {
 		return null;
 	}
 	return (
@@ -196,11 +197,13 @@ function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
 }
 
 function WorkList({
+	group,
 	items,
 	viewerId,
 	reviewNow,
 	empty,
 }: {
+	group?: OpenWorkGroup;
 	items: WorkItem[];
 	viewerId: number;
 	reviewNow?: OpenWorkReviewNow;
@@ -210,22 +213,62 @@ function WorkList({
 	if (items.length === 0) {
 		return <p className="text-sm text-muted-foreground">{empty}</p>;
 	}
-	return (
-		<ItemGroup variant="outline" render={<ul />}>
-			{items.map((work) => (
-				<WorkItemRow
-					key={work.id}
-					work={work}
-					viewerId={viewerId}
-					reviewNow={
-						reviewNow && {
-							onReviewNow: () => reviewNow.onReviewNow(work),
-							asking: reviewNow.requesting?.has(work.id) === true,
+	const lists = bySource(items);
+	return Array.from(lists, ([key, list]) => (
+		<div key={key} className="space-y-2">
+			<WorkHeading group={group} list={list} showSource={lists.size > 1} />
+			<ItemGroup variant="outline" render={<ul />}>
+				{list.items.map((work) => (
+					<WorkItemRow
+						key={work.id}
+						work={work}
+						viewerId={viewerId}
+						reviewNow={
+							reviewNow && {
+								onReviewNow: () => reviewNow.onReviewNow(work),
+								asking: reviewNow.requesting?.has(work.id) === true,
+							}
 						}
-					}
-				/>
-			))}
-		</ItemGroup>
+					/>
+				))}
+			</ItemGroup>
+		</div>
+	));
+}
+
+function WorkHeading({
+	group,
+	list: { origin, items, ordinal },
+	showSource,
+}: {
+	group?: OpenWorkGroup;
+	list: OpenWorkSource;
+	showSource: boolean;
+}) {
+	const def = group && OPEN_WORK_GROUP_DEFS[group];
+	const Icon = useWorkGlyph(def?.kind ?? ITEM_KIND.issue, origin?.provider, def?.state);
+	let label = def?.label;
+	if (group === "team-requested" && origin) {
+		const teams = items.flatMap((item) => item.requestedTeams ?? []).map((team) => team.reference);
+		if (teams.every(isAvailableReference)) {
+			const team = workNames(teams.map(({ kind, noun }) => ({ key: kind, name: noun })));
+			if (team.one !== "work") {
+				label = `Requested from your ${team.one}`;
+			}
+		}
+	}
+	return (
+		<h3 className={cn(sectionTitleVariants({ size: "sm" }), "flex flex-wrap items-center gap-2")}>
+			{origin && (
+				<Icon aria-hidden size={16} className={cn("shrink-0", def && ACTIVITY_TONES[def.tone])} />
+			)}
+			{label}
+			<Badge variant="secondary">{groupCount(items.map((item) => item.reference))}</Badge>
+			{showSource && origin && <SourceLabel source={grammar.source(origin)} />}
+			{ordinal !== undefined && (
+				<span className="text-xs font-normal text-muted-foreground">{ordinal}</span>
+			)}
+		</h3>
 	);
 }
 

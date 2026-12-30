@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -19,11 +20,7 @@ import {
 	weekRows,
 	weeksSummary,
 } from "./activity-buckets";
-import {
-	ACTIVITY_CATEGORY_DEFS,
-	type ActivityCategoryDef,
-	tallyActions,
-} from "./activity-kind-defs";
+import { activityCategory, type ActivityCategoryDef, tallyActions } from "./activity-kind-defs";
 import { ACTIVITY_CATEGORIES, type ActivityCategory, categoryLevel } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
@@ -94,7 +91,8 @@ function ActivityTile({
 	previous: PreviousPeriod | undefined;
 }) {
 	const descriptionId = useId();
-	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
+	const grammar = useActivityGrammar();
+	const def: ActivityCategoryDef = activityCategory(category, grammar);
 	const Icon = def.icon;
 	const headline = def.headline.count(overview.tally);
 	const chips = tallyActions(overview.tally, def.chips);
@@ -154,7 +152,8 @@ function TileChart({
 	overview: ActivityOverview;
 	span: DateSpan | undefined;
 }) {
-	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[category];
+	const grammar = useActivityGrammar();
+	const def: ActivityCategoryDef = activityCategory(category, grammar);
 	return (
 		<BucketBars
 			rows={weekRows(overview.weeks, def.headline.count)}

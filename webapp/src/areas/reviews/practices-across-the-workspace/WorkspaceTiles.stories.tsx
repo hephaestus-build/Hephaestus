@@ -23,6 +23,7 @@ const meta = preview.meta({
 
 export const LastThirtyDays = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Pieces of work reviewed")).toBeVisible();
 		await expect(
 			canvas.getByRole("img", { name: "Your value: 11. Typical range here: 6 to 14." }),
 		).toBeVisible();

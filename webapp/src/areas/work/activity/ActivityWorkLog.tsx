@@ -23,6 +23,7 @@ import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { ActionChips } from "./ActionChip";
+import { useActivityGrammar } from "./activity-grammar";
 import { goneWork } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -209,6 +210,8 @@ export function WorkLogRow({
 	when: ReactNode;
 }) {
 	const { work } = item;
+	const provider = isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined;
+	const grammar = useActivityGrammar(provider);
 	const author =
 		isVisibleReference(work?.reference) &&
 		work.author &&
@@ -223,7 +226,10 @@ export function WorkLogRow({
 						<ItemReference to={work.reference} level="rich" />
 					) : (
 						<span className="text-muted-foreground">
-							{goneWork(item.actions.map((action) => action.kind))}
+							{goneWork(
+								item.actions.map((action) => action.kind),
+								grammar.adapter?.change,
+							)}
 						</span>
 					)}
 				</ItemTitle>
@@ -234,7 +240,7 @@ export function WorkLogRow({
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
-				<ActionChips actions={item.actions} display="work" />
+				<ActionChips actions={item.actions} display="work" provider={provider} />
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
 					<RefGroup items={item.people.map((user) => user.reference)} variant="stack" />
 				)}

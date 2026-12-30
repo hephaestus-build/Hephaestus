@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { useActivityGrammar } from "./activity-grammar";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
@@ -7,7 +8,7 @@ import { STAT_TILE_GRID, StatTileSkeleton } from "@/components/patterns/metrics/
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { ACTIVITY_CATEGORY_DEFS } from "./activity-kind-defs";
+import { activityCategory } from "./activity-kind-defs";
 import { activityPersonName, type ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { ActivityStackEntry } from "./activity-search";
@@ -42,6 +43,7 @@ export function PublicPersonDrawer({
 	workLog,
 	categoryWorkLog,
 }: PublicPersonDrawerProps) {
+	const grammar = useActivityGrammar();
 	let identity: ActivityPersonIdentity | undefined;
 	if (person.status === "ready") {
 		identity = person.person.person;
@@ -55,7 +57,7 @@ export function PublicPersonDrawer({
 		labelOf: ({ target }) =>
 			target.kind === "person"
 				? activityPersonName(identity?.login === target.login ? identity : undefined)
-				: ACTIVITY_CATEGORY_DEFS[target.category].label,
+				: activityCategory(target.category, grammar).label,
 	});
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>

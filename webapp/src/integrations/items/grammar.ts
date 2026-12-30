@@ -9,6 +9,8 @@ interface Origin {
 	provider?: string;
 	connectionId?: IntegrationCatalogEntry["connectionId"];
 	serverUrl?: string;
+	host?: string;
+	name?: string;
 }
 /** Resolve vocabulary once per authorized read. A missing provider never borrows a neighbor's option. */
 export function providerGrammar(options: WorkOptions, extra: readonly LibraryAdapter[] = []) {
@@ -22,12 +24,12 @@ export function providerGrammar(options: WorkOptions, extra: readonly LibraryAda
 
 	function source(facts: Origin) {
 		const adapter = hasText(facts.provider) ? artwork.get(facts.provider) : undefined;
-		const server = address(facts.serverUrl)?.host;
+		const server = hasText(facts.host) ? facts.host : address(facts.serverUrl)?.host;
 		return {
 			provider: facts.provider,
 			connectionId: facts.connectionId,
 			server,
-			name: adapter?.name ?? "Source unknown",
+			name: adapter?.name ?? (hasText(facts.name) ? facts.name : "Source unknown"),
 
 			mark: adapter?.mark,
 		};
@@ -42,7 +44,9 @@ export function providerGrammar(options: WorkOptions, extra: readonly LibraryAda
 			provider: facts.provider,
 			name: option?.name ?? collective(facts.kind),
 			option,
-			icon: workGlyph(facts.kind),
+			icon:
+				(facts.provider === undefined ? undefined : artwork.get(facts.provider)?.mark) ??
+				workGlyph(facts.kind),
 		};
 	}
 

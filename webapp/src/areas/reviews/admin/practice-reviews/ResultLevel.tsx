@@ -1,5 +1,6 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
@@ -154,7 +155,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 	const accepted = activeMark(record, "ACCEPTED");
 
 	return (
-		<>
+		<EvidenceOrigin value={record.item.reference}>
 			{header}
 			<DrawerBody className="pt-2">
 				<SectionStack>
@@ -278,7 +279,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 				)}
 				<MarkPopover key="INCORRECT" kind="INCORRECT" active={incorrect} marks={marks} />
 			</DrawerFooter>
-		</>
+		</EvidenceOrigin>
 	);
 }
 

@@ -44,12 +44,13 @@ export function presentation(to: Visible, adapter?: Artwork) {
 	}
 	const definition = to.state && adapter?.state?.(to.kind, to.state.code);
 	const specific = to.kind === "tool" ? mark : adapter?.kind?.(to.kind, to.traits);
-	const kindIcon = specific ?? otherKinds.get(to.kind) ?? workGlyph(to.kind);
-	const fallback = to.state === undefined ? kindIcon : CircleHelpIcon;
+	const kindIcon = specific ?? mark ?? otherKinds.get(to.kind) ?? workGlyph(to.kind);
+	const fallback = to.state && (!mark || to.kind === "tool") ? CircleHelpIcon : kindIcon;
 	return {
 		mark,
 		icon:
-			(to.kind === "chat.message" || to.kind === "docs.document") && specific
+			(to.kind === "chat.message" || to.kind === "message" || to.kind === "docs.document") &&
+			specific
 				? specific
 				: (definition?.icon ?? fallback),
 		ink: definition?.ink ?? (to.kind === "tool" && mark ? "text-foreground" : neutral),

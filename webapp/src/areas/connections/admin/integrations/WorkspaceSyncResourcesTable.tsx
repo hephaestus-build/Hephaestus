@@ -1,10 +1,11 @@
 import { format } from "date-fns";
-import { DatabaseIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { connectionScope, type SyncSource } from "@/areas/connections/lib/settings";
+import { connectionScope, setupSource, type SyncSource } from "@/areas/connections/lib/settings";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
+import { useScopeGlyph } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
@@ -632,6 +633,7 @@ export function WorkspaceSyncResourcesTable({
 	entry,
 	expectedClassKeys,
 }: WorkspaceSyncResourcesTableProps) {
+	const ScopeIcon = useScopeGlyph(entry?.kind);
 	const { one: resourceNoun, many: resourceNounPlural } = connectionScope(entry);
 	const [localQuery, setLocalQuery] = useState("");
 	const query = search?.query ?? localQuery;
@@ -678,7 +680,7 @@ export function WorkspaceSyncResourcesTable({
 		}
 		return (
 			<EmptyState
-				icon={<DatabaseIcon />}
+				icon={entry && setupSource(entry.kind).mark && <ScopeIcon aria-hidden />}
 				title={`No ${resourceNounPlural} synced yet`}
 				description={`Synced ${resourceNounPlural} and their record counts appear here once a sync runs.`}
 			/>

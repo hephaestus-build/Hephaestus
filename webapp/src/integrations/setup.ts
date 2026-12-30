@@ -18,6 +18,7 @@ export const workspaceCreation = {
 
 interface SourceSettings {
 	scope?: ScopeWords;
+
 	select?: (name: string) => string;
 	syncProgress?: boolean;
 }
@@ -34,6 +35,7 @@ export function workSourceSettings(provider: string, scope?: ScopeWords): Source
 					: { one: "repository", many: "repositories" });
 			return {
 				scope: noun,
+
 				syncProgress: true,
 				select: (name) =>
 					`Add ${article(noun)} to ${name}, or include one in Review scope, so that Hephaestus has work to review.`,
@@ -41,11 +43,17 @@ export function workSourceSettings(provider: string, scope?: ScopeWords): Source
 		}
 		case "SLACK": {
 			const noun = scope ?? { one: "channel", many: "channels" };
-			return { scope: noun, select: (name) => `Choose ${article(noun)} to monitor in ${name}.` };
+			return {
+				scope: noun,
+				select: (name) => `Choose ${article(noun)} to monitor in ${name}.`,
+			};
 		}
 		case "OUTLINE": {
 			const noun = scope ?? { one: "collection", many: "collections" };
-			return { scope: noun, select: (name) => `Select ${article(noun)} to sync from ${name}.` };
+			return {
+				scope: noun,
+				select: (name) => `Select ${article(noun)} to sync from ${name}.`,
+			};
 		}
 		case "FIGMA": {
 			return { scope: scope ?? { one: "board", many: "boards" } };

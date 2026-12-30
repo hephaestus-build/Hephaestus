@@ -1,6 +1,8 @@
 import { expect, fn, spyOn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { EvidenceFileBlock } from "./EvidenceFileBlock";
@@ -33,6 +35,13 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	decorators: [
+		(Story) => (
+			<EvidenceOrigin value={reviewItem.reference}>
+				<Story />
+			</EvidenceOrigin>
+		),
+	],
 	args: {
 		location: {
 			path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReadyAndTraceableHandoff.java",

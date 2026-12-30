@@ -66,9 +66,12 @@ describe("the same sentence in text and on screen", () => {
 		[sentence(group([])), ""],
 		[
 			sentence(group([pull, merge, articleRef], { variant: "count" })),
-			"2 pieces of work and 1 document",
+			"1 pull request on GitHub, 1 merge request on GitLab and 1 document on Quillroom",
 		],
-		[sentence(group([merge, mirror], { variant: "count" })), "2 merge requests"],
+		[
+			sentence(group([merge, mirror], { variant: "count" })),
+			"1 merge request on code.example.org and 1 merge request on research.example.org",
+		],
 		[sentence(group(people, { variant: "count" })), "5 people"],
 		[sentence(group([unavailable, unavailable], { variant: "count" })), "Work unavailable"],
 		[

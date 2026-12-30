@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
+import { useActivitySource } from "./-use-activity-source";
+
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
@@ -16,7 +20,7 @@ import type {
 	ActivityTeam,
 	UpdatePublicActivityObjectionData,
 } from "@/api/types.gen";
-import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
+import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 import {
 	type ActivityPeriod,
 	periodFromSearch,
@@ -81,11 +85,16 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const { selection, grammar, provider, sourcePicker } = useActivitySource(
+		workspace?.sites,
+		search.source,
+		search.repo,
+	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
 	const period = periodFromSearch(search);
-	const scope = { workspaceSlug, period, team: search.team, repo: search.repo };
+	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
 	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
 	const peopleEnabled =
 		search.list === "people" || detailStack.some(({ target }) => target.kind === "person");
@@ -109,7 +118,11 @@ export function WorkspaceActivity() {
 		...scope,
 		workspace: true,
 		copy: {
-			title: workspaceWorkTitle(search.team, facets.data?.teams, workspace?.displayName),
+			title: workspaceWorkTitle(
+				search.team,
+				selection.narrow(facets.data)?.teams,
+				workspace?.displayName,
+			),
 			people: true,
 		},
 	});
@@ -125,7 +138,7 @@ export function WorkspaceActivity() {
 		...personScope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
 		copy: {
-			title: workLogTitle(category && ACTIVITY_CATEGORY_DEFS[category].label, personName),
+			title: workLogTitle(category && activityCategory(category, grammar).label, personName),
 			people: false,
 		},
 		enabled: personScope.enabled && category !== undefined,
@@ -281,8 +294,9 @@ export function WorkspaceActivity() {
 	};
 
 	return (
-		<>
+		<ActivityProvider value={provider}>
 			<WorkspaceActivityPage
+				sourcePicker={sourcePicker}
 				headingId={HEADING_ID}
 				syncing={syncing}
 				view={search.list}
@@ -298,7 +312,7 @@ export function WorkspaceActivity() {
 					setView({ sort, dir: peopleDir(sort, desc) })
 				}
 				people={people}
-				facets={facets.data}
+				facets={selection.narrow(facets.data)}
 				facetsError={facets.error}
 				timeline={timeline}
 			/>
@@ -325,7 +339,7 @@ export function WorkspaceActivity() {
 					hideAction,
 				}}
 			/>
-		</>
+		</ActivityProvider>
 	);
 }
 

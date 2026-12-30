@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { merge, pull } from "@/stories/integrations/examples";
 import { WorkCheck } from "./WorkCheck";
 
 const meta = preview.meta({
@@ -25,6 +26,18 @@ export const Results = meta.story({
 			))}
 		</div>
 	),
+});
+export const ProviderResults = meta.story({
+	render: () => (
+		<div className="flex flex-wrap gap-2">
+			<WorkCheck work={{ reference: pull, checks: "FAILURE" }} />
+			<WorkCheck work={{ reference: merge, checks: "FAILURE" }} />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
+		await expect(await canvas.findByText("Pipeline failed")).toBeVisible();
+	},
 });
 export const NoObservation = meta.story({
 	args: { work: {} },

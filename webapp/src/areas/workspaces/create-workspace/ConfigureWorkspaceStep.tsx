@@ -1,5 +1,8 @@
 import { type ReactNode, useState } from "react";
 
+import { GitLabIcon } from "@/components/icons/brand";
+import { GroupIcon } from "@/integrations/gitlab/scope";
+
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -124,6 +127,7 @@ export function WorkspaceDetailsFields({
 
 export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceStepProps) {
 	const { state, dispatch } = useWizard();
+
 	return (
 		<div className="flex flex-col gap-4">
 			<WorkspaceDetailsFields
@@ -140,10 +144,22 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 					Summary
 				</h2>
 				<DescriptionList variant="compact" aria-labelledby="workspace-summary-heading">
-					<DescriptionListRow label="Provider">GitLab</DescriptionListRow>
+					<DescriptionListRow label="Provider">
+						<span className="inline-flex items-center gap-1.5">
+							<GitLabIcon aria-hidden size={16} />
+							GitLab
+						</span>
+					</DescriptionListRow>
 					<DescriptionListRow label="Instance">{state.serverUrl}</DescriptionListRow>
 					<DescriptionListRow label="Group">
-						{state.selectedGroup?.fullPath ?? "—"}
+						{state.selectedGroup ? (
+							<span className="inline-flex max-w-full items-center gap-1.5">
+								<GroupIcon className="size-4 shrink-0" aria-hidden />
+								<bdi className="wrap-anywhere">{state.selectedGroup.fullPath}</bdi>
+							</span>
+						) : (
+							"—"
+						)}
 					</DescriptionListRow>
 					<DescriptionListRow label="Projects">
 						{projectSummary(state.projectScope, state.selectedProjectIds.length)}

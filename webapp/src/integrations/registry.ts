@@ -30,7 +30,7 @@ function artworkStore(load?: LibraryAdapter["artwork"]) {
 		try {
 			value = await loadArtwork();
 		} catch {
-			// Keep the neutral glyph. A later mount can retry a failed chunk.
+			// Keep the provider mark. A later mount can retry a failed chunk.
 			pending = undefined;
 			return;
 		}
@@ -50,13 +50,13 @@ function artworkStore(load?: LibraryAdapter["artwork"]) {
 	};
 }
 
-const artwork = new Map(
+const artworkStores = new Map(
 	adapters.map((adapter) => [adapter.provider, artworkStore(adapter.artwork)]),
 );
 const neutral = artworkStore();
 
 export function useArtwork(provider?: string) {
-	const store = provider === undefined ? neutral : (artwork.get(provider) ?? neutral);
+	const store = provider === undefined ? neutral : (artworkStores.get(provider) ?? neutral);
 	return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }
 
@@ -73,4 +73,21 @@ const icons = new Map<string, Glyph>([
 
 export function workGlyph(kind: string) {
 	return icons.get(kind) ?? ShapesIcon;
+}
+
+/** A confirmed source keeps its own mark during a cold load and after a failed import. */
+export function useWorkGlyph(kind: string, provider?: string, state?: string): Glyph {
+	const artwork = useArtwork(provider);
+	const signal = state === undefined ? undefined : artwork?.state?.(kind, state);
+	return (
+		signal?.icon ??
+		artwork?.kind?.(kind) ??
+		(provider === undefined ? undefined : byProvider.get(provider)?.mark) ??
+		workGlyph(kind)
+	);
+}
+
+export function useScopeGlyph(provider: string | undefined) {
+	const kind = provider === undefined ? undefined : byProvider.get(provider)?.scopeKind;
+	return useWorkGlyph(kind ?? "tool", provider);
 }

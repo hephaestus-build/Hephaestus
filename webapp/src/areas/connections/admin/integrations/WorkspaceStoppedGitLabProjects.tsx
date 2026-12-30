@@ -1,6 +1,6 @@
-import { ArchiveIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { useScopeGlyph } from "@/integrations/registry";
 
 import type { GitLabStoppedProject } from "@/api/types.gen";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -19,7 +19,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import {
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemGroup,
+	ItemMedia,
+	ItemTitle,
+} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
@@ -39,9 +46,11 @@ export interface WorkspaceStoppedGitLabProjectsProps {
  */
 function StoppedProjectRow({
 	project,
+	icon,
 	onRemove,
 }: {
 	project: GitLabStoppedProject;
+	icon: ReactNode;
 	onRemove: WorkspaceStoppedGitLabProjectsProps["onRemove"];
 }) {
 	const [open, setOpen] = useState(false);
@@ -69,6 +78,7 @@ function StoppedProjectRow({
 
 	return (
 		<Item variant="outline" size="sm" role="listitem">
+			<ItemMedia variant="icon">{icon}</ItemMedia>
 			<ItemContent className="min-w-0 basis-48">
 				<ItemTitle className="font-mono wrap-anywhere">{project.pathWithNamespace}</ItemTitle>
 			</ItemContent>
@@ -134,7 +144,7 @@ function StoppedProjectRow({
 
 /**
  * The GitLab projects this workspace stopped syncing but whose synced work it still keeps, with the
- * explicit removal of that work. Adding a project again happens in the repository list, by its current
+ * explicit removal of that work. Adding a project again happens in the project list, by its current
  * path, so GitLab confirms which project the path names today.
  */
 export function WorkspaceStoppedGitLabProjects({
@@ -142,6 +152,7 @@ export function WorkspaceStoppedGitLabProjects({
 	state,
 	onRemove,
 }: WorkspaceStoppedGitLabProjectsProps) {
+	const ProjectIcon = useScopeGlyph("GITLAB");
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	let list: ReactNode;
 	if (state.status === "loading") {
@@ -177,6 +188,7 @@ export function WorkspaceStoppedGitLabProjects({
 					<StoppedProjectRow
 						key={`${project.repositoryItemId}:${project.stopReceipt}`}
 						project={project}
+						icon={<ProjectIcon aria-hidden />}
 						onRemove={onRemove}
 					/>
 				))}
@@ -186,7 +198,7 @@ export function WorkspaceStoppedGitLabProjects({
 		list = (
 			<EmptyState
 				variant="plain"
-				icon={<ArchiveIcon />}
+				icon={<ProjectIcon aria-hidden />}
 				title="No stopped projects"
 				description="When you stop syncing a project, the work Hephaestus synced from it stays here until you remove it."
 			/>
@@ -199,8 +211,8 @@ export function WorkspaceStoppedGitLabProjects({
 				<CardTitle render={<h2>Stopped projects</h2>} />
 				<CardDescription>
 					Hephaestus no longer syncs these projects, but this workspace keeps the work it already
-					synced from them. To sync a project again, add it under Manage repositories with its
-					current path.
+					synced from them. To sync a project again, add it under Manage projects with its current
+					path.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

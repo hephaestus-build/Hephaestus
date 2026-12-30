@@ -2,6 +2,7 @@ import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
+import { GitLabIcon as GitLabMark } from "@/components/icons/brand";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -46,7 +47,10 @@ export function ConnectGitLabStep({
 	return (
 		<div className="flex flex-col gap-4">
 			<Field>
-				<FieldLabel>GitLab instance</FieldLabel>
+				<FieldLabel>
+					<GitLabMark aria-hidden size={16} className="shrink-0" />
+					GitLab instance
+				</FieldLabel>
 				<Input value={state.serverUrl} disabled />
 				<FieldDescription>
 					The GitLab instance Hephaestus reads from, set by an instance admin.

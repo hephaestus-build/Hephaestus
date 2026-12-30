@@ -1,5 +1,5 @@
-import { GitPullRequestIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { WorkIcon } from "@/components/icons/concept-icons";
 
 import { cn } from "cn";
 import type {
@@ -50,7 +50,7 @@ const TILE_DEFS: readonly TileDef[] = [
 	{
 		key: "reviewed-work",
 		title: "Pieces of work reviewed",
-		icon: <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />,
+		icon: <WorkIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />,
 		windowed: true,
 		read: ({ tiles }) =>
 			tiles && { figure: tiles.reviewedWork, qualifier: windowPhrase(tiles.window) },

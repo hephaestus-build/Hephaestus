@@ -990,6 +990,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldExposeRobotsChoiceWithoutInternalIdentifiersAndSupportHead() {
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().allowSearchEngines()).isFalse();
+            var publicKey = "source:public:GITHUB:github.com";
+            for (var selector : List.of(publicKey, "source:" + WorkspaceTestFixtures.sourceId(workspace.getId()))) {
+                webTestClient
+                        .get()
+                        .uri(uri -> uri.path("/public/workspaces/{slug}/activity")
+                                .queryParam("repo", selector)
+                                .build(workspace.getWorkspaceSlug()))
+                        .exchange()
+                        .expectStatus()
+                        .isEqualTo(selector.equals(publicKey) ? 200 : 404);
+            }
             webTestClient
                     .get()
                     .uri("/public/workspaces/{slug}/activity", workspace.getWorkspaceSlug())
@@ -3020,6 +3031,26 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .singleElement()
                 .satisfies(row ->
                         assertThat(row.actions()).contains(new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1)));
+    }
+
+    @Test
+    void shouldKeepASourceOnEachMemberReadAndRejectAnotherConnection() {
+        var selector = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
+        for (String endpoint : List.of("/me", "/me/work", "/me/work/list", "/people", "/work", "/work/list")) {
+            get(endpoint, uri -> uri.queryParam("repo", selector, monitored.getNameWithOwner()))
+                    .isOk()
+                    .expectBody()
+                    .returnResult();
+            get(endpoint, uri -> uri.queryParam("repo", "source:0"))
+                    .isNotFound()
+                    .expectBody(Void.class);
+            get(endpoint, uri -> uri.queryParam("repo", selector, "source:0"))
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        get("/people", uri -> uri.queryParam("repo", selector, unmonitored.getNameWithOwner()))
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @Test

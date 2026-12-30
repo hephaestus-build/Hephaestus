@@ -12,6 +12,7 @@ import type {
 } from "@/api/types.gen";
 import { aboutLabel, type AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
 import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
+import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { focusFormError } from "@/components/patterns/forms/form-error";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
 import { Button } from "@/components/ui/button";
@@ -314,7 +315,12 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 																value={option.kind}
 															/>
 															<FieldContent>
-																<FieldTitle>{option.label}</FieldTitle>
+																<FieldTitle>
+																	<WorkTypeLabel
+																		itemKind={option.kind}
+																		fallbackLabel={option.label}
+																	/>
+																</FieldTitle>
 																<FieldDescription>{itemKindHint(option.kind)}</FieldDescription>
 															</FieldContent>
 														</Field>
@@ -325,7 +331,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									) : (
 										<div className="space-y-1 text-sm">
 											<p className="font-medium">Reviews</p>
-											<p>{itemType?.label ?? "A kind of work this instance no longer offers."}</p>
+											<p>
+												{itemType ? (
+													<WorkTypeLabel itemKind={itemType.kind} fallbackLabel={itemType.label} />
+												) : (
+													"A kind of work this instance no longer offers."
+												)}
+											</p>
 											<p className="text-muted-foreground">
 												You cannot change this after the practice exists.
 											</p>

@@ -1,15 +1,7 @@
-import {
-	CircleCheckIcon,
-	CheckIcon,
-	ClockIcon,
-	EyeIcon,
-	FileDiffIcon,
-	GitPullRequestDraftIcon,
-	NetworkIcon,
-	UsersIcon,
-	type LucideIcon,
-} from "lucide-react";
-import type { OpenWork, WorkItem } from "@/api/types.gen";
+import type { OpenWork, ProviderOrigin, WorkItem } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
 import type { ActivityTone } from "./activity-tones";
 
 export const OPEN_WORK_GROUPS = [
@@ -27,7 +19,8 @@ export type OpenWorkGroup = (typeof OPEN_WORK_GROUPS)[number];
 
 interface OpenWorkGroupDef {
 	label: string;
-	icon: LucideIcon;
+	kind: string;
+	state?: string;
 	tone: ActivityTone;
 	/**
 	 * Whether it asks something of the person now. The rest waits on someone else and sits folded
@@ -40,56 +33,100 @@ interface OpenWorkGroupDef {
  * The groups of open pull requests, in the order they are read: what needs the person, then what
  * waits on others. `groupOpenWork` decides which one a pull request is in.
  */
-export const OPEN_WORK_GROUP_DEFS = {
+export const OPEN_WORK_GROUP_DEFS: Record<OpenWorkGroup, OpenWorkGroupDef> = {
 	"review-requested": {
 		label: "Review requested",
-		icon: EyeIcon,
+		kind: ITEM_KIND.pullRequestReview,
+		state: "REQUESTED",
 		tone: "attention",
 		counted: true,
 	},
 	returned: {
 		label: "Returned to you",
-		icon: FileDiffIcon,
+		// A failed check can return work even when no reviewer asked for changes.
+		kind: ITEM_KIND.pullRequest,
 		tone: "danger",
 		counted: true,
 	},
 	approved: {
 		label: "Approved",
-		icon: CircleCheckIcon,
+		kind: ITEM_KIND.pullRequestReview,
+		state: "APPROVED",
 		tone: "success",
 		counted: true,
 	},
 	waiting: {
 		label: "Waiting for review",
-		icon: ClockIcon,
+		kind: ITEM_KIND.pullRequest,
+		state: "OPEN",
 		tone: "muted",
 		counted: false,
 	},
 	drafts: {
 		label: "Drafts",
-		icon: GitPullRequestDraftIcon,
+		kind: ITEM_KIND.pullRequest,
+		state: "DRAFT",
 		tone: "muted",
 		counted: false,
 	},
 	"team-requested": {
-		label: "Requested from your team",
-		icon: NetworkIcon,
+		label: "Shared review requests",
+		kind: "scm.team",
 		tone: "muted",
 		counted: false,
 	},
 	covered: {
 		label: "Covered by other reviewers",
-		icon: UsersIcon,
+		kind: ITEM_KIND.pullRequestReview,
 		tone: "muted",
 		counted: false,
 	},
 	reviewed: {
 		label: "Reviewed by you",
-		icon: CheckIcon,
+		kind: ITEM_KIND.pullRequestReview,
 		tone: "muted",
 		counted: false,
 	},
-} as const satisfies Record<OpenWorkGroup, OpenWorkGroupDef>;
+};
+
+export interface OpenWorkSource {
+	origin?: ProviderOrigin;
+	items: WorkItem[];
+	ordinal?: string;
+}
+
+/** Source keys are opaque. Use positions to tell otherwise identical headings apart. */
+export function bySource(items: readonly WorkItem[]) {
+	const lists = new Map<string, OpenWorkSource>();
+	const labels = new Map<string, OpenWorkSource[]>();
+	for (const item of items) {
+		const origin = isAvailableReference(item.reference) ? item.reference.origin : undefined;
+		const key = origin
+			? JSON.stringify([origin.provider, origin.sourceKey, origin.host])
+			: "unavailable";
+		const list = lists.get(key);
+		if (list) {
+			list.items.push(item);
+			continue;
+		}
+		const next = { origin, items: [item] };
+		lists.set(key, next);
+		if (origin) {
+			const label = JSON.stringify([origin.name, origin.host]);
+			const matching = labels.get(label) ?? [];
+			matching.push(next);
+			labels.set(label, matching);
+		}
+	}
+	for (const matching of labels.values()) {
+		if (matching.length > 1) {
+			for (const [index, list] of matching.entries()) {
+				list.ordinal = `${formatNumber(index + 1)} of ${formatNumber(matching.length)}`;
+			}
+		}
+	}
+	return lists;
+}
 
 type Review = Pick<WorkItem, "reviewDecision" | "reviewers">;
 

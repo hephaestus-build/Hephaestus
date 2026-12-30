@@ -1,4 +1,4 @@
-import type { WorkNoun } from "@/api/types.gen";
+import type { WorkNoun, ProviderOrigin } from "@/api/types.gen";
 import { workNames } from "@/lib/item-kinds";
 import {
 	isAvailableReference,
@@ -57,20 +57,40 @@ export function article(noun: WorkNoun, pronunciation?: "a" | "an") {
 }
 
 export function groupCount(items: readonly ProviderReference[]) {
-	const kinds = new Map<string, WorkNoun[]>();
+	const sources = new Map<string, { origin: ProviderOrigin; kinds: Map<string, WorkNoun[]> }>();
 	let unavailable = false;
 	for (const item of items) {
 		if (!isVisibleReference(item)) {
 			unavailable = true;
 			continue;
 		}
-		const nouns = kinds.get(item.kind) ?? [];
-		nouns.push(item.noun);
-		kinds.set(item.kind, nouns);
+		const { origin, kind, noun } = item;
+		const key = JSON.stringify([origin.provider, origin.sourceKey, origin.host]);
+		const source = sources.get(key) ?? { origin, kinds: new Map<string, WorkNoun[]>() };
+		const nouns = source.kinds.get(kind) ?? [];
+		nouns.push(noun);
+		source.kinds.set(kind, nouns);
+		sources.set(key, source);
 	}
-	const counts = Array.from(kinds, ([key, nouns]) =>
-		count(nouns.length, workNames(nouns.map((name) => ({ key, name })))),
-	);
+	const groups = [...sources.values()];
+	const counts = groups.map(({ origin, kinds }) => {
+		const text = andList.format(
+			Array.from(kinds, ([key, nouns]) =>
+				count(nouns.length, workNames(nouns.map((name) => ({ key, name })))),
+			),
+		);
+		if (groups.length === 1) {
+			return text;
+		}
+		const peers = groups.filter((other) => other.origin.name === origin.name);
+		if (peers.length === 1) {
+			return `${text} on ${origin.name}`;
+		}
+		const sameHost = peers.filter((other) => other.origin.host === origin.host);
+		const label = origin.host ?? origin.name;
+		const position = sameHost.findIndex((other) => other.origin === origin) + 1;
+		return sameHost.length > 1 ? `${text} on ${label} (${position})` : `${text} on ${label}`;
+	});
 	if (unavailable) {
 		counts.push(unavailableText);
 	}

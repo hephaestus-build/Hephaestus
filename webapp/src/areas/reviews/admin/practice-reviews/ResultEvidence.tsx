@@ -1,6 +1,7 @@
 import { ShieldAlertIcon } from "lucide-react";
 
 import type { EvidenceCitation } from "@/api/types.gen";
+import { useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	codeCitationLocator,
@@ -76,7 +77,7 @@ function EvidenceSourceSection({
 	headingLevel: 4 | 5;
 }) {
 	const { def, citations } = group;
-	const Icon = def.icon;
+	const Icon = useEvidenceGlyph(def);
 	const Heading = headingLevel === 4 ? "h4" : "h5";
 	return (
 		<section className="space-y-3">

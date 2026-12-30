@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { useArtwork, workGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/registry";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -522,11 +522,11 @@ function CopyOnlyCard({
 }
 
 function useRecurringIcon(seenIn: WorkSeenIn | undefined) {
-	const artwork = useArtwork(seenIn?.provider);
+	const Icon = useWorkGlyph(seenIn?.kind ?? "", seenIn?.provider);
 	if (seenIn?.kind === undefined || seenIn.provider === undefined) {
 		return Repeat2Icon;
 	}
-	return artwork?.kind?.(seenIn.kind) ?? workGlyph(seenIn.kind);
+	return Icon;
 }
 
 function WordedCard({

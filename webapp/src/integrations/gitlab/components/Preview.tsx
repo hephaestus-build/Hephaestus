@@ -146,7 +146,7 @@ export function GitLabPreview({ to, facts, register }: NativeProps & { register:
 	if (isRemovedReference(to)) {
 		return null;
 	}
-	const Icon = adapter.kind(to.kind) ?? icon.QuestionO;
+	const Icon = adapter.kind(to.kind, to.state ? undefined : to.traits) ?? icon.QuestionO;
 	const status = suppliedState(to);
 	const actor = ["person", "account", "team"].includes(to.kind) ? actorFor(to) : undefined;
 	const { numbered, reference, showPath, showPlace } = locationFor(to);

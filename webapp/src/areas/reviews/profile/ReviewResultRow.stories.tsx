@@ -1,5 +1,6 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
@@ -149,6 +150,7 @@ export const OpenedCitation = meta.story({
 });
 
 export const Default = meta.story({
+	args: { result: { ...strength, item: gitlabMergeRequest } },
 	play: async ({ canvas, userEvent }) => {
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");

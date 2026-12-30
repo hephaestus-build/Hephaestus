@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	GITLAB_OPEN_WORK,
+	pipelinesProject,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
 	OPEN_WORK,
@@ -18,7 +19,9 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
+import { ActivityProvider } from "./activity-grammar";
 import { periodLabel } from "./activity-period";
+import { activitySources } from "./activity-source";
 import { ActivityPage } from "./ActivityPage";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 
@@ -52,6 +55,19 @@ const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
+	render: (args) => (
+		<ActivityProvider
+			value={
+				args.overview.status === "ready"
+					? activitySources(
+							args.overview.overview.repositories.map((row) => row.repository.reference),
+						)[0]?.provider
+					: undefined
+			}
+		>
+			<ActivityPage {...args} />
+		</ActivityProvider>
+	),
 	tags: ["page"],
 	args: {
 		account: { status: "ready" },
@@ -143,10 +159,21 @@ export const CustomRange = meta.story({
 export const GitLab = meta.story({
 	args: {
 		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK },
+		overview: readyOverview({
+			...OVERVIEW,
+			repositories: OVERVIEW.repositories.slice(0, 1).map((row) => ({
+				...row,
+				repository: {
+					id: pipelinesProject.id,
+					key: "aet/pipelines",
+					reference: pipelinesProject.reference,
+				},
+			})),
+		}),
 		timeline: readyTimeline(GITLAB_WORK_LOG),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Work/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Merge requests/u })).toBeVisible();
 	},
 });
 

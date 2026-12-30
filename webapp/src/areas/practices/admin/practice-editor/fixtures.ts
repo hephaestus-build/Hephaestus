@@ -5,6 +5,7 @@ import type {
 	PracticeItemTypeOption,
 	ReadSourceOption,
 	ScanDefinition,
+	WorkOption,
 } from "@/api/types.gen";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
@@ -24,8 +25,13 @@ function readSource(
 	};
 }
 
-function event(name: string, label: string, recommended: boolean): ItemEventOption {
-	return { name, label, recommended, connected: true, raisedBy: ["GITHUB", "GITLAB"] };
+function event(
+	name: string,
+	label: string,
+	recommended: boolean,
+	raisedBy = ["GITHUB", "GITLAB"],
+): ItemEventOption {
+	return { name, label, recommended, connected: true, raisedBy };
 }
 
 const repositoryTree = readSource("scm.repository.tree", "Repository files and history", true, {
@@ -98,6 +104,23 @@ export const mockPullRequestReviewItemType = {
 	scanItemKinds: [],
 } satisfies PracticeItemTypeOption;
 
+export const mergeRequestOption = {
+	provider: "GITLAB",
+	kind: mockPullRequestItemType.kind,
+	group: "Code",
+	name: { one: "merge request", many: "merge requests" },
+	part: { one: "file", many: "files" },
+	roles: mockPullRequestItemType.aboutRoles,
+	events: mockPullRequestItemType.events.map(({ name, label }) => ({
+		key: name,
+		label,
+		versionScheme: "HEAD_COMMIT" as const,
+	})),
+	peopleRoles: [],
+	onWork: [],
+	sources: [],
+} satisfies WorkOption;
+
 export const mockIssueItemType = {
 	kind: "scm.issue",
 	label: "Issue",
@@ -131,7 +154,7 @@ export const mockIssueItemType = {
 export const mockThreadItemType = {
 	kind: "chat.thread",
 	label: "Conversation",
-	events: [event("chat.thread.settled", "Discussion settled", true)],
+	events: [event("chat.thread.settled", "Discussion settled", true, ["SLACK"])],
 	aboutRoles: ["AUTHOR"],
 	readSources: [readSource("slack.conversation.thread", "Slack thread")],
 	reviewOnStateDimensions: [],
@@ -146,9 +169,9 @@ export const mockDocumentItemType = {
 	kind: "docs.document",
 	label: "Document",
 	events: [
-		event("docs.document.published", "Published", true),
-		event("docs.document.updated", "Content changed", true),
-		event("docs.document.archived", "Archived", false),
+		event("docs.document.published", "Published", true, ["OUTLINE"]),
+		event("docs.document.updated", "Content changed", true, ["OUTLINE"]),
+		event("docs.document.archived", "Archived", false, ["OUTLINE"]),
 	],
 	aboutRoles: ["AUTHOR"],
 	readSources: [readSource("docs.document.core", "Document under review")],

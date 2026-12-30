@@ -3,6 +3,7 @@ import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
 
 export const adapter = {
 	provider: "OUTLINE",
+	scopeKind: "docs.collection",
 	name: "Outline",
 	mark: OutlineIcon,
 	order: 3,

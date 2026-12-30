@@ -378,6 +378,39 @@ describe("Your activity", () => {
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
 
+	it("keeps the selected connection on your totals, comparisons and work", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						sites: [
+							exampleReference({
+								provider: "GITHUB",
+								kind: "site",
+								id: "1",
+								host: "github.com",
+								sourceKey: "17",
+							}),
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
+								id: "2",
+								host: "gitlab.test",
+								sourceKey: "18",
+							}),
+						],
+					}),
+				]),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
+		await screen.findByRole("link", { name: /^Merge requests/u }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
+		for (const path of ["/activity/me", "/activity/me/work"]) {
+			expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:18"]);
+		}
+	});
+
 	it("reads your Activity for the workspace identity", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 
@@ -1487,6 +1520,53 @@ describe("Workspace activity", () => {
 				},
 			),
 		);
+	});
+
+	it("scopes a workspace path to one connection and resets it on switch", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						sites: [
+							exampleReference({
+								provider: "GITHUB",
+								kind: "site",
+								id: "1",
+								host: "github.com",
+								sourceKey: "17",
+							}),
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
+								id: "2",
+								host: "gitlab.test",
+								sourceKey: "18",
+							}),
+						],
+					}),
+				]),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&source=18&repo=acme/api");
+		const picker = await screen.findByRole(
+			"combobox",
+			{ name: "Activity source" },
+			ROUTE_RENDER_WAIT,
+		);
+		await waitFor(() =>
+			expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
+				"source:18",
+				"acme/api",
+			]),
+		);
+		await user.click(picker);
+		await user.click(await screen.findByRole("option", { name: /GitHub/u }));
+		for (const path of ["/activity/people", "/activity/work"]) {
+			await waitFor(() =>
+				expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:17"]),
+			);
+		}
 	});
 
 	/**

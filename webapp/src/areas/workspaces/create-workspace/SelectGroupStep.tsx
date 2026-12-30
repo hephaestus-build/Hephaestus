@@ -3,6 +3,7 @@ import type { GitLabGroup } from "@/api/types.gen";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { GroupIcon } from "@/integrations/gitlab/scope";
 import { hasText } from "@/lib/text";
 
 import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";
@@ -82,7 +83,10 @@ function GroupItem({ group, isSelected }: { group: GitLabGroup; isSelected: bool
 			</Avatar>
 			<div className="flex min-w-0 flex-1 flex-col">
 				<span className="truncate text-sm font-medium">{group.name}</span>
-				<span className="truncate text-xs text-muted-foreground">{group.fullPath}</span>
+				<span className="flex items-center gap-1 text-xs text-muted-foreground">
+					<GroupIcon className="size-3.5 shrink-0" aria-hidden />
+					<bdi className="truncate">{group.fullPath}</bdi>
+				</span>
 			</div>
 			{hasText(group.visibility) && (
 				<Badge variant="outline" size="xs" className="shrink-0">

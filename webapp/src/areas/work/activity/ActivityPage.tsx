@@ -1,5 +1,5 @@
 import { UserRoundXIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -24,6 +24,7 @@ export type ActivityAccount =
 	| { status: "ready" };
 
 export interface ActivityPageProps {
+	sourcePicker?: ReactNode;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
@@ -41,6 +42,7 @@ export interface ActivityPageProps {
  * the period adds up to, by kind of work and by repository, then the timeline of the work you did.
  */
 export function ActivityPage({
+	sourcePicker,
 	account,
 	period,
 	onPeriodChange,
@@ -94,14 +96,17 @@ export function ActivityPage({
 				level={2}
 				period={period}
 				periodActions={
-					<ActivityPeriodPicker
-						period={period}
-						onPeriodChange={onPeriodChange}
-						updating={
-							(overview.status === "ready" && overview.stale) ||
-							(timeline.status === "ready" && timeline.stale)
-						}
-					/>
+					<div className="flex flex-wrap items-center gap-3">
+						{sourcePicker}
+						<ActivityPeriodPicker
+							period={period}
+							onPeriodChange={onPeriodChange}
+							updating={
+								(overview.status === "ready" && overview.stale) ||
+								(timeline.status === "ready" && timeline.stale)
+							}
+						/>
+					</div>
 				}
 				summary={<ActivityTiles state={overview} />}
 				repositories={memberRepositoryState(overview)}

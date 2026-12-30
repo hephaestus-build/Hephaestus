@@ -126,7 +126,7 @@ export function WorkspaceGitLabProjectSelection({
 						<FieldContent className="min-w-0">
 							<FieldLabel htmlFor={`${id}-selected`}>Only the projects listed below</FieldLabel>
 							<FieldDescription>
-								New projects in the group are not added. To change the list, use Manage repositories
+								New projects in the group are not added. To change the list, use Manage projects
 								below.
 							</FieldDescription>
 						</FieldContent>

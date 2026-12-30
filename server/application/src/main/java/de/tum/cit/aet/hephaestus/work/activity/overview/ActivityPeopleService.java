@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -87,8 +88,19 @@ public class ActivityPeopleService {
     }
 
     private List<ActivityRepositoryDTO> publicRepositories(long workspace, ScmReferences.Page source) {
-        return queries.publicRepositories(
-                source, workspace, workspaces.organizationId(workspace).orElse(null), visibility.maxAgeSeconds());
+        // The public selector must match the published reference, never an internal connection ID.
+        return queries
+                .publicRepositories(
+                        source,
+                        workspace,
+                        workspaces.organizationId(workspace).orElse(null),
+                        visibility.maxAgeSeconds())
+                .stream()
+                .map(repo -> new ActivityRepositoryDTO(
+                        repo.id(),
+                        repo.key(),
+                        new PublicActivityRepositoryDTO(repo.key(), repo.reference()).reference()))
+                .toList();
     }
 
     /** The monitored repositories that member Activity reads: those that the reader may read on the provider. */
@@ -377,26 +389,90 @@ public class ActivityPeopleService {
         return new ActivityPeopleQueryRepository.Contributor(person.person(source), person.kind());
     }
 
+    /** A source selector chooses among the caller's verified actors, never an id from the address. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public long ownActor(long workspace, Set<String> repositoryKeys) {
+        var selectors =
+                repositoryKeys.stream().filter(key -> key.startsWith("source:")).toList();
+        if (selectors.isEmpty()) {
+            return CurrentScmIdentityHolder.getUserId()
+                    .orElseThrow(() -> new EntityNotFoundException("SCM identity", "current account"));
+        }
+        if (selectors.size() != 1) throw new EntityNotFoundException("SCM identity", "current account");
+        var page = references.page(workspace);
+        var matches = CurrentScmIdentityHolder.getAccountActorIds().stream()
+                .flatMap(actor -> queries.findContributor(workspace, actor, true, List.of(-1L)).stream())
+                .filter(row -> matchesSource(row.person(page).reference(), selectors.getFirst()))
+                .toList();
+        if (matches.size() != 1) throw new EntityNotFoundException("SCM identity", "current account");
+        return matches.getFirst().getId();
+    }
+
+    private static boolean matchesSource(ProviderReference reference, String selector) {
+        return reference instanceof ProviderReference.Visible visible
+                && selector.equals("source:" + visible.origin().sourceKey());
+    }
+
     ActivityScope select(
             long workspace,
             @Nullable String team,
             Set<String> repositoryKeys,
             List<ActivityTeamDTO> teams,
             List<ActivityRepositoryDTO> repositories) {
-        Long teamId = team == null
-                ? null
-                : teams.stream()
-                        .filter(candidate -> candidate.key().equals(team))
-                        .map(candidate -> candidate.id())
-                        .findFirst()
-                        .orElseThrow(() -> new EntityNotFoundException("Team", team));
-        Set<Long> selected = repositories.stream()
-                .filter(repo -> repositoryKeys.isEmpty() || repositoryKeys.contains(repo.key()))
-                .map(repo -> repo.id())
-                .collect(Collectors.toSet());
-        if (!repositoryKeys.isEmpty() && selected.size() != repositoryKeys.size()) {
-            throw new EntityNotFoundException("Repository", String.join(",", repositoryKeys));
+        // A provider path cannot contain a colon. Resolve a source selector only against this
+        // reader's facets, before matching paths that can be identical on different servers.
+        var paths = new HashSet<>(repositoryKeys);
+        var sources = paths.stream().filter(key -> key.startsWith("source:")).toList();
+        if (sources.size() > 1) throw new EntityNotFoundException("Repository", String.join(",", sources));
+        if (sources.isEmpty()) {
+            var origins = repositories.stream()
+                    .filter(repo -> paths.isEmpty() || paths.contains(repo.key()))
+                    .map(ActivityRepositoryDTO::reference)
+                    .filter(ProviderReference.Visible.class::isInstance)
+                    .map(ProviderReference.Visible.class::cast)
+                    .map(repo -> "source:" + repo.origin().sourceKey())
+                    .distinct()
+                    .sorted()
+                    .toList();
+            if (origins.size() > 1) {
+                if (!paths.isEmpty() || team != null) {
+                    throw new EntityNotFoundException("Repository", String.join(",", paths));
+                }
+                sources = List.of(origins.getFirst());
+            }
         }
+        if (!sources.isEmpty()) {
+            String selector = sources.getFirst();
+            paths.remove(selector);
+            repositories = repositories.stream()
+                    .filter(repo -> matchesSource(repo.reference(), selector))
+                    .toList();
+            if (repositories.isEmpty()) throw new EntityNotFoundException("Repository", selector);
+            teams = teams.stream()
+                    .filter(candidate -> matchesSource(candidate.reference(), selector))
+                    .toList();
+        }
+        Long teamId = null;
+        if (team != null) {
+            var matches = teams.stream()
+                    .filter(candidate -> candidate.key().equals(team))
+                    .toList();
+            if (matches.size() != 1) throw new EntityNotFoundException("Team", team);
+            teamId = matches.getFirst().id();
+        }
+        var matches = repositories.stream()
+                .filter(repo -> paths.isEmpty() || paths.contains(repo.key()))
+                .toList();
+        if (!paths.isEmpty()
+                && (matches.size() != paths.size()
+                        || matches.stream()
+                                        .map(ActivityRepositoryDTO::key)
+                                        .distinct()
+                                        .count()
+                                != paths.size())) {
+            throw new EntityNotFoundException("Repository", String.join(",", paths));
+        }
+        var selected = matches.stream().map(ActivityRepositoryDTO::id).collect(Collectors.toSet());
 
         Set<Long> teamIds = new HashSet<>();
         if (teamId != null) {

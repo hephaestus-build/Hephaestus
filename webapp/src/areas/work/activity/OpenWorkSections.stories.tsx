@@ -39,10 +39,13 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		// Only what needs Ada is open: a request, what was returned to her, what is approved.
-		const [requested, returned, approved, ...rest] = canvas.getAllByRole("heading", { level: 3 });
-		await expect(requested).toHaveAccessibleName("Review requested 2");
-		await expect(returned).toHaveAccessibleName("Returned to you 2");
-		await expect(approved).toHaveAccessibleName("Approved 1");
+		const [requested, returned, approved, assigned, ...rest] = canvas.getAllByRole("heading", {
+			level: 3,
+		});
+		await expect(requested).toHaveAccessibleName("Review requested 2 pull requests");
+		await expect(returned).toHaveAccessibleName("Returned to you 2 pull requests");
+		await expect(approved).toHaveAccessibleName("Approved 1 pull request");
+		await expect(assigned).toHaveAccessibleName("2 issues");
 		await expect(rest).toEqual([]);
 		// A subsection at the one weight every layer 1 subsection uses (`Section size="sm"`).
 		await expect(requested).toHaveStyle({ fontWeight: "500" });
@@ -61,9 +64,13 @@ export const Default = meta.story({
 			canvas.getByRole("heading", { name: /Covered by other reviewers/u }),
 		).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /Drafts/u })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Requested from your team 2" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "Requested from your team 2 pull requests" }),
+		).toBeVisible();
 		// A request Ada already approved, still listed as GitLab lists it, waits as hers done.
-		await expect(canvas.getByRole("heading", { name: "Reviewed by you 1" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "Reviewed by you 1 pull request" }),
+		).toBeVisible();
 	},
 });
 
@@ -100,7 +107,7 @@ export const MoreTeamRequestsThanListed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Showing the 2 most recently updated of your teams’ review requests."),
+			canvas.getByText("Showing the 2 most recently updated of your shared review requests."),
 		).toBeVisible();
 	},
 });
@@ -114,7 +121,7 @@ export const NothingNeedsYou = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 		await expect(
-			canvas.getByText("Hephaestus checks your access to each repository before showing its work."),
+			canvas.getByText("Hephaestus checks which work you can access before showing it here."),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Waiting on others/u })).toHaveAccessibleName(
 			"Waiting on others · 3",
@@ -137,7 +144,9 @@ export const NothingOpen = meta.story({
 export const MoreThanListed = meta.story({
 	args: { state: { status: "ready", openWork: MANY_REVIEW_REQUESTS } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Review requested 8" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "Review requested 8 pull requests" }),
+		).toBeVisible();
 		await expect(
 			canvas.getByText("Showing the 8 most recently updated of your review requests."),
 		).toBeVisible();
@@ -149,9 +158,53 @@ export const GitLab = meta.story({
 		state: { status: "ready", openWork: GITLAB_OPEN_WORK },
 	},
 	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Review requested 2 merge requests" }),
+		).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Approved 1 merge request" })).toBeVisible();
 		await expect(canvas.getAllByRole("link", { name: /!\d+.*pipelines/u }).length).toBeGreaterThan(
 			0,
 		);
+	},
+});
+
+/** The two sources reuse local IDs. Only the server knows whether a list has more results. */
+export const MixedSources = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			openWork: {
+				...NOTHING_OPEN,
+				reviewRequests: {
+					content: [
+						...OPEN_WORK.reviewRequests.content.slice(0, 2),
+						...GITLAB_OPEN_WORK.reviewRequests.content.slice(0, 1),
+					],
+					hasMore: true,
+				},
+				issues: {
+					content: [...OPEN_WORK.issues.content, ...GITLAB_OPEN_WORK.issues.content],
+					hasMore: false,
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Review requested 2 pull requests GitHub" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", {
+				name: "Review requested 1 merge request GitLab gitlab.example.com",
+			}),
+		).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "2 issues GitHub" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "2 issues GitLab gitlab.example.com" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByText("Showing the 3 most recently updated of your review requests."),
+		).toBeVisible();
 	},
 });
 

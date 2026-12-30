@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
@@ -81,6 +82,19 @@ export const ExactSummaryAndInlinePackage = meta.story({
 			),
 		).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+export const GitLabFileNote = meta.story({
+	args: {
+		feedback: { ...feedback, item: gitlabMergeRequest, location: "GITLAB" },
+		defaultExpanded: false,
+	},
+	play: async ({ canvas, userEvent }) => {
+		const note = canvas.getByRole("button", { name: /WorkspaceMembershipReconciliationService/u });
+		await userEvent.click(note);
+		await expect(note).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByText(/Catch only the provider failure/u)).toBeVisible();
 	},
 });
 

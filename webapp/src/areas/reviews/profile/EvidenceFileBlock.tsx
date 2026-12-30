@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
 import {
 	DIFF_SIDE_LABELS,
 	evidenceSourceDef,
@@ -34,7 +35,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 	const { side, snippet } = location;
 	const lineRange = locatedByLine ? evidenceLineRangeLabel(location) : undefined;
 	const sideLabel = side === undefined ? undefined : DIFF_SIDE_LABELS[side];
-	const SourceIcon = source.icon;
+	const SourceIcon = useEvidenceGlyph(source);
 
 	return (
 		<CodeBlock size="sm" role="figure" aria-labelledby={titleId}>

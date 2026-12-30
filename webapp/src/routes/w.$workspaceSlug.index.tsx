@@ -1,5 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	redirect,
+	isRedirect,
+	useRouter,
+	useRouterState,
+} from "@tanstack/react-router";
+import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+import { activitySources } from "@/areas/work/activity/activity-source";
+import { ActivitySourcePicker } from "@/areas/work/activity/ActivitySourcePicker";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { PublicActivity } from "@/api/types.gen";
@@ -107,8 +117,33 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 					retry: false,
 				});
 			try {
-				return { status: "ready", page: await read(deps.repo) };
+				const page = await read(deps.repo);
+				const choices = activitySources(page.repositories.map((item) => item.reference));
+				const first = choices[0];
+				if (
+					first &&
+					choices.length > 1 &&
+					deps.repo?.some((key) => key.startsWith("source:")) !== true
+				) {
+					const selected = page.repositories.find((item) => deps.repo?.includes(item.key) === true);
+					const origin = isAvailableReference(selected?.reference)
+						? selected.reference.origin
+						: first;
+					throw redirect({
+						to: "/w/$workspaceSlug",
+						params,
+						search: {
+							...location.search,
+							repo: [`source:${origin.sourceKey}`, ...(deps.repo ?? [])],
+						},
+						replace: true,
+					});
+				}
+				return { status: "ready", page };
 			} catch (error) {
+				if (isRedirect(error)) {
+					throw error;
+				}
 				if (!problemIsRetryable(error)) {
 					// A later network failure cannot restore figures from before an access refusal.
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
@@ -182,6 +217,12 @@ function PublicActivityRoute() {
 	const setView = (view: Partial<PublicActivitySearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
 	};
+	const repositories = page?.repositories ?? [];
+	const choices = activitySources(repositories.map((item) => item.reference));
+	const selected =
+		choices.find((item) => search.repo?.includes(`source:${item.sourceKey}`) === true) ??
+		choices[0];
+	const paths = search.repo?.filter((key) => !key.startsWith("source:")) ?? [];
 	const detailStack = parsePublicActivityStack(search.detail);
 	const stackControls = useDetailStack();
 	const personEntry = detailStack.find(({ target }) => target.kind === "person");
@@ -224,44 +265,70 @@ function PublicActivityRoute() {
 	// Members never reach this page: the guard sends them to their workspace home. A visitor has no
 	// membership to answer the public activity notice with, so the page asks them nothing.
 	return (
-		<PublicActivityPage
-			workspaceName={page?.workspaceName}
-			viewer={
-				isAuthenticated ? { status: "signed-in" } : { status: "signed-out", onSignIn: openLogin }
-			}
-			period={periodFromSearch(search)}
-			onPeriodChange={(period) => setView(periodSearch(period))}
-			order={peopleOrder(search.sort, search.dir)}
-			onOrderChange={({ sort, desc }: PeopleOrder) => setView({ sort, dir: peopleDir(sort, desc) })}
-			repo={search.repo ?? []}
-			onRepoChange={(repo) => setView({ repo: nonEmpty(repo) })}
-			repositories={page?.repositories ?? []}
-			coverage={page?.coverage}
-			updating={updating}
-			refreshError={
-				retained !== undefined && load.status === "error"
-					? {
-							error: load.error,
-							onRetry: retry,
-							pending: updating,
-						}
-					: undefined
-			}
-			detail={{
-				stack: detailStack,
-				onClose: stackControls.close,
-			}}
-			personActivity={{ person: detailPerson, workLog, categoryWorkLog }}
-			people={
-				page === undefined
-					? {
-							status: "error",
-							error: load.status === "error" ? load.error : undefined,
-							onRetry: retry,
-							pending: updating,
-						}
-					: { status: "ready", people: publicPeopleRows(page), stale: false }
-			}
-		/>
+		<ActivityProvider value={selected?.provider}>
+			<PublicActivityPage
+				sourcePicker={
+					<ActivitySourcePicker
+						choices={choices}
+						selected={selected}
+						onChange={(source) => setView({ repo: [`source:${source}`], detail: undefined })}
+					/>
+				}
+				workspaceName={page?.workspaceName}
+				viewer={
+					isAuthenticated ? { status: "signed-in" } : { status: "signed-out", onSignIn: openLogin }
+				}
+				period={periodFromSearch(search)}
+				onPeriodChange={(period) => setView(periodSearch(period))}
+				order={peopleOrder(search.sort, search.dir)}
+				onOrderChange={({ sort, desc }: PeopleOrder) =>
+					setView({ sort, dir: peopleDir(sort, desc) })
+				}
+				repo={paths}
+				onRepoChange={(repo) =>
+					setView({
+						repo:
+							choices.length > 1 && selected
+								? [`source:${selected.sourceKey}`, ...repo]
+								: nonEmpty(repo),
+					})
+				}
+				repositories={
+					choices.length > 1
+						? repositories.filter(
+								(item) =>
+									isAvailableReference(item.reference) &&
+									item.reference.origin.sourceKey === selected?.sourceKey,
+							)
+						: repositories
+				}
+				coverage={page?.coverage}
+				updating={updating}
+				refreshError={
+					retained !== undefined && load.status === "error"
+						? {
+								error: load.error,
+								onRetry: retry,
+								pending: updating,
+							}
+						: undefined
+				}
+				detail={{
+					stack: detailStack,
+					onClose: stackControls.close,
+				}}
+				personActivity={{ person: detailPerson, workLog, categoryWorkLog }}
+				people={
+					page === undefined
+						? {
+								status: "error",
+								error: load.status === "error" ? load.error : undefined,
+								onRetry: retry,
+								pending: updating,
+							}
+						: { status: "ready", people: publicPeopleRows(page), stale: false }
+				}
+			/>
+		</ActivityProvider>
 	);
 }

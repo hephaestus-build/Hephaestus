@@ -1,5 +1,6 @@
-import { LibraryIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useScopeGlyph } from "@/integrations/registry";
 
 import type { OutlineCollection, UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import { swallow } from "@/areas/connections/admin/integrations/swallow";
@@ -132,6 +133,7 @@ export function OutlineCollectionsSection({
 	onAddOpenChange,
 	collectionCandidates,
 }: OutlineCollectionsSectionProps) {
+	const CollectionIcon = useScopeGlyph("OUTLINE");
 	const hasCollections = collections.length > 0;
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const refreshAlert = refreshFailure !== undefined && (
@@ -180,7 +182,7 @@ export function OutlineCollectionsSection({
 				{refreshAlert}
 				<EmptyState
 					variant="plain"
-					icon={<LibraryIcon />}
+					icon={<CollectionIcon aria-hidden />}
 					title="No collections mirrored yet"
 					description="Add the Outline collections that Hephaestus may use in its answers to members. It reads only the collections you add."
 					action={

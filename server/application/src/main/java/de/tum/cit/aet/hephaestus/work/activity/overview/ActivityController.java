@@ -233,7 +233,11 @@ public class ActivityController {
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo) {
         return ResponseEntity.ok(peopleService.person(
-                workspaceContext.id(), currentActor(), range, team, repo == null ? Set.of() : repo));
+                workspaceContext.id(),
+                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
+                range,
+                team,
+                repo == null ? Set.of() : repo));
     }
 
     @GetMapping("/me/work")
@@ -246,7 +250,12 @@ public class ActivityController {
             @RequestParam(required = false) @Nullable Set<String> repo,
             @Valid @ParameterObject ActivityWorkFilterParams work) {
         return ResponseEntity.ok(activityService.personWork(
-                workspaceContext.id(), currentActor(), range, team, repo == null ? Set.of() : repo, work));
+                workspaceContext.id(),
+                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
+                range,
+                team,
+                repo == null ? Set.of() : repo,
+                work));
     }
 
     @GetMapping("/me/work/list")
@@ -262,7 +271,12 @@ public class ActivityController {
                     @Nullable
                     Set<ActivityKind> kinds) {
         return ResponseEntity.ok(activityService.personWorkList(
-                workspaceContext.id(), currentActor(), range, team, repo == null ? Set.of() : repo, kinds));
+                workspaceContext.id(),
+                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
+                range,
+                team,
+                repo == null ? Set.of() : repo,
+                kinds));
     }
 
     private static long currentActor() {

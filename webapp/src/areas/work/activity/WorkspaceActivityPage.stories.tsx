@@ -5,6 +5,7 @@ import {
 	AUTOMATION,
 	PEOPLE,
 	GITLAB_WORK_LOG,
+	gitLabUser,
 	pipelinesProject,
 	peopleOf,
 	readyPeople,
@@ -18,6 +19,9 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
+import { ActivityProvider } from "./activity-grammar";
+import { activitySources } from "./activity-source";
+import { ActivitySourcePicker } from "./ActivitySourcePicker";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
@@ -68,31 +72,33 @@ const meta = preview.meta({
 			}}
 		>
 			{(filters, update) => (
-				<WorkspaceActivityPage
-					{...args}
-					{...filters}
-					headingId={id}
-					onViewChange={(view) => {
-						update({ view });
-						args.onViewChange(view);
-					}}
-					onTeamChange={(team) => {
-						update({ team });
-						args.onTeamChange(team);
-					}}
-					onRepoChange={(repo) => {
-						update({ repo });
-						args.onRepoChange(repo);
-					}}
-					onPeriodChange={(period) => {
-						update({ period });
-						args.onPeriodChange(period);
-					}}
-					onOrderChange={(order) => {
-						update({ order });
-						args.onOrderChange(order);
-					}}
-				/>
+				<ActivityProvider value="GITHUB">
+					<WorkspaceActivityPage
+						{...args}
+						{...filters}
+						headingId={id}
+						onViewChange={(view) => {
+							update({ view });
+							args.onViewChange(view);
+						}}
+						onTeamChange={(team) => {
+							update({ team });
+							args.onTeamChange(team);
+						}}
+						onRepoChange={(repo) => {
+							update({ repo });
+							args.onRepoChange(repo);
+						}}
+						onPeriodChange={(period) => {
+							update({ period });
+							args.onPeriodChange(period);
+						}}
+						onOrderChange={(order) => {
+							update({ order });
+							args.onOrderChange(order);
+						}}
+					/>
+				</ActivityProvider>
 			)}
 		</StatefulPatch>
 	),
@@ -212,30 +218,82 @@ export const Empty = meta.story({
 	},
 });
 
+const project = {
+	id: pipelinesProject.id,
+	key: "aet/pipelines",
+	reference: pipelinesProject.reference,
+};
+const choices = activitySources([...REPOSITORIES, project].map((item) => item.reference));
+const github = choices.find((choice) => choice.provider === "GITHUB");
+const gitlab = choices.find((choice) => choice.provider === "GITLAB");
+const gitlabPeople = peopleOf(
+	PEOPLE.slice(0, 2).map((row) => ({
+		...row,
+		person: gitLabUser(row.person),
+		lastWork: undefined,
+	})),
+);
+
 export const MixedSources = meta.story({
-	args: {
-		facets: {
-			teams: TEAMS,
-			repositories: [
-				...REPOSITORIES,
-				{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
-			],
-		},
-		timeline: {
-			status: "ready",
-			stale: false,
-			items: [...WORKSPACE_WORK_LOG.slice(0, 2), ...GITLAB_WORK_LOG.slice(3, 5)],
-			hasMore: false,
-			isLoadingMore: false,
-			onLoadMore: fn(),
-			copy,
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Work/u })).toBeVisible();
+	render: (args) => (
+		<StatefulPatch initial={{ source: github?.sourceKey }}>
+			{({ source }, update) => {
+				const lab = source === gitlab?.sourceKey;
+				const selected = lab ? gitlab : github;
+				return (
+					<ActivityProvider value={selected?.provider}>
+						<WorkspaceActivityPage
+							{...args}
+							sourcePicker={
+								<ActivitySourcePicker
+									choices={choices}
+									selected={selected}
+									onChange={(next) => update({ source: next })}
+								/>
+							}
+							facets={lab ? { teams: [], repositories: [project] } : args.facets}
+							people={
+								lab
+									? readyPeople({
+											...gitlabPeople,
+											teams: [],
+											repositories: [project],
+											coverage: {
+												...gitlabPeople.coverage,
+												totalRepositories: 1,
+												completeRepositories: 1,
+											},
+										})
+									: args.people
+							}
+							timeline={
+								lab
+									? {
+											status: "ready",
+											stale: false,
+											items: GITLAB_WORK_LOG.slice(3, 5),
+											hasMore: false,
+											isLoadingMore: false,
+											onLoadMore: fn(),
+											copy,
+										}
+									: args.timeline
+							}
+						/>
+					</ActivityProvider>
+				);
+			}}
+		</StatefulPatch>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
 		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
-		await expect(latest.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("combobox", { name: "Activity source" }));
+		await userEvent.click(await screen.findByRole("option", { name: /GitLab/u }));
+		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /#2301.*GitHub/u })).not.toBeInTheDocument();
 	},
 });
 

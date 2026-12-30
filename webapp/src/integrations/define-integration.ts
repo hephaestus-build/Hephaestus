@@ -1,4 +1,5 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
+import type { WorkNoun } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { NativeProps } from "./native";
 
@@ -47,6 +48,8 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 
 export interface LibraryAdapter {
 	order?: number;
+	change?: WorkNoun;
+	scopeKind?: string;
 	artwork?: () => Promise<Artwork>;
 	provider: string;
 	name: string;

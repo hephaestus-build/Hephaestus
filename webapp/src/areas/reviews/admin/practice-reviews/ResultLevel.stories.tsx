@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 
 import type { AccountRef, ResultMark, ReviewResultDetail } from "@/api/types.gen";
@@ -260,6 +261,7 @@ export const Met = meta.story({
 	args: {
 		result: ready({
 			...resultDetail("55555555-5555-5555-5555-555555555555"),
+			item: gitlabMergeRequest,
 			origin: "REQUEST",
 			feedback: [],
 		}),
