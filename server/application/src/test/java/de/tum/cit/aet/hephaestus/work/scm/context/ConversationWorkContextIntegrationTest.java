@@ -43,11 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -155,19 +151,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private ConnectionRepository connectionRepository;
 
-    @Autowired
-    private TeamRepository teamRepository;
-
-    @Autowired
-    private WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
-
     private final AtomicLong nativeIds = new AtomicLong(140_000);
     private final Instant yesterday = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
 
     private IdentityProvider instance;
     private Workspace workspace;
     private Repository course;
-    private Repository hidden;
+    private Repository unmonitored;
     private User student;
     private User tutor;
 
@@ -185,8 +175,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");
-        hidden = monitored("context/hidden");
-        hide(hidden);
+        unmonitored = repository(instance, "context/unmonitored");
+        listed(unmonitored, student);
     }
 
     @Test
@@ -285,7 +275,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assigned = issueRepository.save(assigned);
         comment(assigned, tutor, "Start with the install steps.");
         Issue others = issue(course, 12, tutor, "Someone else's task.");
-        Issue inHiddenRepository = issue(hidden, 13, student, "Hidden work.");
+        Issue inUnmonitoredRepository = issue(unmonitored, 13, student, "Unmonitored work.");
 
         JsonNode found = issueDetail
                 .read(
@@ -304,7 +294,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(issue.path("commentsStatus").asString()).isEqualTo("PARTIAL");
         assertThat(issue.path("comments").get(0).path("body").asString()).isEqualTo("Start with the install steps.");
         assertThat(issue.path("comments").get(0).path("url").asString()).startsWith(assigned.getHtmlUrl() + "#note_");
-        for (Issue unreadable : List.of(others, inHiddenRepository)) {
+        for (Issue unreadable : List.of(others, inUnmonitoredRepository)) {
             assertThat(issueDetail
                             .inspect(workspace.getId(), accountId(student), unreadable.getId())
                             .path("status")
@@ -381,11 +371,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldNameNoRelatedWorkOrClosingPullRequestOutsideTheScopeTheIssueWasReadIn() {
         Issue assigned = issue(course, 61, tutor, "Ship the guide.");
-        Issue hiddenParent = issue(hidden, 62, tutor, "HIDDEN-PARENT");
-        assigned.setParentIssue(hiddenParent);
+        Issue unmonitoredParent = issue(unmonitored, 62, tutor, "UNMONITORED-PARENT");
+        assigned.setParentIssue(unmonitoredParent);
         assigned.addAssignee(student);
-        Issue hiddenBlocker = issue(hidden, 63, tutor, "HIDDEN-BLOCKER");
-        assigned.getBlockedBy().add(hiddenBlocker);
+        Issue unmonitoredBlocker = issue(unmonitored, 63, tutor, "UNMONITORED-BLOCKER");
+        assigned.getBlockedBy().add(unmonitoredBlocker);
         assigned = issueRepository.save(assigned);
         // Monitored only by another workspace on the same instance.
         Workspace other = createWorkspace("other-context", "Other", "other-context", AccountType.ORG, tutor);
@@ -402,7 +392,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         Issue visibleBlocked = issue(course, 66, tutor, "Visible blocked issue.");
         visibleBlocked.getBlockedBy().add(assigned);
         issueRepository.save(visibleBlocked);
-        for (Repository repository : List.of(hidden, foreign, course)) {
+        for (Repository repository : List.of(unmonitored, foreign, course)) {
             PullRequest closing = pullRequest(repository, 70 + (int) (repository.getId() % 20), tutor);
             closing.getClosingIssues().add(assigned);
             pullRequestRepository.save(closing);
@@ -432,7 +422,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .singleElement()
                 .asString()
                 .contains("context/course");
-        assertThat(issue.toString()).doesNotContain("context/hidden", "context/foreign");
+        assertThat(issue.toString()).doesNotContain("context/unmonitored", "context/foreign");
     }
 
     /**
@@ -597,15 +587,15 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldDateTheDevelopersOwnReviewsCommentsAndCommitsAndLeaveOutHiddenRepositories() {
+    void shouldDateTheDevelopersOwnReviewsCommentsAndCommitsAndLeaveOutUnmonitoredRepositories() {
         PullRequest theirs = pullRequest(course, 21, tutor);
         review(theirs, student, "Please add a test for the empty input.");
         review(theirs, tutor, "Not the developer's review.");
-        PullRequest hiddenWork = pullRequest(hidden, 22, tutor);
-        review(hiddenWork, student, "Hidden review.");
+        PullRequest unmonitoredWork = pullRequest(unmonitored, 22, tutor);
+        review(unmonitoredWork, student, "Unmonitored review.");
         comment(issue(course, 23, tutor, "A question."), student, "I can take this one.");
         commit(course, student, "Add the empty-input test", yesterday, null);
-        commit(hidden, student, "Hidden commit", yesterday, null);
+        commit(unmonitored, student, "Unmonitored commit", yesterday, null);
 
         JsonNode payload = read(activity, ActivityContentSource.OUTPUT_KEY);
 
@@ -624,13 +614,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         .valueStream()
                         .map(c -> c.path("headline").asString()))
                 .containsExactly("Add the empty-input test");
-        assertThat(payload.toString()).doesNotContain("Hidden");
+        assertThat(payload.toString()).doesNotContain("Unmonitored");
     }
 
     @Test
-    void shouldListAuthoredWorkWithItsDatesAndLeaveOutAHiddenRepository() {
+    void shouldListAuthoredWorkWithItsDatesAndLeaveOutAnUnmonitoredRepository() {
         pullRequest(course, 31, student);
-        pullRequest(hidden, 32, student);
+        pullRequest(unmonitored, 32, student);
 
         JsonNode payload = read(recentAuthoredWork, RecentAuthoredWorkContentSource.OUTPUT_KEY);
 
@@ -644,16 +634,16 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldLeaveAPullRequestInAHiddenRepositoryOutOfTheListAndItsDetail() {
+    void shouldLeaveAPullRequestInAnUnmonitoredRepositoryOutOfTheListAndItsDetail() {
         pullRequest(course, 41, student);
-        PullRequest inHiddenRepository = pullRequest(hidden, 42, student);
+        PullRequest inUnmonitoredRepository = pullRequest(unmonitored, 42, student);
 
         JsonNode payload = read(mergeReadiness, MergeReadinessContentSource.OUTPUT_KEY);
         JsonNode detail = mergeReadiness
                 .read(
                         workspace.getId(),
                         accountId(student),
-                        MergeReadinessContentSource.resourceOf(inHiddenRepository.getId()),
+                        MergeReadinessContentSource.resourceOf(inUnmonitoredRepository.getId()),
                         ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
@@ -775,13 +765,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldListAssignedIssuesWithTheirResourceDatesAndLabelsAndLeaveOutAHiddenRepository() {
+    void shouldListAssignedIssuesWithTheirResourceDatesAndLabelsAndLeaveOutAnUnmonitoredRepository() {
         Issue assigned = issue(course, 91, tutor, "Write the guide.");
         assigned.addAssignee(student);
         assigned = issueRepository.save(assigned);
-        Issue inHiddenRepository = issue(hidden, 92, tutor, "Hidden task.");
-        inHiddenRepository.addAssignee(student);
-        issueRepository.save(inHiddenRepository);
+        Issue inUnmonitoredRepository = issue(unmonitored, 92, tutor, "Unmonitored task.");
+        inUnmonitoredRepository.addAssignee(student);
+        issueRepository.save(inUnmonitoredRepository);
 
         JsonNode payload = workspaceContext.buildPayload(workspace.getId(), accountId(student));
 
@@ -891,22 +881,6 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         repository.setUpdatedAt(yesterday);
         repository.setPushedAt(yesterday);
         return repositoryRepository.save(repository);
-    }
-
-    /** A team setting hiding the repository from contributions, which every developer surface leaves out. */
-    private void hide(Repository repository) {
-        Team team = new Team();
-        team.setNativeId(nativeIds.incrementAndGet());
-        team.setProviderId(Objects.requireNonNull(instance.getId()));
-        team.setOrganizationMissingSince(Instant.now());
-        team.setName("Hidden work");
-        team.setSlug("hidden-work-" + team.getNativeId());
-        team.setHtmlUrl(INSTANCE + "/groups/context/hidden-work");
-        team.setPrivacy(Team.Privacy.VISIBLE);
-        WorkspaceTeamRepositorySettings settings =
-                new WorkspaceTeamRepositorySettings(workspace.getId(), teamRepository.save(team), repository);
-        settings.setHiddenFromContributions(true);
-        teamRepositorySettings.save(settings);
     }
 
     private void askForReview(int number, Instant createdAt, Instant observedAt) {

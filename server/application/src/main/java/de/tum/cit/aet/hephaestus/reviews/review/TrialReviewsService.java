@@ -55,7 +55,8 @@ class TrialReviewsService implements TrialReviews {
                         review.getCreatedAt(),
                         review.getCompletedAt(),
                         review.getReport(),
-                        review.getReport() != null && saved.withholdsLiveCopy(review)));
+                        review.getReport() != null
+                                && (saved.withholdsLiveCopy(review) || !access.permitsTrialQuotes(review, accountId))));
     }
 
     @Override

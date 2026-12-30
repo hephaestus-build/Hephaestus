@@ -15,7 +15,19 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         """)
     List<Long> connections(long workspaceId);
 
-    record Window(long account, String start, String end, boolean own, boolean daily, List<Long> accounts) {
+    /** {@code channels} are the channels that Slack opened for the account now. */
+    record Window(
+            long account,
+            List<String> channels,
+            String start,
+            String end,
+            boolean own,
+            boolean daily,
+            List<Long> accounts) {
+        public String[] opened() {
+            return channels.toArray(String[]::new);
+        }
+
         public boolean grouped() {
             return !accounts.isEmpty();
         }
@@ -73,7 +85,8 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
           AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
         JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId
-          AND :#{#window.account()} = ANY(t.participant_account_ids)
+          AND t.slack_channel_id = ANY(CAST(:#{#window.opened()} AS varchar[]))
+          AND (c.readers_notice_at IS NOT NULL OR :#{#window.account()} = ANY(t.participant_account_ids))
           AND c.consent_announcement_id IS NOT NULL AND c.ingest_after IS NOT NULL
           AND m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$' AND t.slack_thread_ts ~ '^[0-9]{10}[.][0-9]{6}$'
           AND m.slack_ts >= t.slack_thread_ts AND m.slack_ts < :#{#window.end()}

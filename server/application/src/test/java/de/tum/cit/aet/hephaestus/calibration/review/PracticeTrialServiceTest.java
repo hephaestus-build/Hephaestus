@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -50,10 +52,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Trial access and version checks at the time of the request and each read (ADR 0118). */
@@ -72,6 +79,7 @@ class PracticeTrialServiceTest {
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
+    private final OpenWork work = mock(OpenWork.class);
     private final PracticeTrialService service = new PracticeTrialService(
             items,
             practices,
@@ -82,12 +90,34 @@ class PracticeTrialServiceTest {
             removals,
             sources,
             JsonMapper.builder().build(),
-            mock(SavedCases.class));
+            mock(SavedCases.class),
+            work,
+            TransactionOperations.withoutTransaction());
 
     @BeforeEach
     void setUp() {
         when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM)).thenReturn(WORK);
+        when(work.opens(eq(WORKSPACE), any(), eq(ITEM))).thenReturn(true);
+        var token = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(REQUESTER))
+                .jti(UUID.randomUUID().toString())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+    }
+
+    @AfterEach
+    void clearPrincipal() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldNotStartATrialOfWorkThatTheAdminCannotOpen() {
+        when(work.opens(eq(WORKSPACE), any(), eq(ITEM))).thenReturn(false);
+        assertThatThrownBy(() -> service.start(WORKSPACE, request(), REQUESTER, UUID.randomUUID()))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(reviews, never()).request(any());
     }
 
     @Test
@@ -142,6 +172,7 @@ class PracticeTrialServiceTest {
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 101L, null, null, 21L, "OUTLINE");
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
+        when(sources.document(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         when(sources.document(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())

@@ -55,20 +55,24 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         var end = query.to();
         var now = clock.instant();
         if (query.from().isAfter(now) || !query.from().isBefore(end)) return List.of();
-        var window = new Window(
-                query.accountId(),
-                ceiling(query.from()),
-                ceiling(end.isAfter(now) ? now.plusNanos(1) : end),
-                query.own(),
-                query.daily(),
-                accounts);
-        if (window.start().compareTo(window.end()) >= 0) return List.of();
+        String start = ceiling(query.from());
+        String stop = ceiling(end.isAfter(now) ? now.plusNanos(1) : end);
+        if (start.compareTo(stop) >= 0) return List.of();
+        // One question to Slack for the whole answer. A channel that it does not open never reaches a query.
+        var open = readers.open(query.workspaceId(), query.accountId());
         var entries = new ArrayList<Entry>();
         for (long connection : rows.connections(query.workspaceId())) {
             if (query.source() != null && !Long.toString(connection).equals(query.source())) continue;
             var team = teams.findUse(query.workspaceId(), connection).allowed().orElse(null);
             if (team == null || team.teamId().isBlank()) continue;
-            entries.addAll(page(team, query, window));
+            var channels = open.channels().stream()
+                    .filter(channel -> channel.connectionId() == connection
+                            && channel.teamId().equals(team.teamId()))
+                    .map(ChannelReaders.Channel::channelId)
+                    .toList();
+            if (channels.isEmpty()) continue;
+            var window = new Window(query.accountId(), channels, start, stop, query.own(), query.daily(), accounts);
+            entries.addAll(page(team, query, window, open));
         }
         return entries.stream()
                 .sorted(Comparator.comparing(
@@ -85,7 +89,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         return SlackTs.ofInstant(time.plusNanos(999));
     }
 
-    private List<Entry> page(MessageTeam team, Query query, Window window) {
+    private List<Entry> page(MessageTeam team, Query query, Window window, ChannelReaders.Open open) {
         var before = query.before();
         var cursor =
                 before == null || before.at().isAfter(query.to()) || before.at().isAfter(clock.instant())
@@ -100,7 +104,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
             if (candidates.isEmpty()) break;
             var batch = new HashMap<Long, Long>();
             for (var candidate : candidates) batch.put(candidate.getThreadId(), candidate.getItemId());
-            var current = admitted(team, window, batch, 20);
+            var current = admitted(team, window, batch, 20, () -> open.recheck(batch.keySet()));
             for (var candidate : candidates) {
                 var entry = current.get(candidate.getThreadId());
                 if (entry != null
@@ -136,25 +140,30 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                 || !reference.origin().equals(origin(connection))) return Optional.empty();
         var team = teams.findUse(item.workspaceId(), connection).allowed().orElse(null);
         if (team == null || team.teamId().isBlank()) return Optional.empty();
+        var proof = readers.checkBatch(item.workspaceId(), accountId, List.of(thread))
+                .orElse(null);
+        var checked = proof == null ? null : proof.recheck().get(thread);
+        if (proof == null || checked == null) return Optional.empty();
         var window = new Window(
                 accountId,
+                List.of(checked.thread().getSlackChannelId()),
                 ceiling(Instant.EPOCH),
                 ceiling(clock.instant().plusNanos(1)),
                 false,
                 false,
                 List.<Long>of());
-        var entry = admitted(team, window, Map.of(thread, item.itemId()), 100).get(thread);
+        var entry = admitted(team, window, Map.of(thread, item.itemId()), 100, proof)
+                .get(thread);
         if (entry == null || !entry.item().equals(item)) return Optional.empty();
         int total = entry.counts().values().stream().mapToInt(Integer::intValue).sum();
         return Optional.of(
                 new Detail(entry.occurrences(), total - entry.occurrences().size(), null, null, null, null));
     }
 
-    private Map<Long, Entry> admitted(MessageTeam team, Window window, Map<Long, Long> batch, int maximum) {
+    private Map<Long, Entry> admitted(
+            MessageTeam team, Window window, Map<Long, Long> batch, int maximum, ChannelReaders.Batch proof) {
         long ws = team.workspaceId();
         long connection = team.connection().connectionId();
-        var proof = readers.checkBatch(ws, window.account(), batch.keySet()).orElse(null);
-        if (proof == null) return Map.of();
         return Objects.requireNonNull(transactions.execute(status -> {
             var checked = proof.recheck();
             var ids = batch.entrySet().stream()
@@ -165,7 +174,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
             if (ids.isEmpty()) return result;
             var turns = rows.turns(ws, connection, team.teamId(), window, ids, maximum).stream()
                     .collect(Collectors.groupingBy(Turn::getThreadId));
-            var visible = threads.references(ws, connection, window.account(), team.teamId(), batch.keySet());
+            var visible = threads.whole(ws, connection, team.teamId(), batch.keySet());
             var current = proof.recheck();
             for (long thread : visible) {
                 var grant = current.get(thread);

@@ -14998,6 +14998,12 @@ paths:
       - workspace-passkey-policy
   /workspaces/{workspaceSlug}/people:
     get:
+      description: "Workspace admins also get hidden people, and people who left if\
+        \ they ask for them. An instance admin who is not a member of the workspace\
+        \ gets its members, with no places. Repeat place, tool or unlinked to get\
+        \ the people of any of them. unlinked takes a tool and gives the members who\
+        \ have not linked an account on each of its connected servers; only for workspace\
+        \ admins who are members."
       operationId: listPeople
       parameters:
       - description: Workspace slug
@@ -15013,12 +15019,16 @@ paths:
         name: place
         required: false
         schema:
-          type: string
+          type: array
+          items:
+            type: string
       - in: query
         name: tool
         required: false
         schema:
-          type: string
+          type: array
+          items:
+            type: string
       - in: query
         name: q
         required: false
@@ -15034,6 +15044,23 @@ paths:
         required: false
         schema:
           type: boolean
+      - in: query
+        name: hidden
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: left
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: unlinked
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       - in: query
         name: cursor
         required: false
@@ -15067,6 +15094,42 @@ paths:
           description: A problem. Its type names the kind.
       summary: "List members and accounts that no member linked, by name, with the\
         \ memberships that you can see"
+      tags:
+      - People
+  /workspaces/{workspaceSlug}/people/me:
+    get:
+      operationId: getMyPerson
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read yourself, with the accounts that you linked and those that you\
+        \ can still link"
       tags:
       - People
   /workspaces/{workspaceSlug}/people/{personKey}:
@@ -15107,6 +15170,238 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Read one person and the memberships that you can see
+      tags:
+      - People
+    patch:
+      description: A hidden person is in no list and in no activity that members see.
+        Admins still see them.
+      operationId: updatePerson
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personKey
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Visibility"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide a person from the members, or show them again"
+      tags:
+      - People
+  /workspaces/{workspaceSlug}/people/{personKey}/accounts/{accountKey}:
+    patch:
+      description: Refused with 409 if the tool itself says that the account is automated.
+      operationId: updatePersonAccount
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personKey
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: accountKey
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Automation"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Mark an account as automated, or take the mark back"
+      tags:
+      - People
+  /workspaces/{workspaceSlug}/people/{personKey}/membership:
+    delete:
+      description: "Give the person a role to bring them back. The invitation link\
+        \ of the workspace stops working too, and only a new link replaces it."
+      operationId: removePersonMembership
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The person is not a member any more
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "You cannot manage this role, or the change removes an owner\
+            \ and you have not signed in recently (problem type step-up-required)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a member from the workspace
+      tags:
+      - People
+    put:
+      description: "The role stays as you set it: the connected tool no longer changes\
+        \ it. Only an owner gives or takes the owner role, and the last owner keeps\
+        \ it."
+      operationId: setPersonMembership
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personKey
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRole"
+        required: true
+      responses:
+        "204":
+          description: The person has this role
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "You cannot manage this role, or the change makes, demotes\
+            \ or removes an owner and you have not signed in recently (problem type\
+            \ step-up-required)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Give a member another role, or bring back somebody who left"
+      tags:
+      - People
+  /workspaces/{workspaceSlug}/people/{personKey}/membership/role:
+    delete:
+      description: The role stays until the next sync of the organization or group.
+        Refused for an owner.
+      operationId: resetPersonRole
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: personKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The connected tool decides the role from the next sync
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The member is an owner, whose role is always set by a person"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Let the connected tool decide a member's role again
       tags:
       - People
   /workspaces/{workspaceSlug}/places:
@@ -22374,6 +22669,119 @@ paths:
       summary: List people whose Slack messages Hephaestus excludes
       tags:
       - Slack channel activation
+  /workspaces/{workspaceSlug}/slack/channels/readers-notice:
+    get:
+      operationId: getSlackReadersNotice
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackReadersNotice"
+          description: The text of the notice
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: The exact text of the notice that tells a channel who can read it in
+        Hephaestus
+      tags:
+      - Slack channel activation
+    post:
+      description: "Safe to repeat: a channel that has the notice, waits for its post,\
+        \ or is not active stays as it is. A channel whose post failed gets a new\
+        \ attempt."
+      operationId: postSlackReadersNotice
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostSlackReadersNoticeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackMonitoredChannel"
+          description: "Each named channel, with the state of its notice"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No channel is named, or too many"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no channel with one of these IDs, or Slack\
+            \ is not connected"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Post the notice about who can read a channel, in one channel or in\
+        \ several"
+      tags:
+      - Slack channel activation
   /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}:
     patch:
       operationId: updateSlackChannelConsent
@@ -22983,8 +23391,7 @@ paths:
       description: Workspace admins can list all teams. The team list for members
         omits hidden teams and their subteams. Members see a secret team only when
         they are in it. A private group is not a secret team. Members see a repository
-        and its labels when Hephaestus confirms that every current member can read
-        it on the provider.
+        when Hephaestus confirms that every current member can read it on the provider.
       operationId: getAllTeams
       parameters:
       - description: Workspace slug
@@ -23064,150 +23471,10 @@ paths:
       summary: Update team visibility
       tags:
       - Teams
-  /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}:
-    delete:
-      operationId: removeLabelFromTeam
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: labelId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamInfo"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a repository label from a team
-      tags:
-      - workspace
-    put:
-      operationId: addLabelToTeam
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: labelId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamInfo"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Add a repository label to a team
-      tags:
-      - workspace
-  /workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility:
-    patch:
-      operationId: updateRepositoryVisibility
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: repositoryId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/VisibilityUpdate"
-        required: true
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Show or hide a repository in this team's activity
-      tags:
-      - Teams
   /workspaces/{workspaceSlug}/tools:
     get:
+      description: "An instance admin who is not a member of the workspace gets every\
+        \ tool that Hephaestus knows, and not which of them the workspace uses."
       operationId: listTools
       parameters:
       - description: Workspace slug
@@ -25300,6 +25567,13 @@ components:
       - id
       - occurredAt
       - result
+    Automation:
+      type: object
+      properties:
+        automated:
+          type: boolean
+      required:
+      - automated
     AvailableLlmModel:
       type: object
       description: A model available for this workspace to bind a Task to
@@ -31746,8 +32020,6 @@ components:
           description: Unique identifier of the label
         reference:
           $ref: "#/components/schemas/ProviderReference"
-        repository:
-          $ref: "#/components/schemas/RepositoryInfo"
       required:
       - color
       - id
@@ -32730,6 +33002,13 @@ components:
       required:
       - blocker
       - events
+    MemberRole:
+      type: object
+      properties:
+        role:
+          $ref: "#/components/schemas/MembershipWorkspaceRole"
+      required:
+      - role
     MembershipRoleSource:
       type: string
       enum:
@@ -34317,21 +34596,33 @@ components:
             $ref: "#/components/schemas/PersonAccount"
         avatarUrl:
           type: string
+        hidden:
+          type: boolean
+          description: True if an admin hid this person. Only workspace admins get
+            it
         key:
           type: string
           description: Stable for one person. Actors in work and activity carry the
             same key
+        links:
+          type: array
+          description: "Whether this person linked an account in each connected tool.\
+            \ Only they and workspace admins get it, and only for a current member.\
+            \ Absent if it is not told"
+          items:
+            $ref: "#/components/schemas/PersonLink"
         member:
           $ref: "#/components/schemas/AccountRef"
-          description: Absent if no current member linked this account
+          description: The member who linked these accounts. Workspace admins also
+            get it for a person who left. Absent if no member linked them
+        membership:
+          $ref: "#/components/schemas/PersonMembership"
+          description: The person's place in this workspace. Only workspace admins
+            get it
         name:
           type: string
           description: "The member's name, else the name or handle of the account.\
             \ It can be empty"
-        workspaceRole:
-          $ref: "#/components/schemas/MembershipWorkspaceRole"
-          description: The member's role in this workspace. Only workspace admins
-            get it. Absent without a member
       required:
       - accounts
       - key
@@ -34341,6 +34632,10 @@ components:
       properties:
         automated:
           type: boolean
+        automatedBy:
+          $ref: "#/components/schemas/PersonAutomatedBy"
+          description: Who says that the account is automated. Only workspace admins
+            get it. An admin can take back only ADMIN
         key:
           type: string
         places:
@@ -34356,6 +34651,11 @@ components:
       - key
       - places
       - reference
+    PersonAutomatedBy:
+      type: string
+      enum:
+      - TOOL
+      - ADMIN
     PersonDataAdminPersonDataStoreState:
       type: string
       enum:
@@ -34484,6 +34784,54 @@ components:
       enum:
       - SLACK_REPLY_DELETION
       - OPEN_WRITES
+    PersonLink:
+      type: object
+      description: Whether a person linked their account in one connected tool of
+        the workspace
+      properties:
+        linked:
+          type: boolean
+        name:
+          type: string
+          description: The name of that team; absent if the tool did not give one
+        server:
+          type: string
+          description: "The host of the tool, such as github.com"
+        signIn:
+          type: string
+          description: "The registration ID of the identity provider that links the\
+            \ account. Only for your own missing link, and absent if this instance\
+            \ cannot link it"
+        team:
+          type: string
+          description: "The tool's own ID of the team, where the account belongs to\
+            \ one team of the server"
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
+      required:
+      - linked
+      - server
+      - tool
+    PersonMembership:
+      type: object
+      properties:
+        joinedAt:
+          type: string
+          format: date-time
+        leftAt:
+          type: string
+          format: date-time
+          description: When the membership ended; absent for a current member
+        role:
+          $ref: "#/components/schemas/MembershipWorkspaceRole"
+        roleSource:
+          $ref: "#/components/schemas/MembershipRoleSource"
+          description: "PROVIDER while the connected tool decides the role at each\
+            \ sync, PERSON after somebody set it here. An owner role is always PERSON"
+      required:
+      - joinedAt
+      - role
+      - roleSource
     PersonPlace:
       type: object
       properties:
@@ -34780,6 +35128,21 @@ components:
       - MISSED
       - UNREAD_MESSAGE
       - WROTE_TODAY
+    PostSlackReadersNoticeRequest:
+      type: object
+      description: The channels that get the notice about who can read them
+      properties:
+        slackChannelIds:
+          type: array
+          description: Slack channel IDs
+          items:
+            type: string
+            maxLength: 32
+            minLength: 1
+          maxItems: 1000
+          minItems: 1
+      required:
+      - slackChannelIds
     PostedCard:
       type: object
       description: The copy is on the work.
@@ -38019,20 +38382,13 @@ components:
       properties:
         description:
           type: string
-        hiddenFromContributions:
-          type: boolean
         id:
           type: integer
           format: int64
           description: Unique identifier of the repository
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/LabelInfo"
         reference:
           $ref: "#/components/schemas/ProviderReference"
       required:
-      - hiddenFromContributions
       - id
       - reference
     RepositoryReviewRequest:
@@ -43224,6 +43580,10 @@ components:
       type: object
       description: An allow-listed Slack channel with its consent state
       properties:
+        archived:
+          type: boolean
+          description: Whether the channel is archived in Slack. A restored channel
+            stays paused
         consentAnnouncedAt:
           type:
           - string
@@ -43242,6 +43602,27 @@ components:
           type: string
           description: Internal allow-list row id
           pattern: "^[1-9][0-9]*$"
+        pauseReason:
+          anyOf:
+          - $ref: "#/components/schemas/SlackMonitoredChannelPauseReason"
+            description: "Why a paused channel is paused. Null in another state, and\
+              \ for a pause from before reasons were recorded, which an admin ends\
+              \ like every pause"
+          - type: "null"
+          description: "Why a paused channel is paused. Null in another state, and\
+            \ for a pause from before reasons were recorded, which an admin ends like\
+            \ every pause"
+        readersNotice:
+          $ref: "#/components/schemas/SlackMonitoredChannelReadersNotice"
+          description: Whether the channel was told that everyone who can open it
+            can read its threads
+        readersNoticeAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When that notice was posted. Before that, only people who\
+            \ wrote in a thread can read it."
         reference:
           $ref: "#/components/schemas/ProviderReference"
         slackChannelId:
@@ -43251,10 +43632,14 @@ components:
           type: string
           description: ID of the Slack workspace that the channel belongs to
       required:
+      - archived
       - consentAnnouncedAt
       - consentState
       - createdAt
       - id
+      - pauseReason
+      - readersNotice
+      - readersNoticeAt
       - reference
       - slackChannelId
       - slackTeamId
@@ -43267,6 +43652,20 @@ components:
       - FAILED
       - PAUSED
       - REVOKED
+    SlackMonitoredChannelPauseReason:
+      type: string
+      enum:
+      - ADMIN
+      - ARCHIVED
+      - APP_REMOVED
+      - NOT_FOUND
+    SlackMonitoredChannelReadersNotice:
+      type: string
+      enum:
+      - NOT_POSTED
+      - POSTING
+      - POSTED
+      - FAILED
     SlackOptOut:
       type: object
       description: A person whose Slack messages Hephaestus does not read
@@ -43307,6 +43706,17 @@ components:
       required:
       - granted
       - termsVersion
+    SlackReadersNotice:
+      type: object
+      description: The notice that tells a channel who can read it in Hephaestus
+      properties:
+        paragraphs:
+          type: array
+          description: "The exact words of the notice, one entry for each paragraph"
+          items:
+            type: string
+      required:
+      - paragraphs
     SlackScopes:
       type: object
       description: The Slack scopes that Hephaestus requests and the workspace's Slack
@@ -43826,8 +44236,7 @@ components:
       - COLLECTION
     TeamInfo:
       type: object
-      description: "Detailed information about a team including members, repositories,\
-        \ and labels"
+      description: Detailed information about a team including members and repositories
       properties:
         connectionId:
           type: integer
@@ -43846,11 +44255,6 @@ components:
           description: Unique identifier of the team
         kind:
           type: string
-        labels:
-          type: array
-          description: Labels configured as filters for this team
-          items:
-            $ref: "#/components/schemas/LabelInfo"
         lastSyncAt:
           type: string
           format: date-time
@@ -43910,7 +44314,6 @@ components:
       - host
       - id
       - kind
-      - labels
       - members
       - membershipCount
       - nativeId
@@ -44006,7 +44409,8 @@ components:
             $ref: "#/components/schemas/ActivityWord"
         connected:
           type: boolean
-          description: Whether you can see a place of this tool in the workspace
+          description: Whether you can see a place of this tool in the workspace;
+            absent for an instance admin who is not a member
         key:
           $ref: "#/components/schemas/IntegrationKind"
         name:
@@ -44022,7 +44426,6 @@ components:
             $ref: "#/components/schemas/WorkOption"
       required:
       - activities
-      - connected
       - key
       - name
       - placeKinds
@@ -45126,9 +45529,17 @@ components:
       required:
       - itemKind
       - kind
+    Visibility:
+      type: object
+      description: Whether the members of the workspace see a person or a place.
+      properties:
+        hidden:
+          type: boolean
+      required:
+      - hidden
     VisibilityUpdate:
       type: object
-      description: Whether a team or repository is hidden from workspace activity.
+      description: Whether a team is hidden from workspace activity.
       properties:
         hidden:
           type: boolean

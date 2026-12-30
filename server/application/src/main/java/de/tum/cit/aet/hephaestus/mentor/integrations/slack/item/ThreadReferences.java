@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
     @Override
     public Batch authorize(long workspaceId, long accountId, Collection<ItemRef> items) {
         if (accountId <= 0) return Map::of;
-        var candidates = references(workspaceId, accountId, items);
+        var candidates = whole(workspaceId, items);
         var ids = candidates.values().stream()
                 .filter(ProviderReference.Visible.class::isInstance)
                 .map(ProviderReference.Visible.class::cast)
@@ -48,12 +49,11 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 .toList();
         var live = readers.checkBatch(workspaceId, accountId, ids).orElse(null);
         if (live == null) return Map::of;
-        return () -> recheck(workspaceId, accountId, items, candidates, live);
+        return () -> recheck(workspaceId, items, candidates, live);
     }
 
     private Map<Long, Preview> recheck(
             long workspaceId,
-            long accountId,
             Collection<ItemRef> items,
             Map<Long, ProviderReference> candidates,
             ChannelReaders.Batch live) {
@@ -67,7 +67,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
             groups.forEach((team, threads) -> messages.activity(
                             workspaceId, team.connection().connectionId(), team.teamId(), threads)
                     .forEach(row -> activity.put(row.getThreadId(), row)));
-            var current = references(workspaceId, accountId, items);
+            var current = whole(workspaceId, items);
             var finalCheck = live.recheck();
             for (var item : items) {
                 var id = item.sourceId();
@@ -127,8 +127,25 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 edited ? "EDIT" : ts.equals(root) ? "MESSAGE" : "REPLY");
     }
 
+    /** Only the person's own turn admits here, because nobody asked Slack. {@link #authorize} asks it. */
     @Override
     public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
+        return read(
+                workspaceId,
+                items,
+                (connection, team, ids) -> threads.references(workspaceId, connection, accountId, team, ids));
+    }
+
+    /** For a caller that also holds the reader's proof. */
+    Map<Long, ProviderReference> whole(long workspaceId, Collection<ItemRef> items) {
+        return read(workspaceId, items, (connection, team, ids) -> threads.whole(workspaceId, connection, team, ids));
+    }
+
+    private interface Rows {
+        List<Long> select(long connection, String team, Set<Long> ids);
+    }
+
+    private Map<Long, ProviderReference> read(long workspaceId, Collection<ItemRef> items, Rows rows) {
         var grouped = new HashMap<Long, Map<Long, Long>>();
         for (var item : items) {
             Long source = item.sourceId();
@@ -141,12 +158,11 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 grouped.computeIfAbsent(connection, ignored -> new HashMap<>()).put(source, item.itemId());
         }
         var result = new HashMap<Long, ProviderReference>();
-        grouped.forEach((connection, ids) -> result.putAll(references(workspaceId, connection, accountId, ids)));
+        grouped.forEach((connection, ids) -> result.putAll(read(workspaceId, connection, ids, rows)));
         return result;
     }
 
-    private Map<Long, ProviderReference> references(
-            long workspaceId, long connectionId, long accountId, Map<Long, Long> ids) {
+    private Map<Long, ProviderReference> read(long workspaceId, long connectionId, Map<Long, Long> ids, Rows rows) {
         var team = connections.findUse(workspaceId, connectionId).allowed().orElse(null);
         if (team == null
                 || team.workspaceId() != workspaceId
@@ -158,10 +174,10 @@ public class ThreadReferences implements ItemReferenceSource.Live {
         var name = words.name(provider.name(), ThreadEvents.THREAD.value());
         var noun = new ProviderReference.Noun(name.one(), name.many());
         var result = new HashMap<Long, ProviderReference>();
-        for (var row : threads.references(workspaceId, connectionId, accountId, team.teamId(), ids.keySet())) {
+        for (var row : rows.select(connectionId, team.teamId(), ids.keySet())) {
             var id = ids.get(row);
             if (id == null) continue;
-            // A turn proves participation in this thread. It cannot prove current access to the whole channel.
+            // Only the live preview names the channel, the title and the address.
             result.put(id, reference(Long.toString(row), origin, noun, ProviderReference.UNAVAILABLE, null, null));
         }
         return result;

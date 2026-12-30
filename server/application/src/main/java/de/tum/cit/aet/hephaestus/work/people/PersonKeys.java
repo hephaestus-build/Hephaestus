@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipViews;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -53,6 +54,16 @@ public class PersonKeys {
         boolean own = reader != null && withheld.remove(reader);
         withheld.addAll(removals.removedAccounts(linking));
         return new Standing(members, Set.copyOf(withheld), own ? reader : null);
+    }
+
+    /** What the workspace stores about each person, for its admins. Nobody who is being removed is in it. */
+    List<MembershipViews.Managed> managed(long workspaceId) {
+        var stored = memberships.managed(workspaceId);
+        var removed = removals.removedAccounts(
+                stored.stream().map(row -> row.membership().accountId()).toList());
+        return stored.stream()
+                .filter(row -> !removed.contains(row.membership().accountId()))
+                .toList();
     }
 
     public static String ofMember(long accountId) {

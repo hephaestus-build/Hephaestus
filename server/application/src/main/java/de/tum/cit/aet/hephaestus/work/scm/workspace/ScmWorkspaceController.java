@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -33,11 +32,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @WorkspaceScopedController
@@ -48,7 +45,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class ScmWorkspaceController {
     private final WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
     private final PublicApiUrls publicApiUrls;
-    private final WorkspaceTeamLabelService workspaceTeamLabelService;
+    private final UsersWithTeamsService usersWithTeams;
     private final GitLabRepositorySelectionService gitLabRepositorySelectionService;
     private final GitLabStoppedProjectService gitLabStoppedProjectService;
 
@@ -136,33 +133,6 @@ public class ScmWorkspaceController {
     @RequireAtLeastWorkspaceAdmin
     @Operation(summary = "List workspace users and the teams they belong to")
     public ResponseEntity<List<UserTeamsDTO>> getUsersWithTeams(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(workspaceTeamLabelService.getUsersWithTeams(workspaceContext));
-    }
-
-    @PutMapping("/teams/{teamId}/labels/{labelId}")
-    @Operation(summary = "Add a repository label to a team")
-    @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "team label filter is a reporting view, not configuration that gates delivery")
-    public ResponseEntity<TeamInfoDTO> addLabelToTeam(
-            WorkspaceContext workspaceContext, @PathVariable Long teamId, @PathVariable Long labelId) {
-        return workspaceTeamLabelService
-                .addLabelToTeam(workspaceContext, teamId, labelId)
-                .map(ResponseEntity::ok)
-                .orElseThrow(() ->
-                        new ResponseStatusException(HttpStatus.NOT_FOUND, "This workspace has no such team or label."));
-    }
-
-    @RecentSignInExempt(reason = "a workspace admin can add the label again")
-    @DeleteMapping("/teams/{teamId}/labels/{labelId}")
-    @Operation(summary = "Remove a repository label from a team")
-    @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "team label filter is a reporting view, not configuration that gates delivery")
-    public ResponseEntity<TeamInfoDTO> removeLabelFromTeam(
-            WorkspaceContext workspaceContext, @PathVariable Long teamId, @PathVariable Long labelId) {
-        return workspaceTeamLabelService
-                .removeLabelFromTeam(workspaceContext, teamId, labelId)
-                .map(ResponseEntity::ok)
-                .orElseThrow(() ->
-                        new ResponseStatusException(HttpStatus.NOT_FOUND, "This workspace has no such team or label."));
+        return ResponseEntity.ok(usersWithTeams.getUsersWithTeams(workspaceContext));
     }
 }

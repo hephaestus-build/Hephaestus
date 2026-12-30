@@ -718,6 +718,10 @@ export type AuthEventView = {
 	workspaceId?: number;
 };
 
+export type Automation = {
+	automated: boolean;
+};
+
 /**
  * A model available for this workspace to bind a Task to
  */
@@ -4532,7 +4536,6 @@ export type LabelInfo = {
 	 */
 	id: number;
 	reference: ProviderReference;
-	repository?: RepositoryInfo;
 };
 
 /**
@@ -5248,6 +5251,10 @@ export type MemberReviewReadiness = {
 	 * The sorted, distinct item events (such as scm.pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
 	 */
 	events: Array<string>;
+};
+
+export type MemberRole = {
+	role: MembershipWorkspaceRole;
 };
 
 export type MembershipRoleSource = "PROVIDER" | "PERSON";
@@ -6255,25 +6262,37 @@ export type Person = {
 	accounts: Array<PersonAccount>;
 	avatarUrl?: string;
 	/**
+	 * True if an admin hid this person. Only workspace admins get it
+	 */
+	hidden?: boolean;
+	/**
 	 * Stable for one person. Actors in work and activity carry the same key
 	 */
 	key: string;
 	/**
-	 * Absent if no current member linked this account
+	 * Whether this person linked an account in each connected tool. Only they and workspace admins get it, and only for a current member. Absent if it is not told
+	 */
+	links?: Array<PersonLink>;
+	/**
+	 * The member who linked these accounts. Workspace admins also get it for a person who left. Absent if no member linked them
 	 */
 	member?: AccountRef;
+	/**
+	 * The person's place in this workspace. Only workspace admins get it
+	 */
+	membership?: PersonMembership;
 	/**
 	 * The member's name, else the name or handle of the account. It can be empty
 	 */
 	name: string;
-	/**
-	 * The member's role in this workspace. Only workspace admins get it. Absent without a member
-	 */
-	workspaceRole?: MembershipWorkspaceRole;
 };
 
 export type PersonAccount = {
 	automated: boolean;
+	/**
+	 * Who says that the account is automated. Only workspace admins get it. An admin can take back only ADMIN
+	 */
+	automatedBy?: PersonAutomatedBy;
 	key: string;
 	/**
 	 * Memberships that you can see. An empty list does not say that there are none
@@ -6281,6 +6300,8 @@ export type PersonAccount = {
 	places: Array<PersonPlace>;
 	reference: VisibleReference;
 };
+
+export type PersonAutomatedBy = "TOOL" | "ADMIN";
 
 export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
 
@@ -6341,6 +6362,43 @@ export type PersonDataStore = {
 };
 
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "OPEN_WRITES";
+
+/**
+ * Whether a person linked their account in one connected tool of the workspace
+ */
+export type PersonLink = {
+	linked: boolean;
+	/**
+	 * The name of that team; absent if the tool did not give one
+	 */
+	name?: string;
+	/**
+	 * The host of the tool, such as github.com
+	 */
+	server: string;
+	/**
+	 * The registration ID of the identity provider that links the account. Only for your own missing link, and absent if this instance cannot link it
+	 */
+	signIn?: string;
+	/**
+	 * The tool's own ID of the team, where the account belongs to one team of the server
+	 */
+	team?: string;
+	tool: IntegrationKind;
+};
+
+export type PersonMembership = {
+	joinedAt: string;
+	/**
+	 * When the membership ended; absent for a current member
+	 */
+	leftAt?: string;
+	role: MembershipWorkspaceRole;
+	/**
+	 * PROVIDER while the connected tool decides the role at each sync, PERSON after somebody set it here. An owner role is always PERSON
+	 */
+	roleSource: MembershipRoleSource;
+};
 
 export type PersonPlace = {
 	expiresAt?: string;
@@ -6532,6 +6590,16 @@ export type PlanSilence =
 	| "MISSED"
 	| "UNREAD_MESSAGE"
 	| "WROTE_TODAY";
+
+/**
+ * The channels that get the notice about who can read them
+ */
+export type PostSlackReadersNoticeRequest = {
+	/**
+	 * Slack channel IDs
+	 */
+	slackChannelIds: Array<string>;
+};
 
 /**
  * The copy is on the work.
@@ -8154,12 +8222,10 @@ export type ReplaceConnectionTokenRequest = {
  */
 export type RepositoryInfo = {
 	description?: string;
-	hiddenFromContributions: boolean;
 	/**
 	 * Unique identifier of the repository
 	 */
 	id: number;
-	labels?: Array<LabelInfo>;
 	reference: ProviderReference;
 };
 
@@ -10300,6 +10366,10 @@ export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
  */
 export type SlackMonitoredChannel = {
 	/**
+	 * Whether the channel is archived in Slack. A restored channel stays paused
+	 */
+	archived: boolean;
+	/**
 	 * When the in-channel consent announcement was posted (stamped on first activation)
 	 */
 	consentAnnouncedAt: string | null;
@@ -10315,6 +10385,18 @@ export type SlackMonitoredChannel = {
 	 * Internal allow-list row id
 	 */
 	id: string;
+	/**
+	 * Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause
+	 */
+	pauseReason: SlackMonitoredChannelPauseReason | null;
+	/**
+	 * Whether the channel was told that everyone who can open it can read its threads
+	 */
+	readersNotice: SlackMonitoredChannelReadersNotice;
+	/**
+	 * When that notice was posted. Before that, only people who wrote in a thread can read it.
+	 */
+	readersNoticeAt: string | null;
 	reference: ProviderReference;
 	/**
 	 * Slack channel id (stable C…/G… id; the natural key)
@@ -10333,6 +10415,10 @@ export type SlackMonitoredChannelConsentState =
 	| "FAILED"
 	| "PAUSED"
 	| "REVOKED";
+
+export type SlackMonitoredChannelPauseReason = "ADMIN" | "ARCHIVED" | "APP_REMOVED" | "NOT_FOUND";
+
+export type SlackMonitoredChannelReadersNotice = "NOT_POSTED" | "POSTING" | "POSTED" | "FAILED";
 
 /**
  * A person whose Slack messages Hephaestus does not read
@@ -10368,6 +10454,16 @@ export type SlackPersonalContext = {
 	 * the current retention and export terms
 	 */
 	termsVersion: number;
+};
+
+/**
+ * The notice that tells a channel who can read it in Hephaestus
+ */
+export type SlackReadersNotice = {
+	/**
+	 * The exact words of the notice, one entry for each paragraph
+	 */
+	paragraphs: Array<string>;
 };
 
 /**
@@ -10714,7 +10810,7 @@ export type SyncResourceState = {
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
 /**
- * Detailed information about a team including members, repositories, and labels
+ * Detailed information about a team including members and repositories
  */
 export type TeamInfo = {
 	connectionId: number;
@@ -10732,10 +10828,6 @@ export type TeamInfo = {
 	 */
 	id: number;
 	kind: string;
-	/**
-	 * Labels configured as filters for this team
-	 */
-	labels: Array<LabelInfo>;
 	lastSyncAt?: string;
 	/**
 	 * Members of the team (excluding bots)
@@ -10839,9 +10931,9 @@ export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 export type Tool = {
 	activities: Array<ActivityWord>;
 	/**
-	 * Whether you can see a place of this tool in the workspace
+	 * Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member
 	 */
-	connected: boolean;
+	connected?: boolean;
 	key: IntegrationKind;
 	name: string;
 	placeKinds: Array<PlaceKind>;
@@ -11600,7 +11692,14 @@ export type VersionWorkflow = {
 };
 
 /**
- * Whether a team or repository is hidden from workspace activity.
+ * Whether the members of the workspace see a person or a place.
+ */
+export type Visibility = {
+	hidden: boolean;
+};
+
+/**
+ * Whether a team is hidden from workspace activity.
  */
 export type VisibilityUpdate = {
 	hidden: boolean;
@@ -25878,11 +25977,14 @@ export type ListPeopleData = {
 		workspaceSlug: string;
 	};
 	query?: {
-		place?: string;
-		tool?: string;
+		place?: Array<string>;
+		tool?: Array<string>;
 		q?: string;
 		member?: boolean;
 		automated?: boolean;
+		hidden?: boolean;
+		left?: boolean;
+		unlinked?: Array<string>;
 		cursor?: string;
 		size?: number;
 	};
@@ -25910,6 +26012,40 @@ export type ListPeopleResponses = {
 };
 
 export type ListPeopleResponse = ListPeopleResponses[keyof ListPeopleResponses];
+
+export type GetMyPersonData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/me";
+};
+
+export type GetMyPersonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyPersonError = GetMyPersonErrors[keyof GetMyPersonErrors];
+
+export type GetMyPersonResponses = {
+	/**
+	 * OK
+	 */
+	200: Person;
+};
+
+export type GetMyPersonResponse = GetMyPersonResponses[keyof GetMyPersonResponses];
 
 export type GetPersonData = {
 	body?: never;
@@ -25945,6 +26081,198 @@ export type GetPersonResponses = {
 };
 
 export type GetPersonResponse = GetPersonResponses[keyof GetPersonResponses];
+
+export type UpdatePersonData = {
+	body: Visibility;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}";
+};
+
+export type UpdatePersonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePersonError = UpdatePersonErrors[keyof UpdatePersonErrors];
+
+export type UpdatePersonResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdatePersonResponse = UpdatePersonResponses[keyof UpdatePersonResponses];
+
+export type UpdatePersonAccountData = {
+	body: Automation;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+		accountKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}/accounts/{accountKey}";
+};
+
+export type UpdatePersonAccountErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePersonAccountError = UpdatePersonAccountErrors[keyof UpdatePersonAccountErrors];
+
+export type UpdatePersonAccountResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdatePersonAccountResponse =
+	UpdatePersonAccountResponses[keyof UpdatePersonAccountResponses];
+
+export type RemovePersonMembershipData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}/membership";
+};
+
+export type RemovePersonMembershipErrors = {
+	/**
+	 * You cannot manage this role, or the change removes an owner and you have not signed in recently (problem type step-up-required)
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemovePersonMembershipError =
+	RemovePersonMembershipErrors[keyof RemovePersonMembershipErrors];
+
+export type RemovePersonMembershipResponses = {
+	/**
+	 * The person is not a member any more
+	 */
+	204: void;
+};
+
+export type RemovePersonMembershipResponse =
+	RemovePersonMembershipResponses[keyof RemovePersonMembershipResponses];
+
+export type SetPersonMembershipData = {
+	body: MemberRole;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}/membership";
+};
+
+export type SetPersonMembershipErrors = {
+	/**
+	 * You cannot manage this role, or the change makes, demotes or removes an owner and you have not signed in recently (problem type step-up-required)
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPersonMembershipError = SetPersonMembershipErrors[keyof SetPersonMembershipErrors];
+
+export type SetPersonMembershipResponses = {
+	/**
+	 * The person has this role
+	 */
+	204: void;
+};
+
+export type SetPersonMembershipResponse =
+	SetPersonMembershipResponses[keyof SetPersonMembershipResponses];
+
+export type ResetPersonRoleData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}/membership/role";
+};
+
+export type ResetPersonRoleErrors = {
+	/**
+	 * The member is an owner, whose role is always set by a person
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResetPersonRoleError = ResetPersonRoleErrors[keyof ResetPersonRoleErrors];
+
+export type ResetPersonRoleResponses = {
+	/**
+	 * The connected tool decides the role from the next sync
+	 */
+	204: void;
+};
+
+export type ResetPersonRoleResponse = ResetPersonRoleResponses[keyof ResetPersonRoleResponses];
 
 export type ListPlacesData = {
 	body?: never;
@@ -31446,6 +31774,98 @@ export type ListSlackOptOutsResponses = {
 
 export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
 
+export type GetSlackReadersNoticeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
+};
+
+export type GetSlackReadersNoticeErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSlackReadersNoticeError =
+	GetSlackReadersNoticeErrors[keyof GetSlackReadersNoticeErrors];
+
+export type GetSlackReadersNoticeResponses = {
+	/**
+	 * The text of the notice
+	 */
+	200: SlackReadersNotice;
+};
+
+export type GetSlackReadersNoticeResponse =
+	GetSlackReadersNoticeResponses[keyof GetSlackReadersNoticeResponses];
+
+export type PostSlackReadersNoticeData = {
+	body: PostSlackReadersNoticeRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
+};
+
+export type PostSlackReadersNoticeErrors = {
+	/**
+	 * No channel is named, or too many
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no channel with one of these IDs, or Slack is not connected
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PostSlackReadersNoticeError =
+	PostSlackReadersNoticeErrors[keyof PostSlackReadersNoticeErrors];
+
+export type PostSlackReadersNoticeResponses = {
+	/**
+	 * Each named channel, with the state of its notice
+	 */
+	200: Array<SlackMonitoredChannel>;
+};
+
+export type PostSlackReadersNoticeResponse =
+	PostSlackReadersNoticeResponses[keyof PostSlackReadersNoticeResponses];
+
 export type UpdateSlackChannelConsentData = {
 	body: UpdateSlackChannelConsentRequest;
 	path: {
@@ -32026,114 +32446,6 @@ export type UpdateTeamVisibilityError =
 	UpdateTeamVisibilityErrors[keyof UpdateTeamVisibilityErrors];
 
 export type UpdateTeamVisibilityResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
-export type RemoveLabelFromTeamData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamId: number;
-		labelId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}";
-};
-
-export type RemoveLabelFromTeamErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveLabelFromTeamError = RemoveLabelFromTeamErrors[keyof RemoveLabelFromTeamErrors];
-
-export type RemoveLabelFromTeamResponses = {
-	/**
-	 * OK
-	 */
-	200: TeamInfo;
-};
-
-export type RemoveLabelFromTeamResponse =
-	RemoveLabelFromTeamResponses[keyof RemoveLabelFromTeamResponses];
-
-export type AddLabelToTeamData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamId: number;
-		labelId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}";
-};
-
-export type AddLabelToTeamErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AddLabelToTeamError = AddLabelToTeamErrors[keyof AddLabelToTeamErrors];
-
-export type AddLabelToTeamResponses = {
-	/**
-	 * OK
-	 */
-	200: TeamInfo;
-};
-
-export type AddLabelToTeamResponse = AddLabelToTeamResponses[keyof AddLabelToTeamResponses];
-
-export type UpdateRepositoryVisibilityData = {
-	body: VisibilityUpdate;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamId: number;
-		repositoryId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility";
-};
-
-export type UpdateRepositoryVisibilityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateRepositoryVisibilityError =
-	UpdateRepositoryVisibilityErrors[keyof UpdateRepositoryVisibilityErrors];
-
-export type UpdateRepositoryVisibilityResponses = {
 	/**
 	 * OK
 	 */

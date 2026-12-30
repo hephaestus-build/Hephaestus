@@ -95,6 +95,8 @@ export const Mixed = meta.story({
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
 		);
+		// Every row tells its time in one way: how long ago, with the exact time behind it.
+		await expect(canvas.getAllByText(/^\d+ (?:minutes|days?) ago$/u)).toHaveLength(6);
 		await canvas.findByRole("img", { name: /Merge request/u });
 		await waitFor(async () => {
 			const titles = canvas
@@ -104,6 +106,16 @@ export const Mixed = meta.story({
 			await expect(new Set(titles.map((title) => title.getBoundingClientRect().left)).size).toBe(1);
 		});
 		await expectNoPageOverflow();
+	},
+});
+/** A list in another order than time: a row has no time of the list. */
+export const WithoutTime = meta.story({
+	args: { state: mixed, hideTime: true },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: /Where did the stops go/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("Last change")).toBeNull();
 	},
 });
 export const PullRequests = meta.story({

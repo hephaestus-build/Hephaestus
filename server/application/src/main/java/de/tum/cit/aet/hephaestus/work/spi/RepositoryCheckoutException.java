@@ -13,7 +13,7 @@ public class RepositoryCheckoutException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public enum Code {
-        /** Unknown, not monitored, hidden from contributions, or another workspace's repository: one answer for all. */
+        /** Unknown, not monitored, or another workspace's repository: one answer for all. */
         REPOSITORY_NOT_VISIBLE,
         /** The repository is visible, but the ref or the base does not resolve to a commit. */
         REF_NOT_FOUND,

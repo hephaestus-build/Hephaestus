@@ -23,9 +23,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Read-side SCM queries for Hephaestus's context documents. Each query that lists work reads it under one scope: a
- * repository the workspace monitors, on the workspace's connected instance, that no team of the
- * workspace hides from contributions, by the developer's exact provider actors, and not
- * tombstoned. The monitor and the provider predicate keep a same-path project on another
+ * repository the workspace monitors, on the workspace's connected instance, by the developer's exact provider actors,
+ * and not tombstoned. The monitor and the provider predicate keep a same-path project on another
  * instance out.
  *
  * <p>GitLab reads need the grant for the requested feature even for the author's own work.
@@ -33,18 +32,6 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface ConversationContextQueryRepository extends JpaRepository<User, Long> {
-
-    /**
-     * HQL: the repository bound as {@code hiddenRepository} is not one a team of this workspace hides from
-     * contributions — the rule Activity and the review history apply, so no list here names work whose reviews Hephaestus
-     * may not show. Needs {@code :workspaceId}; a query binds the alias with {@code hiddenRepository = ...}.
-     */
-    String NOT_HIDDEN = """
-                  AND NOT EXISTS (
-                      SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
-                      WHERE wtrs.id.workspaceId = :workspaceId
-                        AND wtrs.hiddenFromContributions = true
-                        AND wtrs.repository =\s""";
 
     String SUBMITTED_COMMENT = """
           AND (:#{#scope.gitLab()} = true OR EXISTS (
@@ -69,7 +56,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtm1.workspaceId = :workspaceId
                   AND p1.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR p1.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN + "p1.repository)" + """
                   AND p1.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT p2)
                 FROM PullRequest p2
@@ -80,7 +66,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtm2.workspaceId = :workspaceId
                   AND p2.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR p2.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN + "p2.repository)" + """
                   AND p2.mergedAt > :#{#weeks.weekAgo()}
                   AND p2.mergedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT p3)
@@ -92,8 +77,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtm3.workspaceId = :workspaceId
                   AND p3.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR p3.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN
-            + "p3.repository)" + """
                   AND p3.mergedAt > :#{#weeks.twoWeeksAgo()}
                   AND p3.mergedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT i)
@@ -106,7 +89,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmi.workspaceId = :workspaceId
                   AND i.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR i.repository.id IN :#{#scope.issues()})
-        """ + NOT_HIDDEN + "i.repository)" + """
                   AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT r1)
                 FROM PullRequestReview r1
@@ -117,8 +99,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr1.workspaceId = :workspaceId
                   AND r1.pullRequest.repository.providerId = :#{#scope.providerId()}
                   AND r1.pullRequest.repository.id IN :#{#scope.changes()}
-        """ + NOT_HIDDEN + "r1.pullRequest.repository)"
-            + """
                   AND r1.submittedAt > :#{#weeks.weekAgo()}
                   AND r1.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r2)
@@ -130,7 +110,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr2.workspaceId = :workspaceId
                   AND r2.pullRequest.repository.providerId = :#{#scope.providerId()}
                   AND r2.pullRequest.repository.id IN :#{#scope.changes()}
-        """ + NOT_HIDDEN + "r2.pullRequest.repository)" + """
                   AND r2.submittedAt > :#{#weeks.twoWeeksAgo()}
                   AND r2.submittedAt <= :#{#weeks.weekAgo()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT r3)
@@ -142,7 +121,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmr3.workspaceId = :workspaceId
                   AND r3.pullRequest.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR r3.pullRequest.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN + "r3.pullRequest.repository)" + """
                   AND r3.submittedAt > :#{#weeks.weekAgo()}
                   AND r3.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT work)
@@ -156,8 +134,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmpr.workspaceId = :workspaceId
                   AND work.repository.providerId = :#{#scope.providerId()}
                   AND work.repository.id IN :#{#scope.changes()}
-        """
-            + NOT_HIDDEN + "work.repository)" + """
                   AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
                   AND
         """ + RequestedReviewer.AWAITING_REVIEW + """
@@ -171,8 +147,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
                   AND rtmt.workspaceId = :workspaceId
                   AND t.pullRequest.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR t.pullRequest.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN
-            + "t.pullRequest.repository)" + """
                   AND t.pullRequest.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
                   AND t.comments IS NOT EMPTY
                   AND t.state = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread.State.UNRESOLVED), 0L)
@@ -210,7 +184,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND i.repository.providerId = :#{#scope.providerId()}
           AND (i.repository.id IN :#{#scope.issues()} OR (:#{#scope.gitLab()} = false AND i.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "i.repository)" + """
           AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
         ORDER BY i.createdAt DESC, i.id DESC
         """)
@@ -236,7 +209,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND work.repository.providerId = :#{#scope.providerId()}
           AND work.repository.id IN :#{#scope.changes()}
-        """ + NOT_HIDDEN + "work.repository)" + """
           AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
           AND
         """ + RequestedReviewer.AWAITING_REVIEW + """
@@ -262,7 +234,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, p.repository.nativeId, p.repository.providerId) = true)
           AND p.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR p.repository.id IN :#{#scope.changes()})
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findRecentAuthoredPullRequests(
@@ -285,7 +256,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND i.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR i.repository.id IN :#{#scope.issues()})
           AND TYPE(i) = Issue
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.updatedAt, i.createdAt) DESC NULLS LAST, i.id DESC
         """)
     List<Issue> findRecentAuthoredIssues(
@@ -306,7 +276,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, r.nativeId, r.providerId) = true)
           AND r.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR r.id IN :#{#scope.codeChanges()})
-        """ + NOT_HIDDEN + "r)" + """
         ORDER BY p.updatedAt DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findOpenAuthoredPullRequestsOnInstance(
@@ -330,7 +299,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, r.nativeId, r.providerId) = true)
           AND r.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR r.id IN :#{#scope.codeChanges()})
-        """ + NOT_HIDDEN + "r)")
+        """)
     List<PullRequest> findAuthoredPullRequestOnInstance(
             @Param("workspaceId") Long workspaceId,
             @Param("scope") ScmConversationWorkQuery.Actors scope,
@@ -355,7 +324,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND r.providerId = :#{#scope.providerId()}
           AND (r.id IN :#{#scope.issues()} OR (:#{#scope.gitLab()} = false AND i.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "r)" + """
           AND TYPE(i) = Issue
           AND i.repository = p.repository
           AND i.deletedAt IS NULL
@@ -463,7 +431,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND r.providerId = :#{#scope.providerId()}
           AND (i.author.id IN :#{#scope.userIds()} OR assignee.id IN :#{#scope.userIds()})
           AND (r.id IN :#{#scope.issues()} OR (:#{#scope.gitLab()} = false AND i.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "r)")
+        """)
     List<Issue> findOwnIssueOnInstance(
             @Param("workspaceId") Long workspaceId,
             @Param("scope") ScmConversationWorkQuery.Actors scope,
@@ -471,7 +439,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
 
     /**
      * The pull requests the provider records as closing {@code issueId}, newest first, each under the scope its issue
-     * was read with: monitored by the workspace, on its connected instance, not tombstoned and not hidden.
+     * was read with: monitored by the workspace, on its connected instance and not tombstoned.
      */
     @Query("""
         SELECT p
@@ -485,7 +453,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, p.repository.nativeId, p.repository.providerId) = true)
           AND p.repository.providerId = :#{#scope.providerId()}
           AND (p.repository.id IN :#{#scope.changes()} OR (:#{#scope.gitLab()} = false AND p.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY p.createdAt DESC, p.id DESC
         """)
     List<PullRequest> findPullRequestsClosingIssue(
@@ -503,7 +470,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND rtm.workspaceId = :workspaceId
           AND repo.providerId = :#{#scope.providerId()}
           AND (repo.id IN :#{#scope.issues()} OR (:#{#scope.gitLab()} = false AND r.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "repo)" + """
         ORDER BY r.number ASC, r.id ASC
         """;
 
@@ -582,7 +548,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             @Param("issueId") Long issueId,
             Pageable page);
 
-    // Activity: the developer's own dated actions, in monitored repositories no team hides
+    // Activity: the developer's own dated actions, in monitored repositories
 
     /** Pull requests the developer authored that opened, merged or closed since {@code since}, latest first. */
     @Query("""
@@ -597,7 +563,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND p.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR p.repository.id IN :#{#scope.changes()})
           AND (p.createdAt >= :since OR p.mergedAt >= :since OR p.closedAt >= :since)
-        """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.mergedAt, p.closedAt, p.createdAt) DESC, p.id DESC
         """)
     List<PullRequest> findAuthoredPullRequestsActiveSince(
@@ -620,7 +585,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND i.repository.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR i.repository.id IN :#{#scope.issues()})
           AND (i.createdAt >= :since OR i.closedAt >= :since)
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.closedAt, i.createdAt) DESC, i.id DESC
         """)
     List<Issue> findAuthoredIssuesActiveSince(
@@ -645,7 +609,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, pr.repository.nativeId, pr.repository.providerId) = true)
           AND pr.repository.providerId = :#{#scope.providerId()}
           AND pr.repository.id IN :#{#scope.changes()}
-        """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY r.submittedAt DESC, r.id DESC
         """)
     List<PullRequestReview> findReviewsGivenSince(
@@ -670,7 +633,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND ((type(i) = Issue AND i.repository.id IN :#{#scope.issues()})
             OR (type(i) = PullRequest AND i.repository.id IN :#{#scope.changes()})
             OR (:#{#scope.gitLab()} = false AND i.author.id IN :#{#scope.userIds()}))
-        """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
     List<IssueComment> findCommentsWrittenSince(
@@ -694,7 +656,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND pr.repository.providerId = :#{#scope.providerId()}
           AND (pr.repository.id IN :#{#scope.codeChanges()} OR (:#{#scope.gitLab()} = false AND pr.author.id IN :#{#scope.userIds()}))
         """ + SUBMITTED_COMMENT + """
-        """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
         """)
     List<PullRequestReviewComment> findInlineCommentsWrittenSince(
@@ -715,7 +676,6 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, repo.nativeId, repo.providerId) = true)
           AND repo.providerId = :#{#scope.providerId()}
           AND (:#{#scope.gitLab()} = false OR repo.id IN :#{#scope.files()})
-        """ + NOT_HIDDEN + "repo)" + """
         ORDER BY c.authoredAt DESC, c.id DESC
         """)
     List<Commit> findCommitsAuthoredSince(

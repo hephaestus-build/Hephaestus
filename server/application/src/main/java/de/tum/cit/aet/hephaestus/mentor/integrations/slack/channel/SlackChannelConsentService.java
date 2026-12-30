@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelCo
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
@@ -18,10 +19,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
@@ -187,6 +192,7 @@ public class SlackChannelConsentService {
             channel.setConsentAnnouncedAt(null);
             channel.setIngestAfter(null);
             channel.setConsentAnnouncementId(null);
+            channel.forgetReadersNotice();
             channel.setLastSyncError(null);
             monitoredChannelRepository.save(channel);
             var registered = recordAudit(
@@ -252,23 +258,83 @@ public class SlackChannelConsentService {
                 // Nothing reads the pause, or what was still unread before it.
                 channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);
+                channel.setPauseReason(null);
+                channel.setArchivedAt(null);
                 monitoredChannelRepository.save(channel);
                 eventPublisher.publishEvent(
                         new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), true));
             }
             case PAUSED -> {
                 channel.setConsentState(ConsentState.PAUSED);
+                channel.setPauseReason(PauseReason.ADMIN);
                 monitoredChannelRepository.save(channel);
             }
             case REVOKED -> {
                 ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventSteps.untracked());
                 announcements.cancel(workspaceId, channelId);
                 channel.setConsentState(ConsentState.REVOKED);
+                channel.forgetReadersNotice();
+                channel.setPauseReason(null);
+                channel.setArchivedAt(null);
                 channel.setLastSyncError(null);
             }
             case PENDING, ACTIVATING, FAILED -> throw new IllegalStateException("Not a requested consent state");
         }
         recordAudit(workspaceId, channelId, from, target, reason);
+        return describe(channel);
+    }
+
+    /** Whether the channel was told that everyone who can open it can read its threads. */
+    @Transactional(readOnly = true)
+    public boolean readersTold(long workspaceId, String slackChannelId) {
+        return monitoredChannelRepository
+                .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
+                .filter(channel -> channel.getReadersNoticeAt() != null)
+                .isPresent();
+    }
+
+    /**
+     * Asks to post the notice about who can read these channels. Until Slack confirms the post, a channel stays as it
+     * is. A channel that was told, whose post is on its way, or that is not active does not change, so a repeated
+     * request posts nothing twice.
+     *
+     * @throws EntityNotFoundException if one of the channels is not on the list; then no channel gets a post
+     */
+    public List<SlackMonitoredChannelDTO> postReadersNotice(long workspaceId, Collection<String> slackChannelIds) {
+        var ids = new TreeSet<>(slackChannelIds);
+        var known = monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
+                .collect(Collectors.toMap(SlackMonitoredChannel::getSlackChannelId, Function.identity()));
+        for (String id : ids) if (!known.containsKey(id)) throw new EntityNotFoundException("Slack channel", id);
+        return ids.stream()
+                .map(id -> {
+                    var channel = Objects.requireNonNull(known.get(id));
+                    return connected(
+                            workspaceId,
+                            channel.getSlackTeamId(),
+                            channel.getConnectionId(),
+                            () -> askReadersNoticeInTx(workspaceId, id));
+                })
+                .toList();
+    }
+
+    private SlackMonitoredChannelDTO askReadersNoticeInTx(long workspaceId, String channelId) {
+        var channel = channelLocks
+                .hold(workspaceId, channelId)
+                .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
+        if (channel.getConsentState() != ConsentState.ACTIVE
+                || channel.getReadersNoticeAt() != null
+                || channel.getReadersNoticeRequestId() != null) return describe(channel);
+        var request = recordAudit(
+                workspaceId,
+                channelId,
+                ConsentState.ACTIVE,
+                ConsentState.ACTIVE,
+                "Asked to post the notice about who can read the channel");
+        if (channel.getConsentAnnouncementId() == null) channel.setConsentAnnouncementId(UUID.randomUUID());
+        channel.setReadersNoticeRequestId(Objects.requireNonNull(request.getId()));
+        channel.setReadersNoticeFailed(false);
+        monitoredChannelRepository.save(channel);
+        announcements.enqueueReadersNotice(channel, request);
         return describe(channel);
     }
 
@@ -382,21 +448,50 @@ public class SlackChannelConsentService {
      * @param occurredAt when the channel became unavailable, or null when Slack names no time
      */
     public void pauseForPlatformEvent(
-            long workspaceId, String slackChannelId, @Nullable Instant occurredAt, String reason, EventSteps attempt) {
+            long workspaceId,
+            String slackChannelId,
+            @Nullable Instant occurredAt,
+            PauseReason cause,
+            String reason,
+            EventSteps attempt) {
         runInTx(() -> {
             var channel = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
             if (!attempt.claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
-            if (channel == null) return;
+            if (channel == null || channel.getConsentState() == ConsentState.REVOKED) return;
             var from = channel.getConsentState();
-            if (from != ConsentState.ACTIVE && from != ConsentState.ACTIVATING) return;
+            boolean reads = from == ConsentState.ACTIVE || from == ConsentState.ACTIVATING;
+            if (!reads && cause != PauseReason.ARCHIVED) return;
             var requestedAt = consentEventRepository.findLatestReadRequestTime(workspaceId, slackChannelId);
             if (occurredAt != null && requestedAt != null && occurredAt.isBefore(requestedAt)) return;
+            if (cause == PauseReason.ARCHIVED) channel.setArchivedAt(occurredAt == null ? Instant.now() : occurredAt);
+            if (!reads) {
+                monitoredChannelRepository.save(channel);
+                return;
+            }
             var next = from == ConsentState.ACTIVATING ? ConsentState.FAILED : ConsentState.PAUSED;
             channel.setConsentState(next);
+            if (next == ConsentState.PAUSED) channel.setPauseReason(cause);
             monitoredChannelRepository.save(channel);
             if (from == ConsentState.ACTIVATING) announcements.cancel(workspaceId, slackChannelId);
             recordAudit(workspaceId, slackChannelId, from, next, reason, null);
         });
+    }
+
+    /**
+     * What Slack says about the archive now, without a change of the pause: a channel that was restored stays paused
+     * until an admin resumes it, and the page then says why.
+     *
+     * @param archivedAt when Slack was asked and named the channel archived, or null when it is not archived
+     */
+    public void recordArchived(long workspaceId, String slackChannelId, @Nullable Instant archivedAt) {
+        runInTx(() -> channelLocks
+                .hold(workspaceId, slackChannelId)
+                .filter(channel -> channel.getConsentState() != ConsentState.REVOKED)
+                .filter(channel -> (channel.getArchivedAt() == null) != (archivedAt == null))
+                .ifPresent(channel -> {
+                    channel.setArchivedAt(archivedAt);
+                    monitoredChannelRepository.save(channel);
+                }));
     }
 
     /**

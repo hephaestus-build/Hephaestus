@@ -10,7 +10,6 @@ function team(id: number, name: string, logins: string[]): TeamInfo {
 		membershipCount: logins.length,
 		repoPermissionCount: 0,
 		repositories: [],
-		labels: [],
 		members: logins.map((login, index) => ({
 			id: id * 100 + index,
 			login,

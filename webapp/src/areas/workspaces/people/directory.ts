@@ -17,7 +17,8 @@ export interface PlaceList {
 		"key" | "tool" | "kind" | "parentKey" | "membersVisible" | "reference"
 	>[];
 }
-interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "workspaceRole"> {
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
+	membership?: Pick<NonNullable<Person["membership"]>, "role"> | null;
 	member?: Pick<AccountRef, "id">;
 	accounts: readonly {
 		key: string;
@@ -91,7 +92,7 @@ export function directoryData(
 ): DirectoryData {
 	const { nodes, roots } = visiblePlaces(list);
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts, name, avatarUrl, workspaceRole } of rows) {
+	for (const { key, member, accounts, name, avatarUrl, membership } of rows) {
 		// A direct link reads one person without the directory filters.
 		if (accounts.some((account) => account.automated)) {
 			continue;
@@ -103,7 +104,7 @@ export function directoryData(
 		const entry: DirectoryEntry = {
 			id: key,
 			accountId: member?.id,
-			workspaceRole: member && workspaceRole,
+			workspaceRole: member && membership?.role,
 			isYou: readerId !== undefined && member?.id === readerId,
 			avatarUrl,
 			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),

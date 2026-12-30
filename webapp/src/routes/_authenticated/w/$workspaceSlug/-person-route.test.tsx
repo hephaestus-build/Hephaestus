@@ -177,7 +177,7 @@ it("keeps a GitHub owner’s workspace role separate and refreshes it after a ch
 			return HttpResponse.json(membership);
 		}),
 		http.get("*/workspaces/acme/people", () =>
-			HttpResponse.json({ content: [{ ...person, member, workspaceRole: membership.role }] }),
+			HttpResponse.json({ content: [{ ...person, member, membership }] }),
 		),
 	);
 	renderRouteAtWithRouter("/w/acme/people");

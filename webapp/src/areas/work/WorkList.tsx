@@ -1,5 +1,5 @@
-import { isSameDay, isSameYear } from "date-fns";
 import type { ReactElement, ReactNode } from "react";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -16,13 +16,11 @@ import {
 	TableCell,
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useNow } from "@/hooks/use-now";
 import type { ItemLinks } from "@/integrations/define-integration";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { workColumns, WorkCell } from "@/integrations/items/WorkCell";
 import { WorkRow } from "@/integrations/items/WorkRow";
 import { workType } from "@/integrations/registry";
-import { formatTime, formatShortDay, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { firstNonBlank } from "@/lib/text";
@@ -32,6 +30,8 @@ export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink
 	itemLink?: (id: string, loadedIds: readonly string[]) => ReactElement;
 	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;
+	/** The list is not in the order of time: a row has only the time that its tool gives it. */
+	hideTime?: boolean;
 	typeFilter?: { tool: string; kind: string };
 	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
@@ -45,13 +45,6 @@ function reasonFor(item: WorkItem) {
 
 function rowKey(item: WorkItem) {
 	return JSON.stringify([item.reference.origin.sourceKey, item.kind, item.id || item.reference.id]);
-}
-
-function changeLabel(at: Date, now: number) {
-	if (isSameDay(at, now)) {
-		return formatTime(at);
-	}
-	return isSameYear(at, now) ? formatShortDay(at) : `${formatShortDay(at)} ${at.getFullYear()}`;
 }
 
 /** Read one type of work with its native columns. A person’s panel uses compact rows for related work. */
@@ -92,10 +85,10 @@ function ListRows({
 	onMore,
 	loadingMore = false,
 	itemLink,
+	hideTime = false,
 	...links
 }: Omit<WorkListProps, "section">) {
 	const mobile = useIsMobile();
-	const now = useNow();
 	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Loading work…">
@@ -171,14 +164,13 @@ function ListRows({
 								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
 							>
 								<WorkRow item={item} itemLink={link} hideTime aside={reasonFor(item)} {...links} />
-								{item.lastEventAt && (
+								{!hideTime && item.lastEventAt && (
 									<time
-										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground"
 										dateTime={item.lastEventAt.toISOString()}
-										title={formatDateTime(item.lastEventAt)}
 									>
 										<span className="sr-only">Last change </span>
-										{changeLabel(item.lastEventAt, now)}
+										<RelativeTime value={item.lastEventAt} />
 									</time>
 								)}
 							</li>

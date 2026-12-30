@@ -14,14 +14,18 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageDetails;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ChannelReaders;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -29,10 +33,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -40,14 +51,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-@RequiredArgsConstructor
 class SlackChannelReaders implements ChannelReaders {
     private static final int PAGE_SIZE = 200;
     private static final int MAX_PAGES = 10;
 
+    /** A page waits for the answer about every channel together. */
+    private static final Duration DEADLINE = Duration.ofSeconds(2);
+
     private final MessageTeams teams;
     private final MessageRequests requests;
     private final SlackThreadRepository threads;
+    private final SlackMonitoredChannelRepository channels;
     private final GitProviderRegistry providers;
     private final AccountIdentityQuery identities;
     private final AccountMembershipQuery memberships;
@@ -55,18 +69,45 @@ class SlackChannelReaders implements ChannelReaders {
     private final SlackMessageService slack;
     private final TransactionOperations transactions;
 
+    private final AsyncTaskExecutor providerQuestionExecutor;
+
     // A cached yes would outlive a departure. Remember only refusals, never a page of members.
     private final Cache<Reader, Boolean> refusals = Caffeine.newBuilder()
             .maximumSize(4096)
             .expireAfterWrite(Duration.ofMinutes(2))
             .build();
 
+    SlackChannelReaders(
+            MessageTeams teams,
+            MessageRequests requests,
+            SlackThreadRepository threads,
+            SlackMonitoredChannelRepository channels,
+            GitProviderRegistry providers,
+            AccountIdentityQuery identities,
+            AccountMembershipQuery memberships,
+            SlackParticipantConsentGate consent,
+            SlackMessageService slack,
+            TransactionOperations transactions,
+            @Qualifier("providerQuestionExecutor") AsyncTaskExecutor providerQuestionExecutor) {
+        this.teams = teams;
+        this.requests = requests;
+        this.threads = threads;
+        this.channels = channels;
+        this.providers = providers;
+        this.identities = identities;
+        this.memberships = memberships;
+        this.consent = consent;
+        this.slack = slack;
+        this.transactions = transactions;
+        this.providerQuestionExecutor = providerQuestionExecutor;
+    }
+
     private record Reader(
-            MessageTeam team,
-            String channel,
-            IdentityView identity,
-            @Nullable UUID consentId,
-            @Nullable Instant ingestAfter) {}
+            MessageTeam team, String channel, IdentityView identity, UUID consentId, Instant ingestAfter) {
+        Channel address() {
+            return new Channel(team.connection().connectionId(), team.teamId(), channel);
+        }
+    }
 
     @Override
     public Optional<Proof> check(long workspaceId, long reader, long threadId) {
@@ -81,33 +122,157 @@ class SlackChannelReaders implements ChannelReaders {
 
     @Override
     public Optional<Batch> checkBatch(long workspaceId, long reader, Collection<Long> threadIds) {
-        if (TransactionSynchronizationManager.isActualTransactionActive() || reader <= 0 || threadIds.isEmpty())
-            return Optional.empty();
-        var requested = new HashSet<>(threadIds);
+        if (unanswerable(reader) || threadIds.isEmpty()) return Optional.empty();
+        var requested = Set.copyOf(threadIds);
         var rows = transactions.execute(status -> candidates(workspaceId, reader, requested));
         if (rows == null || rows.isEmpty()) return Optional.empty();
-        var checks = new HashMap<Reader, Boolean>();
+        var open = ask(
+                        workspaceId,
+                        rows.values().stream().map(Candidate::reader).collect(Collectors.toSet()))
+                .open();
         var authorized = new HashMap<Long, Reader>();
-        var budget = new Budget();
         rows.forEach((id, row) -> {
-            var candidate = row.reader();
-            if (refusals.getIfPresent(candidate) != null) return;
-            if (checks.computeIfAbsent(candidate, key -> allowed(workspaceId, key, budget)))
-                authorized.put(id, candidate);
+            if (open.contains(row.reader())) authorized.put(id, row.reader());
         });
         if (authorized.isEmpty()) return Optional.empty();
-        return Optional.of(() -> {
-            var result = new HashMap<Long, Checked>();
-            candidates(workspaceId, reader, authorized.keySet()).forEach((id, current) -> {
-                if (current.reader().equals(authorized.get(id)))
-                    result.put(id, new Checked(current.reader().team(), current.thread()));
-            });
-            return Map.copyOf(result);
-        });
+        return Optional.of(() -> recheck(workspaceId, reader, authorized.keySet(), open));
     }
 
-    private static final class Budget {
-        private int remaining = MAX_PAGES;
+    @Override
+    public Open open(long workspaceId, long reader) {
+        if (unanswerable(reader)) return found(workspaceId, reader, Answers.NONE);
+        var admitted = transactions.execute(status -> {
+            if (!memberships.isActiveMember(workspaceId, reader)) return Set.<Reader>of();
+            var links = new HashMap<Long, Optional<Link>>();
+            return channels.findByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE).stream()
+                    .map(row -> reader(
+                            workspaceId,
+                            reader,
+                            links,
+                            row.getConnectionId(),
+                            row.getSlackTeamId(),
+                            row.getSlackChannelId(),
+                            row.getConsentAnnouncementId(),
+                            row.getIngestAfter()))
+                    .flatMap(Optional::stream)
+                    .collect(Collectors.toSet());
+        });
+        return found(
+                workspaceId,
+                reader,
+                admitted == null || admitted.isEmpty() ? Answers.NONE : ask(workspaceId, admitted));
+    }
+
+    private Open found(long workspaceId, long reader, Answers answers) {
+        var addresses = answers.open().stream().map(Reader::address).collect(Collectors.toUnmodifiableSet());
+        return new Open() {
+            @Override
+            public Set<Channel> channels() {
+                return addresses;
+            }
+
+            @Override
+            public Set<Long> unanswered() {
+                return answers.unanswered();
+            }
+
+            @Override
+            public Map<Long, Checked> recheck(Collection<Long> threadIds) {
+                return threadIds.isEmpty() || answers.open().isEmpty()
+                        ? Map.of()
+                        : SlackChannelReaders.this.recheck(workspaceId, reader, threadIds, answers.open());
+            }
+        };
+    }
+
+    /** Slack is never asked inside a transaction. */
+    private static boolean unanswerable(long reader) {
+        return reader <= 0 || TransactionSynchronizationManager.isActualTransactionActive();
+    }
+
+    private Map<Long, Checked> recheck(long workspaceId, long reader, Collection<Long> ids, Set<Reader> open) {
+        var result = new HashMap<Long, Checked>();
+        candidates(workspaceId, reader, ids).forEach((id, current) -> {
+            if (open.contains(current.reader()))
+                result.put(id, new Checked(current.reader().team(), current.thread()));
+        });
+        return Map.copyOf(result);
+    }
+
+    private record Person(MessageTeam team, IdentityView identity) {}
+
+    private enum Answer {
+        YES,
+        NO,
+        /** Slack did not answer in time, or not with an answer that settles it. It opens nothing. */
+        UNKNOWN
+    }
+
+    /** @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN} */
+    private record Answers(Set<Reader> open, Set<Long> unanswered) {
+        static final Answers NONE = new Answers(Set.of(), Set.of());
+    }
+
+    /** The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. */
+    private Answers ask(long workspaceId, Set<Reader> asked) {
+        long end = System.nanoTime() + DEADLINE.toNanos();
+        var people = asked.stream()
+                .filter(reader -> refusals.getIfPresent(reader) == null)
+                .collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
+        var open = new HashSet<Reader>();
+        var unanswered = new HashSet<Long>();
+        people.forEach((person, readers) -> {
+            long connection = person.team().connection().connectionId();
+            var grant = grant(workspaceId, person.team());
+            var standing = grant == null
+                    ? Standing.UNAVAILABLE
+                    : answers(
+                                    List.<Callable<Standing>>of(() -> slack.standing(
+                                            grant, person.identity().providerUserKey())),
+                                    end)
+                            .getFirst()
+                            .orElse(Standing.UNAVAILABLE);
+            if (grant == null || standing == Standing.UNAVAILABLE) {
+                unanswered.add(connection);
+                return;
+            }
+            var answers = answers(
+                    readers.stream()
+                            .<Callable<Answer>>map(reader -> () -> allowed(grant, reader, standing))
+                            .toList(),
+                    end);
+            for (int i = 0; i < readers.size(); i++)
+                switch (answers.get(i).orElse(Answer.UNKNOWN)) {
+                    case YES -> open.add(readers.get(i));
+                    case UNKNOWN -> unanswered.add(connection);
+                    case NO -> {}
+                }
+        });
+        return new Answers(Set.copyOf(open), Set.copyOf(unanswered));
+    }
+
+    /** The answers in the order of the questions, each empty if it failed or did not come in time. */
+    private <T> List<Optional<T>> answers(List<Callable<T>> asked, long end) {
+        var running = asked.stream()
+                .map(question -> providerQuestionExecutor.submit(question))
+                .toList();
+        var found = new ArrayList<Optional<T>>();
+        try {
+            for (var answer : running) {
+                try {
+                    found.add(Optional.ofNullable(
+                            answer.get(Math.max(0, end - System.nanoTime()), TimeUnit.NANOSECONDS)));
+                } catch (ExecutionException | TimeoutException withheld) {
+                    found.add(Optional.empty());
+                }
+            }
+            return found;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return asked.stream().map(question -> Optional.<T>empty()).toList();
+        } finally {
+            running.forEach(answer -> answer.cancel(true));
+        }
     }
 
     @Override
@@ -148,14 +313,12 @@ class SlackChannelReaders implements ChannelReaders {
         return grant;
     }
 
-    private boolean allowed(long workspaceId, Reader candidate, Budget budget) {
-        var grant = grant(workspaceId, candidate.team());
-        if (grant == null) return false;
-        String channel = candidate.channel();
-        return switch (slack.channelAccess(grant, channel, candidate.identity().providerUserKey())) {
-            case UNAVAILABLE -> false;
-            case PUBLIC -> true;
-            case PRIVATE -> isMember(grant, candidate, budget);
+    private Answer allowed(MessageGrant grant, Reader candidate, Standing standing) {
+        return switch (slack.channelAccess(grant, candidate.channel())) {
+            case UNAVAILABLE -> Answer.UNKNOWN;
+            case CLOSED -> Answer.NO;
+            case PUBLIC -> standing == Standing.MEMBER ? Answer.YES : isMember(grant, candidate);
+            case PRIVATE -> isMember(grant, candidate);
         };
     }
 
@@ -168,34 +331,46 @@ class SlackChannelReaders implements ChannelReaders {
         var links = new HashMap<Long, Optional<Link>>();
         var candidates = new HashMap<Long, Candidate>();
         for (var thread : threads.findConsentedCandidates(workspaceId, ids)) {
-            var source = thread.getConnectionId();
-            if (source == null
-                    || thread.getConsentId() == null
-                    || thread.getIngestAfter() == null
-                    || thread.getWorkspaceId() != workspaceId
-                    || !ids.contains(thread.getThreadId())
-                    || thread.getSlackChannelId().isBlank()
-                    || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) continue;
-            var linked = links.computeIfAbsent(
-                            source,
-                            id -> teams.findUse(workspaceId, id)
-                                    .allowed()
-                                    .filter(team -> team.workspaceId() == workspaceId
-                                            && !team.teamId().isBlank()
-                                            && team.connection().connectionId() == id)
-                                    .flatMap(team -> Optional.ofNullable(link(account, team))
-                                            .map(identity -> new Link(team, identity))))
-                    .orElse(null);
-            if (linked == null || !linked.team().teamId().equals(thread.getSlackTeamId())) continue;
-            var reader = new Reader(
-                    linked.team(),
-                    thread.getSlackChannelId(),
-                    linked.identity(),
-                    thread.getConsentId(),
-                    thread.getIngestAfter());
-            candidates.put(thread.getThreadId(), new Candidate(reader, thread));
+            if (thread.getWorkspaceId() != workspaceId || !ids.contains(thread.getThreadId())) continue;
+            // Until the channel was told that its readers can read here, only a person who wrote in the thread can.
+            if (thread.getReadersNoticeAt() == null
+                    && Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) continue;
+            reader(
+                            workspaceId,
+                            account,
+                            links,
+                            thread.getConnectionId(),
+                            thread.getSlackTeamId(),
+                            thread.getSlackChannelId(),
+                            thread.getConsentId(),
+                            thread.getIngestAfter())
+                    .ifPresent(reader -> candidates.put(thread.getThreadId(), new Candidate(reader, thread)));
         }
         return candidates;
+    }
+
+    /** What the stored rows must still say about a reader and a channel, before and after Slack answers. */
+    private Optional<Reader> reader(
+            long workspaceId,
+            long account,
+            Map<Long, Optional<Link>> links,
+            @Nullable Long source,
+            String teamId,
+            String channelId,
+            @Nullable UUID consentId,
+            @Nullable Instant ingestAfter) {
+        if (source == null || consentId == null || ingestAfter == null || channelId.isBlank()) return Optional.empty();
+        return links.computeIfAbsent(
+                        source,
+                        id -> teams.findUse(workspaceId, id)
+                                .allowed()
+                                .filter(team -> team.workspaceId() == workspaceId
+                                        && !team.teamId().isBlank()
+                                        && team.connection().connectionId() == id)
+                                .flatMap(team -> Optional.ofNullable(link(account, team))
+                                        .map(identity -> new Link(team, identity))))
+                .filter(linked -> linked.team().teamId().equals(teamId))
+                .map(linked -> new Reader(linked.team(), channelId, linked.identity(), consentId, ingestAfter));
     }
 
     private @Nullable IdentityView link(long account, MessageTeam team) {
@@ -217,24 +392,23 @@ class SlackChannelReaders implements ChannelReaders {
         return identity;
     }
 
-    private boolean isMember(MessageGrant grant, Reader candidate, Budget budget) {
+    private Answer isMember(MessageGrant grant, Reader candidate) {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
-            while (budget.remaining > 0) {
-                budget.remaining--;
+            for (int page = 0; page < MAX_PAGES; page++) {
                 var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
-                if (response.members().contains(candidate.identity().providerUserKey())) return true;
+                if (response.members().contains(candidate.identity().providerUserKey())) return Answer.YES;
                 cursor = response.nextCursor();
                 if (cursor == null) {
                     refusals.put(candidate, true);
-                    return false;
+                    return Answer.NO;
                 }
-                if (!cursors.add(cursor)) return false;
+                if (!cursors.add(cursor)) return Answer.UNKNOWN;
             }
-            return false;
+            return Answer.UNKNOWN;
         } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unavailable) {
-            return false;
+            return Answer.UNKNOWN;
         }
     }
 }
