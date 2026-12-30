@@ -37,6 +37,7 @@ function serve(readEntry: () => IntegrationCatalogEntry) {
 		kind: "GITLAB",
 		hasRoster: true,
 		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

@@ -43,6 +43,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		...listed,
 		hasRoster: true,
 		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

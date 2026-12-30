@@ -119,7 +119,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 							return true;
 						}
 					}
-					if (!selection.readCode || !workspace.hasScmIdentity) {
+					if (!selection.readCode || !selection.hasOwnCode(workspace)) {
 						return false;
 					}
 					if (selection.all) {
@@ -139,7 +139,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						}
 						// Open work has no combined read. Only an empty history needs this check.
 						for (const site of activitySources(workspaceItem.activitySources)) {
-							if (await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey)) {
+							if (
+								workspace.ownActivitySources.includes(site.sourceKey) &&
+								(await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey))
+							) {
 								return true;
 							}
 						}

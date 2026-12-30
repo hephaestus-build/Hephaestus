@@ -451,6 +451,7 @@ const consent: ConsentStatus = {
 };
 const workspaceDetail: Wire<Workspace> = {
 	hasScmIdentity: true,
+	ownActivitySources: ["GITHUB/cloud", "GITLAB/orbit"],
 	hasRoster: true,
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),

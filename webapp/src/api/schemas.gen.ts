@@ -23035,7 +23035,7 @@ export const SlackMonitoredChannelConsentStateSchema = {
 
 export const SlackOptOutSchema = {
 	type: "object",
-	description: "A person whose Slack messages Hephaestus does not read, because they opted out",
+	description: "A person whose Slack messages Hephaestus does not read",
 	properties: {
 		name: {
 			type: ["string", "null"],
@@ -23044,7 +23044,7 @@ export const SlackOptOutSchema = {
 		optedOutAt: {
 			type: "string",
 			format: "date-time",
-			description: "When the person opted out",
+			description: "When the exclusion took effect",
 		},
 		slackUserId: {
 			type: "string",
@@ -25930,6 +25930,13 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Integration kind backing this workspace (GITHUB or GITLAB)",
 		},
+		ownActivitySources: {
+			type: "array",
+			description: "Activity source keys for which this member has one verified identity",
+			items: {
+				type: "string",
+			},
+		},
 		practiceReviewEventEnabled: {
 			type: "boolean",
 			description: "Whether automatic practice reviews triggered by PR events are enabled",
@@ -25981,6 +25988,7 @@ export const WorkspaceSchema = {
 		"hasRoster",
 		"hasScmIdentity",
 		"id",
+		"ownActivitySources",
 		"practiceReviewEventEnabled",
 		"practiceReviewRequestEnabled",
 		"practicesEnabled",

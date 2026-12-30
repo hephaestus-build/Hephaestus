@@ -274,7 +274,12 @@ describe("provider resource cleanup routes", () => {
 			),
 			http.get("*/workspaces", () => HttpResponse.json([listed])),
 			http.get("*/workspaces/own", () =>
-				HttpResponse.json({ ...listed, hasScmIdentity: false, hasRoster: false }),
+				HttpResponse.json({
+					...listed,
+					hasScmIdentity: false,
+					ownActivitySources: [],
+					hasRoster: false,
+				}),
 			),
 			http.get("*/workspaces/own/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
 			http.get("*/workspaces/own/connections", () =>

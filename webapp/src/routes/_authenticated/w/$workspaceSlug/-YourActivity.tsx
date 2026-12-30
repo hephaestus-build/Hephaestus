@@ -7,7 +7,7 @@ import { useActivitySource } from "./-use-activity-source";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { combinePanelStates, queryLoadState, type LoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
@@ -50,10 +50,10 @@ const REQUEST_REVIEW_MUTATION_KEY = ["activityRequestReview"];
 
 const NOT_REQUESTABLE = "You cannot request a review of this work.";
 
-/** A row's ask: the provider work it was asked from, and that work's address on the provider. */
+/** A row's ask: the provider work and the import that the row identifies. */
 interface WorkReviewAsk {
 	path: { workspaceSlug: string; id: number };
-	url: string | undefined;
+	reference: ProviderReference;
 }
 
 /** Said the way a problem detail says it, so the failure toast reads it like any other. */
@@ -76,7 +76,7 @@ export function YourActivity() {
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const account = accountOf(
 		combinePanelStates([queryLoadState(membership), queryLoadState(details)]),
-		details.data?.hasScmIdentity === true,
+		details.data !== undefined && selection.hasOwnCode(details.data),
 		workspace?.activitySources.some((site) => site.availability === "AVAILABLE") === true,
 	);
 
@@ -134,18 +134,31 @@ export function YourActivity() {
 	// work's review context names. One mutation spans both, so the row stays busy until the answer.
 	const requestForWork = useMutation({
 		mutationKey: requestKey,
-		mutationFn: async ({ path, url }: WorkReviewAsk) => {
-			if (!hasText(url)) {
+		mutationFn: async ({ path, reference }: WorkReviewAsk) => {
+			if (!isAvailableReference(reference)) {
+				throw notRequestable();
+			}
+			const url = address(reference.url)?.href;
+			const source = reference.origin.sourceKey;
+			if (!hasText(url) || !hasText(source)) {
 				throw notRequestable();
 			}
 			const context = await queryClient.query({
 				...resolveReviewContextOptions({
 					path: { workspaceSlug: path.workspaceSlug },
-					query: { url },
+					query: { url, source },
 				}),
 				staleTime: 0,
 			});
-			if (!context.requestAllowed || context.item === undefined) {
+			const resolved = context.item?.reference;
+			if (
+				!context.requestAllowed ||
+				context.item === undefined ||
+				!isAvailableReference(resolved) ||
+				resolved.origin.sourceKey !== source ||
+				resolved.kind !== reference.kind ||
+				resolved.id !== reference.id
+			) {
 				throw notRequestable(context.reasonDescription);
 			}
 			// The ask reports its own answer and failure; only the lookup's failure is reported below.
@@ -194,9 +207,7 @@ export function YourActivity() {
 								onReviewNow: (work) =>
 									requestForWork.mutate({
 										path: { workspaceSlug, id: work.id },
-										url: isAvailableReference(work.reference)
-											? address(work.reference.url)?.href
-											: undefined,
+										reference: work.reference,
 									}),
 								requesting,
 							}

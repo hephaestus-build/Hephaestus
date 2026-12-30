@@ -34,6 +34,7 @@ function serveGitLab() {
 		id: 1,
 		hasRoster: true,
 		hasScmIdentity: true,
+		ownActivitySources: [],
 		accountLogin: "team",
 		workspaceAddress: "team",
 		workspaceSlug: "acme",

@@ -1,4 +1,4 @@
-import type { ActivityFacets, ProviderReference, ProviderOrigin } from "@/api/types.gen";
+import type { ActivityFacets, ProviderReference, ProviderOrigin, Workspace } from "@/api/types.gen";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { isAvailableReference } from "@/lib/item-reference";
 
@@ -67,6 +67,14 @@ export function activitySelection(
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
 	const hideCodeFilters = all || !readCode;
+	function hasOwnCode(workspace: Workspace) {
+		if (all) {
+			return code.some((site) => workspace.ownActivitySources.includes(site.sourceKey));
+		}
+		return sourceKey === undefined
+			? workspace.hasScmIdentity
+			: workspace.ownActivitySources.includes(sourceKey);
+	}
 	function narrow(facets?: ActivityFacets) {
 		if (hideCodeFilters) {
 			return { teams: [], repositories: [] };
@@ -91,6 +99,7 @@ export function activitySelection(
 		canSelectAll,
 		sourceKey,
 		readCode,
+		hasOwnCode,
 		readOther,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.

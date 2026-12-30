@@ -462,6 +462,7 @@ const workspace = {
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
 	hasScmIdentity: true,
+	ownActivitySources: [],
 	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,

@@ -10166,7 +10166,7 @@ export type SlackMonitoredChannelConsentState =
 	| "REVOKED";
 
 /**
- * A person whose Slack messages Hephaestus does not read, because they opted out
+ * A person whose Slack messages Hephaestus does not read
  */
 export type SlackOptOut = {
 	/**
@@ -10174,7 +10174,7 @@ export type SlackOptOut = {
 	 */
 	name: string | null;
 	/**
-	 * When the person opted out
+	 * When the exclusion took effect
 	 */
 	optedOutAt: Date;
 	/**
@@ -11787,6 +11787,10 @@ export type Workspace = {
 	 * Integration kind backing this workspace (GITHUB or GITLAB)
 	 */
 	kind?: string;
+	/**
+	 * Activity source keys for which this member has one verified identity
+	 */
+	ownActivitySources: Array<string>;
 	/**
 	 * Whether automatic practice reviews triggered by PR events are enabled
 	 */
@@ -27715,6 +27719,10 @@ export type ResolveReviewContextData = {
 		 * The provider page's address, as the browser shows it
 		 */
 		url: string;
+		/**
+		 * Repository source key from this workspace
+		 */
+		source?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/review-context";
 };
@@ -30672,7 +30680,7 @@ export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOut
 
 export type ListSlackOptOutsResponses = {
 	/**
-	 * Each person who opted out, the latest first
+	 * Excluded senders, most recent exclusion first
 	 */
 	200: Array<SlackOptOut>;
 };

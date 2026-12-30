@@ -302,6 +302,7 @@ function serveAcmeWorkspace() {
 				...workspaceListItem("acme"),
 				hasRoster: true,
 				hasScmIdentity: true,
+				ownActivitySources: [],
 				practicesEnabled: false,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
