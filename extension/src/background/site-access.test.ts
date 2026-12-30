@@ -285,6 +285,7 @@ function listed(
 		id: slug.length,
 		practicesEnabled: true,
 		sites,
+		activitySources: sites,
 		publishesPublicActivity: false,
 		onlyOwner: false,
 		linkHosts: [".example.test"],
@@ -325,7 +326,7 @@ describe("siteAccessEntries", () => {
 				[
 					listed("paused", [hub], "SUSPENDED"),
 					listed("chat", [site("SLACK", "chat.example.test")]),
-					listed("empty", []),
+					{ ...listed("empty", []), activitySources: [hub] },
 					listed("hidden", [
 						{ availability: "UNAVAILABLE" },
 						{ ...hub, availability: "REMOVED" },

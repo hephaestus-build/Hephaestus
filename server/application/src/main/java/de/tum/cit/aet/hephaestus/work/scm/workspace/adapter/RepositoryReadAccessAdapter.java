@@ -144,13 +144,6 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                 .collect(Collectors.toSet());
     }
 
-    @Override
-    public Set<Long> confirmedProviders(long workspaceId, long accountId) {
-        return confirmed(workspaceId, monitored(workspaceId), () -> List.of(accountId)).stream()
-                .map(row -> row.monitor().providerId())
-                .collect(Collectors.toSet());
-    }
-
     private List<MonitoredRepository> monitored(long workspaceId) {
         Map<Long, AvailableMonitor> available = confirmations.availableMonitors(workspaceId).stream()
                 .collect(Collectors.toMap(AvailableMonitor::id, Function.identity()));
