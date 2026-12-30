@@ -6,7 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
@@ -32,6 +34,8 @@ class MentorMessagesControllerTest {
                 json,
                 mock(ConversationRequestScope.class),
                 mock(ConversationTimeline.class),
+                mock(ConversationEntryService.class),
+                mock(ConversationDeletions.class),
                 mock(AssessmentPort.class));
         var workspace = mock(WorkspaceContext.class);
         when(workspace.id()).thenReturn(7L);

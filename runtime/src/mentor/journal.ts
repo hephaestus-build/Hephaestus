@@ -98,6 +98,7 @@ export class Journal {
 	}
 	ensure(route: Conversation) {
 		requireState(!route.id.startsWith("board:"));
+		if (route.kind === "dm" && !this.room(main.id)) this.ensure(main);
 		const room = this.room(route.id);
 		if (room) {
 			const { archived, ...saved } = room;
@@ -498,6 +499,7 @@ export class Journal {
 				if (event.op !== "read" && event.op !== "erase") requireState(msg.sender === "mentor");
 				if (event.op === "erase") {
 					requireState(msg.sender === to.person);
+					if (msg.deleted) break;
 					this.redact(event.conversation, event.message);
 				} else if (event.op === "read") this.kv.put("read:" + event.conversation, msg.at);
 				else
@@ -714,11 +716,19 @@ export class Journal {
 			const direct =
 				row.conversation.id === room && (message === undefined || row.nativeId === message);
 			const uses = this.kv.get<number[]>(key("uses:", row.position));
-			if (!direct && !uses?.some((pos) => removed.has(pos))) continue;
+			if (
+				!direct &&
+				!(row.imported && row.turnId && ids.has(row.turnId)) &&
+				!uses?.some((pos) => removed.has(pos))
+			)
+				continue;
 
 			removed.add(row.position);
 			ids.add(row.nativeId);
-			if (row.turnId) this.kv.delete("status:" + row.turnId);
+			if (row.turnId) {
+				ids.add(row.turnId);
+				this.kv.delete("status:" + row.turnId);
+			}
 			if (message !== undefined && direct && row.sender !== "mentor")
 				this.kv.put(key("message:", row.position), {
 					...row,
@@ -746,6 +756,7 @@ export class Journal {
 		})) {
 			if (
 				message === undefined ||
+				ids.has(archive.id) ||
 				(archive.basis && ids.has(archive.basis)) ||
 				(archive.turn && ids.has(archive.turn))
 			)

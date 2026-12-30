@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
@@ -50,8 +51,8 @@ public class MentorSlack {
             long decision,
             UUID action,
             Instant at,
-            String state,
-            @Nullable String ts) {}
+            @ContentFree String state,
+            @ContentFree @Nullable String ts) {}
 
     public void ended(ActionEnded ended, @Nullable String ts) {
         String key = ended.idempotencyKey();

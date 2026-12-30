@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
@@ -70,6 +72,8 @@ public class MentorMessagesController {
 
     private final ConversationRequestScope scope;
     private final ConversationTimeline history;
+    private final ConversationEntryService entries;
+    private final ConversationDeletions deletions;
     private final AssessmentPort assessments;
 
     private ObjectNode query(String section) {
@@ -272,6 +276,13 @@ public class MentorMessagesController {
 
     private void change(long workspace, UUID entryId, String op) {
         var row = find(workspace, "entry", entryId);
+        if (row.path("imported").asBoolean(false) && op.equals("erase")) {
+            scope.write(account -> {
+                history.requireOwnedEntry(workspace, account, entryId);
+                entries.deleteMessage(workspace, entryId);
+                return null;
+            });
+        }
         mark(
                 workspace,
                 row.required("room").asString(),
@@ -309,6 +320,11 @@ public class MentorMessagesController {
     @RecentSignInExempt(reason = "Removes a personal conversation")
     public ResponseEntity<Void> deleteConversation(
             WorkspaceContext workspace, @RequestParam(defaultValue = "main") String conversation) {
+        if (conversation.equals("main"))
+            scope.write(account -> {
+                deletions.delete(workspace.id(), account);
+                return null;
+            });
         var event = json.createObjectNode().put("kind", "conversation").put("op", "erase");
         event.putObject("conversation").put("kind", "app").put("id", conversation);
         operations.change(workspace.id(), event);
