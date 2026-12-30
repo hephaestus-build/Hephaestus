@@ -13,18 +13,18 @@ or verdicts. One document describes one scenario on one host in one repetition.
 
 ### Thresholds
 
-| Metric         | Objective | Result |
-| -------------- | --------- | ------ |
-| {{THRESHOLDS}} |           |        |
+| Metric | Objective | Result |
+| --- | --- | --- |
+| {{THRESHOLDS}} | | |
 
 ### Measurements
 
 Trend durations are milliseconds; `med` is p50. Rates are fractions unless the metric is a counter's
 per-second `rate`. HTTP timings do not isolate provider time.
 
-| Metric      | Statistic | Value |
-| ----------- | --------- | ----- |
-| {{METRICS}} |           |       |
+| Metric | Statistic | Value |
+| --- | --- | --- |
+| {{METRICS}} | | |
 
 ## Operator evidence required for qualification
 
