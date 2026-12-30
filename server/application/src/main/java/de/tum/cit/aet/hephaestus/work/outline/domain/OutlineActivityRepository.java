@@ -25,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 @Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class OutlineActivityStore {
+public class OutlineActivityRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

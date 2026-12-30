@@ -129,7 +129,13 @@ public class ScmItemEventRecorder {
                 var holder = claim(parent.getRepositoryId());
                 var target = new Audience(
                         holder,
-                        queries.claimMonitoringWorkspaces(holder.getId(), workspace).stream()
+                        queries
+                                .claimMonitoringWorkspaces(
+                                        holder.getProviderId(),
+                                        holder.getNativeId(),
+                                        holder.getNameWithOwner(),
+                                        workspace)
+                                .stream()
                                 .filter(source::equals)
                                 .toList());
                 pinUnresolved(target, parent.getSourceId());
@@ -211,7 +217,10 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(repository, queries.claimMonitoringWorkspaces(repository.getId(), null));
+        return new Audience(
+                repository,
+                queries.claimMonitoringWorkspaces(
+                        repository.getProviderId(), repository.getNativeId(), repository.getNameWithOwner(), null));
     }
 
     private void record(

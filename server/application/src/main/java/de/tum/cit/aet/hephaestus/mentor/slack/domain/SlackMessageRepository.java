@@ -337,32 +337,25 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("text") @Nullable String text,
             @Param("editedAt") Instant editedAt);
 
+    record DetailsMonitor(String teamId, String channel, long connection, UUID epoch, Instant floor, long generation) {}
+
+    record ObservedMessage(
+            String ts, String author, String body, @Nullable Instant edited) {}
+
     @Modifying
     @Transactional
     @Query(value = """
         UPDATE slack_message m SET current_details=CAST(:details AS jsonb)
         FROM (SELECT * FROM slack_monitored_channel WHERE workspace_id=:workspaceId
-          AND slack_team_id=:teamId AND slack_channel_id=:channel AND connection_id=:connection
-          AND consent_state='ACTIVE' AND consent_announcement_id=:epoch AND ingest_after=:floor
-          AND details_generation=:generation FOR SHARE) c
-        WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.slack_channel_id=:channel
-          AND m.connection_id=c.connection_id AND m.slack_ts=:ts AND m.author_slack_user_id=:author AND m.deleted_at IS NULL
-          AND m.text=:body AND m.edited_at IS NOT DISTINCT FROM CAST(:edited AS timestamptz)
+          AND slack_team_id=:#{#monitor.teamId()} AND slack_channel_id=:#{#monitor.channel()} AND connection_id=:#{#monitor.connection()}
+          AND consent_state='ACTIVE' AND consent_announcement_id=:#{#monitor.epoch()} AND ingest_after=:#{#monitor.floor()}
+          AND details_generation=:#{#monitor.generation()} FOR SHARE) c
+        WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:#{#monitor.teamId()} AND m.slack_channel_id=:#{#monitor.channel()}
+          AND m.connection_id=c.connection_id AND m.slack_ts=:#{#message.ts()} AND m.author_slack_user_id=:#{#message.author()} AND m.deleted_at IS NULL
+          AND m.text=:#{#message.body()} AND m.edited_at IS NOT DISTINCT FROM CAST(:#{#message.edited()} AS timestamptz)
           AND m.current_details IS DISTINCT FROM CAST(:details AS jsonb)
         """, nativeQuery = true)
-    int replaceDetails(
-            long workspaceId,
-            String teamId,
-            String channel,
-            long connection,
-            UUID epoch,
-            Instant floor,
-            long generation,
-            String ts,
-            String author,
-            String body,
-            @Nullable Instant edited,
-            @Nullable String details);
+    int replaceDetails(long workspaceId, DetailsMonitor monitor, ObservedMessage message, @Nullable String details);
 
     @Modifying
     @Query("UPDATE SlackMessage m SET m.currentDetails=NULL WHERE m.workspaceId=:workspaceId AND"

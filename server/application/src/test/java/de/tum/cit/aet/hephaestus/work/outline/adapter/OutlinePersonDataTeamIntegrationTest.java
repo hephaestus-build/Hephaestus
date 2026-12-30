@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityStore;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -59,7 +59,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private EntityManager entities;
 
     @Autowired
-    private OutlineActivityStore activity;
+    private OutlineActivityRepository activity;
 
     @ParameterizedTest
     @ValueSource(strings = {"outline_comment", "outline_comment_resolver", "outline_revision"})
@@ -121,13 +121,9 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentSnapshot listed(OutlineDocument doc, Selection selection) {
         var before = OutlineDocumentSnapshot.of(doc);
         assertThat(documents.confirmListed(
-                        doc.getWorkspaceId(),
-                        doc.getConnectionId(),
-                        doc.getCollectionId(),
-                        selection.registrationId(),
-                        selection.generation(),
-                        new Long[] {doc.getId()},
-                        new Long[] {doc.getVersion()}))
+                        doc.getWorkspaceId(), doc.getConnectionId(), selection, new Long[] {doc.getId()}, new Long[] {
+                            doc.getVersion()
+                        }))
                 .containsExactly(doc.getId());
         return before;
     }

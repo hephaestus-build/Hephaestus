@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ActivityResultQuery implements ActivityOutcomes {
+class ActivityResultAdapter implements ActivityOutcomes {
     private final CurrentDeveloperLookup developer;
     private final StandingWorkspaceAccess access;
     private final ResultRepository results;

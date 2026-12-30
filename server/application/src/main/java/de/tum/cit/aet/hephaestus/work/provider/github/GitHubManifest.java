@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,19 +26,19 @@ import org.springframework.stereotype.Component;
 /** Per-kind capability declaration for GitHub. */
 @Component
 public class GitHubManifest implements ScmManifest, SourceOperationManifest {
-    private @Nullable ObjectProvider<GitHubSourceReader> readers;
+    private Supplier<Optional<Reader>> operations = Optional::empty;
 
-    // The catalog also runs in jobs without the server's item and consent readers.
+    // Jobs have no reader. On the server, GitHubSourceReader needs ScmItemService, whose ScmItemAccess
+    // needs the IntegrationManifestRegistry that includes this manifest.
     @Autowired
-    void readers(ObjectProvider<GitHubSourceReader> provider) {
-        readers = provider;
+    void configureReads(ObjectProvider<GitHubSourceReader> readers) {
+        operations = () -> Optional.ofNullable(readers.getIfAvailable());
     }
 
     @Override
-    public Optional<SourceOperationManifest.Reader> reader(ItemKind kind) {
-        if (readers == null || !ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE))
-            return Optional.empty();
-        return Optional.ofNullable(readers.getIfAvailable());
+    public Optional<Reader> reader(ItemKind kind) {
+        if (!ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE)) return Optional.empty();
+        return operations.get();
     }
 
     private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");

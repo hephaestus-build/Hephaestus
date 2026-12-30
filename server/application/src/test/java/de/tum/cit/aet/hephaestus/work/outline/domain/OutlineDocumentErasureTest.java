@@ -36,7 +36,7 @@ class OutlineDocumentErasureTest {
             new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, CONNECTION);
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final ItemErasure module = mock(ItemErasure.class);
-    private final OutlineActivityStore activity = mock();
+    private final OutlineActivityRepository activity = mock();
     private final OutlineDocumentErasure erasure = new OutlineDocumentErasure(documents, List.of(module), activity);
 
     @Test
@@ -65,10 +65,11 @@ class OutlineDocumentErasureTest {
 
     @Test
     void shouldKeepAnAnchorOnlyForOneExactOccurrenceInTheCurrentBody() {
-        assertThat(OutlineActivityStore.uniqueAnchor("new passage", "passage")).isEqualTo("passage");
-        assertThat(OutlineActivityStore.uniqueAnchor("new passage", "old")).isNull();
-        assertThat(OutlineActivityStore.uniqueAnchor("aaa", "aa")).isNull();
-        assertThat(OutlineActivityStore.uniqueAnchor(null, "old")).isNull();
+        assertThat(OutlineActivityRepository.uniqueAnchor("new passage", "passage"))
+                .isEqualTo("passage");
+        assertThat(OutlineActivityRepository.uniqueAnchor("new passage", "old")).isNull();
+        assertThat(OutlineActivityRepository.uniqueAnchor("aaa", "aa")).isNull();
+        assertThat(OutlineActivityRepository.uniqueAnchor(null, "old")).isNull();
     }
 
     @Test

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.provider.github;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
@@ -31,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -62,12 +59,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GitHubActivity {
     private static final int LIMIT = 32;
+    private final GitHubCaptureAccess captures;
     private final ScmItemService pins;
-    private final ScmItemAccess items;
     private final ScmItemSourceAccess access;
-    private final RepositoryReadAccess readers;
-    private final ActiveConnections connections;
-    private final RepositoryRepository repositories;
     private final IssueRepository issues;
     private final PullRequestRepository pulls;
     private final PullRequestReviewRepository reviews;
@@ -173,37 +167,17 @@ public class GitHubActivity {
     }
 
     private Optional<Snapshot> current(ItemRef item, ItemVersion version, long reader, SourceUsePurpose purpose) {
-        Long connection = item.connectionId();
-        if (reader <= 0
-                || connection == null
-                || !IntegrationKind.GITHUB.name().equals(item.sourceTool())
-                || !ScmItemEvents.ALL.contains(item.kind())
-                || !access.permits(item, purpose)) return Optional.empty();
-        var active = connections
-                .findActive(item.workspaceId(), connection)
-                .filter(row -> row.kind().equals(IntegrationKind.GITHUB))
-                .orElse(null);
-        if (active == null || active.connectionId() != connection) return Optional.empty();
-        var work = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                ? items.parent(item, ScmItemEvents.PULL_REQUEST)
-                : item;
-        var root = work.kind().equals(ScmItemEvents.REPOSITORY) ? work : items.parent(work, ScmItemEvents.REPOSITORY);
-        Long repositoryId = root.sourceId();
-        if (repositoryId == null || !connection.equals(root.connectionId()) || !connection.equals(work.connectionId()))
-            return Optional.empty();
-        var grant = readers.proof(item.workspaceId(), connection, repositoryId, reader)
-                .orElse(null);
-        if (grant == null) return Optional.empty();
-        var pin = pins.pin(item, version);
-        var source = pin.integration();
-        if (source == null
-                || source.connectionId() != connection
-                || source.workspaceId() != item.workspaceId()
-                || !IntegrationKind.GITHUB.equals(source.kind())) return Optional.empty();
-        var repo = repositories.findById(repositoryId).orElse(null);
-        if (repo == null) return Optional.empty();
+        var capture = captures.admit(item, version, reader, purpose).orElse(null);
+        if (capture == null) return Optional.empty();
+        var active = capture.connection();
+        var pin = capture.pin();
+        var repo = capture.repository();
         var origin = new Origin(
-                item.workspaceId(), connection, repo.getNativeId(), repo.getNameWithOwner(), repo.getDefaultBranch());
+                item.workspaceId(),
+                active.connectionId(),
+                repo.getNativeId(),
+                repo.getNameWithOwner(),
+                repo.getDefaultBranch());
         Set<PersonIdentity> writers = new LinkedHashSet<>();
         pin.roles().forEach(role -> writers.add(role.identity()));
         Set<Long> related = new LinkedHashSet<>();
@@ -266,7 +240,7 @@ public class GitHubActivity {
                 origin,
                 pin.version(),
                 detail,
-                grant,
+                capture.grant(),
                 epoch,
                 Set.copyOf(writers),
                 Set.copyOf(related),

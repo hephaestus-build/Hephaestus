@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityStore;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -40,7 +40,7 @@ class OutlineReaderSync {
     private final OutlineCollectionRepository collections;
     private final OutlineDocumentRepository documents;
     private final ItemIndexService items;
-    private final OutlineActivityStore activity;
+    private final OutlineActivityRepository activity;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Set<Long> confirm(Access grant, Selection selection, String subject, List<OutlineDocumentSnapshot> listed) {
@@ -65,9 +65,7 @@ class OutlineReaderSync {
         var stamped = documents.confirmListed(
                 workspace,
                 grant.connectionId(),
-                selection.collectionId(),
-                selection.registrationId(),
-                selection.generation(),
+                selection,
                 listed.stream().map(OutlineDocumentSnapshot::id).toArray(Long[]::new),
                 listed.stream().map(OutlineDocumentSnapshot::version).toArray(Long[]::new));
         var known = items.idsOfSources(

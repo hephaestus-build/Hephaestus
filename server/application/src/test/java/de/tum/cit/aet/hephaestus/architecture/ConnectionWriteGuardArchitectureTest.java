@@ -20,7 +20,7 @@ class ConnectionWriteGuardArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> GUARD_QUERIES = Set.of(
             "lockGrant",
-            "lockActiveGrant",
+            "lockActiveGrants",
             "shareGrant",
             "tryShareGrant",
             "shareStored",

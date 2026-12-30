@@ -171,13 +171,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         collections.saveAndFlush(selection);
         assertThat(references.preview(workspace, account, List.of(item))).isEmpty();
         assertThat(documents.confirmListed(
-                        workspace,
-                        connection.getId(),
-                        doc.getCollectionId(),
-                        selection.getId(),
-                        listing.generation(),
-                        new Long[] {doc.getId()},
-                        new Long[] {doc.getVersion()}))
+                        workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
+                        }))
                 .containsExactly(doc.getId());
         Objects.requireNonNull(entities).clear();
         var preview = Objects.requireNonNull(

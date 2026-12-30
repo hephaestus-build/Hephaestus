@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityStore;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.Reference;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
@@ -46,7 +46,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;
     private final ItemOrigins.References words;
-    private final OutlineActivityStore activities;
+    private final OutlineActivityRepository activities;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -104,7 +104,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                             .toList());
             var byDocument = events.stream()
                     .filter(event -> !event.at().isAfter(reader.get().now()) && allowed.containsAll(event.subjects()))
-                    .collect(Collectors.groupingBy(OutlineActivityStore.Activity::id));
+                    .collect(Collectors.groupingBy(OutlineActivityRepository.Activity::id));
             for (var row : rows) {
                 Long id = ids.get(row.getId());
                 if (id == null || !permitted.contains(row.getId())) continue;

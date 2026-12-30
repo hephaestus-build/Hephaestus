@@ -110,7 +110,11 @@ public class ScmRepositoryItemLifecycle {
             repositories.claimForIndex(repositoryId);
             var repository = repositories.findById(repositoryId).orElseThrow();
             // Empty when a removal committed since the check above. It has already unindexed the repository.
-            if (!queries.claimMonitoringWorkspaces(repository.getId(), workspaceId)
+            if (!queries.claimMonitoringWorkspaces(
+                            repository.getProviderId(),
+                            repository.getNativeId(),
+                            repository.getNameWithOwner(),
+                            workspaceId)
                     .contains(new ScmItemSourceQuery.Import(workspaceId, connectionId))) continue;
             monitored.add(repository);
         }

@@ -145,7 +145,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             response = post(resolvedUrl, token, "/api/apiKeys.list", Map.of("limit", PAGE_LIMIT), API_KEY_LIST);
         } catch (OutlineApiException e) {
-            if (isForbidden(e)) {
+            if (OutlineRefusals.isForbidden(e)) {
                 log.debug("Outline apiKeys.list is not in this token's scope — token metadata unavailable");
                 return Optional.empty();
             }
@@ -312,7 +312,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             body = post(resolvedUrl, token, "/api/documents.info", Map.of("id", documentId), DOCUMENT_INFO);
         } catch (OutlineApiException e) {
-            if (isNotFound(e)) {
+            if (OutlineRefusals.isNotFound(e)) {
                 return Optional.empty();
             }
             throw e;
@@ -329,7 +329,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             return getDocumentInfo(serverUrl, token, documentId);
         } catch (OutlineApiException e) {
-            if (hides(e)) return Optional.empty();
+            if (OutlineRefusals.hides(e)) return Optional.empty();
             throw e;
         }
     }
@@ -343,8 +343,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             post(resolvedUrl, token, "/api/collections.info", Map.of("id", collectionId), COLLECTION_INFO);
             return Deletion.NO;
         } catch (OutlineApiException e) {
-            if (hides(e)) return Deletion.UNKNOWN;
-            if (isNotFound(e)) return Deletion.YES;
+            if (OutlineRefusals.hides(e)) return Deletion.UNKNOWN;
+            if (OutlineRefusals.isNotFound(e)) return Deletion.YES;
             throw e;
         }
     }
@@ -460,43 +460,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         throw new OutlineApiException("Outline subscription listing exceeded its page limit");
     }
 
-    /** Only Outline's own answer counts: a proxy can also answer 404, and an absence clears documents. */
-    private static boolean isNotFound(OutlineApiException e) {
-        return e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 404
-                && wire.getResponseBodyAsString().contains("\"not_found\"");
-    }
-
-    /**
-     * Outline answers 401 for a key that is revoked, expired or unknown, and 403 with {@code user_suspended} for each call
-     * of a suspended user. Any other 403 is about the one method or document.
-     */
-    private static boolean refusesKey(WebClientResponseException e) {
-        return switch (e.getStatusCode().value()) {
-            case 401 -> true;
-            case 403 -> e.getResponseBodyAsString().contains("\"user_suspended\"");
-            default -> false;
-        };
-    }
-
-    /** Outline answers 403 both for an out-of-scope token and for a call the key's user may not make. */
-    private static boolean isForbidden(OutlineApiException e) {
-        return (e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 403);
-    }
-
-    /**
-     * Outline's own 403 about the one document or collection, and not about the key or from a proxy. Older versions of
-     * Outline name it {@code permission_required}. From Outline 1.8, a key without the scope for the method also
-     * gets {@code authorization_error}, and only the message tells the two apart.
-     */
-    private static boolean hides(OutlineApiException e) {
-        if (!isForbidden(e) || !(e.getCause() instanceof WebClientResponseException wire)) return false;
-        String body = wire.getResponseBodyAsString();
-        return (body.contains("\"authorization_error\"") || body.contains("\"permission_required\""))
-                && !body.contains("does not have access to this resource");
-    }
-
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */
     public @Nullable String exportDocument(String serverUrl, String token, String documentId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
@@ -608,7 +571,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         } catch (WebClientResponseException e) {
             limits.refused(resolvedUrl, path, e);
             int status = e.getStatusCode().value();
-            if (refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
+            if (OutlineRefusals.refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
             log.atDebug()
                     .addKeyValue("event.name", "integration.request.failed")
                     .addKeyValue("integration.kind", "OUTLINE")

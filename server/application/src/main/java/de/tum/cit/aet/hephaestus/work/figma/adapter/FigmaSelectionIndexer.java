@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -251,16 +250,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 yield new SnapshotIndex.Element(
                         id,
                         "figma.section",
-                        "Section " + shown(FigmaText.firstLine(name)),
+                        "Section " + FigmaText.shown(FigmaText.firstLine(name)),
                         parent,
-                        prefixed("Section", name));
+                        FigmaText.prefixed("Section", name));
             }
             case "table" -> {
                 int rows = count(element, "rows");
                 int columns = count(element, "columns");
                 bool(element, "headerRow");
                 bool(element, "headerColumn");
-                String size = plural(rows, "row") + " × " + plural(columns, "column");
+                String size = FigmaText.plural(rows, "row") + " × " + FigmaText.plural(columns, "column");
                 yield new SnapshotIndex.Element(id, "figma.table", "Table, " + size, parent, List.of("Table, " + size));
             }
             case "cell" -> cell(element, id, parent, byId, names, budget);
@@ -296,7 +295,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                             FigmaText.lines(text).size(),
                             budget);
         }
-        return new SnapshotIndex.Element(id, "figma." + kind, name, parent, prefixed(name, text));
+        return new SnapshotIndex.Element(id, "figma." + kind, name, parent, FigmaText.prefixed(name, text));
     }
 
     /** The cell a note names, which must be a cell of this document. */
@@ -359,8 +358,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         // their own elements, and the line says how many there are.
         int notes = names.placed().getOrDefault(id, 0);
         List<String> lines = text.isEmpty() && notes > 0
-                ? List.of(label + ": (no text of its own; " + plural(notes, "note") + " on it)")
-                : prefixed(label, text);
+                ? List.of(label + ": (no text of its own; " + FigmaText.plural(notes, "note") + " on it)")
+                : FigmaText.prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
     }
 
@@ -479,22 +478,6 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         JsonNode value = object.path(key);
         if (!value.isBoolean()) throw refused(SnapshotRefusal.MALFORMED);
         return value.booleanValue();
-    }
-
-    /** One citable line for each line of the text, each with its name; empty text is one line that says so. */
-    private static List<String> prefixed(String name, String text) {
-        List<String> lines = FigmaText.lines(text);
-        if (lines.isEmpty()) return List.of(name + ": " + FigmaText.EMPTY);
-        return lines.stream().map(line -> name + ": " + line).toList();
-    }
-
-    private static String shown(String text) {
-        return text.isEmpty() ? FigmaText.EMPTY : text;
-    }
-
-    private static String plural(int count, String noun) {
-        // Grouped, as the preview writes it: "1,000 rows".
-        return String.format(Locale.ROOT, "%,d", count) + " " + noun + (count == 1 ? "" : "s");
     }
 
     private static SnapshotRefusedException refused(SnapshotRefusal refusal) {

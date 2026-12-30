@@ -27,7 +27,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
@@ -380,16 +379,14 @@ public class SlackHistoryReconciler {
         var details = SlackMessageDetails.observed(message, connection.teamId(), channel.getSlackChannelId(), scopes);
         messageRepository.replaceDetails(
                 connection.workspaceId(),
-                connection.teamId(),
-                channel.getSlackChannelId(),
-                connection.connectionId(),
-                epoch,
-                floor,
-                channel.getDetailsGeneration(),
-                ts,
-                author,
-                body,
-                edited,
+                new SlackMessageRepository.DetailsMonitor(
+                        connection.teamId(),
+                        channel.getSlackChannelId(),
+                        connection.connectionId(),
+                        epoch,
+                        floor,
+                        channel.getDetailsGeneration()),
+                new SlackMessageRepository.ObservedMessage(ts, author, body, edited),
                 details == null ? null : json.writeValueAsString(details));
     }
 
@@ -401,9 +398,12 @@ public class SlackHistoryReconciler {
                             channel.getWorkspaceId(),
                             channel.getSlackTeamId(),
                             channel.getSlackChannelId(),
-                            message.getTs(),
-                            Objects.requireNonNullElse(message.getText(), ""),
-                            message.getEdited().getTs(),
+                            new SlackIngestService.Edit(
+                                    message.getTs(),
+                                    message.getThreadTs(),
+                                    message.getUser(),
+                                    message.getText(),
+                                    message.getEdited().getTs()),
                             EventSteps.untracked()));
         }
     }

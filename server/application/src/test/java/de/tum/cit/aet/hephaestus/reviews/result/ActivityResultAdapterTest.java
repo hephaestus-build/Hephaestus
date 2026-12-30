@@ -18,13 +18,14 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class ActivityResultQueryTest extends BaseUnitTest {
+class ActivityResultAdapterTest extends BaseUnitTest {
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ResultFactsQuery facts = mock(ResultFactsQuery.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
-    private final ActivityResultQuery query = new ActivityResultQuery(developer, access, results, facts, visibility);
+    private final ActivityResultAdapter query =
+            new ActivityResultAdapter(developer, access, results, facts, visibility);
 
     @Test
     void shouldReadNothingForAnotherReaderOrAfterMembershipEnds() {

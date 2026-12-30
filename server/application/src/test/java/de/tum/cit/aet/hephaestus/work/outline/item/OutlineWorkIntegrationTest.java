@@ -175,13 +175,8 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doc.setOutlineUpdatedAt(now.minusSeconds(3600));
         documents.saveAndFlush(doc);
         transactions.executeWithoutResult(status -> assertThat(documents.confirmListed(
-                        workspace,
-                        connection.getId(),
-                        doc.getCollectionId(),
-                        place.getId(),
-                        listing.generation(),
-                        new Long[] {doc.getId()},
-                        new Long[] {doc.getVersion()}))
+                        workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
+                        }))
                 .containsExactly(doc.getId()));
         var item = index.importRoot(
                 new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null, null), connection.getId());

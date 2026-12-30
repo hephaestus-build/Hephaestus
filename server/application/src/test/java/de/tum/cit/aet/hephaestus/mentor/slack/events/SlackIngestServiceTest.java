@@ -167,8 +167,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
             when(messageRepository.applyEdit(eq(7L), eq("T1"), eq("C1"), eq("100.1"), eq("New words"), any()))
                     .thenReturn(1, 0);
 
-            service.refreshEdit(7L, "T1", "C1", "100.1", "New words", "200.1", EventSteps.untracked());
-            service.refreshEdit(7L, "T1", "C1", "100.1", "New words", "200.1", EventSteps.untracked());
+            var edit = new SlackIngestService.Edit("100.1", null, "U1", "New words", "200.1");
+            service.refreshEdit(7L, "T1", "C1", edit, EventSteps.untracked());
+            service.refreshEdit(7L, "T1", "C1", edit, EventSteps.untracked());
 
             var changes = appender.list.stream()
                     .filter(event -> event.getKeyValuePairs() != null

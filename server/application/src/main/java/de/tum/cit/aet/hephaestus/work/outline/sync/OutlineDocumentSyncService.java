@@ -20,10 +20,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineCollectionSync.CollectionOutcome;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
@@ -39,7 +39,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -138,14 +137,15 @@ public class OutlineDocumentSyncService {
             Access grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         SyncContext ctx = resolveContext(grant, Mode.JOB).orElse(null);
         if (ctx == null) {
-            reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
+            OutlineCollectionSync.reportWarning(
+                    handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
         try {
             syncWorkspace(ctx, handle, type, attempt);
         } catch (DeferredUntilException e) {
             logRateLimited(grant.workspaceId(), e);
-            reportWarning(
+            OutlineCollectionSync.reportWarning(
                     handle,
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
@@ -157,20 +157,20 @@ public class OutlineDocumentSyncService {
             SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
-        BooleanSupplier cancelled = cancellationOf(handle);
+        BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         Map<String, Entry> live = refreshCatalog(ctx, now, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.mode(), live.keySet(), attempt);
         List<OutlineCollection> collections =
                 collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-        int synced = syncCollections(handle, collections, cancelled, collection -> {
+        int synced = OutlineCollectionSync.syncCollections(handle, collections, cancelled, collection -> {
             if (!live.containsKey(collection.getCollectionId())) {
                 // Outline did not say that it is deleted, and visibility loss ≠ deletion: never tombstone documents we
                 // merely cannot see.
                 recordCollectionError(
                         ctx, collection, "Collection is no longer visible to the Outline API key", attempt);
-                reportWarning(
+                OutlineCollectionSync.reportWarning(
                         handle,
                         SyncPhase.COLLECTIONS,
                         "Collection is no longer visible to the Outline API key.",
@@ -178,7 +178,7 @@ public class OutlineDocumentSyncService {
                 return CollectionOutcome.INVISIBLE;
             }
             // The stalest come first, so what this job read before its server stopped is at the end.
-            if (readInJob(handle, collection)) return CollectionOutcome.SYNCED;
+            if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
         try {
@@ -208,7 +208,8 @@ public class OutlineDocumentSyncService {
         long workspaceId = grant.workspaceId();
         SyncContext ctx = resolveContext(grant, Mode.JOB).orElse(null);
         if (ctx == null) {
-            reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
+            OutlineCollectionSync.reportWarning(
+                    handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
         List<OutlineCollection> pending =
@@ -221,12 +222,12 @@ public class OutlineDocumentSyncService {
             return;
         }
         Instant now = collectionRepository.databaseNow();
-        BooleanSupplier cancelled = cancellationOf(handle);
+        BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         try {
             // Each of these is a full enumeration of its collection, so a clean pass here may sweep.
-            syncCollections(
+            OutlineCollectionSync.syncCollections(
                     handle,
                     pending,
                     cancelled,
@@ -242,7 +243,7 @@ public class OutlineDocumentSyncService {
             syncActivity(ctx, pass, cancelled);
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
-            reportWarning(
+            OutlineCollectionSync.reportWarning(
                     handle,
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
@@ -251,89 +252,6 @@ public class OutlineDocumentSyncService {
         // This pass exports bodies too, so it must also enforce the cap — including after a
         // rate-limited abort, since bodies exported before the pause still count against it.
         retention.enforceSizeCap(grant);
-    }
-
-    /**
-     * Syncs {@code collections} one after the other. A collection that lost a document to a lock is tried again after
-     * all others: the lock of a workspace or a connection is short, and Outline is asked again only for the listings,
-     * for what was lost, and for the documents that no listing gives a time of change. A collection that loses again
-     * stays PENDING for the next job of the waiting collections.
-     *
-     * @return how many collections were synced
-     */
-    private static int syncCollections(
-            @Nullable SyncExecutionHandle handle,
-            List<OutlineCollection> collections,
-            BooleanSupplier cancelled,
-            Function<OutlineCollection, CollectionOutcome> sync) {
-        int synced = 0;
-        int done = 0;
-        List<OutlineCollection> locked = new ArrayList<>();
-        for (int i = 0; i < collections.size() + locked.size() && !cancelled.getAsBoolean(); i++) {
-            boolean again = i >= collections.size();
-            OutlineCollection collection = again ? locked.get(i - collections.size()) : collections.get(i);
-            CollectionOutcome outcome = sync.apply(collection);
-            if (outcome == CollectionOutcome.LOCKED && !again) {
-                locked.add(collection);
-                continue;
-            }
-            if (outcome == CollectionOutcome.SYNCED) {
-                synced++;
-            } else if (outcome != CollectionOutcome.INVISIBLE) {
-                reportWarning(
-                        handle,
-                        SyncPhase.COLLECTIONS,
-                        "Collection synchronization did not complete.",
-                        collection.getName());
-            }
-            done++;
-            reportCollectionDone(handle, done, collections.size(), collection.getName());
-        }
-        return synced;
-    }
-
-    /** Both times are of the database, so the clock of a server cannot hide a change that Outline had since. */
-    private static boolean readInJob(@Nullable SyncExecutionHandle handle, OutlineCollection collection) {
-        Instant startedAt = handle == null ? null : handle.startedAt();
-        Instant syncedAt = collection.getDocumentsSyncedAt();
-        return startedAt != null
-                && syncedAt != null
-                && syncedAt.isAfter(startedAt)
-                && collection.getSyncStatus() == SyncStatus.COMPLETE;
-    }
-
-    /**
-     * The cooperative-cancellation port for the document-level loops, derived from the enclosing job's
-     * handle. The unhandled (webhook) path gets a supplier that never trips.
-     */
-    private static BooleanSupplier cancellationOf(@Nullable SyncExecutionHandle handle) {
-        return handle == null ? () -> false : handle::isCancellationRequested;
-    }
-
-    /** Marks the enclosing job partially successful; no-op on the unhandled (webhook) path. */
-    private static void reportWarning(
-            @Nullable SyncExecutionHandle handle, SyncPhase phase, String step, @Nullable String resource) {
-        if (handle != null) {
-            handle.reportWarnings(SyncProgress.ofResource(phase, step, resource, null, null));
-        }
-    }
-
-    /** Reports one collection's finished sync attempt (success or recorded error) to the enclosing job. */
-    private static void reportCollectionDone(
-            @Nullable SyncExecutionHandle handle, int done, int total, @Nullable String collectionName) {
-        if (handle != null) {
-            handle.progress(
-                    done,
-                    total,
-                    // Just the collection — "N of M" is already the progress bar's own reading
-                    // (unitsCompleted/unitsTotal travel on the same record).
-                    SyncProgress.ofResource(
-                            SyncPhase.COLLECTIONS,
-                            collectionName == null ? "Syncing collection" : "Syncing " + collectionName,
-                            collectionName,
-                            done,
-                            total));
-        }
     }
 
     /**
@@ -1078,15 +996,6 @@ public class OutlineDocumentSyncService {
         long connectionId() {
             return grant.connectionId();
         }
-    }
-
-    private enum CollectionOutcome {
-        SYNCED,
-        FAILED,
-        /** A document lost its write to a lock twice, and a later try in the same pass can store it. */
-        LOCKED,
-        /** Not readable with this key, and reported as that. */
-        INVISIBLE,
     }
 
     private enum UpsertOutcome {

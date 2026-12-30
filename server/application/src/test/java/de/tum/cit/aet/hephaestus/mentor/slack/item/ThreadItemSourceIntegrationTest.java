@@ -208,19 +208,20 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             """;
         var connection = Objects.requireNonNull(item.connectionId());
         String ts = "1700000000.000000";
-        assertThat(messages.replaceDetails(
-                        ws, team, "C1", connection, epoch, Instant.EPOCH, 0, ts, "U1", "First turn", null, details))
-                .isOne();
+        var monitor = new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 0);
+        var message = new SlackMessageRepository.ObservedMessage(ts, "U1", "First turn", null);
+        assertThat(messages.replaceDetails(ws, monitor, message, details)).isOne();
         assertThat(messages.details(ws, connection, team, "C1", ts)).hasSize(1);
         assertThat(source.pin(item, null).version()).isEqualTo(pin.version());
         assertThat(channels.invalidateDetails(ws, team, null)).isOne();
         assertThat(messages.clearFile(ws, team, "F1")).isOne();
-        assertThat(messages.replaceDetails(
-                        ws, team, "C1", connection, epoch, Instant.EPOCH, 0, ts, "U1", "First turn", null, details))
-                .isZero();
+        assertThat(messages.replaceDetails(ws, monitor, message, details)).isZero();
         assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
         assertThat(messages.replaceDetails(
-                        ws, team, "C1", connection, epoch, Instant.EPOCH, 1, ts, "U1", "First turn", null, details))
+                        ws,
+                        new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 1),
+                        message,
+                        details))
                 .isOne();
         assertThat(messages.applyEdit(ws, team, "C1", ts, "revised", Instant.now()))
                 .isOne();

@@ -2839,7 +2839,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(targetAccount, github, "4242", null);
         allStores.seedScm(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
         allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
-        allStores.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, 998500L);
+        long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
+        allStores.seedResourceReader(
+                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
@@ -2865,7 +2867,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
         otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
-        otherSourceRows.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, 998600L);
+        otherSourceRows.seedResourceReader(
+                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         link(otherAccount, outline, otherOutlineSubject, null);
         otherSourceRows.seedOutline(

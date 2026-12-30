@@ -1206,13 +1206,17 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** A monitored repository of the workspace whose last listing names the person as a reader. */
-    void seedResourceReader(long workspace, long provider, long readerNativeId, long base) {
+    void seedResourceReader(long workspace, long connection, long provider, long readerNativeId, long base) {
         row(
                 "repository_to_monitor",
                 "id",
                 base,
                 "workspace_id",
                 workspace,
+                "connection_id",
+                connection,
+                "provider_id",
+                provider,
                 "name_with_owner",
                 "readers/repository-" + base,
                 "native_id",

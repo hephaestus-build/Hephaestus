@@ -555,8 +555,20 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         syncWorkspace();
 
-        verify(ingest).refreshEdit(eq(WS), eq("T1"), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
-        verify(ingest, never()).refreshEdit(eq(WS), eq("T1"), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
+        verify(ingest)
+                .refreshEdit(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq(new SlackIngestService.Edit(DAY_ONE, null, "U1", "edited", DAY_TWO)),
+                        any());
+        verify(ingest, never())
+                .refreshEdit(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq(new SlackIngestService.Edit(DAY_TWO, null, "U1", "text", DAY_TWO)),
+                        any());
     }
 
     @Test

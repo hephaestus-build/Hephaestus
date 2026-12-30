@@ -366,20 +366,20 @@ public class SlackIngestService {
      * unlike {@link #editMessage}, it never ingests, so it may run on history below the watermark.
      */
     @Transactional
-    public void refreshEdit(
-            long workspaceId,
-            String teamId,
-            String channelId,
-            String ts,
-            String text,
-            @Nullable String editedTs,
-            EventSteps attempt) {
-        Instant editedAt = instantOf(editedTs);
+    public void refreshEdit(long workspaceId, String teamId, String channelId, Edit edit, EventSteps attempt) {
+        Instant editedAt = instantOf(edit.editedTs());
         if (conversationIngestEnabled
                 && editedAt != null
                 && attempt.claim("slack.message.refresh")
-                && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0) {
-            logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
+                && messageRepository.applyEdit(
+                                workspaceId,
+                                teamId,
+                                channelId,
+                                edit.ts(),
+                                Objects.requireNonNullElse(edit.text(), ""),
+                                editedAt)
+                        > 0) {
+            logChange(workspaceId, teamId, channelId, edit.ts(), MessageChange.EDITED);
         }
     }
 

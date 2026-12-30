@@ -54,14 +54,13 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT m.workspace_id AS workspaceId, m.connection_id AS connectionId FROM repository_to_monitor m
         JOIN workspace_source_provider s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
           AND s.provider_id=m.provider_id AND s.sync_problem IS NULL
-        JOIN repository r ON r.id=:repositoryId AND r.provider_id=m.provider_id
-          AND r.native_id=m.native_id AND r.name_with_owner=m.name_with_owner
-        WHERE m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
+        WHERE m.provider_id=:providerId AND m.native_id=:nativeId AND m.name_with_owner=:nameWithOwner
+          AND (CAST(:workspaceId AS bigint) IS NULL OR m.workspace_id=:workspaceId)
         ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
     List<Import> claimMonitoringWorkspaces(
-            @Param("repositoryId") long repositoryId, @Param("workspaceId") @Nullable Long workspaceId);
+            long providerId, long nativeId, String nameWithOwner, @Nullable Long workspaceId);
 
     record Import(long workspaceId, long connectionId) {}
 

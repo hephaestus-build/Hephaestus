@@ -41,12 +41,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /** Stamp only the document versions that the same key actually listed. */
     @Query(value = """
             UPDATE outline_document d
-            SET reader_registration=:registration, reader_generation=:generation, version=d.version+1
+            SET reader_registration=:#{#selection.registrationId()}, reader_generation=:#{#selection.generation()}, version=d.version+1
             FROM (SELECT x.id FROM outline_document x
                   JOIN unnest(CAST(:ids AS bigint[]),CAST(:versions AS bigint[])) seen(id,v)
                     ON (x.id,x.version)=(seen.id,seen.v)
                   WHERE x.workspace_id=:workspaceId AND x.connection_id=:connectionId
-                    AND x.collection_id=:collectionId AND x.deleted_at IS NULL
+                    AND x.collection_id=:#{#selection.collectionId()} AND x.deleted_at IS NULL
                     AND x.published_at IS NOT NULL AND x.outline_revision IS NOT NULL
                   ORDER BY x.id FOR UPDATE OF x) held
             WHERE d.workspace_id=:workspaceId AND d.id=held.id RETURNING d.id
@@ -54,9 +54,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     List<Long> confirmListed(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
-            @Param("collectionId") String collectionId,
-            @Param("registration") long registration,
-            @Param("generation") long generation,
+            @Param("selection") OutlineCollection.Selection selection,
             @Param("ids") Long[] ids,
             @Param("versions") Long[] versions);
 
