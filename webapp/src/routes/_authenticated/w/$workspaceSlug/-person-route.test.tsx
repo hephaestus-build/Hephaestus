@@ -12,7 +12,8 @@ const address = "/w/acme/people/member.7?place=org%3A17";
 const place = {
 	key: "org:17",
 	kind: "ORGANIZATION",
-	peopleVisible: true,
+	membersVisible: true,
+	tool: "GITHUB",
 	connections: [],
 	reference: exampleReference({
 		provider: "GITHUB",
@@ -23,6 +24,7 @@ const place = {
 };
 const person = {
 	key: "member.7",
+	name: "Ada",
 	accounts: [
 		{
 			key: "actor.8",
@@ -32,7 +34,7 @@ const person = {
 				provider: "GITHUB",
 				kind: "USER",
 				id: "8",
-				title: "Ada",
+				title: "Ada on GitHub",
 				nativeLabel: "ada-17",
 			}),
 		},
@@ -47,16 +49,25 @@ beforeEach(() => {
 		),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
-		http.get("*/workspaces/acme/places", () =>
-			HttpResponse.json({
-				places: [place],
-				tools: [
-					{
-						provider: "GITHUB",
-						placeKinds: [{ code: place.kind, roles: [{ code: "OWNER", name: "Owner" }] }],
-					},
-				],
-			}),
+		http.get("*/workspaces/acme/places", () => HttpResponse.json([place])),
+		http.get("*/workspaces/acme/tools", () =>
+			HttpResponse.json([
+				{
+					key: "GITHUB",
+					name: "GitHub",
+					connected: true,
+					activities: [],
+					workKinds: [],
+					placeKinds: [
+						{
+							code: place.kind,
+							name: { one: "organization", many: "organizations" },
+							within: [],
+							roles: [{ code: "OWNER", name: "Owner" }],
+						},
+					],
+				},
+			]),
 		),
 		http.get("*/workspaces/acme/people/member.7", () => HttpResponse.json(person)),
 	);

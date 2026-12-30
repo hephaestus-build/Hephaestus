@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { getWorkPlacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listPlacesQueryKey, listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoPerson } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -33,6 +33,7 @@ function directory(name: string): CursorPageDtoPerson {
 		content: [
 			{
 				key: "account:17:7",
+				name,
 				accounts: [
 					{
 						key: "17:7",
@@ -42,7 +43,7 @@ function directory(name: string): CursorPageDtoPerson {
 							provider: "GITHUB",
 							kind: "USER",
 							id: "7",
-							title: name,
+							title: "Tool account",
 							nativeLabel: "actor",
 						}),
 					},
@@ -54,9 +55,8 @@ function directory(name: string): CursorPageDtoPerson {
 /** A member of two workspaces, so the page can move from one to the other. */
 function member() {
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/places", () =>
-			HttpResponse.json({ tools: [], places: [] }),
-		),
+		http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("globex", { id: 2 })]),
 		),
@@ -290,23 +290,21 @@ it("keeps the name and place while following the server cursor", async () => {
 	const { content } = directory("Jane Two");
 	server.use(
 		http.get("*/workspaces/acme/places", () =>
-			HttpResponse.json({
-				tools: [],
-				places: [
-					{
-						key: "org:one",
+			HttpResponse.json([
+				{
+					key: "org:one",
+					kind: "ORGANIZATION",
+					membersVisible: true,
+					tool: "GITHUB",
+					connections: [],
+					reference: exampleReference({
+						provider: "GITHUB",
 						kind: "ORGANIZATION",
-						peopleVisible: true,
-						connections: [],
-						reference: exampleReference({
-							provider: "GITHUB",
-							kind: "ORGANIZATION",
-							id: "17",
-							title: "Atlas",
-						}),
-					},
-				],
-			}),
+						id: "17",
+						title: "Atlas",
+					}),
+				},
+			]),
 		),
 		http.get(
 			"*/workspaces/acme/people",
@@ -335,14 +333,36 @@ it("keeps the name and place while following the server cursor", async () => {
 	]);
 });
 
-it("discards refused people and places even when the preload has no mounted page", async () => {
+it("keeps the directory during a tools outage and hides it when the retry is refused", async () => {
+	member();
+	const user = userEvent.setup();
+	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))));
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+	const queryKey = listToolsQueryKey({ path: { workspaceSlug: "acme" } });
+	server.use(http.get("*/workspaces/acme/tools", () => new HttpResponse(null, { status: 503 })));
+	await act(async () => queryClient.invalidateQueries({ queryKey, exact: true }));
+	await screen.findByText("Couldn’t refresh filters");
+	screen.getByRole("link", { name: /^Jane Doe/u });
+	server.use(
+		http.get("*/workspaces/acme/tools", () => HttpResponse.json({ status: 403 }, { status: 403 })),
+	);
+	await user.click(screen.getByRole("button", { name: "Retry" }));
+	await screen.findByText("You do not have access to filters");
+	expect(screen.queryByRole("link", { name: /^Jane Doe/u })).toBeNull();
+	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
+});
+
+it("discards refused people, places and tools even when the preload has no mounted page", async () => {
 	const client = testQueryClient({ staleTime: 0 });
 	const keys = [
-		getWorkPlacesQueryKey({ path: { workspaceSlug: "acme" } }),
+		listToolsQueryKey({ path: { workspaceSlug: "acme" } }),
+		listPlacesQueryKey({ path: { workspaceSlug: "acme" } }),
 		peopleRead("acme").queryKey,
 	];
 	server.use(
-		http.get("*/workspaces/acme/places", () => HttpResponse.json({ places: [], tools: [] })),
+		http.get("*/workspaces/acme/places", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/tools", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))),
 	);
 	await preloadPeople(client, "acme");
@@ -352,6 +372,7 @@ it("discards refused people and places even when the preload has no mounted page
 	for (const status of [403, 503]) {
 		server.use(
 			http.get("*/workspaces/acme/places", () => HttpResponse.json({ status }, { status })),
+			http.get("*/workspaces/acme/tools", () => HttpResponse.json({ status }, { status })),
 			http.get("*/workspaces/acme/people", () => HttpResponse.json({ status }, { status })),
 		);
 		await preloadPeople(client, "acme");
