@@ -178,8 +178,8 @@ public class PullRequest extends Issue {
      * For GitLab merge requests, populated from GraphQL {@code MergeRequest.mergeCommitSha}.
      * This is the anchor used by the commit→MR linker fallback when
      * {@code commitsWithoutMergeCommits} harvest does not cover historical MRs.
-     * Null for unmerged pull requests and for GitHub, which links its merge commit through
-     * {@code upsertMergeCommit} instead.
+     * GitHub can supply a test merge before the pull request merges. Only a merged pull request
+     * can supply its resulting commit here.
      */
     @Nullable
     @Column(name = "merge_commit_sha", length = 40)

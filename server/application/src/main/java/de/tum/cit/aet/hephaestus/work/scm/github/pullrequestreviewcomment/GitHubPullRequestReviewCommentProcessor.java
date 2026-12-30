@@ -277,13 +277,12 @@ public class GitHubPullRequestReviewCommentProcessor {
         comment.setPullRequest(pr);
         comment.setThread(thread);
 
-        // Set required fields with sensible defaults
-        comment.setCommitId(dto.commitId() != null ? dto.commitId() : "");
-        comment.setOriginalCommitId(
-                dto.originalCommitId() != null ? dto.originalCommitId() : dto.commitId() != null ? dto.commitId() : "");
+        // The current location can move independently of the original review.
+        comment.setCommitId(dto.commitId());
+        if (dto.originalCommitId() != null) comment.setOriginalCommitId(dto.originalCommitId());
         comment.setAuthorAssociation(mapAuthorAssociation(dto.authorAssociation()));
         comment.setLine(dto.line() != null ? dto.line() : 0);
-        comment.setOriginalLine(dto.originalLine() != null ? dto.originalLine() : comment.getLine());
+        if (dto.originalLine() != null) comment.setOriginalLine(dto.originalLine());
 
         // Optional multi-line fields
         if (dto.startLine() != null) {

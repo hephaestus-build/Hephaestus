@@ -299,7 +299,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 milestone != null ? milestone.getId() : null,
                 dto.isDraft(),
                 new PullRequestWriter.Merge(
-                        dto.isMerged(), dto.mergedAt(), mergedBy != null ? mergedBy.getId() : null, null),
+                        dto.isMerged(),
+                        dto.mergedAt(),
+                        mergedBy != null ? mergedBy.getId() : null,
+                        dto.isMerged() && dto.mergeCommitSha() != null && dto.mergeCommitSha().matches("[0-9a-f]{40}")
+                                ? dto.mergeCommitSha() : null),
                 new PullRequestWriter.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
                 new PullRequestWriter.Counts(
                         dto.commentsCount(), dto.commits(), dto.additions(), dto.deletions(), dto.changedFiles()),
