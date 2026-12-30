@@ -7,8 +7,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,7 +22,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 @Tag("unit")
 class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
-    private final RuntimeController controller = new RuntimeController(operations);
+    private final SessionCallbacks mentor = mock(SessionCallbacks.class);
+    private final RuntimeController controller = new RuntimeController(operations, new SessionOperations(
+            List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private MockHttpServletRequest request(String workspace, String owner, String generation) {
@@ -58,5 +65,49 @@ class RuntimeControllerTest {
                 .thenReturn(RuntimeProtocol.object().put("position", 1));
         var accepted = controller.invoke("record", request("7", run.toString(), "1"));
         assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
+    }
+
+    private MockHttpServletRequest session(String audience, String principal) {
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Runtime-Workspace", "7");
+        request.addHeader("X-Runtime-Owner", "mentor:4");
+        request.addHeader("X-Runtime-Principal", principal);
+        request.addHeader("X-Runtime-Audience", audience);
+        request.addHeader("X-Runtime-Generation", "1");
+        request.setContent("""
+            {"op":"context","key":"1","workspace":"7","body":{"owner":{"kind":"mentor","person":"4"}}}
+            """.getBytes(StandardCharsets.UTF_8));
+        return request;
+    }
+
+    @Test
+    void shouldRequireTheCurrentBoardReviewAndResultAndRefusePersonalAliases() throws IOException {
+        var result = UUID.randomUUID();
+        var board = session("BOARD", "account:4");
+        board.addHeader("X-Runtime-Review", run.toString());
+        var personal = session("PERSONAL", "account:4");
+        personal.addHeader("X-Runtime-Result", result.toString());
+        for (var req : List.of(board, personal, session("PERSONAL", "account:3"), session("OPERATIONAL", "account:4"))) {
+            assertThat(controller.invoke("context", req).path("ok").asBoolean()).isFalse();
+        }
+        verifyNoInteractions(mentor, operations);
+        board = session("BOARD", "account:4");
+        board.addHeader("X-Runtime-Review", run.toString());
+        board.addHeader("X-Runtime-Result", result.toString());
+        var exact = new Binding(7, "mentor:4", 4, 1, "BOARD", run, result);
+        when(mentor.kind()).thenReturn("mentor");
+        when(mentor.invoke(eq(exact), eq("context"), any())).thenReturn(RuntimeProtocol.object());
+        assertThat(controller.invoke("context", board).path("ok").asBoolean()).isTrue();
+        org.mockito.Mockito.verify(mentor).invoke(eq(exact), eq("context"), any());
+    }
+
+    @Test
+    void shouldKeepTheSameReceiptOnReplayAndSeparateDifferentBoardResults() {
+        var first = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
+        var second = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
+        var body = RuntimeProtocol.object().put("call", "a".repeat(64)).put("attempt", 1).put("inputDigest", "b".repeat(64));
+        var purchase = SessionOperations.attempt(first, body);
+        assertThat(SessionOperations.attempt(first, body)).isEqualTo(purchase);
+        assertThat(SessionOperations.attempt(second, body).run()).isNotEqualTo(purchase.run());
     }
 }

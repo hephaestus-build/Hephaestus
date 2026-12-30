@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -106,18 +105,7 @@ class ReviewOperations {
     }
 
     private JsonNode settle(RuntimePayments.Attempt attempt, JsonNode body) {
-        text(body, "lease");
-        if (text(body, "end").equals("usable")) {
-            fields(body, ATTEMPT + "lease end usage response");
-            var ref = body.path("response");
-            fields(ref, "id digest");
-            text(ref, "id");
-            text(ref, "digest");
-        } else {
-            fields(body, ATTEMPT + "lease end usage reason");
-            require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
-            text(body, "reason");
-        }
+        RuntimeProtocol.settlement(body);
         return payments.settle(attempt, body, RuntimeProtocol.digest(body));
     }
 

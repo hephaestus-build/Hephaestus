@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,6 +50,7 @@ class RuntimeController {
             .build();
 
     private final ReviewOperations operations;
+    private final SessionOperations sessions;
 
     @PostMapping(value = "/internal/runtime/{op}", consumes = MediaType.APPLICATION_JSON_VALUE)
     JsonNode invoke(@PathVariable String op, HttpServletRequest request) throws IOException {
@@ -62,22 +64,33 @@ class RuntimeController {
             String workspace = header(request, "Workspace");
             require(text(envelope, "workspace").equals(workspace), "denied");
             String owner = header(request, "Owner");
-            require(owner.startsWith("run:"), "denied");
             String generation = header(request, "Generation");
-            var binding = new RuntimeBinding(
-                    Long.parseLong(workspace),
-                    UUID.fromString(owner.substring(4)),
-                    header(request, "Principal"),
-                    Long.parseLong(generation),
-                    header(request, "Audience"));
-            require(
-                    binding.workspace() > 0
-                            && binding.generation() > 0
-                            && workspace.equals(Long.toString(binding.workspace()))
-                            && generation.equals(Long.toString(binding.generation()))
-                            && owner.equals(binding.owner()),
-                    "denied");
+            String principal = header(request, "Principal");
+            String audience = header(request, "Audience");
+            long ws = Long.parseLong(workspace);
+            long epoch = Long.parseLong(generation);
+            require(ws > 0 && epoch > 0 && workspace.equals(Long.toString(ws)) && generation.equals(Long.toString(epoch)), "denied");
             var body = envelope.path("body");
+            if (!owner.startsWith("run:")) {
+                require(principal.matches("account:[1-9][0-9]*")
+                        && Set.of("PERSONAL", "BOARD", "OPERATIONAL").contains(audience), "denied");
+                UUID review = null;
+                UUID result = null;
+                if (audience.equals("BOARD")) {
+                    var value = header(request, "Review");
+                    review = UUID.fromString(value);
+                    require(value.equals(review.toString()), "denied");
+                    String source = header(request, "Result");
+                    result = UUID.fromString(source);
+                    require(source.equals(result.toString()), "denied");
+                } else {
+                    require(request.getHeader("X-Runtime-Review") == null && request.getHeader("X-Runtime-Result") == null, "denied");
+                }
+                var session = new Binding(ws, owner, Long.parseLong(principal.substring(8)), epoch, audience, review, result);
+                return object().put("ok", true).set("value", sessions.invoke(session, op, body));
+            }
+            var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
+            require(owner.equals(binding.owner()), "denied");
             if (op.equals("close") || op.equals("record")) {
                 require(binding.run().toString().equals(text(body, "run")), "denied");
             } else {

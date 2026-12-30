@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The caller holds the review lock. The open usage row owns both the grant and its maximum charge. */
+/** The caller holds the review or session lock. The open usage row owns the grant and its maximum charge. */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
@@ -51,7 +51,11 @@ public class RuntimePayments {
     private final LlmModelResolver resolver;
     private final JsonMapper json;
 
-    public record Attempt(long workspace, UUID review, UUID run, String call, int attempt, String inputDigest) {}
+    public record Attempt(long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
+        UsageSourceType source() {
+            return review == null ? UsageSourceType.CONVERSATION_TURN : UsageSourceType.REVIEW_JOB;
+        }
+    }
 
     private static void check(boolean valid, String reason) {
         if (!valid) throw new IllegalArgumentException(reason);
@@ -82,7 +86,7 @@ public class RuntimePayments {
                 .put("maxOutput", output)
                 .put("inputDigest", attempt.inputDigest());
         if (prior != null) {
-            check(attempt.review().equals(prior.getReviewId()), "conflict");
+            check(Objects.equals(attempt.review(), prior.getReviewId()), "conflict");
             var stored = Objects.requireNonNull(prior.getRuntimeAttempt());
             for (var key : request.propertyNames()) check(stored.path(key).equals(request.path(key)), "conflict");
             check(prior.getCallState() == UsageCallState.OPEN, "stale");
@@ -113,14 +117,14 @@ public class RuntimePayments {
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
         var allowance = needsDecision && !deciding ? price.upperBound(512000, 8192) : BigDecimal.ZERO;
         if (cap != null) {
-            var spent = ledger.reviewSpend(attempt.workspace(), attempt.review());
+            var spent = ledger.reviewSpend(attempt.workspace(), Objects.requireNonNull(attempt.review()));
             check(
                     spent.priced() && allowance != null && fits(cap.subtract(spent.cost()), bound, allowance, deciding),
                     "budget");
         }
         var required = bound == null || allowance == null ? null : bound.add(allowance);
         var hold = budgets.hold(
-                attempt.workspace(), UsageSourceType.REVIEW_JOB, price.fundingSource(), price.pricingState(), required);
+                attempt.workspace(), attempt.source(), price.fundingSource(), price.pricingState(), required);
         if (hold == LlmBudgetHold.HELD_BY_OPEN_CALLS) return waiting();
         check(hold == LlmBudgetHold.FITS, "budget");
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
@@ -141,8 +145,8 @@ public class RuntimePayments {
                 attempt.workspace(),
                 null,
                 null,
-                "RUNTIME_REVIEW",
-                UsageSourceType.REVIEW_JOB,
+                attempt.review() == null ? "RUNTIME_SESSION" : "RUNTIME_REVIEW",
+                attempt.source(),
                 attempt.run(),
                 attempt.attempt(),
                 attempt.review(),
@@ -194,7 +198,7 @@ public class RuntimePayments {
                                 .path("inputDigest")
                                 .asString()
                                 .equals(attempt.inputDigest())
-                        && attempt.review().equals(row.getReviewId()),
+                        && Objects.equals(attempt.review(), row.getReviewId()),
                 "conflict");
         return row;
     }

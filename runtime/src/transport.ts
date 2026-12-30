@@ -75,7 +75,11 @@ export const policy = {
 	timeout: "4 minutes",
 	sensitive: "output",
 } as const;
-export type SessionBinding = Omit<Binding, "run"> & { owner: string; review?: string };
+export type SessionBinding = Omit<Binding, "run"> & {
+	owner: string;
+	review?: string;
+	result?: string;
+};
 export async function javaRequest(
 	env: Env,
 	binding: SessionBinding,
@@ -92,6 +96,7 @@ export async function javaRequest(
 		"x-runtime-generation": String(generation),
 		"x-runtime-audience": audience,
 		"x-runtime-owner": owner,
+		...(binding.result === undefined ? {} : { "x-runtime-result": binding.result }),
 		...(binding.review === undefined ? {} : { "x-runtime-review": binding.review }),
 	};
 	const r = await env.JAVA.fetch(`http://java/internal/runtime/${op}`, {

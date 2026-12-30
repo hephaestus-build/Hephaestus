@@ -75,6 +75,21 @@ final class RuntimeProtocol {
         return array;
     }
 
+    static void settlement(JsonNode body) {
+        text(body, "lease");
+        if (text(body, "end").equals("usable")) {
+            fields(body, "owner call attempt inputDigest lease end usage response");
+            var ref = body.path("response");
+            fields(ref, "id digest");
+            text(ref, "id");
+            text(ref, "digest");
+        } else {
+            fields(body, "owner call attempt inputDigest lease end usage reason");
+            require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
+            text(body, "reason");
+        }
+    }
+
     static String digest(JsonNode node) {
         var digest = new CanonicalDigest();
         add(digest, node);
