@@ -84,8 +84,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
                 .when(teamMembershipRepository.findDistinctUserIdsOfTeams(anyLong()))
                 .thenReturn(Set.of(7L));
         sync = mock(ProviderSync.class);
-        lenient().when(sync.organizationId()).thenReturn(group.getId());
-        lenient().when(sync.hasSyncedMembers()).thenReturn(true);
+        lenient().when(sync.hasReadMembersOf(GRANT.connectionId())).thenReturn(true);
         lenient().when(syncLocks.lockUsers(eq(WORKSPACE_ID), any())).thenReturn(Optional.of(sync));
     }
 

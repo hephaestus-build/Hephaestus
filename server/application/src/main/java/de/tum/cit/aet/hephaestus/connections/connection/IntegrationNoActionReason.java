@@ -4,6 +4,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 public enum IntegrationNoActionReason {
     /** Hephaestus still erases the data of an ended connection. It tries again by itself. */
     ERASING,
+    /** This connection ended, and the workspace has another one of a tool that allows only one. */
+    OTHER_CONNECTED,
     /** This instance does not offer the integration. */
     NOT_ENABLED,
     /** A problem stops the connection. The entry names it, with what ends it. */

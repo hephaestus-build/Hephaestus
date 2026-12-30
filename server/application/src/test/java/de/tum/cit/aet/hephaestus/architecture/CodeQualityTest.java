@@ -462,6 +462,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // no provider call occurs when its proxy gateway is absent.
                     "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
                     // server-only.
+                    "MemberConnectionsService", // Every role reads the choices; PeopleRegistryService and MemberLocks
+                    // are server-only.
                     "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is

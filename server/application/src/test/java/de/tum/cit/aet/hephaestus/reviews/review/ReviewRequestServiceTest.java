@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -57,6 +58,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     final ReviewRequestAdmission admission = mock(ReviewRequestAdmission.class);
+    final ActingItems acting = mock(ActingItems.class);
     final ReviewRequestService service = new ReviewRequestService(
             items,
             identities,
@@ -65,7 +67,8 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             WorkspacePortFixtures.memberships(memberships),
             assurance,
             descriptors,
-            admission);
+            admission,
+            acting);
 
     @Test
     void authorAndAssigneeCanRequestTheirOwnItem() {

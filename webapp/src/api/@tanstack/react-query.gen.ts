@@ -266,6 +266,7 @@ export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisc
 export { completeFirstLoginConsentMutation } from "./react-query/completeFirstLoginConsent.gen.js";
 export { confirmPersonalAiScopeMutation } from "./react-query/confirmPersonalAiScope.gen.js";
 export { confirmProductFeedbackCleanupMutation } from "./react-query/confirmProductFeedbackCleanup.gen.js";
+export { continueStartedSetupMutation } from "./react-query/continueStartedSetup.gen.js";
 export {
 	countReviewFeedbackByLocationOptions,
 	countReviewFeedbackByLocationQueryKey,
@@ -304,6 +305,7 @@ export { deletePracticeCaseMutation } from "./react-query/deletePracticeCase.gen
 export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.gen.js";
 export { deletePracticeGroupMutation } from "./react-query/deletePracticeGroup.gen.js";
 export { deleteReviewScheduleMutation } from "./react-query/deleteReviewSchedule.gen.js";
+export { discardStartedSetupMutation } from "./react-query/discardStartedSetup.gen.js";
 export { disconnectConnectionMutation } from "./react-query/disconnectConnection.gen.js";
 export { dismissMemberOnboardingMutation } from "./react-query/dismissMemberOnboarding.gen.js";
 export { dismissPracticeProposalMutation } from "./react-query/dismissPracticeProposal.gen.js";
@@ -393,6 +395,10 @@ export {
 	getClientSignInConfigurationOptions,
 	getClientSignInConfigurationQueryKey,
 } from "./react-query/getClientSignInConfiguration.gen.js";
+export {
+	getConnectionMembersOptions,
+	getConnectionMembersQueryKey,
+} from "./react-query/getConnectionMembers.gen.js";
 export {
 	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
@@ -1043,6 +1049,10 @@ export {
 	listSlackOptOutsOptions,
 	listSlackOptOutsQueryKey,
 } from "./react-query/listSlackOptOuts.gen.js";
+export {
+	listStartedSetupsOptions,
+	listStartedSetupsQueryKey,
+} from "./react-query/listStartedSetups.gen.js";
 export { listToolsOptions, listToolsQueryKey } from "./react-query/listTools.gen.js";
 export {
 	listWorkItemsInfiniteOptions,
@@ -1181,6 +1191,7 @@ export { updateActivityAutomationMutation } from "./react-query/updateActivityAu
 export { updateAiChoiceMutation } from "./react-query/updateAiChoice.gen.js";
 export { updateCatalogGroupMutation } from "./react-query/updateCatalogGroup.gen.js";
 export { updateCatalogPracticeMutation } from "./react-query/updateCatalogPractice.gen.js";
+export { updateConnectionMembersMutation } from "./react-query/updateConnectionMembers.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";

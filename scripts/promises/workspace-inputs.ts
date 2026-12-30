@@ -44,6 +44,7 @@ const KIND: Readonly<Record<string, string>> = {
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
+	setupId: "setup",
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",

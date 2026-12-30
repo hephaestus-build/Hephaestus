@@ -115,6 +115,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -413,7 +414,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 connectionLocks,
                 beanFactory.getBean(SyncRunFence.class),
                 sources,
-                repositorySources);
+                repositorySources,
+                beanFactory.getBean(MemberConnections.class));
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
@@ -2229,7 +2231,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(student)).isEmpty();
 
         var current = currentGrant();
-        jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", foreign.connectionId(), id);
+        followOnly(foreign, id);
         transactionTemplate.executeWithoutResult(status -> {
             var sync = providerSyncLocks.lockUsers(id, Set.of(student.getId())).orElseThrow();
             var update = new ProviderMembers.One(student.getId(), Optional.of(ProviderMembers.Role.MEMBER));
@@ -2237,11 +2239,19 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             sourceLocks.applyRoster(sync, foreign, update);
         });
         assertThat(workspaceRoleOf(student)).isEmpty();
-        jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", current.connectionId(), id);
+        followOnly(current, id);
         organizationMembershipListener.onOrganizationMembershipsSynced(
                 OrganizationSyncedEvent.complete(current, course.getId(), COURSE));
         assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
         assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
+    }
+
+    private void followOnly(ConnectionFencingToken source, long workspaceId) {
+        jdbc.update(
+                "UPDATE workspace SET membership_connection_id=?, member_connection_ids=ARRAY[?::bigint] WHERE id=?",
+                source.connectionId(),
+                source.connectionId(),
+                workspaceId);
     }
 
     @Test

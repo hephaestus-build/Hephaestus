@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -36,6 +39,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ReviewModelBindings bindings = mock(ReviewModelBindings.class);
     private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
     private final ReviewPlanner planner = mock(ReviewPlanner.class);
+    private final ActingItems acting = mock(ActingItems.class);
     private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
             reviews,
             policy,
@@ -48,16 +52,32 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
             items,
             bindings,
             workspaces,
-            planner);
+            planner,
+            acting);
     private final Workspace workspace = new Workspace();
 
     @BeforeEach
     void setUp() {
+        lenient().when(acting.of(anyLong(), anyLong())).thenAnswer(call -> Optional.of(call.getArgument(1)));
         workspace.setId(1L);
         workspace.resume();
         workspace.getFeatures().setPracticesEnabled(true);
         workspace.getFeatures().setPracticeReviewRequestEnabled(true);
         workspace.getFeatures().setPracticeReviewEventEnabled(true);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReviewOrigin.class, mode = EnumSource.Mode.EXCLUDE, names = "TRIAL")
+    void shouldRefuseAnItemWhoseWorkAnotherConnectionReviews(ReviewOrigin origin) {
+        for (var other : List.of(Optional.of(99L), Optional.<Long>empty())) {
+            when(acting.of(anyLong(), anyLong())).thenReturn(other);
+            assertThatThrownBy(() -> admission.admit(request(origin), WorkspacePortFixtures.reviewWorkspace(workspace)))
+                    .isInstanceOfSatisfying(
+                            ReviewRequestRejected.class,
+                            rejected -> assertThat(rejected.eventReason())
+                                    .isEqualTo(ReviewRequestReason.CONCURRENT_DUPLICATE));
+        }
+        verifyNoInteractions(policy, budget, items, bindings);
     }
 
     /** The pin follows the admission, and the pin of a document or a thread reads the choices of its writers. */
