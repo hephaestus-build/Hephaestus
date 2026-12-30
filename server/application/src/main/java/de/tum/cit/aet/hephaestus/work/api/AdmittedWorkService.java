@@ -1,0 +1,218 @@
+package de.tum.cit.aet.hephaestus.work.api;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
+import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.LongFunction;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.NEVER)
+class AdmittedWorkService {
+    private static final int MAX_SIZE = 50;
+    private static final int MAX_RELATIONS = 10;
+    private final WorkDirectoryIndex index;
+    private final IntegrationManifestRegistry manifests;
+    private final ItemOrigins.References words;
+    private final List<ItemReferenceSource> readers;
+    private final SystemSecrets secrets;
+    private final Clock clock;
+
+    public CursorPageDTO<AdmittedWorkItemDTO> list(long workspaceId, PersonAct act, @Nullable String cursor, int size) {
+        if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+        long accountId = act.requireSelf();
+        long before = cursor == null ? Long.MAX_VALUE : position(workspaceId, accountId, cursor);
+        var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
+        var page = visible.stream().limit(size).map(Admitted::item).toList();
+        return new CursorPageDTO<>(
+                page,
+                visible.size() > size
+                        ? cursor(workspaceId, accountId, page.getLast().id())
+                        : null);
+    }
+
+    public AdmittedWorkDetailDTO detail(long workspaceId, PersonAct act, String itemId) {
+        if (!itemId.matches("[1-9][0-9]{0,18}")) throw unavailable();
+        long id;
+        try {
+            id = Long.parseLong(itemId);
+        } catch (NumberFormatException ignored) {
+            throw unavailable();
+        }
+        var root = one(workspaceId, act, id).orElseThrow(AdmittedWorkService::unavailable);
+        var relations = new ArrayList<WorkRelationDTO>();
+        var connection = root.ref().connectionId();
+        if (connection != null) {
+            var parent = root.ref().parentId();
+            if (parent != null)
+                one(workspaceId, act, parent)
+                        .filter(other -> sameOrigin(root, other))
+                        .ifPresent(other -> relations.add(new WorkRelationDTO(WorkRelationKind.PARENT, other.item())));
+            var children = collect(
+                    workspaceId,
+                    act.requireSelf(),
+                    Long.MAX_VALUE,
+                    MAX_RELATIONS - relations.size(),
+                    key -> index.children(workspaceId, act, id, connection, key));
+            for (var child : children) {
+                if (sameOrigin(root, child)) relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
+            }
+        }
+        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations);
+    }
+
+    private static boolean sameOrigin(Admitted root, Admitted other) {
+        return root.item().reference().origin().equals(other.item().reference().origin());
+    }
+
+    private Optional<Admitted> one(long workspaceId, PersonAct act, long id) {
+        return index.item(workspaceId, act, id)
+                .flatMap(row -> admit(workspaceId, act.requireSelf(), List.of(row)).stream()
+                        .findFirst());
+    }
+
+    private static EntityNotFoundException unavailable() {
+        return new EntityNotFoundException("This work is unavailable.");
+    }
+
+    // Only an admitted row can fill a page, prove another page exists or supply a cursor.
+    private List<Admitted> collect(
+            long workspaceId, long accountId, long before, int limit, LongFunction<List<Candidate>> fetch) {
+        var result = new ArrayList<Admitted>();
+        while (result.size() < limit) {
+            var rows = fetch.apply(before);
+            if (rows.isEmpty()) break;
+            for (var admitted : admit(workspaceId, accountId, rows)) {
+                result.add(admitted);
+                if (result.size() == limit) break;
+            }
+            if (rows.size() < WorkDirectoryIndex.BATCH) break;
+            before = rows.getLast().id();
+        }
+        return result;
+    }
+
+    private record Admitted(
+            ItemRef ref, AdmittedWorkItemDTO item, @Nullable String revision) {}
+
+    private List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
+        var imports = new ArrayList<ItemRef>();
+        var previews = new HashMap<Long, Preview>();
+        for (var row : rows) {
+            if (row.workspaceId() != workspaceId) continue;
+            var tool = row.sourceTool();
+            if (tool == null) {
+                submitted(row).ifPresent(preview -> previews.put(row.id(), preview));
+            } else {
+                var ref = row.ref();
+                if (manifests
+                        .manifestFor(IntegrationKind.fromName(tool))
+                        .filter(manifest ->
+                                manifest.reviewContribution().observes().contains(ref.kind()))
+                        .isPresent()) imports.add(ref);
+            }
+        }
+        if (!imports.isEmpty()) {
+            var batch = List.copyOf(imports);
+            for (var reader : readers) {
+                var found = reader.preview(workspaceId, accountId, batch);
+                for (var ref : batch) {
+                    var value = found.get(ref.itemId());
+                    if (value != null
+                            && value.reference() instanceof ProviderReference.Visible visible
+                            && visible.kind().equals(ref.kind().value())
+                            && visible.origin().provider().equals(ref.sourceTool())
+                            && visible.origin().sourceKey().equals(String.valueOf(ref.connectionId()))) {
+                        previews.merge(
+                                ref.itemId(),
+                                value,
+                                (left, right) -> new Preview(ProviderReference.UNAVAILABLE, null, null));
+                    }
+                }
+            }
+        }
+        var result = new ArrayList<Admitted>();
+        for (var row : rows) {
+            var preview = previews.get(row.id());
+            if (preview == null
+                    || !(preview.reference() instanceof ProviderReference.Visible visible)
+                    || !"AVAILABLE".equals(visible.availability())) continue;
+            if (visible.place() instanceof ProviderReference.VisiblePlace place
+                    && (!place.origin().equals(visible.origin()) || !"AVAILABLE".equals(place.availability())))
+                continue;
+            var item = new AdmittedWorkItemDTO(
+                    Long.toString(row.id()),
+                    row.kind(),
+                    visible,
+                    preview.lastActivityAt(),
+                    preview.lastActivityAt() == null ? null : preview.lastActivityKind());
+            result.add(new Admitted(row.ref(), item, preview.revision()));
+        }
+        return result;
+    }
+
+    private Optional<Preview> submitted(Candidate row) {
+        var version = row.version();
+        if (version == null || row.capturedAt() == null || row.connectionId() != null || row.parentId() != null)
+            return Optional.empty();
+        return words.submission(row.kind()).map(source -> {
+            var origin = new ProviderReference.Origin(source.sourceKey(), source.tool(), source.toolName(), null);
+            var noun = new ProviderReference.Noun(
+                    source.name().one(), source.name().many());
+            var reference = new ProviderReference.Visible(
+                    "AVAILABLE",
+                    Long.toString(row.id()),
+                    row.kind(),
+                    origin,
+                    noun,
+                    null,
+                    row.title(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            return new Preview(reference, row.capturedAt(), version.toString(), "SUBMITTED");
+        });
+    }
+
+    private String cursor(long workspaceId, long accountId, String id) {
+        return id + "." + secrets.mac("work-items", workspaceId + ":" + accountId + ":" + id);
+    }
+
+    private long position(long workspaceId, long accountId, String cursor) {
+        if (cursor.matches("[1-9][0-9]{0,18}[.][0-9a-f]{64}")) {
+            String id = cursor.substring(0, cursor.indexOf('.'));
+            if (MessageDigest.isEqual(
+                    cursor.getBytes(StandardCharsets.US_ASCII),
+                    cursor(workspaceId, accountId, id).getBytes(StandardCharsets.US_ASCII))) return Long.parseLong(id);
+        }
+        throw new InvalidInputException("Reload the work list and try again.");
+    }
+}

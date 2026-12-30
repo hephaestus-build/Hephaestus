@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CapturingMembers {
+public class CapturingMembers {
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceMemberships members;
@@ -29,7 +29,7 @@ class CapturingMembers {
     private final OwnerScope owners;
 
     /** Checks the member and binds the owner, for a read of what the member sent. */
-    long require(PersonAct act, long workspaceId) {
+    public long require(PersonAct act, long workspaceId) {
         requireMember(act, workspaceId);
         return owners.fromPrincipal(act);
     }
