@@ -95,6 +95,7 @@ public class PracticeTrialController {
     }
 
     @GetMapping("/{trialId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "getPracticeTrial", summary = "Read a trial and what it found")
     public TrialDTO get(WorkspaceContext context, @PathVariable UUID trialId) {
         return trials.get(

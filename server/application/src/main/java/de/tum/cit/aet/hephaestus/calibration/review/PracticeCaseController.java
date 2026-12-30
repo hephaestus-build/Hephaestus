@@ -56,6 +56,7 @@ public class PracticeCaseController {
     }
 
     @GetMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "listPracticeCases", summary = "List your saved cases")
     public CursorPageDTO<SavedCaseDTO> list(
             WorkspaceContext workspace,
