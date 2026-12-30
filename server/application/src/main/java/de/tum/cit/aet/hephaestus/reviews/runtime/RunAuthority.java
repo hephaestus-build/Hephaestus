@@ -108,6 +108,7 @@ class RunAuthority {
                     .filter(t -> t.getRunId().equals(runId))
                     .toList();
             require(!selected.isEmpty(), "gone");
+            require(selected.stream().allMatch(target -> target.getItemId() == review.getItemId()), "stale");
             var pinned = assignments.findForItem(
                     workspace,
                     reviewId,
