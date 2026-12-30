@@ -127,7 +127,7 @@ export async function purchase(
 			body: JSON.stringify({
 				model: m.model,
 				messages,
-				...request,
+				...(request === undefined ? {} : { ...request, temperature: 0.2 }),
 				max_tokens: maxOutput,
 				stream: false,
 			}),

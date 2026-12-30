@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { Read, Query, Quote, Target, Claim, Span } from "#src/contract/kit.ts";
 import { WorkflowError } from "./channel.ts";
-import { answer, query, quote, checked, observed, verifyQuotes } from "./schema.ts";
+import { decision } from "./decision.ts";
+import { answer, query, quote, checked, observed, verifyQuotes, reason } from "./schema.ts";
 
 export const tools = z.union([
 	z.literal(false),
@@ -16,7 +17,20 @@ export const tools = z.union([
 ]);
 const action = z.strictObject({ op: z.literal("read"), query });
 function responseTool(allowRead: boolean) {
-	const schema = allowRead ? z.union([action, answer]) : answer;
+	const schema = allowRead ? z.union([action, ...answer.options]) : answer;
+	const parameters = z.toJSONSchema(schema, { reused: "ref" });
+	// Some tool templates display only fields declared directly on the object.
+	const properties: NonNullable<typeof parameters.properties> = {};
+	for (const shape of parameters.anyOf ?? parameters.oneOf ?? []) {
+		for (const [key, field] of Object.entries(shape.properties ?? {})) {
+			const prior = properties[key];
+			properties[key] =
+				typeof prior !== "object" || typeof field !== "object" ? field : { anyOf: [prior, field] };
+		}
+	}
+	return toolFor({ ...parameters, type: "object", properties }, allowRead);
+}
+function toolFor(parameters: z.core.JSONSchema.JSONSchema, allowRead: boolean) {
 	return {
 		tools: [
 			{
@@ -26,7 +40,7 @@ function responseTool(allowRead: boolean) {
 					description: allowRead
 						? "Request one evidence read or submit the answer."
 						: "Submit the answer.",
-					parameters: { type: "object", ...z.toJSONSchema(schema, { reused: "ref" }) },
+					parameters,
 				},
 			},
 		],
@@ -44,6 +58,11 @@ export interface Message {
 	role: "user" | "assistant";
 	content: string;
 }
+interface Rejection {
+	reason: string;
+	field?: string;
+	answer: string;
+}
 export function conversation() {
 	return {
 		messages: new Array<Message>(),
@@ -53,6 +72,7 @@ export function conversation() {
 		spent: 0,
 		calls: 0,
 		corrected: false,
+		rejections: new Array<Rejection>(),
 	};
 }
 interface Options {
@@ -134,9 +154,10 @@ async function askOnce(
 	ask: Ask,
 	session: ReturnType<typeof conversation>,
 	limits: ReturnType<typeof allowance>,
-	next: object,
+	next: object | string,
 	truncated: boolean,
 	options: Options,
+	short?: ReturnType<typeof decision>,
 ) {
 	const { messages, calls: index } = session;
 	session.calls += 1;
@@ -147,9 +168,13 @@ async function askOnce(
 			: undefined;
 	messages.push({
 		role: "user",
-		content: JSON.stringify({ ...next, remainingCalls: left, final }),
+		content:
+			typeof next === "string" ? next : JSON.stringify({ ...next, remainingCalls: left, final }),
 	});
-	const format = left > 0 && options.tools !== false ? answerOrRead : answerOnly;
+	let format = left > 0 && options.tools !== false ? answerOrRead : answerOnly;
+	if (short) {
+		format = toolFor(short.parameters, false);
+	}
 	const tool = options.format === "answer" ? format : undefined;
 	const bound = inputBound(messages, tool);
 	session.spent += bound;
@@ -214,12 +239,13 @@ export async function investigate(
 		}
 		reads.push(...initial);
 	}
-	let next: object = turn(options, initial, target, messages.length > 0, limits);
+	const short = shortDecision(options, initial, target);
+	let next: object | string = firstRequest(options, initial, target, session, short);
 	beginAnswer(session, limits.maxCalls, options.correction);
 	let truncated = false;
 	for (;;) {
 		const index = session.calls;
-		const raw = await askOnce(ask, session, limits, next, truncated, options);
+		const raw = await askOnce(ask, session, limits, next, truncated, options, short);
 		if (raw === null) {
 			session.corrected = true;
 			truncated = true;
@@ -231,12 +257,8 @@ export async function investigate(
 			const range = span(p);
 			presented.set(JSON.stringify(range), range);
 		}
-		let value: unknown;
-		try {
-			value = JSON.parse(raw);
-		} catch {
-			value = null;
-		}
+		const decoded = decode(raw, short);
+		const { value } = decoded;
 		const tool = action.safeParse(value);
 		if (tool.success) {
 			if (truncated || session.calls >= limits.maxCalls || options.tools === false) {
@@ -250,16 +272,98 @@ export async function investigate(
 			next = { result: numbered(result) };
 			continue;
 		}
-		const issue = validate(options, value, reads, observations);
+		const issue =
+			decoded.reason === "BAD_QUOTE" ? "BAD_QUOTE" : validate(options, value, reads, observations);
 		if (!issue) {
 			return { value, observations };
 		}
-		if (session.corrected || session.calls >= limits.maxCalls) {
-			throw new WorkflowError(issue);
-		}
-		session.corrected = true;
-		next = { correction: correction(issue, options.format, value) };
+		next = repair(session, options, decoded, issue, raw, short !== undefined);
 	}
+}
+function shortDecision(options: Options, initial: Read[], target?: Target) {
+	if (
+		target &&
+		options.format === "answer" &&
+		options.tools === false &&
+		initial.some((r) => r.pages.length > 0) &&
+		initial.every((r) => r.receipt.scope === "change" && r.receipt.status === "complete") &&
+		target.practice.required.length === 1 &&
+		target.practice.required[0] === "change" &&
+		(options.focus?.length ?? 0) === 0
+	) {
+		return decision(target, initial, options.prompt);
+	}
+}
+type Short = ReturnType<typeof shortDecision>;
+function firstRequest(
+	options: Options,
+	initial: Read[],
+	target: Target | undefined,
+	session: ReturnType<typeof conversation>,
+	short: Short,
+) {
+	if (short && session.messages.length === 0) {
+		return `${short.content}\n\nReturn JSON matching ${JSON.stringify(short.parameters)}`;
+	}
+	return turn(options, initial, target, session.messages.length > 0, allowance(options));
+}
+interface Decoded {
+	value?: unknown;
+	field?: string;
+	reason?: string;
+}
+function decode(raw: string, short: Short): Decoded {
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return { value: null, reason: "INVALID_JSON" };
+	}
+	if (short) {
+		return short.parse(value);
+	}
+	if (
+		typeof value === "object" &&
+		value !== null &&
+		("query" in value || "read" in value || ("op" in value && value.op === "read"))
+	) {
+		return { value, field: "query", reason: "INVALID_READ" };
+	}
+	return { value };
+}
+function repair(
+	session: ReturnType<typeof conversation>,
+	options: Options,
+	decoded: Decoded,
+	issue: string,
+	raw: string,
+	short: boolean,
+) {
+	const { maxCalls } = allowance(options);
+	const field = decoded.field ?? (issue === "BAD_QUOTE" ? "quote" : undefined);
+	if (session.corrected || session.calls >= maxCalls) {
+		session.rejections.push({ reason: decoded.reason ?? issue, field, answer: raw });
+		throw new WorkflowError(reason.parse(issue));
+	}
+	session.corrected = true;
+	if (short) {
+		const instruction =
+			issue === "BAD_QUOTE"
+				? "BAD_QUOTE. Copy a distinctive exact substring from one line of the named file. It must occur exactly once. If this observation is redundant, omit it and its claim."
+				: "Use the schema. Keep the summary and each problem within 160 characters. Give severity only for NOT_MET. Give question and settledBy only for COULD_NOT_DETERMINE.";
+		return { correction: `Check ${field ?? "observations"}. ${instruction}` };
+	}
+	if (
+		decoded.reason === "INVALID_READ" &&
+		options.tools !== false &&
+		session.calls + 1 < maxCalls
+	) {
+		return {
+			correction:
+				'To request a read, set op to "read" and supply query matching the investigation schema. Otherwise submit the answer.',
+		};
+	}
+	return { correction: correction(issue, options.format, decoded.value) };
 }
 function correction(issue: string, format: Options["format"], value: unknown) {
 	if (issue === "BAD_QUOTE") {

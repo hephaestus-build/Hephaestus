@@ -58,6 +58,7 @@ void test("a bound answer tool uses the review schema and corrects one invalid c
 	for (const request of sent) {
 		assert.match(request, /"tool_choice":\{"type":"function","function":\{"name":"respond"\}\}/u);
 		assert.match(request, /"maxLength":160/u);
+		assert.match(request, /"temperature":0\.2/u);
 		assert.doesNotMatch(request, /"op":\{"type":"string","const":"read"/u);
 	}
 	assert.match(sent[1] ?? "", /judgment/u);

@@ -31,8 +31,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"default",
 		{
 			original: "75d7d0f9fadb1fcb8e98f05f12d4528cfe132d199c18a136e2a4d6fe839e9535",
-			source: "9f2b1b6525dbec5dc4ac618e8f3d5b04465d76a05ea48777107a32197c2cc0d2",
-			executable: "da94227372739a2430d5a686f2b34db8706d313309139dac5db45c574eab8961",
+			source: "3558d382172896a2679450ec2ab5b45781efa5a67fd87c92252f531ade8cb99d",
+			executable: "608d1bb3e22009b53ba3eb8babd09f0d649a3d55c60bf469644c08e8afd16645",
 		},
 	],
 	[

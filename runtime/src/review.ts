@@ -79,6 +79,9 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 	from,
 	to,
 });
+function attemptsOf(op: string, calls: string[]) {
+	return op === "agent" ? { calls } : {};
+}
 export async function runReview(host: Host, a: Start) {
 	const { run, pin, review, targets } = a;
 	let replaying: Awaited<ReturnType<typeof replay>>;
@@ -322,6 +325,20 @@ export async function runReview(host: Host, a: Start) {
 				tools: material.slice(evidence.length).map((r) => r.receipt.query),
 			});
 			return { value: decision.value, detail };
+		} catch (error) {
+			const failure = session.rejections.at(-1);
+			if (!failure) {
+				throw error;
+			}
+			const detail = await detailOf(["agent", ...group], {
+				kind: "agent",
+				path: where,
+				role: c.role,
+				target: owner,
+				input: inputOf(target, session.reads, c.focus),
+				failure,
+			});
+			return { error, detail };
 		} finally {
 			const material = session.reads;
 			entries.push({
@@ -434,14 +451,14 @@ export async function runReview(host: Host, a: Start) {
 					await record({ kind: "expected", path: where, ids: c.ids });
 				}
 				await progress({ ...base, state: "running" });
-				if (c.op === "begin" || c.op === "expected") {
+				if (["begin", "expected"].includes(c.op)) {
 					return;
 				}
 				const calls: string[] = [];
-				const attempts = () => (c.op === "agent" ? { calls: [...calls] } : {});
+				const attempts = attemptsOf(c.op, calls);
+				let detail;
 				try {
 					let value: unknown;
-					let detail;
 					if (c.op === "log") {
 						const key = await sha(JSON.stringify(where));
 						detail = await host.step.do(`log-${key}`, policy, async () =>
@@ -464,6 +481,10 @@ export async function runReview(host: Host, a: Start) {
 					}
 					if (c.op === "agent") {
 						const response = await agent(c, where, calls, scope, child);
+						if ("error" in response) {
+							detail = response.detail;
+							throw response.error;
+						}
 						if (response.prior) {
 							const { prior } = response;
 							await progress({
@@ -486,7 +507,7 @@ export async function runReview(host: Host, a: Start) {
 					}
 					await progress({
 						...base,
-						...attempts(),
+						...attempts,
 						detail,
 						state: "finished",
 						at: new Date().toISOString(),
@@ -495,7 +516,8 @@ export async function runReview(host: Host, a: Start) {
 				} catch (error) {
 					await progress({
 						...base,
-						...attempts(),
+						...attempts,
+						detail,
 						state: "failed",
 						reason: code(error),
 						at: new Date().toISOString(),

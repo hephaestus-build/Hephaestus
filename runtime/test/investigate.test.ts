@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorkflowError } from "#src/channel.ts";
-import type { Read } from "#src/contract/review.ts";
+import type { Read, Target } from "#src/contract/review.ts";
 import { conversation, investigate } from "#src/investigate.ts";
 import { answer } from "#src/schema.ts";
 
@@ -46,6 +46,53 @@ const good = {
 	reason: "Checked.",
 	evidence: [{ kind: "observed", statement: "One.", quotes: [citation] }],
 };
+void test("the tool exposes its fields and repairs a malformed read without dispatching it", async () => {
+	const queries: unknown[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async (request) => {
+			queries.push(request);
+			return original;
+		},
+		async (messages, index, _retry, tool) => {
+			const schema = tool?.tools[0]?.function.parameters;
+			assert.ok(schema?.properties?.judgment !== undefined);
+			assert.ok(schema.properties.kind !== undefined);
+			assert.ok(schema.properties.query !== undefined);
+			assert.ok(schema.properties.op !== undefined);
+			if (index === 0) {
+				return JSON.stringify({ read: "untrusted-value" });
+			}
+			if (index === 1) {
+				const message = messages.at(-1)?.content ?? "";
+				assert.match(message, /op.*read.*query/u);
+				assert.doesNotMatch(message, /untrusted-value/u);
+				return JSON.stringify({ op: "read", query });
+			}
+			return JSON.stringify(good);
+		},
+	);
+	assert.deepEqual(queries, [query]);
+	assert.deepEqual(result.value, good);
+});
+
+void test("a second malformed read ends the step without spending another correction", async () => {
+	let attempts = 0;
+	await assert.rejects(
+		investigate(
+			options,
+			[original],
+			async () => assert.fail("unexpected read"),
+			async () => {
+				attempts += 1;
+				return JSON.stringify(attempts === 1 ? { read: query } : { query });
+			},
+		),
+		{ message: "INVALID_ANSWER" },
+	);
+	assert.equal(attempts, 2);
+});
 void test("reserve one answer after truncation without accepting partial text or starting over", async () => {
 	const requests: string[] = [];
 	const result = await investigate(
@@ -304,5 +351,104 @@ void test("schema, length and workflow corrections share one allowance", async (
 			message: first === "workflow" ? "ANSWER_TOO_LONG" : "INVALID_ANSWER",
 		});
 		assert.equal(state.calls, 2);
+	}
+});
+
+const changeTarget = {
+	id: "t",
+	practice: {
+		key: "tests",
+		version: "1",
+		name: "Include tests",
+		text: "Include new tests.",
+		required: ["change"],
+	},
+	about: { kind: "work" },
+} satisfies Target;
+const change: Read = {
+	...original,
+	receipt: { ...original.receipt, scope: "change", query: { op: "source", scope: "change" } },
+};
+void test("a complete change asks for a verdict with single-line observations and pins the cited page", async () => {
+	const observed = {
+		path: "a.ts",
+		quote: "two",
+		statement: "The change includes a test.",
+	};
+	const responses = [{ ...observed, quote: "not there" }, observed];
+	const session = conversation();
+	const result = await investigate(
+		{ ...options, tools: false },
+		[change],
+		async () => assert.fail("unexpected read"),
+		async (messages, index, _retry, tool) => {
+			const schema = tool?.tools[0]?.function.parameters;
+			assert.ok(schema?.properties?.outcome !== undefined);
+			assert.ok(schema.properties.observations !== undefined);
+			assert.doesNotMatch(JSON.stringify(schema), /"query"/u);
+			assert.match(messages[0]?.content ?? "", /Include new tests/u);
+			if (index === 1) {
+				assert.match(messages.at(-1)?.content ?? "", /BAD_QUOTE/u);
+			}
+			return JSON.stringify({
+				outcome: "MET",
+				summary: "It has a test.",
+				observations: [responses[index]],
+			});
+		},
+		changeTarget,
+		session,
+	);
+	assert.deepEqual(result.value, {
+		kind: "result",
+		judgment: {
+			outcome: "MET",
+			summary: "It has a test.",
+			evidence: [
+				{
+					kind: "observed",
+					statement: observed.statement,
+					quotes: [{ source: "s", revision: "r", from: 2, to: 2, quote: "two" }],
+				},
+			],
+		},
+	});
+	assert.equal(session.calls, 2);
+});
+
+void test("a rejected decision identifies the field without changing the model answer", async () => {
+	const observation = { path: "a.ts", quote: "two", statement: "The change has a test." };
+	const valid = { outcome: "MET", summary: "It has a test.", observations: [observation] };
+	for (const [raw, field] of [
+		[{ ...valid, observations: [{ ...observation, quote: "invented" }] }, "observations.0.quote"],
+		[{ ...valid, observations: [{ ...observation, quote: "o" }] }, "observations.0.quote"],
+		[{ ...valid, observations: [{ ...observation, path: "other.ts" }] }, "observations.0.path"],
+		[{ ...valid, summary: "x".repeat(161) }, "summary"],
+		[{ summary: "Missing outcome", observations: [observation] }, "outcome"],
+		[{ ...valid, extra: true }, "root"],
+		[
+			{
+				...valid,
+				outcome: "NOT_MET",
+				observations: [{ ...observation, severity: "MINOR", statement: "x".repeat(161) }],
+			},
+			"observations.0.statement",
+		],
+	] as const) {
+		const session = conversation();
+		await assert.rejects(
+			investigate(
+				{ ...options, tools: false },
+				[change],
+				async () => assert.fail("unexpected read"),
+				async () => JSON.stringify(raw),
+				changeTarget,
+				session,
+			),
+			{ message: field.endsWith(".quote") ? "BAD_QUOTE" : "INVALID_ANSWER" },
+		);
+		assert.equal(session.rejections.length, 1);
+		assert.equal(session.rejections[0]?.field, field);
+		assert.equal(session.rejections[0].answer, JSON.stringify(raw));
 	}
 });
