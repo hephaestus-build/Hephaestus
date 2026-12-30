@@ -53,7 +53,7 @@ export interface WorkflowRun {
 	state: StepState;
 	reason?: string;
 	span?: Span;
-	/** Absent where the reader does not see cost. Null where no price is recorded. */
+	/** Absent where the reader does not see cost, or before a model call. Null where a call has no recorded price. Zero where the model costs nothing. */
 	cost?: number | null;
 	tokens?: number;
 	/** What the run took over from its last run on this work. */
@@ -102,12 +102,11 @@ export interface WorkPart {
 	reason?: string;
 }
 
-export interface ReviewNote {
+/** A comment that Hephaestus sent to the work, and that the tool did not confirm. */
+export interface UnconfirmedComment {
 	id: string;
-	text: string;
-	sentAt: Date;
-	/** The workflow run that read the note. Absent while it waits. */
-	readBy?: string;
+	/** The problems that the comment tells, each in one sentence. */
+	problems: readonly string[];
 }
 
 export interface LiveReviewData {
@@ -121,6 +120,8 @@ export interface LiveReviewData {
 	reason?: string;
 	/** Where the feedback of the review went, one sentence for each destination that has one. */
 	feedback?: readonly string[];
+	/** Comments on the work that a person has to confirm. */
+	unconfirmed?: readonly UnconfirmedComment[];
 	queuedAt: Date;
 	startedAt?: Date;
 	endedAt?: Date;
@@ -131,7 +132,6 @@ export interface LiveReviewData {
 	/** The tool's name for the list of parts: "Files changed", "Changes". */
 	partsLabel: string;
 	parts: readonly WorkPart[];
-	notes: readonly ReviewNote[];
 }
 
 export type Selection =
@@ -140,10 +140,10 @@ export type Selection =
 	| { kind: "step"; run: string; id: string }
 	| { kind: "part"; id: string };
 
-const OPEN: readonly StepState[] = ["queued", "running", "waiting"];
+const OPEN: ReadonlySet<StepState> = new Set(["queued", "running", "waiting"]);
 
 export function isOpen(state: StepState) {
-	return OPEN.includes(state);
+	return OPEN.has(state);
 }
 
 export function hasEnded(state: ReviewState) {
@@ -261,6 +261,8 @@ export function modelSeconds(span: Span) {
 
 export function problemsOn(data: Pick<LiveReviewData, "checks">, part: string) {
 	return data.checks.flatMap((check) =>
-		check.problems.filter((problem) => problem.part === part).map((problem) => ({ check, problem })),
+		check.problems
+			.filter((problem) => problem.part === part)
+			.map((problem) => ({ check, problem })),
 	);
 }

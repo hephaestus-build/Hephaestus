@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { statusToneClass } from "@/components/patterns/status/status-def";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/numbers";
@@ -22,14 +22,17 @@ export function ReviewedParts({ review, selected, onSelect }: ReviewedPartsProps
 			</p>
 			<ul className="grid min-w-0 divide-y rounded-lg border">
 				{review.parts.map((part) => {
-					const def = COVERAGE_DEFS[part.coverage];
+					const def = definitionFor(COVERAGE_DEFS, part.coverage);
 					const Icon = def.icon;
 					const problems = problemsOn(review, part.id).length;
 					const current = selected?.kind === "part" && selected.id === part.id;
 					return (
 						<li
 							key={part.id}
-							className={cn("grid min-w-0 gap-0.5 px-3 py-2 text-sm", current && "bg-highlight-wash")}
+							className={cn(
+								"grid min-w-0 gap-0.5 px-3 py-2 text-sm",
+								current && "bg-highlight-wash",
+							)}
 						>
 							<div className="flex min-w-0 items-center gap-2">
 								<Icon
@@ -39,7 +42,7 @@ export function ReviewedParts({ review, selected, onSelect }: ReviewedPartsProps
 								<Button
 									variant="ghost"
 									size="inline"
-									className="min-w-0 justify-start text-start font-mono text-xs"
+									className="min-w-0 shrink justify-start text-start font-mono text-xs"
 									onClick={() => onSelect(current ? undefined : { kind: "part", id: part.id })}
 								>
 									<bdi className="min-w-0 wrap-anywhere">{part.label}</bdi>

@@ -8,7 +8,11 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { calibrationWorkflow } from "@/api/sdk.gen";
 import { runGraph, workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
-import { liveReview, type RecordedResult, type RunFeed } from "@/areas/reviews/live-review/live-review-data";
+import {
+	liveReview,
+	type RecordedResult,
+	type RunFeed,
+} from "@/areas/reviews/live-review/live-review-data";
 import type { LiveReviewState } from "@/areas/reviews/live-review/LiveReview";
 import { useRunJournals } from "./use-run-journal";
 
@@ -55,6 +59,7 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 	// A published workflow version does not change.
 	const definitions = useQueries({
 		queries: shown.map(({ workflow, version }) => ({
+			// oxlint-disable-next-line hephaestus/no-manual-query-key -- The read of a workflow version is a POST. The generator gives it a mutation and no key.
 			queryKey: ["workflow-version", workspaceSlug, workflow, version],
 			enabled: !own && workflow !== undefined && version !== undefined,
 			staleTime: Infinity,
@@ -75,7 +80,9 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 		reviewId,
 		shown.map((row, index) => ({
 			run: row.run,
-			enabled: !own || (pages[index]?.isError !== true && pages[index]?.data?.availability === "available"),
+			enabled:
+				!own ||
+				(pages[index]?.isError !== true && pages[index]?.data?.availability === "available"),
 		})),
 		own,
 	);

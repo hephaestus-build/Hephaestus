@@ -10,7 +10,6 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { durationText, formatDateTime } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import {
 	activeSteps,
@@ -19,7 +18,7 @@ import {
 	type StepState,
 	type TallyKey,
 } from "./live-review";
-import { NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
+import { costText, NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
 
 const FILL: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
@@ -39,7 +38,7 @@ export function tallyDef(key: TallyKey): StatusDef {
 
 /** An icon that turns only while its step runs. */
 export function StateIcon({ state, className }: { state: StepState; className?: string }) {
-	const { icon: Icon, badgeVariant } = STEP_STATE_DEFS[state];
+	const { icon: Icon, badgeVariant } = definitionFor(STEP_STATE_DEFS, state);
 	return (
 		<Icon
 			aria-hidden
@@ -119,11 +118,11 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 							<span
 								key={key}
 								className={cn(
-									"h-full min-w-1.5 basis-0 rounded-xs",
+									"h-full min-w-1.5 grow-(--count) basis-0 rounded-xs",
 									FILL[tallyDef(key).badgeVariant],
 									key === "open" && "motion-safe:animate-pulse",
 								)}
-								style={{ flexGrow: count }}
+								style={{ "--count": count }}
 							/>
 						))}
 					</div>
@@ -147,9 +146,13 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 					{active.slice(0, 3).map(({ run, step }, index) => (
 						<span key={`${run.id}/${step.id}`}>
 							{index > 0 && " · "}
-							{review.runs.length > 1 && <span className="text-muted-foreground">{run.name}: </span>}
+							{review.runs.length > 1 && (
+								<span className="text-muted-foreground">{run.name}: </span>
+							)}
 							{step.name}
-							{step.note !== undefined && <span className="text-muted-foreground"> ({step.note})</span>}
+							{step.note !== undefined && (
+								<span className="text-muted-foreground"> ({step.note})</span>
+							)}
 						</span>
 					))}
 					{active.length > 3 && (
@@ -165,11 +168,7 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 				{elapsed !== undefined && (
 					<Fact label={review.endedAt ? "Duration" : "Running for"}>{durationText(elapsed)}</Fact>
 				)}
-				{review.cost !== undefined && (
-					<Fact label="Cost">
-						{review.cost === null ? "Price unavailable" : formatCostUsd(review.cost)}
-					</Fact>
-				)}
+				{review.cost !== undefined && <Fact label="Cost">{costText(review.cost)}</Fact>}
 				{review.tokens !== undefined && review.tokens > 0 && (
 					<Fact label="Tokens">{formatNumber(review.tokens)}</Fact>
 				)}

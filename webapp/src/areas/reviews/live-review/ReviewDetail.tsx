@@ -1,11 +1,11 @@
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import { durationText } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import {
 	findStep,
@@ -20,7 +20,7 @@ import {
 	type Span,
 	type WorkflowRun,
 } from "./live-review";
-import { COVERAGE_DEFS, STEP_KIND_DEFS, STEP_STATE_DEFS } from "./live-review-defs";
+import { costText, COVERAGE_DEFS, STEP_KIND_DEFS, STEP_STATE_DEFS } from "./live-review-defs";
 import { StateIcon } from "./ReviewGlance";
 import { checkDef } from "./ReviewResults";
 
@@ -99,14 +99,15 @@ function StepRows({
 	return (
 		<ul className="grid min-w-0 divide-y rounded-lg border text-sm">
 			{steps.map((step) => {
-				const Kind = STEP_KIND_DEFS[step.kind].icon;
+				const kind = definitionFor(STEP_KIND_DEFS, step.kind, STEP_KIND_DEFS.step);
+				const Kind = kind.icon;
 				return (
 					<li key={step.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
 						<StateIcon state={step.state} />
 						<Button
 							variant="ghost"
 							size="inline"
-							className="min-w-0 justify-start text-start"
+							className="min-w-0 shrink justify-start text-start"
 							onClick={() => onSelect({ kind: "step", run: run.id, id: step.id })}
 						>
 							{step.name}
@@ -116,7 +117,7 @@ function StepRows({
 						)}
 						<span className="ms-auto inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
 							<Kind aria-hidden className="size-3.5" />
-							{STEP_KIND_DEFS[step.kind].label}
+							{kind.label}
 						</span>
 					</li>
 				);
@@ -140,7 +141,7 @@ function Heading({
 		<header className="flex min-w-0 items-start justify-between gap-3">
 			<div className="grid min-w-0 gap-1">
 				<p className="text-xs text-muted-foreground">{kind}</p>
-				<h3 className="min-w-0 text-base font-semibold wrap-anywhere">{title}</h3>
+				<h2 className="min-w-0 text-base font-semibold wrap-anywhere">{title}</h2>
 				{badge}
 			</div>
 			<Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={onClose}>
@@ -161,6 +162,79 @@ export interface ReviewDetailProps {
 	checkActions?: (check: Check) => ReactNode;
 }
 
+interface OpenProps extends Pick<ReviewDetailProps, "review" | "now" | "onSelect"> {
+	id: string;
+	close: () => void;
+}
+
+function PartDetail({ review, id, close }: Omit<OpenProps, "now" | "onSelect">) {
+	const part = review.parts.find((item) => item.id === id);
+	if (!part) {
+		return null;
+	}
+	const found = problemsOn(review, part.id);
+	return (
+		<div className="grid min-w-0 gap-4">
+			<Heading
+				kind={review.partsLabel}
+				title={<bdi className="font-mono text-sm">{part.label}</bdi>}
+				badge={
+					<div className="flex flex-wrap items-center gap-2 text-sm">
+						<StatusBadge def={definitionFor(COVERAGE_DEFS, part.coverage)} />
+						{part.reason !== undefined && (
+							<span className="text-muted-foreground">{part.reason}</span>
+						)}
+					</div>
+				}
+				onClose={close}
+			/>
+			{found.length === 0 ? (
+				<p className="text-sm text-muted-foreground">No problems here</p>
+			) : (
+				found.map(({ check, problem }) => (
+					<ProblemBlock key={problem.id} problem={problem} practice={check.practiceName} />
+				))
+			)}
+		</div>
+	);
+}
+
+function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
+	const run = review.runs.find((item) => item.id === id);
+	if (!run) {
+		return null;
+	}
+	return (
+		<div className="grid min-w-0 gap-4">
+			<Heading
+				kind="Workflow run"
+				title={run.name}
+				badge={
+					<div>
+						<StatusBadge def={definitionFor(STEP_STATE_DEFS, run.state)} />
+					</div>
+				}
+				onClose={close}
+			/>
+			{run.reason !== undefined && <p className="text-sm">{run.reason}</p>}
+			<DescriptionList variant="compact" size="sm">
+				{run.version !== undefined && (
+					<DescriptionListRow label="Version">{formatNumber(run.version)}</DescriptionListRow>
+				)}
+				{run.span && <Timing span={run.span} now={now} />}
+				{run.cost !== undefined && (
+					<DescriptionListRow label="Cost">{costText(run.cost)}</DescriptionListRow>
+				)}
+				{run.tokens !== undefined && run.tokens > 0 && (
+					<DescriptionListRow label="Tokens">{formatNumber(run.tokens)}</DescriptionListRow>
+				)}
+			</DescriptionList>
+			{run.continued !== undefined && <p className="text-sm">{run.continued}</p>}
+			{run.steps.length > 0 && <StepRows run={run} steps={run.steps} onSelect={onSelect} />}
+		</div>
+	);
+}
+
 /** One workflow run, one check, one step or one part of the work, with its evidence. */
 export function ReviewDetail({
 	review,
@@ -172,72 +246,10 @@ export function ReviewDetail({
 }: ReviewDetailProps) {
 	const close = () => onSelect();
 	if (selected.kind === "part") {
-		const part = review.parts.find((item) => item.id === selected.id);
-		if (!part) {
-			return null;
-		}
-		const found = problemsOn(review, part.id);
-		return (
-			<div className="grid min-w-0 gap-4">
-				<Heading
-					kind={review.partsLabel}
-					title={<bdi className="font-mono text-sm">{part.label}</bdi>}
-					badge={
-						<div className="flex flex-wrap items-center gap-2 text-sm">
-							<StatusBadge def={COVERAGE_DEFS[part.coverage]} />
-							{part.reason !== undefined && (
-								<span className="text-muted-foreground">{part.reason}</span>
-							)}
-						</div>
-					}
-					onClose={close}
-				/>
-				{found.length === 0 ? (
-					<p className="text-sm text-muted-foreground">No problems here</p>
-				) : (
-					found.map(({ check, problem }) => (
-						<ProblemBlock key={problem.id} problem={problem} practice={check.practiceName} />
-					))
-				)}
-			</div>
-		);
+		return <PartDetail review={review} id={selected.id} close={close} />;
 	}
 	if (selected.kind === "run") {
-		const run = review.runs.find((item) => item.id === selected.id);
-		if (!run) {
-			return null;
-		}
-		return (
-			<div className="grid min-w-0 gap-4">
-				<Heading
-					kind="Workflow run"
-					title={run.name}
-					badge={
-						<div>
-							<StatusBadge def={STEP_STATE_DEFS[run.state]} />
-						</div>
-					}
-					onClose={close}
-				/>
-				{run.reason !== undefined && <p className="text-sm">{run.reason}</p>}
-				<DescriptionList variant="compact" size="sm">
-					{run.version !== undefined && (
-						<DescriptionListRow label="Version">{formatNumber(run.version)}</DescriptionListRow>
-					)}
-					{run.span && <Timing span={run.span} now={now} />}
-					{run.cost !== undefined && (
-						<DescriptionListRow label="Cost">
-							{run.cost === null ? "Price unavailable" : formatCostUsd(run.cost)}
-						</DescriptionListRow>
-					)}
-					{run.tokens !== undefined && run.tokens > 0 && (
-						<DescriptionListRow label="Tokens">{formatNumber(run.tokens)}</DescriptionListRow>
-					)}
-				</DescriptionList>
-				{run.continued !== undefined && <p className="text-sm">{run.continued}</p>}
-				{run.steps.length > 0 && <StepRows run={run} steps={run.steps} onSelect={onSelect} />}
-			</div>
-		);
+		return <RunDetail review={review} id={selected.id} now={now} onSelect={onSelect} close={close} />;
 	}
 	const check =
 		selected.kind === "check" ? review.checks.find((item) => item.id === selected.id) : undefined;
@@ -256,7 +268,7 @@ export function ReviewDetail({
 				title={check?.practiceName ?? step?.name}
 				badge={
 					<div className="flex flex-wrap items-center gap-2">
-						<StatusBadge def={check ? checkDef(check) : STEP_STATE_DEFS[step?.state ?? "queued"]} />
+						<StatusBadge def={check ? checkDef(check) : definitionFor(STEP_STATE_DEFS, step?.state ?? "queued")} />
 						{check && checkActions?.(check)}
 					</div>
 				}
@@ -276,7 +288,7 @@ export function ReviewDetail({
 			{step && (
 				<DescriptionList variant="compact" size="sm">
 					<DescriptionListRow label="Step">
-						{step.name} · {STEP_KIND_DEFS[step.kind].label}
+						{step.name} · {definitionFor(STEP_KIND_DEFS, step.kind, STEP_KIND_DEFS.step).label}
 					</DescriptionListRow>
 					{step.note !== undefined && (
 						<DescriptionListRow label="Progress">{step.note}</DescriptionListRow>

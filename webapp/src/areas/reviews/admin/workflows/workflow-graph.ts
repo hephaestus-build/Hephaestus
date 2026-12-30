@@ -103,7 +103,6 @@ export interface PracticeRun {
 	parts?: number;
 	/** Parts that ended without an answer. */
 	unanswered?: number;
-	stages?: string[];
 	id: string;
 	name: string;
 	outcome?: Outcome;

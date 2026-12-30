@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import {
 	cancelReviewMutation,
 	getMyReviewQueryKey,
@@ -80,8 +80,7 @@ export function LiveReviewContent({
 		return fallback;
 	}
 	const { state, review, stoppable } = live;
-	const selected =
-		state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
+	const selected = state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
 	const select = (next?: Selection) => {
 		const target = { step: undefined, part: undefined, ...selectionAddress(next) };
 		(onPlaceChange ?? keep)(target);
@@ -140,15 +139,13 @@ export function LiveReviewContent({
 			}
 			checkActions={
 				own
-					? (item) => (
-							<Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
-						)
+					? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
 					: undefined
 			}
 			workflowLink={
 				own
 					? undefined
-					: (run, name) => {
+					: (run, name): ReactNode => {
 							const summary = live.feeds.find((item) => item.summary.run === run.id)?.summary;
 							return summary?.workflow !== undefined && summary.version !== undefined ? (
 								<InlineLink
@@ -391,8 +388,7 @@ function StoredRecord({
 	const published = own ? undefined : workflowGraph.safeParse(feed.graph).data;
 	const nodeId =
 		events.find((event) => event.detailId === selection.id)?.node ?? step?.split("/").at(-1);
-	const node =
-		published && nodeId !== undefined ? findStep(published.sequence, nodeId) : undefined;
+	const node = published && nodeId !== undefined ? findStep(published.sequence, nodeId) : undefined;
 	return (
 		<>
 			{!own && workflow !== undefined && version !== undefined && (

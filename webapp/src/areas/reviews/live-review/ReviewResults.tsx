@@ -28,7 +28,7 @@ export function checkDef(check: Check): StatusDef {
 	if (check.outcome !== undefined) {
 		return definitionFor(OUTCOME_DEFS, check.outcome);
 	}
-	return isOpen(check.state) ? STEP_STATE_DEFS[check.state] : NOT_REVIEWED_DEF;
+	return isOpen(check.state) ? definitionFor(STEP_STATE_DEFS, check.state) : NOT_REVIEWED_DEF;
 }
 
 export interface ReviewResultsProps {

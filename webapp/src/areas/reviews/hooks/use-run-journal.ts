@@ -94,7 +94,9 @@ function follow(
 		onPausedChange,
 		canReconnect: async () => {
 			await refresh.run();
-			return client.getQueryState(journalKey(workspaceSlug, reviewId, run, own))?.status !== "error";
+			return (
+				client.getQueryState(journalKey(workspaceSlug, reviewId, run, own))?.status !== "error"
+			);
 		},
 	});
 	return () => {
@@ -145,21 +147,6 @@ export function useRunJournals(
 	// A stream that closed keeps no pause.
 	const followed = live.split("\n");
 	return { journals, paused: paused.some((run) => followed.includes(run)) };
-}
-
-export function useRunJournal(
-	workspaceSlug: string,
-	reviewId: string,
-	run: string,
-	own: boolean,
-	enabled: boolean,
-) {
-	const { journals, paused } = useRunJournals(workspaceSlug, reviewId, [{ run, enabled }], own);
-	const [journal] = journals;
-	if (!journal) {
-		throw new Error("One run has one journal.");
-	}
-	return { ...journal, paused };
 }
 
 function journalKey(workspaceSlug: string, reviewId: string, run: string, own: boolean) {

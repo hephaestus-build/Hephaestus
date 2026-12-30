@@ -21,6 +21,7 @@ const TOOLS = {
 	github: {
 		origin: { provider: "GITHUB", host: "git.harbor.example" },
 		label: "#93",
+		url: "https://git.harbor.example/harbor/timetable/pull/93",
 		place: "harbor/timetable",
 		partsLabel: "Files changed",
 		version: "Commit c86e439",
@@ -30,6 +31,7 @@ const TOOLS = {
 	gitlab: {
 		origin: { provider: "GITLAB", host: "forge.harbor.example" },
 		label: "!28",
+		url: "https://forge.harbor.example/harbor/timetable/-/merge_requests/28",
 		place: "harbor/timetable",
 		partsLabel: "Changes",
 		version: "Version 4",
@@ -55,12 +57,7 @@ interface Plan {
 	steps?: Plan[];
 }
 
-function check(
-	id: string,
-	name: string,
-	from: number,
-	to: number,
-): Plan & { steps: Plan[] } {
+function check(id: string, name: string, from: number, to: number): Plan & { steps: Plan[] } {
 	const split = from + Math.round((to - from) * 0.35);
 	return {
 		id,
@@ -106,7 +103,14 @@ const PLANS: { id: string; name: string; version: number; steps: Plan[] }[] = [
 		version: 7,
 		steps: [
 			{ id: "source", name: "Read the work", kind: "read", from: 0, to: 10, note: "9 parts" },
-			{ id: "targets", name: "Check practices", kind: "parallel", from: 10, to: 154, steps: DEFAULT_CHECKS },
+			{
+				id: "targets",
+				name: "Check practices",
+				kind: "parallel",
+				from: 10,
+				to: 154,
+				steps: DEFAULT_CHECKS,
+			},
 			{
 				id: "feedback",
 				name: "Write the feedback",
@@ -135,7 +139,14 @@ const PLANS: { id: string; name: string; version: number; steps: Plan[] }[] = [
 				],
 				note: "Round 2",
 			},
-			{ id: "targets", name: "Check practices", kind: "parallel", from: 64, to: 171, steps: TEST_CHECKS },
+			{
+				id: "targets",
+				name: "Check practices",
+				kind: "parallel",
+				from: 64,
+				to: 171,
+				steps: TEST_CHECKS,
+			},
 		],
 	},
 ];
@@ -156,8 +167,10 @@ const OUTCOMES: Record<string, Outcome> = {
 
 const SUMMARIES: Record<string, string> = {
 	"default/missing": "A trip with no arrival time counts as an overnight trip.",
-	"default/failure": "The change adds a test for a departure before midnight that arrives after it.",
-	"tests/failure": "No test makes the comparison fail: every case has an arrival after the departure.",
+	"default/failure":
+		"The change adds a test for a departure before midnight that arrives after it.",
+	"tests/failure":
+		"No test makes the comparison fail: every case has an arrival after the departure.",
 	"default/docs": "The change adds no public method.",
 };
 
@@ -174,6 +187,8 @@ export interface ExampleOptions {
 	partial?: boolean;
 	/** The reader sees no cost. */
 	member?: boolean;
+	/** The tool did not confirm the comment of the review. */
+	unconfirmed?: boolean;
 }
 
 function evidence(tool: ExampleTool): EvidencePiece {
@@ -212,12 +227,12 @@ export function exampleReview({
 	failed,
 	partial = false,
 	member = false,
+	unconfirmed = false,
 }: ExampleOptions = {}): LiveReviewData {
 	const words = TOOLS[tool];
 	const length = 176;
 	const started = at === undefined ? minutesBefore(42).getTime() : STORY_NOW - at * 1000;
 	const cut = at ?? length;
-	const stopped = state === "stopped" || state === "stopping";
 	const time = (seconds: number) => started + seconds * 1000;
 	const priced = !member && state !== "queued";
 
@@ -251,7 +266,12 @@ export function exampleReview({
 			}
 			const ended = own === "finished" || own === "reused" || own === "failed";
 			const began = plan.from < cut && own !== "skipped";
-			const end = ended ? plan.to : state === "stopped" ? cut : undefined;
+			let end: number | undefined;
+			if (ended) {
+				end = plan.to;
+			} else if (state === "stopped") {
+				end = cut;
+			}
 			const span: Span | undefined = began
 				? {
 						start: time(plan.from),
@@ -262,7 +282,7 @@ export function exampleReview({
 					}
 				: undefined;
 			const done = steps?.filter((step) => step.state === "finished").length;
-			let note = plan.note;
+			let { note } = plan;
 			if (plan.kind === "parallel" && steps && done !== undefined) {
 				note = `${done} of ${steps.length}`;
 			} else if (partial && key === "default/source") {
@@ -284,21 +304,26 @@ export function exampleReview({
 
 	const runs = PLANS.map((plan): WorkflowRun => {
 		const steps = build(plan.id, plan.steps, false, true);
-		const states = flat(steps).map((step) => step.state);
+		const states = new Set(flat(steps).map((step) => step.state));
 		const first = Math.min(...plan.steps.map((step) => step.from));
 		const last = Math.max(...plan.steps.map((step) => step.to));
 		let runState: StepState = "finished";
-		if (states.includes("failed")) {
+		if (states.has("failed")) {
 			runState = "failed";
-		} else if (states.includes("running")) {
+		} else if (states.has("running")) {
 			runState = "running";
-		} else if (states.includes("stopped")) {
+		} else if (states.has("stopped")) {
 			runState = "stopped";
-		} else if (states.includes("queued")) {
+		} else if (states.has("queued")) {
 			runState = "queued";
 		}
 		const open = runState === "running" || runState === "queued";
 		const share = Math.min(1, Math.max(0, (cut - first) / (last - first)));
+		// A run with no model call yet has no cost to show. The second workflow has a call without a price.
+		let cost: WorkflowRun["cost"];
+		if (priced && share > 0) {
+			cost = plan.id === "tests" ? null : 0.01 + 0.3 * share;
+		}
 		return {
 			id: plan.id,
 			name: plan.name,
@@ -309,8 +334,7 @@ export function exampleReview({
 				state === "queued" || first >= cut
 					? undefined
 					: { start: time(first), end: open ? undefined : time(Math.min(last, cut)) },
-			// A run with no model call yet has no cost to show.
-			cost: priced && share > 0 ? (plan.id === "tests" ? null : 0.01 + 0.3 * share) : undefined,
+			cost,
 			tokens: Math.round((plan.id === "default" ? 48_200 : 21_900) * share),
 			continued: plan.id === "tests" ? words.continued : undefined,
 			steps: state === "queued" ? [] : steps,
@@ -359,6 +383,13 @@ export function exampleReview({
 						if (done && partial && key === "default/personal") {
 							outcome = "COULD_NOT_DETERMINE";
 						}
+						let summary: string | undefined;
+						if (outcome === "COULD_NOT_DETERMINE") {
+							summary =
+								"The seed file with passenger rows did not load, so the review could not see whether it holds real names.";
+						} else if (done && !(outcome === "MET" && allMet)) {
+							summary = SUMMARIES[key];
+						}
 						let reason: string | undefined;
 						if (step.state === "failed" || step.state === "skipped") {
 							reason = "The time limit was reached.";
@@ -372,14 +403,7 @@ export function exampleReview({
 							practiceName: step.name,
 							state: step.state,
 							outcome,
-							summary:
-								outcome === "COULD_NOT_DETERMINE"
-									? "The seed file with passenger rows did not load, so the review could not see whether it holds real names."
-									: outcome === "MET" && allMet
-										? undefined
-										: done
-											? SUMMARIES[key]
-											: undefined,
+							summary,
 							reason,
 							problems: outcome === "NOT_MET" ? (problems[key] ?? []) : [],
 							step: step.id,
@@ -448,6 +472,7 @@ export function exampleReview({
 			kind: "scm.pull_request",
 			id: words.label.slice(1),
 			nativeLabel: words.label,
+			url: words.url,
 			title: "Show both dates on overnight trips",
 			place: repository,
 			state: { code: "OPEN", name: "Open" },
@@ -465,6 +490,14 @@ export function exampleReview({
 		},
 		state: state ?? (at === undefined ? "finished" : "running"),
 		reason: state === "queued" ? "2 reviews are ahead of this one." : undefined,
+		unconfirmed: unconfirmed
+			? [
+					{
+						id: "w-3f",
+						problems: checks.flatMap((item) => item.problems.map((problem) => problem.summary)),
+					},
+				]
+			: undefined,
 		queuedAt: new Date(started - 21_000),
 		startedAt: state === "queued" ? undefined : new Date(started),
 		endedAt: ended && state !== "queued" ? new Date(time(Math.min(cut, length))) : undefined,
@@ -474,17 +507,6 @@ export function exampleReview({
 		checks,
 		partsLabel: words.partsLabel,
 		parts: state === "queued" ? [] : parts,
-		notes:
-			at !== undefined && at > 60 && !stopped
-				? [
-						{
-							id: "n1",
-							text: "The arrival can be missing for a canceled trip. See the note in the description.",
-							sentAt: new Date(time(48)),
-							readBy: "Default",
-						},
-					]
-				: [],
 	};
 }
 

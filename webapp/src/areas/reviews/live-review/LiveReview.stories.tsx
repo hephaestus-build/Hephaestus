@@ -2,7 +2,7 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { exampleReview } from "./live-review-examples";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
@@ -31,7 +31,6 @@ const meta = preview.meta({
 		onSelect: fn(),
 		cancel: action(),
 		repeat: action(),
-		note: { pending: false, run: fn() },
 	},
 	render: (args) => (
 		<Stateful initial={args.selected}>
@@ -67,9 +66,7 @@ export const Running = meta.story({
 				id: "default/personal",
 			});
 			const details = within(canvas.getByRole("region", { name: "Details" }));
-			await expect(
-				details.getByRole("heading", { name: "Protect personal data" }),
-			).toBeVisible();
+			await expect(details.getByRole("heading", { name: "Protect personal data" })).toBeVisible();
 			await userEvent.click(details.getByRole("button", { name: "Close details" }));
 			await expect(canvas.queryByRole("region", { name: "Details" })).toBeNull();
 		});
@@ -78,7 +75,7 @@ export const Running = meta.story({
 			await userEvent.click(canvas.getByRole("button", { name: "Cancel review" }));
 			const dialog = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
 			await userEvent.click(dialog.getByRole("button", { name: "Cancel review" }));
-			await expect(args.cancel?.run).toHaveBeenCalledOnce();
+			await expect(args.cancel.run).toHaveBeenCalledOnce();
 		});
 	},
 });
@@ -89,7 +86,6 @@ export const Queued = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("2 reviews are ahead of this one.")).toBeVisible();
 		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
-		await expect(canvas.queryByRole("textbox", { name: "Note to the review" })).toBeNull();
 	},
 });
 
@@ -131,7 +127,9 @@ export const FinishedWithProblems = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const details = within(canvas.getByRole("region", { name: "Details" }));
 		await expect(
-			details.getByText("Return false when the arrival is missing, and add that case to the tests."),
+			details.getByText(
+				"Return false when the arrival is missing, and add that case to the tests.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Run again" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
@@ -172,11 +170,44 @@ export const Canceled = meta.story({
 	args: { state: ready(exampleReview({ at: 128, state: "stopped" })) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Run again" })).toBeVisible();
-		await expect(canvas.queryByRole("textbox", { name: "Note to the review" })).toBeNull();
 		const results = within(canvas.getByRole("table", { name: "Review results" }));
 		await expect(
 			results.getByRole("button", { name: "Handle missing values · Default · Not met" }),
 		).toBeVisible();
+	},
+});
+
+/** Where the server takes a question, Run again asks for one first. The question is optional. */
+export const RunAgainWithQuestion = meta.story({
+	args: {
+		state: ready(exampleReview({ at: 128, state: "stopped" })),
+		repeat: { ...action(), question: true },
+	},
+	play: async ({ args, canvas, userEvent, step }) => {
+		await step("Ask a question for the new review", async () => {
+			await userEvent.click(canvas.getByRole("button", { name: "Run again" }));
+			const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
+			await userEvent.type(
+				dialog.getByRole("textbox", { name: /Question for the new review/u }),
+				"Is the arrival date tested?",
+			);
+			await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
+			await expect(args.repeat.run).toHaveBeenCalledWith("Is the arrival date tested?");
+		});
+	},
+});
+
+/** The tool did not confirm the comment of the review. A person who may decide says whether it is on the work. */
+export const CommentNotConfirmed = meta.story({
+	args: {
+		state: ready(exampleReview({ unconfirmed: true })),
+		settle: { run: fn() },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Was this comment posted?")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Open in GitHub/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "It was not posted" }));
+		await expect(args.settle?.run).toHaveBeenCalledWith("w-3f", false);
 	},
 });
 
@@ -216,18 +247,16 @@ export const MergeRequest = meta.story({
 	},
 });
 
-/** A reader who may not cancel, repeat, or send a note, and who sees no cost. */
+/** A reader who may not cancel or repeat, and who sees no cost. */
 export const ReadOnly = meta.story({
 	args: {
 		state: ready(exampleReview({ at: 128, member: true })),
 		cancel: undefined,
 		repeat: undefined,
-		note: undefined,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
 		await expect(canvas.queryByText("Cost")).toBeNull();
-		await expect(canvas.queryByRole("textbox", { name: "Note to the review" })).toBeNull();
 	},
 });
 
@@ -242,7 +271,7 @@ export const Reconnecting = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status", { name: "Loading review…" })).toBeVisible();
+		await expect(await canvas.findByText("Loading review…")).toBe(canvas.getByRole("status"));
 	},
 });
 
@@ -260,13 +289,13 @@ export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	parameters: { chromatic: { viewports: [390] } },
 	play: async ({ canvas, userEvent }) => {
-		await expectNoPageOverflow();
+		await expectNoOverflowingElement();
 		const results = within(canvas.getByRole("table", { name: "Review results" }));
 		await userEvent.click(
 			results.getByRole("button", { name: "Handle missing values · Default · Not met" }),
 		);
 		await expect(canvas.getByRole("region", { name: "Details" })).toBeVisible();
-		await expect(canvas.getByRole("table", { name: "Review results" })).not.toBeVisible();
-		await expectNoPageOverflow();
+		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expectNoOverflowingElement();
 	},
 });

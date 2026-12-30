@@ -1,8 +1,14 @@
 import { expect, it } from "vitest";
 import type { Problem, RunEvent, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { findStep } from "./live-review";
-import { liveReview, selectedEvents, selectionAddress, selectionAt } from "./live-review-data";
+import { findStep, type Selection, type WorkflowRun } from "./live-review";
+import {
+	liveReview,
+	selectedEvents,
+	selectionAddress,
+	selectionAt,
+	type RunFeed,
+} from "./live-review-data";
 
 const at = (second: number) => new Date(Date.UTC(2026, 2, 21, 8, 20, second));
 const event = (rest: Partial<RunEvent>): RunEvent => ({
@@ -88,7 +94,13 @@ const review = reviewDetail({
 			verdict: "NOT_MET",
 			resultId: "result",
 		},
-		{ ...target, practiceId: 2, target: "other", practiceName: "Keep tests independent", state: "open" },
+		{
+			...target,
+			practiceId: 2,
+			target: "other",
+			practiceName: "Keep tests independent",
+			state: "open",
+		},
 	],
 	live: { status: "RUNNING", stopping: false, practices: [] },
 });
@@ -117,9 +129,21 @@ const problem: Problem = {
 		},
 	],
 };
-const results = new Map([["result", { summary: "No arrival time is handled.", problems: [problem] }]]);
-const build = (costs = true, feed = { summary, events, graph, version: 7 }) =>
-	liveReview({ review, feeds: [feed], results, costs });
+const results = new Map([
+	["result", { summary: "No arrival time is handled.", problems: [problem] }],
+]);
+const whole: RunFeed = { summary, events, graph, version: 7 };
+const build = (costs = true, feed = whole) => liveReview({ review, feeds: [feed], results, costs });
+const stepOf = (run: WorkflowRun | undefined, id: string) => findStep(run?.steps ?? [], id);
+const stateOf = (status: string, stopping: boolean) =>
+	liveReview({
+		review: { ...review, live: { status, stopping, practices: [] } },
+		feeds: [{ summary, events, graph }],
+		results,
+		costs: false,
+	}).data.state;
+const recordsOf = ({ data, histories }: ReturnType<typeof build>, selected: Selection) =>
+	selectedEvents(histories, data, selected)?.events.flatMap((item) => item.detailId ?? []);
 
 it("puts each check under the step that holds the checks, with its own steps", () => {
 	const [run] = build().data.runs;
@@ -129,14 +153,14 @@ it("puts each check under the step that holds the checks, with its own steps", (
 		["targets", "Check practices", "parallel", "running"],
 		["feedback", "Write the feedback", "model", "queued"],
 	]);
-	const checks = findStep(run?.steps ?? [], "targets");
+	const checks = stepOf(run, "targets");
 	expect(checks?.note).toBe("1 of 2");
 	expect(checks?.span).toStrictEqual({ start: at(11).getTime(), end: undefined });
 	expect(checks?.steps?.map((step) => [step.id, step.name, step.state])).toStrictEqual([
 		["mine", "Handle missing values", "finished"],
 		["other", "Keep tests independent", "running"],
 	]);
-	expect(findStep(run?.steps ?? [], "mine/judge")).toMatchObject({
+	expect(stepOf(run, "mine/judge")).toMatchObject({
 		name: "Check the practice",
 		kind: "model",
 		state: "finished",
@@ -169,13 +193,14 @@ it("gives a check its outcome, and its problems with their place", () => {
 	expect(checks[1]?.outcome).toBeUndefined();
 });
 
-it("never shows an unknown cost as zero, and hides cost from a reader without it", () => {
+it("keeps a missing price apart from a price of zero, and hides cost from a reader without it", () => {
 	expect(build().data.runs[0]?.cost).toBeNull();
 	expect(build().data.cost).toBeNull();
 	const priced = { summary: { ...summary, costUsd: 0.12 }, events, graph, version: 7 };
 	expect(build(true, priced).data.cost).toBe(0.12);
 	const free = { summary: { ...summary, costUsd: 0 }, events, graph, version: 7 };
-	expect(build(true, free).data.runs[0]?.cost).toBeNull();
+	expect(build(true, free).data.runs[0]?.cost).toBe(0);
+	expect(build(true, free).data.cost).toBe(0);
 	const quiet = { summary, events: events.slice(0, 2), graph, version: 7 };
 	expect(build(true, quiet).data.runs[0]?.cost).toBeUndefined();
 	expect(build(false, priced).data.cost).toBeUndefined();
@@ -183,32 +208,29 @@ it("never shows an unknown cost as zero, and hides cost from a reader without it
 });
 
 it("says that a review is being canceled only while it is open", () => {
-	const state = (status: string, stopping: boolean) =>
-		liveReview({
-			review: { ...review, live: { status, stopping, practices: [] } },
-			feeds: [{ summary, events, graph }],
-			results,
-			costs: false,
-		}).data.state;
-	expect(state("RUNNING", true)).toBe("stopping");
-	expect(state("CANCELLED", true)).toBe("stopped");
-	expect(state("PARTIAL", false)).toBe("partial");
-	expect(state("LATER_VALUE", false)).toBe("running");
+	expect(stateOf("RUNNING", true)).toBe("stopping");
+	expect(stateOf("CANCELLED", true)).toBe("stopped");
+	expect(stateOf("PARTIAL", false)).toBe("partial");
+	expect(stateOf("LATER_VALUE", false)).toBe("running");
 });
 
 it("names the steps of a run by the journal when the reader has no workflow", () => {
-	const [run] = build(true, { summary: { ...summary, state: "finished" }, events, graph: undefined })
-		.data.runs;
+	const [run] = build(true, {
+		summary: { ...summary, state: "finished" },
+		events,
+		graph: undefined,
+	}).data.runs;
 	expect(run?.name).toBe("default");
 	expect(run?.steps.map((step) => [step.id, step.name, step.kind])).toStrictEqual([
 		["source", "Read sources", "read"],
 		["targets", "Check practices", "parallel"],
 	]);
-	expect(findStep(run?.steps ?? [], "mine/judge")?.name).toBe("Check the practice");
+	expect(stepOf(run, "mine/judge")?.name).toBe("Check the practice");
 });
 
 it("keeps the open check, step or run in the address", () => {
-	const { data, histories } = build();
+	const built = build();
+	const { data } = built;
 	for (const selected of [
 		{ kind: "check", id: "run/mine" },
 		{ kind: "run", id: "run" },
@@ -221,10 +243,8 @@ it("keeps the open check, step or run in the address", () => {
 	expect(selectionAt(data, { part: "src/overnight.ts" })).toBeUndefined();
 	expect(selectionAddress(undefined)).toStrictEqual({});
 
-	const records = (selected: Parameters<typeof selectedEvents>[2]) =>
-		selectedEvents(histories, data, selected)?.events.flatMap((item) => item.detailId ?? []);
-	expect(records({ kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);
-	expect(records({ kind: "step", run: "run", id: "mine/judge" })).toStrictEqual(["answer"]);
-	expect(records({ kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
-	expect(records({ kind: "run", id: "run" })).toBeUndefined();
+	expect(recordsOf(built, { kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);
+	expect(recordsOf(built, { kind: "step", run: "run", id: "mine/judge" })).toStrictEqual(["answer"]);
+	expect(recordsOf(built, { kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
+	expect(recordsOf(built, { kind: "run", id: "run" })).toBeUndefined();
 });

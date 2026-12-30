@@ -118,7 +118,9 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	const link = await screen.findByRole("link", { name: "Default" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toContain("version=%22420%22");
 	within(screen.getByRole("table", { name: "Workflow runs" })).getByText("7");
-	await userEvent.click(await screen.findByRole("rowheader", { name: /Read sources/u }));
+	// The step that holds other steps is closed after its end. Its details list them.
+	await userEvent.click(await screen.findByRole("rowheader", { name: /Check practices/u }));
+	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
 	await screen.findByText("Read README.md, lines 3–9.");
 	const stream = [...FakeEventSource.instances]
 		.reverse()

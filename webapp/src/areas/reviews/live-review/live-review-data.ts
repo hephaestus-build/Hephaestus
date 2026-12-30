@@ -285,12 +285,12 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 			.flatMap((event) => event.attempts)
 			.reduce((sum, call) => sum + call.inputTokens + call.outputTokens, 0);
 		const start = summary.startedAt?.getTime();
-		// A cost of zero beside model calls means that no price is recorded, not that the run was free.
+		// The server leaves the cost out when a call has no recorded price. Zero is the price of a model that costs nothing.
 		let cost: WorkflowRun["cost"];
-		if (costs && summary.costUsd !== undefined && summary.costUsd > 0) {
+		if (costs && tokens > 0) {
+			cost = summary.costUsd ?? null;
+		} else if (costs && summary.costUsd !== undefined && summary.costUsd > 0) {
 			cost = summary.costUsd;
-		} else if (costs && tokens > 0) {
-			cost = null;
 		}
 		return {
 			id: summary.run,
@@ -301,7 +301,8 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 			span: start === undefined ? undefined : { start, end: summary.endedAt?.getTime() },
 			cost,
 			tokens,
-			steps: state === "queued" ? [] : runSteps(feed, history, isOpen(state) ? "queued" : "skipped"),
+			steps:
+				state === "queued" ? [] : runSteps(feed, history, isOpen(state) ? "queued" : "skipped"),
 		};
 	});
 	const checks = runs.flatMap((run) => {
@@ -361,7 +362,6 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 		checks,
 		partsLabel: "Parts of the work",
 		parts: [],
-		notes: [],
 	};
 	return { data, histories };
 }
@@ -403,7 +403,7 @@ export function selectionAddress(selected: Selection | undefined) {
 		case "part": {
 			return { part: selected.id };
 		}
-		default: {
+		case undefined: {
 			return {};
 		}
 	}

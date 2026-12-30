@@ -158,7 +158,12 @@ function Rows({
 			const start = Math.max(part.start, from);
 			const end = Math.min(part.start + part.duration, to);
 			return end > start
-				? [{ at: `${((start - from) * 100) / (to - from)}%`, size: `${((end - start) * 100) / (to - from)}%` }]
+				? [
+						{
+							at: `${((start - from) * 100) / (to - from)}%`,
+							size: `${((end - start) * 100) / (to - from)}%`,
+						},
+					]
 				: [];
 		});
 		return (
@@ -177,7 +182,7 @@ function Rows({
 						<span className="min-w-0 px-1 wrap-anywhere">
 							{label}
 							{note !== undefined && (
-								<span className="ps-1.5 font-normal text-muted-foreground">{note}</span>
+								<span className="font-normal text-muted-foreground"> {note}</span>
 							)}
 						</span>
 					</WaterfallRowHeader>

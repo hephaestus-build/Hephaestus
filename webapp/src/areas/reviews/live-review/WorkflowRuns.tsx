@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	Table,
@@ -10,7 +11,6 @@ import {
 } from "@/components/ui/table";
 import { Waterfall, type WaterfallSpan } from "@/components/ui/waterfall";
 import { durationText } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 import {
 	isOpen,
@@ -21,7 +21,7 @@ import {
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
-import { STEP_STATE_DEFS } from "./live-review-defs";
+import { costText, STEP_STATE_DEFS } from "./live-review-defs";
 import { StateIcon } from "./ReviewGlance";
 
 const TONE: Partial<Record<StepState, WaterfallSpan["tone"]>> = { failed: "destructive" };
@@ -36,7 +36,7 @@ function spanOf(
 	const end = span?.end ?? axis.end;
 	// A step that is not `finished` says so in words: the bar alone cannot.
 	const words = [
-		state === "finished" || state === "running" ? undefined : STEP_STATE_DEFS[state].label,
+		state === "finished" || state === "running" ? undefined : definitionFor(STEP_STATE_DEFS, state).label,
 		step.note,
 	].filter((part) => part !== undefined);
 	return {
@@ -165,7 +165,7 @@ export function WorkflowRuns({
 								{run.version === undefined ? "" : formatNumber(run.version)}
 							</TableCell>
 							<TableCell label="Status" className="whitespace-normal">
-								<StatusBadge def={STEP_STATE_DEFS[run.state]} />
+								<StatusBadge def={definitionFor(STEP_STATE_DEFS, run.state)} />
 								{run.reason !== undefined && (
 									<span className="block pt-1 text-xs text-muted-foreground">{run.reason}</span>
 								)}
@@ -175,9 +175,7 @@ export function WorkflowRuns({
 							</TableCell>
 							{costs && (
 								<TableCell numeric label="Cost">
-									{run.cost === undefined && ""}
-									{run.cost === null && "Price unavailable"}
-									{typeof run.cost === "number" && formatCostUsd(run.cost)}
+									{run.cost !== undefined && costText(run.cost)}
 								</TableCell>
 							)}
 						</TableRow>

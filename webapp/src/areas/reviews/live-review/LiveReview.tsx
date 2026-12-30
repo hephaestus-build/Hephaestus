@@ -6,13 +6,15 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
-import { axisOf, type Check, type LiveReviewData, type Selection, type WorkflowRun } from "./live-review";
 import {
-	ReviewControls,
-	ReviewNotes,
-	type ReviewAction,
-	type ReviewNotesProps,
-} from "./ReviewControls";
+	axisOf,
+	type Check,
+	type LiveReviewData,
+	type Selection,
+	type WorkflowRun,
+} from "./live-review";
+import { PostedQuestion, type SettleAction } from "./PostedQuestion";
+import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
 import { ReviewDetail } from "./ReviewDetail";
 import { ReviewedParts } from "./ReviewedParts";
 import { ReviewGlance } from "./ReviewGlance";
@@ -31,8 +33,9 @@ export interface LiveReviewProps {
 	/** The live connection dropped. The page shows the last state it read. */
 	reconnecting?: boolean;
 	cancel?: ReviewAction;
-	repeat?: ReviewAction;
-	note?: ReviewNotesProps["send"];
+	repeat?: RepeatAction;
+	/** Present for a reader who may say whether an unconfirmed comment is on the work. */
+	settle?: SettleAction;
 	checkActions?: (check: Check) => ReactNode;
 	workflowLink?: (run: WorkflowRun, name: ReactNode) => ReactNode;
 }
@@ -50,7 +53,7 @@ export function LiveReview({
 	reconnecting = false,
 	cancel,
 	repeat,
-	note,
+	settle,
 	checkActions,
 	workflowLink,
 }: LiveReviewProps) {
@@ -80,7 +83,6 @@ export function LiveReview({
 	const { review } = state;
 	const axis = axisOf(review, now);
 	const open = selected !== undefined;
-	const sending = review.state === "running" ? note : undefined;
 	return (
 		<div className="@container/review grid min-w-0 gap-6 text-sm">
 			<ReviewGlance
@@ -92,6 +94,9 @@ export function LiveReview({
 					)
 				}
 			/>
+			{review.unconfirmed?.map((comment) => (
+				<PostedQuestion key={comment.id} work={review.work} comment={comment} settle={settle} />
+			))}
 			{reconnecting && (
 				<p role="status" className="text-sm text-muted-foreground">
 					Reconnecting…
@@ -114,11 +119,6 @@ export function LiveReview({
 								onSelect={onSelect}
 								workflowLink={workflowLink}
 							/>
-						</Section>
-					)}
-					{(review.notes.length > 0 || sending) && (
-						<Section title="Notes" level={2}>
-							<ReviewNotes notes={review.notes} send={sending} />
 						</Section>
 					)}
 				</div>

@@ -25,6 +25,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	type KnownReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { formatCostUsd } from "@/lib/money";
 import type { Coverage, ReviewState, StepKind, StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
@@ -144,3 +145,11 @@ export const COVERAGE_DEFS: StatusDefs<Coverage> = {
 		description: "The tool did not return it.",
 	},
 };
+
+/** A cost in words. Null: a call has no recorded price. Zero: every call has a price, and the model costs nothing. */
+export function costText(cost: number | null) {
+	if (cost === null) {
+		return "Price unavailable";
+	}
+	return cost === 0 ? "Free" : formatCostUsd(cost);
+}
