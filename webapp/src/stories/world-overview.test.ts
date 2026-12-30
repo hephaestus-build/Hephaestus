@@ -50,7 +50,10 @@ function numbersOf(placeId: string | undefined) {
 			.filter((table) => table.provider === tool && table.key.endsWith(":scm.repository"))
 			.flatMap((table) => table.rows);
 		const flow = flows.find((entry) => entry.provider === tool);
+		const counts = (overview.measures ?? []).filter((measure) => measure.provider === tool);
 		return {
+			hasRequests: requests.length > 0,
+			counts: counts.map((measure) => measure.label),
 			lanes: {
 				listed: [...inLanes].sort(byText),
 				open: open.map((item) => item.id).sort(byText),
@@ -66,6 +69,7 @@ function numbersOf(placeId: string | undefined) {
 			},
 			merged: {
 				inFlow: flow?.merged.count ?? 0,
+				inCounts: counts.find((measure) => measure.label.endsWith(" merged"))?.total ?? 0,
 				inWorld: requests.filter(
 					(item) =>
 						item.state === "MERGED" &&
@@ -122,7 +126,18 @@ describe.each([
 	it("counts the merged requests of the period", () => {
 		for (const { merged } of numbers.tools) {
 			expect(merged.inFlow).toBe(merged.inWorld);
+			expect(merged.inCounts).toBe(merged.inWorld);
 		}
+	});
+
+	it("starts the counts of a code tool with its requests that merged, then its reviews", () => {
+		const tools = numbers.tools.filter((tool) => tool.hasRequests);
+		expect(tools.map(({ counts }) => counts.slice(0, 2))).toStrictEqual(
+			[
+				["Pull requests merged", "Reviews"],
+				["Merge requests merged", "Approvals"],
+			].slice(0, tools.length),
+		);
 	});
 
 	it("counts for the code reviews of each tool the requests that its flow counts as merged", () => {

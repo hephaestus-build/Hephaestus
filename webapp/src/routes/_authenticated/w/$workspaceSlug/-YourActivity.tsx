@@ -30,7 +30,6 @@ import { WorkLevels } from "./-WorkLevels";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
-import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 
@@ -392,7 +391,7 @@ function useOwnCharts({
 				return noun === undefined ? undefined : capitalise(noun);
 			},
 			sources: view === "overview" ? sources : undefined,
-			requestLabel: (tool) => workType(tool, ITEM_KIND.pullRequest)?.label,
+			workType,
 		}),
 		failure: onCharts ? combineReadFailures([summary, year]) : undefined,
 	};

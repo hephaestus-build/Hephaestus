@@ -675,7 +675,7 @@ describe("Your activity", () => {
 		expect(screen.getAllByText("Pull request 82").length).toBeGreaterThan(0);
 	});
 
-	it("starts with the card of your code tool, with your own requests of the period", async () => {
+	it("starts with the card of your code tool: your requests merged, then opened, your reviews and your issues closed", async () => {
 		listSources(["17"]);
 		server.use(
 			http.get("*/workspaces/acme", () =>
@@ -690,16 +690,28 @@ describe("Your activity", () => {
 					...personDetail,
 					actionSeries: {
 						weeks: [],
-						days: [{ start: people.from, actions: [{ kind: "PULL_REQUEST_OPENED", count: 7 }] }],
+						days: [
+							{
+								start: people.from,
+								actions: [
+									{ kind: "ISSUE_CLOSED", count: 2 },
+									{ kind: "REVIEW_APPROVED", count: 3 },
+									{ kind: "PULL_REQUEST_OPENED", count: 7 },
+									{ kind: "PULL_REQUEST_MERGED", count: 4 },
+								],
+							},
+						],
 					},
 				}),
 			),
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
-		await screen.findByText("pull requests opened", undefined, ROUTE_RENDER_WAIT);
-		const overview = within(screen.getByRole("region", { name: "Overview" }));
-		overview.getByText("GitHub");
-		overview.getByText("7");
+		await screen.findByText("pull requests merged", undefined, ROUTE_RENDER_WAIT);
+		const overview = screen.getByRole("region", { name: "Overview" });
+		within(overview).getByText("GitHub");
+		expect(overview.textContent).toMatch(
+			/4\s*pull requests merged.*7\s*pull requests opened.*3\s*reviews.*2\s*issues closed/u,
+		);
 	});
 
 	it("reads your work of a tool with two connections from both together", async () => {

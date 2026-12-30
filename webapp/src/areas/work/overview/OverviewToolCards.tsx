@@ -11,7 +11,7 @@ import type { OverviewLinks, OverviewMeasure, OverviewOpenWork } from "./work-ov
 export interface OverviewToolCardsProps extends Pick<OverviewLinks, "listLink" | "chartLink"> {
 	/** The counts of the period. A tool with no count above zero has no card. */
 	measures: readonly OverviewMeasure[];
-	/** The open requests by lane. The lane of requested reviews is a figure of its tool's card. */
+	/** The open requests by lane. The lane of requested reviews is a figure of its tool's card, with the name of its type. */
 	openWork: readonly OverviewOpenWork[];
 	/** The days that the server counted, for the days under a chart. */
 	span: DateSpan | undefined;
@@ -52,7 +52,11 @@ export function OverviewToolCards({
 					measures={counted.filter((measure) => measure.provider === provider)}
 					waiting={openWork
 						.filter((type) => type.provider === provider)
-						.flatMap(({ lanes }) => lanes.filter(({ key }) => key === REVIEW_LANE))}
+						.flatMap(({ title, lanes }) =>
+							lanes
+								.filter(({ key }) => key === REVIEW_LANE)
+								.map((lane) => ({ ...lane, label: `${title} with ${lowerFirst(lane.label)}` })),
+						)}
 					span={span}
 					listLink={listLink}
 					chartLink={chartLink}

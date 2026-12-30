@@ -24,6 +24,8 @@ import type {
 } from "@/areas/work/overview/work-overview";
 import { MIN_FOR_MEDIAN, quartiles } from "@/components/patterns/metrics/age-scale";
 import { unavailableText } from "@/integrations/items/ladder";
+import { workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 import { STORY_NOW } from "@/stories/story-clock";
 
@@ -487,7 +489,6 @@ interface Measure {
 	once?: boolean;
 }
 
-/** What a flow or the code reviews already say is not counted a second time. */
 const MEASURES: readonly Measure[] = [
 	{
 		key: "github-issues-closed",
@@ -533,6 +534,69 @@ const MEASURES: readonly Measure[] = [
 ];
 
 function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
+	return countedMeasure(
+		scope,
+		measure,
+		scope.events.flatMap((event, index) =>
+			measure.codes.includes(event.kind) && scope.itemById.get(event.itemId)?.tool === measure.tool
+				? [{ at: event.at.getTime(), id: measure.once === true ? event.itemId : String(index) }]
+				: [],
+		),
+	);
+}
+
+/** A review as its tool has it: GitLab has approvals, and a comment alone is none. */
+const isReview = (item: WorldItem, event: WorldEvent) =>
+	item.tool === "GITLAB" ? event.kind === "REVIEW_APPROVED" : event.kind.startsWith("REVIEW_");
+
+/**
+ * The first counts of the card of a code tool, in the words of the tool: its requests that merged,
+ * then its reviews. A scope that never held a request has neither.
+ */
+function changeMeasuresOf(scope: Scope, tool: ChangeTool): OverviewMeasure[] {
+	const request = workType(tool, ITEM_KIND.pullRequest);
+	const review = workType(tool, ITEM_KIND.pullRequestReview);
+	const requests = scope.items.filter(
+		(item) => item.tool === tool && item.kind === ITEM_KIND.pullRequest,
+	);
+	if (request === undefined || review === undefined || requests.length === 0) {
+		return [];
+	}
+	return [
+		countedMeasure(
+			scope,
+			{
+				key: `${request.key}-merged`,
+				tool,
+				kind: request.kind,
+				label: `${request.label} merged`,
+				query: `kind=${request.key}&state=merged`,
+			},
+			requests.flatMap((item) =>
+				item.state === "MERGED" && item.closedAt !== undefined
+					? [{ at: item.closedAt.getTime(), id: item.id }]
+					: [],
+			),
+		),
+		countedMeasure(
+			scope,
+			{ key: review.key, tool, kind: review.kind, label: review.label },
+			scope.events.flatMap((event, index) => {
+				const item = scope.itemById.get(event.itemId);
+				return item?.tool === tool && isReview(item, event)
+					? [{ at: event.at.getTime(), id: String(index) }]
+					: [];
+			}),
+		),
+	];
+}
+
+/** One count of a tool by UTC day, with the same count of the period before. */
+function countedMeasure(
+	scope: Scope,
+	measure: Pick<Measure, "key" | "tool" | "label"> & { kind: string; query?: string },
+	counted: readonly { at: number; id: string }[],
+): OverviewMeasure {
 	const firstDay = utcDay(scope.from);
 	// The period is whole rolling days, and a bar is a UTC day: the first and the last bar are part days.
 	const days = Array.from(
@@ -541,21 +605,15 @@ function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
 	);
 	const total = new Set<string>();
 	const previous = new Set<string>();
-	for (const [index, event] of scope.events.entries()) {
-		const at = event.at.getTime();
-		if (
-			at < scope.before ||
-			!measure.codes.includes(event.kind) ||
-			scope.itemById.get(event.itemId)?.tool !== measure.tool
-		) {
+	for (const { at, id } of counted) {
+		if (at < scope.before || at > scope.now) {
 			continue;
 		}
-		const counted = measure.once === true ? event.itemId : String(index);
 		if (at < scope.from) {
-			previous.add(counted);
+			previous.add(id);
 		} else {
-			total.add(counted);
-			days[Math.round((utcDay(at) - firstDay) / DAY)]?.add(counted);
+			total.add(id);
+			days[Math.round((utcDay(at) - firstDay) / DAY)]?.add(id);
 		}
 	}
 	return {
@@ -567,7 +625,10 @@ function measureOf(scope: Scope, measure: Measure): OverviewMeasure {
 		previous: previous.size,
 		bucket: "DAY",
 		buckets: days.map((day, index) => ({ start: firstDay + index * DAY, count: day.size })),
-		query: queryOf(scope, `${measure.query}&${inPeriod(scope)}`),
+		query:
+			measure.query === undefined
+				? undefined
+				: queryOf(scope, `${measure.query}&${inPeriod(scope)}`),
 	};
 }
 
@@ -809,8 +870,7 @@ function contributionsOf(scope: Scope): WorldEvent[] {
 		if (OPENED.has(event.kind)) {
 			return true;
 		}
-		const review =
-			item.tool === "GITLAB" ? event.kind === "REVIEW_APPROVED" : event.kind.startsWith("REVIEW_");
+		const review = isReview(item, event);
 		const key = `${event.itemId}:${actorId ?? ""}`;
 		if (!review || byTheAuthor(item, actorId) || reviewed.has(key)) {
 			return false;
@@ -961,9 +1021,17 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
 		(flow) => flow !== undefined,
 	);
-	const measures = MEASURES.filter((measure) =>
+	const counted = MEASURES.filter((measure) =>
 		scope.items.some((item) => item.tool === measure.tool && item.kind === measure.kind),
 	).map((measure) => measureOf(scope, measure));
+	// The card of a code tool starts with its requests that merged, then its reviews, then its issues.
+	const measures = [
+		...CHANGE_TOOLS.flatMap((tool) => [
+			...changeMeasuresOf(scope, tool),
+			...counted.filter(({ provider }) => provider === tool),
+		]),
+		...counted.filter(({ provider }) => !CHANGE_TOOLS.some((tool) => tool === provider)),
+	];
 	const places = placeTablesOf(scope);
 	const contributions = contributionsOf(scope);
 	const releases = releasesOf(scope);

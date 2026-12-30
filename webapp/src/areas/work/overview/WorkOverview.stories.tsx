@@ -79,8 +79,11 @@ export const Workspace = meta.story({
 		for (const tool of ["GitHub", "GitLab", "Slack", "Outline"]) {
 			await expect(canvas.getByRole("button", { name: tool })).toBeVisible();
 		}
-		// A card names the lane of its tool's requests that wait for a review.
-		await expect(canvas.getAllByText(/review requested/u).length).toBeGreaterThan(0);
+		// The card of a code tool starts with its requests that merged, in the word of the tool. The
+		// lane of its requests that wait for a review has the name of its type.
+		await expect(canvas.getByText("pull requests merged")).toBeVisible();
+		await expect(canvas.getByText("merge requests merged")).toBeVisible();
+		await expect(canvas.getByText(/pull requests with review requested/u)).toBeVisible();
 		opened.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "GitHub" }));
 		await expect(opened).toHaveBeenLastCalledWith("chart:measures:GITHUB");
