@@ -142,9 +142,6 @@ A rolling update of the server (`--injection restart`), or a `helm upgrade` that
 
 ## Turn smoke
 
-`scripts/qual-turn-smoke.ts` asks one Ask Hephaestus question and judges the turn from its rows.
-The check passes only when all of these are true:
-
-- The turn ends `DONE` on its first attempt, and its `TURN` run ends `COMPLETED`.
-- At least one model call is recorded for the turn.
-- The run's lease moves at least once, when the turn runs for 30 s or longer.
+`scripts/qual-turn-smoke.ts` asks one Ask Hephaestus question as a synthetic member.
+The member's history must show the question, a completed turn and one answer.
+Activity must show a confirmed delivery for that request.

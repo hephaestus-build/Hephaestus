@@ -91,7 +91,7 @@ export async function bindReplayModel(
 	workspace: string,
 	baseUrl: string,
 	conversationTimeoutSeconds: number,
-): Promise<void> {
+): Promise<number> {
 	await api("PUT", "/admin/llm/settings", { allowWorkspaceConnections: true });
 	const id = await provisionLlmModel(
 		api,
@@ -129,4 +129,5 @@ export async function bindReplayModel(
 			},
 		);
 	}
+	return id;
 }

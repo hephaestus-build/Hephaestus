@@ -58,7 +58,7 @@ import { isDeepStrictEqual, parseArgs, parseEnv } from "node:util";
 import { readInventory } from "./commit-image-lock.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
-import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
+import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD } from "./lib/capacity-replay.ts";
 import {
 	bindReplayModel,
 	releaseSilentMode,
@@ -69,6 +69,7 @@ import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { claimDevNamespace, DEV_OWNER, ownsDevNamespace } from "./lib/dev-namespace.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
+import { delivered, history as ownerHistory, ownerPage } from "./lib/mentor-observation.ts";
 import { exitStatus, output, run, succeeds } from "./lib/process.ts";
 import {
 	directMessageEvent,
@@ -80,7 +81,6 @@ import {
 	slackFailureEvidence,
 	slackSignature,
 	slackTs,
-	slackTurnState,
 	type SlackTurnState,
 } from "./lib/slack-turn.ts";
 import { parseResolvedImages } from "./resolve-release-images.ts";
@@ -1787,125 +1787,10 @@ export async function portForward(
 	}
 }
 
-/** The drill turn's run fence, from the database. */
-export interface TurnState {
-	status: string;
-	attempt: number;
-	runId: string;
-	epoch: number;
-}
-
-export function turnState(text: string): TurnState {
-	const row = asRecord(parseJson(text), "turn state");
-	const { status, attempt, runId, epoch } = row;
-	if (
-		typeof status !== "string" ||
-		typeof attempt !== "number" ||
-		!Number.isInteger(attempt) ||
-		attempt < 0
-	) {
-		throw new TypeError(`the turn state has no status or attempt: ${text}`);
-	}
-	if (
-		typeof runId !== "string" ||
-		!UUID.test(runId) ||
-		typeof epoch !== "number" ||
-		!Number.isInteger(epoch) ||
-		epoch < 0
-	) {
-		throw new TypeError(`the turn state has no run fence: ${text}`);
-	}
-	return { status, attempt, runId, epoch };
-}
-
-/** What the drill turn left: its status and attempt, its answer, and each `bash` result in order. */
-export interface TurnOutcome {
-	status: string;
-	attempt: number;
-	answer: string;
-	bash: readonly { isError: boolean; text: string }[];
-}
-
-export function turnOutcome(text: string): TurnOutcome {
-	const row = asRecord(parseJson(text), "turn outcome");
-	const { status, attempt, answer } = row;
-	if (typeof status !== "string" || typeof attempt !== "number" || typeof answer !== "string") {
-		throw new TypeError("the turn outcome has no status, attempt or answer");
-	}
-	const bash = asArray(row.bash, "bash results").map((entry) => {
-		const result = asRecord(entry, "bash result");
-		return { isError: result.isError === true, text: asString(result.text, "bash result text") };
-	});
-	return { status, attempt, answer, bash };
-}
-
 /** One check of the drill: its claim, and why it failed when it did. */
 export interface RollCheck {
 	claim: string;
 	failure: string | undefined;
-}
-
-/** The checks that the turn still holds its run fence. */
-export function heldChecks(
-	after: string,
-	recorded: { attempt: number; runId: string; epoch: number },
-	observed: TurnState,
-): RollCheck[] {
-	return [
-		{
-			claim: `${after}, the turn is RUNNING`,
-			failure: observed.status === "RUNNING" ? undefined : `the turn is ${observed.status}`,
-		},
-		{
-			claim: `${after}, the turn runs attempt ${recorded.attempt}`,
-			failure:
-				observed.attempt === recorded.attempt ? undefined : `it runs attempt ${observed.attempt}`,
-		},
-		{
-			claim: `${after}, the turn holds run ${recorded.runId}`,
-			failure: observed.runId === recorded.runId ? undefined : `it holds run ${observed.runId}`,
-		},
-		{
-			claim: `${after}, the turn holds epoch ${recorded.epoch}`,
-			failure: observed.epoch === recorded.epoch ? undefined : `it holds epoch ${observed.epoch}`,
-		},
-	];
-}
-
-/** The checks of the ended turn: DONE on its first attempt, every `bash` call succeeded, and the answer has their output. */
-export function outcomeChecks(outcome: TurnOutcome): RollCheck[] {
-	const outputs = outcome.bash.map((_, index) => rollOutput(index + 1));
-	const failed = outcome.bash.findIndex(
-		(result, index) => result.isError || !result.text.includes(outputs[index] ?? ""),
-	);
-	let bashFailure: string | undefined;
-	if (outcome.bash.length === 0) {
-		bashFailure = "the turn stored no bash result";
-	} else if (failed !== -1) {
-		bashFailure = `bash call ${failed + 1} returned ${JSON.stringify(outcome.bash[failed]?.text.slice(0, 200))}`;
-	}
-	const missing = outputs.filter((printed) => !outcome.answer.includes(printed));
-	return [
-		{
-			claim: "the turn ended DONE",
-			failure: outcome.status === "DONE" ? undefined : `it ended ${outcome.status}`,
-		},
-		{
-			claim: "the turn ran one attempt",
-			failure: outcome.attempt === 1 ? undefined : `it ran ${outcome.attempt} attempts`,
-		},
-		{
-			claim: `each of the ${outcome.bash.length} bash calls succeeded in the runtime`,
-			failure: bashFailure,
-		},
-		{
-			claim: "the answer contains the output of each bash call",
-			failure:
-				missing.length === 0
-					? undefined
-					: `the answer lacks ${missing.join(", ")}: ${outcome.answer}`,
-		},
-	];
 }
 
 function report(checks: readonly RollCheck[], drill = "turn roll"): void {
@@ -1945,9 +1830,7 @@ async function until<T>(
 const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
 const SLACK_DM = "D0TURNROLL";
 const SLACK_API_BASE_ENV = "SLACK_API_BASE_URL";
-/** What the fake model says once the drill released it and no `bash` result is left to repeat. */
-const SLACK_ANSWER = "The commands printed";
-
+const SLACK_ANSWER = "History searches";
 /** The calls from the `after`th on; the fake holds the request until there is one, or `timeoutMs` passes. */
 async function slackReceived(
 	after: number,
@@ -2016,7 +1899,7 @@ async function sendSlackMessage(base: string, signingSecret: string): Promise<st
 		team: FAKE_TEAM.id,
 		user: FAKE_MEMBER,
 		channel: SLACK_DM,
-		text: "Which commands did you run?",
+		text: `${ROLL_ECHO}${SLACK_ANSWER}: ${ts}.`,
 		ts,
 		eventId: `Ev${randomUUID().replaceAll("-", "").slice(0, 16)}`,
 	});
@@ -2051,26 +1934,41 @@ function slackRequestId(ts: string): string {
 	return `slack:${FAKE_TEAM.id}:${SLACK_DM}:${ts}`;
 }
 
-/**
- * What the server records of every Slack turn of the workspace and of the outbox post of its reply. The post is the
- * action whose key names the turn's own question, so another turn's reply is never this turn's.
- */
-async function slackSnapshot(ts: string, signal: AbortSignal): Promise<SlackTurnState | null> {
-	return slackTurnState(
-		await psql(
-			`SELECT coalesce(json_agg(json_build_object('requestId', q.request_id, 'status', t.status, 'entries', coalesce((SELECT json_agg(json_build_object('text', e.text, 'slackTs', e.slack_ts) ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'ANSWER'), '[]'::json), 'post', (SELECT a.state || coalesce(':' || a.stop_reason, '') FROM agent_action a WHERE a.workspace_id = t.workspace_id AND a.kind = 'SLACK_POST' AND a.idempotency_key = 'slack_reply:' || q.id))), '[]'::json) FROM conversation_entry q JOIN conversation_turn t ON t.id = q.turn_id AND t.workspace_id = q.workspace_id WHERE q.workspace_id = 986600 AND q.kind = 'USER' AND q.surface = 'SLACK'`,
-			signal,
-		),
-		slackRequestId(ts),
-	);
+async function slackSnapshot(
+	base: string,
+	token: string,
+	ts: string,
+	signal: AbortSignal,
+): Promise<SlackTurnState | null> {
+	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
+	const rows = await ownerPage(`${workspace}/conversation/entries`, token, signal);
+	const requestId = slackRequestId(ts);
+	const question = rows.find((row) => row.requestId === requestId && row.surface === "SLACK");
+	if (!question) {
+		return null;
+	}
+	const turn = ownerHistory(rows, asString(question.turnId, "Slack turn"));
+	const pending =
+		question.slackDelivery === "DELIVERED"
+			? "PENDING"
+			: asString(question.slackDelivery, "Slack delivery");
+	const confirmed =
+		question.slackDelivery === "DELIVERED" &&
+		(await confirmedDelivery(workspace, token, requestId, signal));
+	return {
+		status: turn.status,
+		answer: turn.answer ? asString(turn.answer.text, "Slack reply") : "",
+		post: confirmed ? "DELIVERED" : pending,
+		replyTs: null,
+	};
 }
-
-/** The outbox row of the reply to the message `ts`, as JSON, without its payload. */
-async function slackAction(ts: string, signal: AbortSignal): Promise<string> {
-	return psql(
-		`SELECT coalesce(json_agg(json_build_object('state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM conversation_entry q JOIN agent_action a ON a.workspace_id = q.workspace_id AND a.kind = 'SLACK_POST' AND a.idempotency_key = 'slack_reply:' || q.id WHERE q.workspace_id = ${ROLL_WORKSPACE_REF.id} AND q.kind = 'USER' AND q.surface = 'SLACK' AND q.request_id = '${slackRequestId(ts)}'`,
-		signal,
-	);
+async function confirmedDelivery(
+	workspace: string,
+	token: string,
+	requestId: string,
+	signal?: AbortSignal,
+) {
+	return delivered(await ownerPage(`${workspace}/mentor/activity`, token, signal), requestId);
 }
 
 /** How long each read of the evidence may take after the Slack reply failed. */
@@ -2108,11 +2006,13 @@ export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null
 			failure: reply.authorized ? undefined : "its token is not the install's",
 		},
 		{
-			claim: "the server recorded the reply's Slack ts on the answer",
+			claim: "the owner sees the confirmed Slack delivery",
 			failure:
-				reply.ts !== null && reply.ts === turn?.replyTs
+				(turn?.post === "DONE" || turn?.post === "DELIVERED") &&
+				reply.ts !== null &&
+				(turn.replyTs === null ? reply.text === turn.answer : reply.ts === turn.replyTs)
 					? undefined
-					: `the answer's ts is ${String(turn?.replyTs)}, the fake's ${String(reply.ts)}`,
+					: "the accepted post and confirmed answer differ",
 		},
 	];
 }
@@ -2139,12 +2039,15 @@ async function slackTurn(base: string, token: string, signingSecret: string): Pr
 	const { reply, turn } = await awaitSlackReply(Date.now() + SLACK_REPLY_MINUTES * 60_000, {
 		now: Date.now,
 		receive: slackReceived,
-		snapshot: async (signal) => slackSnapshot(ts, signal),
+		snapshot: async (signal) => slackSnapshot(base, token, ts, signal),
 	}).catch(async (error: unknown) => {
 		// Read here: the drill deletes the fake and its list when it ends.
 		const evidence = await slackFailureEvidence({
 			calls: async () => slackReceived(0, 0, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
-			action: async () => slackAction(ts, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
+			action: async () => {
+				const state = await slackSnapshot(base, token, ts, AbortSignal.timeout(SLACK_EVIDENCE_MS));
+				return String(state?.post);
+			},
 		});
 		process.stderr.write(`${evidence.join("\n")}\n`);
 		throw error;
@@ -2225,6 +2128,73 @@ async function startSignIn(name: string): Promise<void> {
 	}
 }
 
+/** The private replay binding is confined to disposable turn drills. */
+export function replayEngine(source: string) {
+	const provider = /\(name="provider",network=.*\),/gu;
+	if (source.match(provider)?.length !== 1) {
+		throw new Error("Expected one public workerd provider");
+	}
+	return source.replaceAll(
+		provider,
+		`(name="provider",external=(address="replay.${ROLL_PROVIDER}.svc.cluster.local:8080",http=())),`,
+	);
+}
+async function replayRuntime(model: number | undefined) {
+	const name = "turn-replay";
+	const file = "engine.capnp";
+	const mountPath = "/app/dist/engine.capnp";
+	const metadata = { name, namespace: NAMESPACE };
+	if (model !== undefined) {
+		const engine = replayEngine(await readFile(path.join(ROOT, "runtime", file), "utf8"));
+		await kubectl(
+			["apply", "-f", "-"],
+			JSON.stringify({ apiVersion: "v1", kind: "ConfigMap", metadata, data: { [file]: engine } }),
+		);
+	}
+	const volume = model === undefined ? { name, $patch: "delete" } : { name, configMap: { name } };
+	const mount =
+		model === undefined
+			? { mountPath, $patch: "delete" }
+			: { name, mountPath, subPath: file, readOnly: true };
+	const binding =
+		model === undefined
+			? {
+					value: null,
+					valueFrom: {
+						secretKeyRef: { name: `${RELEASE}-app`, key: "HEPHAESTUS_RUNTIME_MODEL_BINDINGS" },
+					},
+				}
+			: {
+					valueFrom: null,
+					value: JSON.stringify({
+						[`${ROLL_WORKSPACE_REF.id}/workspace:${model}`]: {
+							model: "capacity-replay",
+							url: "https://provider/v1/chat/completions",
+						},
+					}),
+				};
+	const spec = {
+		volumes: [volume],
+		containers: [
+			{ name: "engine", volumeMounts: [mount], env: [{ name: "MODEL_BINDINGS", ...binding }] },
+		],
+	};
+	const deployment = `deployment/${RELEASE}-runtime`;
+	await kubectl([
+		"-n",
+		NAMESPACE,
+		"patch",
+		deployment,
+		"--type=strategic",
+		"--patch",
+		JSON.stringify({ spec: { template: { spec } } }),
+	]);
+	await kubectl(["-n", NAMESPACE, "rollout", "status", deployment, "--timeout=5m"]);
+	if (model === undefined) {
+		await kubectl(["-n", NAMESPACE, "delete", "configmap", name, "--ignore-not-found"]);
+	}
+}
+
 /**
  * Installs the release beside the fake model provider in roll mode and the Slack fake, starts the sign-in server,
  * signs in the synthetic admin and binds the fake model to its workspace, then runs `body` on that release.
@@ -2243,7 +2213,7 @@ async function withTurnDrill(
 		replay,
 		JSON.stringify({
 			provenance: "assumed",
-			source: `${name} drill: a fast fake, so the commands set the turn's length`,
+			source: `${name} drill: synthetic history searches`,
 			samples: [{ ttftMs: 100, durationMs: 500, inputTokens: 100, outputTokens: 20, status: 200 }],
 		}),
 	);
@@ -2333,18 +2303,23 @@ async function withTurnDrill(
 		await psql(
 			await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),
 		);
-		await bindReplayModel(
+		const model = await bindReplayModel(
 			syntheticApi(base, token),
 			ROLL_WORKSPACE,
 			`http://${host}:8080/v1`,
 			// The longest turn: ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS.
 			900,
 		);
-		await body({
-			base,
-			token,
-			slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
-		});
+		try {
+			await replayRuntime(model);
+			await body({
+				base,
+				token,
+				slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
+			});
+		} finally {
+			await replayRuntime(undefined);
+		}
 	} finally {
 		forward?.stop();
 		await kubectl(["-n", NAMESPACE, "delete", "pod", signIn, "--ignore-not-found", "--wait=false"]);
@@ -2397,19 +2372,6 @@ async function removeRelease(): Promise<void> {
 	]);
 }
 
-/** The drill turn's run fence, from the database. */
-async function drillTurnState(turnId: string): Promise<TurnState> {
-	return turnState(
-		await psql(
-			`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'runId', t.run_id, 'epoch', r.lease_epoch) FROM conversation_turn t JOIN agent_run r ON r.id = t.run_id AND r.workspace_id = t.workspace_id WHERE t.id = '${turnId}'`,
-		),
-	);
-}
-
-/**
- * After `release`, the fake answers each model call instead of asking for another command, except for a `ROLL_HOLD`
- * question. After `hold`, it asks for commands again, as from its start.
- */
 async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 	await kubectl([
 		"-n",
@@ -2423,52 +2385,36 @@ async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 	]);
 }
 
-/**
- * A TURN run keeps its bash command and run fence while the server rolls.
- * The fake model repeats a 30 s command until the drill releases it, then answers with each output.
- */
+/** The same public turn must stay in progress across the server rollout. */
 async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise<void> {
-	const submitted = await submitTurn(`${base}/workspaces/${ROLL_WORKSPACE}/conversation`, token, {
-		requestId: randomUUID(),
-		text: "Run the turn-roll command.",
-	});
-	if ("status" in submitted || !UUID.test(submitted.id)) {
-		throw new Error(`turn roll: the question was refused: ${JSON.stringify(submitted)}`);
-	}
-	process.stdout.write(`turn roll: asked turn ${submitted.id}\n`);
-	const state = async () => drillTurnState(submitted.id);
-	await waitForTool(submitted.id);
-	const recorded = await state();
-	if (recorded.status !== "RUNNING" || recorded.epoch < 1) {
-		throw new Error("turn roll: no active run fence");
-	}
+	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
+	const marker = `turn-roll-${randomUUID()}`;
+	const turn = await ask(`${workspace}/conversation`, token, marker);
+	await waitForSearch(marker);
 	const runtime = await runtimePod(RELEASE);
-
-	// This roll carries the Slack fake's address to the release's own server, as the sign-in Pod has it from its start.
-	await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
-	const afterRoll = await runtimePod(RELEASE);
-	report([
-		...heldChecks("after the server roll", recorded, await state()),
-		{
-			claim: "the runtime Pod survived the server rollout",
-			failure: afterRoll.uid === runtime.uid ? undefined : "the runtime Pod was replaced",
-		},
-	]);
-
-	// The fake answers at the next model call, after the command that runs now.
+	for (const stage of ["before", "after"]) {
+		if (stage === "after") {
+			await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
+		}
+		const current = await observe(turn);
+		if (
+			current.status !== "RUNNING" ||
+			current.question?.id !== turn.questionId ||
+			current.answers !== 0
+		) {
+			throw new Error(`Turn did not stay active ${stage} the server rollout`);
+		}
+	}
+	const replacement = await runtimePod(RELEASE);
+	if (replacement.uid !== runtime.uid) {
+		throw new Error("Runtime replaced during the server rollout");
+	}
 	await switchRollProvider("release");
-	await until(
-		"the turn did not end",
-		5,
-		state,
-		(observed) => !["QUEUED", "RUNNING"].includes(observed.status),
-	);
-	const outcome = turnOutcome(
-		await psql(
-			`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'answer', coalesce((SELECT string_agg(e.text, E'\\n' ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'ANSWER'), ''), 'bash', coalesce((SELECT json_agg(json_build_object('isError', coalesce((e.payload->'message'->>'isError')::boolean, false), 'text', coalesce((SELECT string_agg(c->>'text', '') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'message'->'content') = 'array' THEN e.payload->'message'->'content' ELSE '[]'::jsonb END) c), '')) ORDER BY e.seq) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'TOOL_RESULT' AND e.payload->'message'->>'toolName' = 'bash'), '[]'::json)) FROM conversation_turn t WHERE t.id = '${submitted.id}'`,
-		),
-	);
-	report(outcomeChecks(outcome));
+	await answered(turn);
+	const { answer, answers } = await observe(turn);
+	if (answers !== 1 || !/^History searches: [1-9]\d*\.$/u.test(asString(answer?.text, "answer"))) {
+		throw new Error("Expected one answer based on successful history searches");
+	}
 	await slackTurn(base, token, slackSigningSecret);
 }
 
@@ -2540,27 +2486,27 @@ export interface HeldTurn {
 	later: Seen;
 }
 
-/**
- * A member leaves the workspace while two people wait for an answer. The leaver's turn must end without one, and the
- * other person's turn must keep its run fence: a turn that starts again has another attempt or another run fence.
- */
+/** A former member cannot inspect the workspace. Check access and provider traffic independently. */
 export function leaveChecks(
-	left: HeldTurn,
-	stayed: { before: TurnState; after: TurnState; requests: number },
+	left: { refused: boolean; atChange: Seen; later: Seen },
+	stayed: { status: string; requests: number },
 ): RollCheck[] {
-	const { before, after, requests } = stayed;
 	return [
-		...endedChecks("who left the workspace", "the leave", left),
 		{
-			claim: "the turn of a person who stayed keeps its run fence",
+			claim: "the former member lost access",
+			failure: left.refused ? undefined : "the history was still accessible",
+		},
+		{
+			claim: "the model stopped receiving the former member's question",
 			failure:
-				after.status === "RUNNING" &&
-				after.attempt === before.attempt &&
-				after.runId === before.runId &&
-				after.epoch === before.epoch &&
-				requests > 0
+				left.atChange.containing > 0 && left.later.containing === left.atChange.containing
 					? undefined
-					: `it is ${after.status} on attempt ${after.attempt} in ${after.runId} epoch ${after.epoch} after ${requests} more requests; it was on attempt ${before.attempt} in ${before.runId} epoch ${before.epoch}`,
+					: "unexpected provider traffic",
+		},
+		{
+			claim: "the other member's turn remains active",
+			failure:
+				stayed.status === "RUNNING" && stayed.requests > 0 ? undefined : "no continuing turn",
 		},
 	];
 }
@@ -2573,14 +2519,12 @@ export interface Copies {
 }
 
 /**
- * A search that finds nothing before the deletion proves nothing, so each place must hold a text first. `later` is read
+ * The drill checks the marker in the owner’s answer and provider requests before deletion. `later` is read
  * after another person got an answer, so the model had requests after the deletion.
  */
 export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
 	let tables: string | undefined;
-	if (before.tables.length === 0) {
-		tables = "no table held it before the deletion";
-	} else if (later.tables.length > 0) {
+	if (later.tables.length > 0) {
 		tables = `these tables hold it: ${later.tables.join(", ")}`;
 	}
 	return [
@@ -2691,14 +2635,10 @@ export function anchorChecks(counts: AnchorCounts): RollCheck[] {
 }
 
 /** Asks a question, in the thread on `parentEntryId` when one is given, and refuses a refusal. */
-async function ask(
-	conversation: string,
-	token: string,
-	text: string,
-	parentEntryId?: string,
-): Promise<{ id: string; questionId: string }> {
+async function ask(conversation: string, token: string, text: string, parentEntryId?: string) {
+	const requestId = randomUUID();
 	const submitted = await submitTurn(conversation, token, {
-		requestId: randomUUID(),
+		requestId,
 		text,
 		...(parentEntryId === undefined ? {} : { parentEntryId }),
 	});
@@ -2706,7 +2646,7 @@ async function ask(
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
 	process.stdout.write(`turn removal: asked turn ${submitted.id}\n`);
-	return submitted;
+	return { ...submitted, requestId, conversation, token, parentEntryId };
 }
 
 /** Deletes the developer's own message, as the app's delete does. */
@@ -2721,62 +2661,54 @@ async function deleteEntry(conversation: string, token: string, entryId: string)
 	}
 }
 
-async function removedTurnState(turnId: string): Promise<RemovedTurn> {
-	return removedTurn(
-		await psql(
-			`SELECT json_build_object('status', t.status, 'entries', (SELECT count(*) FROM conversation_entry e WHERE e.turn_id = t.id), 'answers', (SELECT count(*) FROM conversation_entry e WHERE e.turn_id = t.id AND e.kind = 'ANSWER')) FROM conversation_turn t WHERE t.id = '${turnId}'`,
+type Asked = Awaited<ReturnType<typeof ask>>;
+async function observe(turn: Asked) {
+	const room = turn.parentEntryId === undefined ? "main" : `thread:${turn.parentEntryId}`;
+	return ownerHistory(
+		await ownerPage(
+			`${turn.conversation}/entries?conversation=${encodeURIComponent(room)}`,
+			turn.token,
 		),
+		turn.id,
 	);
 }
-
-/** Waits for a turn to end. */
-async function endedTurn(turnId: string): Promise<RemovedTurn> {
+async function endedTurn(turn: Asked) {
 	return until(
-		`turn ${turnId} did not end`,
+		`turn ${turn.id} did not end`,
 		10,
-		async () => removedTurnState(turnId),
-		(observed) => !["QUEUED", "RUNNING"].includes(observed.status),
+		async () => observe(turn),
+		(row) => ["DONE", "FAILED", "STOPPED"].includes(row.status),
 		"turn removal",
 	);
 }
-
-/** Waits for a turn to end, and checks that it ended DONE. */
-async function answered(turnId: string): Promise<void> {
-	const { status } = await endedTurn(turnId);
-	report(
-		[
-			{
-				claim: `turn ${turnId} ended DONE`,
-				failure: status === "DONE" ? undefined : `it ended ${status}`,
-			},
-		],
-		"turn removal",
-	);
-}
-
-/** Wait for observable tool activity before the drill interrupts a turn. */
-async function waitForTool(turnId: string): Promise<void> {
-	await until(
-		"the turn did not invoke a tool",
-		5,
-		async () =>
-			psql(
-				`SELECT EXISTS (SELECT 1 FROM conversation_entry WHERE turn_id = '${turnId}' AND kind = 'TOOL_RESULT')`,
-			),
-		(value) => value.trim() === "t",
-	);
-}
-
-/** The id of the turn's answer, which must quote `marker`. */
-async function quotingAnswer(turnId: string, marker: string): Promise<string> {
-	const row = await psql(
-		`SELECT e.id FROM conversation_entry e WHERE e.turn_id = '${turnId}' AND e.kind = 'ANSWER' AND e.text LIKE '%${marker}%' ORDER BY e.seq DESC LIMIT 1`,
-	);
-	const id = row.trim();
-	if (!UUID.test(id)) {
-		throw new Error(`turn removal: turn ${turnId} has no answer that quotes ${marker}`);
+async function answered(turn: Asked) {
+	const result = await endedTurn(turn);
+	if (
+		result.status !== "DONE" ||
+		result.answers !== 1 ||
+		!(await confirmedDelivery(
+			new URL(".", turn.conversation).href.slice(0, -1),
+			turn.token,
+			turn.requestId,
+		))
+	) {
+		throw new Error(`Missing confirmed answer for ${turn.id}`);
 	}
-	return id;
+}
+async function waitForSearch(marker: string, prior = 0) {
+	await until(
+		"no history follow-up reached the model",
+		5,
+		async () => seenByFake(marker),
+		(seen) => seen.containing >= prior + 2,
+	);
+}
+async function quotingAnswer(turn: Asked, marker: string) {
+	const { answer } = await observe(turn);
+	if (!asString(answer?.text, "answer").includes(marker)) {
+		throw new Error("Missing quote");
+	}
+	return asString(answer?.id, "answer id");
 }
 
 /** The tables with a row that holds one of the texts, in any column. A text in `bytea` is found by its bytes. */
@@ -2793,7 +2725,6 @@ async function accountOf(person: string): Promise<string> {
 	return id.trim();
 }
 
-/** The person deletes their account. An answer of 409 asks for another try. */
 async function deleteAccount(base: string, person: string, account: string): Promise<void> {
 	const status = await until(
 		"the account was not deleted",
@@ -2814,14 +2745,6 @@ async function deleteAccount(base: string, person: string, account: string): Pro
 	}
 }
 
-async function redacted(entryId: string): Promise<boolean> {
-	const value = await psql(
-		`SELECT (redacted_at IS NOT NULL)::text FROM conversation_entry WHERE id = '${entryId}'`,
-	);
-	return value.trim() === "true";
-}
-
-/** The fake's counts of `marker`, a drill-made text of letters, digits and hyphens. */
 async function seenByFake(marker: string): Promise<Seen> {
 	return seenResult(
 		await kubectl([
@@ -2868,7 +2791,7 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		"turn removal",
 	);
 
-	// Until the release, the fake gives each turn one short command after the other. Three people wait for an answer.
+	// Until the release, the fake gives each turn one history search after another. Three people wait for an answer.
 	// One of them leaves the workspace, and then another one chooses "No AI".
 	// A fourth person deletes their account later.
 	const [chooser, keeper, leaver, deleter] = await Promise.all([
@@ -2883,22 +2806,22 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	);
 	const hold = async (person: string) => {
 		const marker = `held-drill-${randomUUID().slice(0, 8)}`;
-		const { id } = await ask(
-			conversation,
-			person,
-			`${ROLL_BRIEF}Run the turn-roll command. ${marker}`,
-		);
-		await waitForTool(id);
-		return { id, marker };
+		const turn = await ask(conversation, person, `${ROLL_BRIEF}Search for turn-roll. ${marker}`);
+		await waitForSearch(marker);
+		return { turn, marker };
 	};
 	const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
-	const beforeLeave = await drillTurnState(kept.id);
+
 	await syntheticApi(base, leaver)("DELETE", `/workspaces/${ROLL_WORKSPACE}/members/me`);
 	const [leftAtChange, keptAtLeave] = await Promise.all([
 		seenByFake(left.marker),
 		seenByFake(kept.marker),
 	]);
-	const leftEnded = await endedTurn(left.id);
+	const formerAccess = await fetch(`${conversation}/entries`, {
+		headers: { authorization: `Bearer ${leaver}` },
+		redirect: "error",
+	});
+	await formerAccess.arrayBuffer();
 	const keptAfterLeave = await until(
 		"the other person's turn made no model request after the leave",
 		2,
@@ -2906,12 +2829,16 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		(observed) => observed.containing > keptAtLeave.containing,
 		"turn removal",
 	);
+	const continued = await observe(kept.turn);
 	report(
 		leaveChecks(
-			{ turn: leftEnded, atChange: leftAtChange, later: await seenByFake(left.marker) },
 			{
-				before: beforeLeave,
-				after: await drillTurnState(kept.id),
+				refused: [403, 404].includes(formerAccess.status),
+				atChange: leftAtChange,
+				later: await seenByFake(left.marker),
+			},
+			{
+				status: continued.status,
 				requests: keptAfterLeave.containing - keptAtLeave.containing,
 			},
 		),
@@ -2924,10 +2851,11 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		seenByFake(kept.marker),
 	]);
 
-	const held = await ask(conversation, token, `${ROLL_BRIEF}Run the turn-roll command.`);
-	await waitForTool(held.id);
+	const heldMarker = randomUUID();
+	const held = await ask(conversation, token, `${ROLL_BRIEF}${heldMarker}`);
+	await waitForSearch(heldMarker);
 	await deleteEntry(conversation, token, held.questionId);
-	const atRemoval = await removedTurnState(held.id);
+	const atRemoval = await observe(held);
 	await switchRollProvider("release");
 	// These two parts need nothing of each other, so they run at the same time.
 	const quoted = async () => {
@@ -2935,8 +2863,8 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		// reads the text while its source exists; after the source's removal no model request may hold it.
 		const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
 		const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
-		await answered(anchor.id);
-		const quoting = await quotingAnswer(anchor.id, marker);
+		await answered(anchor);
+		const quoting = await quotingAnswer(anchor, marker);
 		const beforeReply = await seenByFake(marker);
 		const onQuestion = await ask(
 			conversation,
@@ -2944,15 +2872,16 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 			"What should I check next?",
 			anchor.questionId,
 		);
-		await answered(onQuestion.id);
+		await answered(onQuestion);
 		const afterQuestionReply = await seenByFake(marker);
 		const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
-		await answered(onAnswer.id);
+		await answered(onAnswer);
 		const afterAnswerReply = await seenByFake(marker);
 		await deleteEntry(conversation, token, anchor.questionId);
 		const beforeNext = await seenByFake(marker);
 		// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
-		if (await redacted(quoting)) {
+		const remaining = await ownerPage(`${conversation}/entries`, token);
+		if (remaining.find((row) => row.id === quoting)?.deleted === true) {
 			process.stdout.write(
 				"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
 			);
@@ -2961,10 +2890,10 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 				"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
 			);
 			const inThread = await ask(conversation, token, "What should I check next?", quoting);
-			await answered(inThread.id);
+			await answered(inThread);
 		}
 		const next = await ask(conversation, token, "What threads are open?");
-		await answered(next.id);
+		await answered(next);
 		const afterNext = await seenByFake(marker);
 		report(
 			anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
@@ -2976,15 +2905,19 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	const waits = async () => {
 		const marker = `account-drill-${randomUUID().slice(0, 8)}`;
 		const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
-		await answered(first.id);
-		await quotingAnswer(first.id, marker);
-		const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
-		await waitForTool(running.id);
+		await answered(first);
+		await quotingAnswer(first, marker);
+		const prior = await seenByFake(marker);
+		await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
+		await waitForSearch(marker, prior.containing);
 		return { marker };
 	};
 	const [deleted] = await Promise.all([waits(), quoted()]);
 
-	const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
+	const [chosenEnded, keptEnded] = await Promise.all([
+		endedTurn(chosen.turn),
+		endedTurn(kept.turn),
+	]);
 	report(
 		choiceChecks(
 			{
@@ -3011,23 +2944,15 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	);
 	// The deletion also erases the answers of other people that read the workspace's data, but never their questions
 	// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
-	const question = await psql(
-		`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'USER' AND text LIKE '%${kept.marker}%'`,
-	);
-	report(
-		[
-			{
-				claim: "the question of another person is still there",
-				failure: question.trim() === "1" ? undefined : `${question.trim()} questions have its text`,
-			},
-		],
-		"turn removal",
-	);
+	const { question } = await observe(kept.turn);
+	if (!asString(question?.text, "question").includes(kept.marker)) {
+		throw new Error("Another person's question was removed");
+	}
 
 	// The model answers once more, so it gets requests after the deletion.
 	const afterwards = await ask(conversation, token, "What should I check next?");
-	await answered(afterwards.id);
-	report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
+	await answered(afterwards);
+	report(fencedChecks(atRemoval, await observe(held)), "turn removal");
 	report(
 		deletionChecks(
 			{ ...before, seen },

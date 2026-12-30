@@ -108,7 +108,7 @@ export interface SlackTurnState {
 	answer: string;
 	/** The `ts` that Slack gave the posted reply, once the server settled it. */
 	replyTs: string | null;
-	/** The state of the reply's `agent_action`, with its stop reason: `DONE`, `FAILED:REJECTED`; null before one exists. */
+	/** The state of the reply, with its stop reason: `DONE`, `FAILED:REJECTED`; null before one exists. */
 	post: string | null;
 }
 
@@ -259,7 +259,11 @@ export async function awaitSlackReply(
 				throw new Error(`turn roll: the Slack reply failed: ${failure}`);
 			}
 			const replyTs = state?.status === "DONE" ? state.replyTs : null;
-			const mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
+			const answer = state?.answer;
+			let mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
+			if (state?.status === "DONE" && state.post === "DELIVERED") {
+				mine = posts.find((post) => post.text === answer);
+			}
 			if (state !== null && mine !== undefined) {
 				return { reply: mine, turn: state };
 			}

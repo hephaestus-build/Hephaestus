@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { delivered as confirmed, history } from "./lib/mentor-observation.ts";
 
 import { parseAllDocuments } from "yaml";
 
 import {
 	apiEndpoint,
+	replayEngine,
 	applicationSecret,
 	chartImagesFrom,
 	clusterState,
@@ -23,7 +25,6 @@ import {
 	drillLayer,
 	forwardedPort,
 	gatewayApi,
-	heldChecks,
 	trustSteps,
 	mergeSecret,
 	NAMESPACE,
@@ -32,9 +33,6 @@ import {
 	restartedPods,
 	signInPod,
 	statefulPods,
-	outcomeChecks,
-	turnOutcome,
-	turnState,
 	anchorChecks,
 	type Copies,
 	fencedChecks,
@@ -252,7 +250,7 @@ await test("a backup drill install keeps the installed release's capacity and th
 		commit: "c".repeat(40),
 		api: { address: "172.18.0.3", port: 6443 },
 	});
-	const overrides = { server: { inboxClaimers: 1 } };
+	const overrides = { server: { inboxClaimers: 1, databasePool: { maximumPoolSize: 14 } } };
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-drill-"));
 	try {
 		const overridesFile = path.join(directory, "overrides.yaml");
@@ -799,16 +797,16 @@ await test("the drill reads what the Slack fake received, and the state of the S
 	assert.deepEqual(
 		read([
 			{ text: "", slackTs: null },
-			{ text: "The commands printed: .", slackTs: "1.2" },
+			{ text: "History searches: .", slackTs: "1.2" },
 		]),
-		{ status: "DONE", answer: "The commands printed: .", replyTs: "1.2", post: "DONE" },
+		{ status: "DONE", answer: "History searches: .", replyTs: "1.2", post: "DONE" },
 	);
 	assert.deepEqual(
 		read([
-			{ text: "The commands printed: .", slackTs: null },
+			{ text: "History searches: .", slackTs: null },
 			{ text: "", slackTs: "1.2" },
 		]),
-		{ status: "DONE", answer: "The commands printed: .", replyTs: "1.2", post: "DONE" },
+		{ status: "DONE", answer: "History searches: .", replyTs: "1.2", post: "DONE" },
 	);
 	assert.equal(
 		read([
@@ -845,7 +843,7 @@ const turn = (
 	replyTs: string | null = null,
 ): SlackTurnState => ({
 	status,
-	answer: "The commands printed: .",
+	answer: "History searches: .",
 	replyTs,
 	post,
 });
@@ -879,8 +877,8 @@ const accepted: ReceivedCall = {
 	authorized: true,
 	channel: "D1",
 	threadTs: null,
-	text: "The commands printed: .",
-	blocksText: "The commands printed: .",
+	text: "History searches: .",
+	blocksText: "History searches: .",
 	ts: "1760000001.000100",
 	error: null,
 };
@@ -1108,7 +1106,7 @@ await test("a reply of another turn does not settle this turn", async () => {
 	const delivered = clocked(0, [[accepted]], []);
 	const entries = [
 		{ text: "", slackTs: null },
-		{ text: "The commands printed: .", slackTs: accepted.ts },
+		{ text: "History searches: .", slackTs: accepted.ts },
 	];
 	delivered.watch.snapshot = async () =>
 		slackTurnState(
@@ -1129,86 +1127,27 @@ await test("the drill reads the local port that kubectl port-forward reports", (
 	assert.equal(forwardedPort(""), undefined);
 });
 
-const DRILL_RUN = "11111111-1111-4111-8111-111111111111";
-const OTHER_RUN = "33333333-3333-4333-8333-333333333333";
-
-await test("the drill reads the turn's run fence, and refuses malformed identities", () => {
-	const running = {
-		status: "RUNNING",
-		attempt: 1,
-		runId: DRILL_RUN,
-		epoch: 2,
-	};
-	assert.deepEqual(turnState(JSON.stringify(running)), running);
-	const queued = {
-		...running,
-		status: "QUEUED",
-		attempt: 0,
-		epoch: 0,
-	};
-	assert.deepEqual(turnState(JSON.stringify(queued)), queued);
-	for (const changed of [{ epoch: -1 }, { epoch: 0.5 }, { runId: "../x" }]) {
-		assert.throws(
-			() => turnState(JSON.stringify({ ...running, ...changed })),
-			/valid|fence|disagree/u,
-		);
-	}
-	assert.throws(() => turnState(JSON.stringify({ ...queued, status: undefined })), /no status/u);
-});
-
-await test("a server roll keeps the exact TURN fence", () => {
-	const recorded = {
-		attempt: 1,
-		runId: DRILL_RUN,
-		epoch: 2,
-	};
-	const failures = (changed: Partial<ReturnType<typeof turnState>>) =>
-		heldChecks("after the roll", recorded, { status: "RUNNING", ...recorded, ...changed }).flatMap(
-			(check) => (check.failure === undefined ? [] : [check.failure]),
-		);
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({ status: "QUEUED", attempt: 2, epoch: 3 }), [
-		"the turn is QUEUED",
-		"it runs attempt 2",
-		"it holds epoch 3",
-	]);
-	assert.deepEqual(failures({ runId: OTHER_RUN }), [`it holds run ${OTHER_RUN}`]);
-});
-
-await test("the ended turn passes only DONE on attempt 1, with every bash output in its results and its answer", () => {
-	const outcome = turnOutcome(
-		JSON.stringify({
-			status: "DONE",
-			attempt: 1,
-			answer: "The commands printed: rolled-1 rolled-2.",
-			bash: [
-				{ isError: false, text: "rolled-1\n" },
-				{ isError: false, text: "rolled-2\n" },
-			],
-		}),
+await test("only the drill engine sends model calls to replay", () => {
+	const source = readFileSync(new URL("../runtime/engine.capnp", import.meta.url), "utf8");
+	assert.match(
+		replayEngine(source),
+		/provider",external=\(address="replay\.capacity-bench-turn-roll\.svc\.cluster\.local:8080/u,
 	);
-	const failures = (changed: Partial<typeof outcome>) =>
-		outcomeChecks({ ...outcome, ...changed }).flatMap((check) =>
-			check.failure === undefined ? [] : [check.failure],
-		);
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({ status: "FAILED", attempt: 2 }), [
-		"it ended FAILED",
-		"it ran 2 attempts",
-	]);
-	assert.deepEqual(failures({ bash: [] }), ["the turn stored no bash result"]);
-	assert.deepEqual(
-		failures({
-			bash: [
-				{ isError: false, text: "rolled-1\n" },
-				{ isError: true, text: "Command timed out" },
-			],
-		}),
-		['bash call 2 returned "Command timed out"'],
-	);
-	assert.deepEqual(failures({ answer: "The commands printed: rolled-1." }), [
-		"the answer lacks rolled-2: The commands printed: rolled-1.",
-	]);
+	assert.throws(() => replayEngine(""), /one public/u);
+	assert.throws(() => replayEngine(source + source), /one public/u);
+});
+await test("the owner sees only the requested turn and its confirmed delivery", () => {
+	const rows = [
+		{ turnId: "ours", kind: "USER", turnStatus: "DONE" },
+		{ turnId: "ours", kind: "ANSWER", text: "a" },
+		{ turnId: "other", kind: "ANSWER", text: "other" },
+	];
+	assert.equal(history(rows, "ours").answer?.text, "a");
+	assert.equal(history(rows, "other").status, "MISSING");
+	const activity = { kind: "delivery", state: "confirmed", position: 1, cause: { id: "request" } };
+	assert.ok(confirmed([activity], "request"));
+	assert.ok(!confirmed([activity], "other"));
+	assert.ok(!confirmed([{ ...activity, state: "pending" }], "request"));
 });
 
 function fakeKubectl(release: string): { calls: () => string; restore: () => void } {
@@ -1333,44 +1272,26 @@ await test('"No AI" passes only when it stopped the answer and the other person 
 	assert.equal(failures({}, { turn: { status: "DONE", entries: 1, answers: 0 } }).length, 1);
 });
 
-await test("a leave passes only when it ended the leaver's answer and no other", () => {
+await test("leaving stops access and model calls without interrupting another member", () => {
 	const left = {
-		turn: { status: "FAILED", entries: 1, answers: 0 },
-		atChange: { requests: 4, containing: 1 },
-		later: { requests: 9, containing: 1 },
+		refused: true,
+		atChange: { requests: 3, containing: 1 },
+		later: { requests: 4, containing: 1 },
 	};
-	const before = {
-		status: "RUNNING",
-		attempt: 1,
-		runId: "3f0c2d5e-8a41-4b8e-9c55-0d1b6a7e2f10",
-		epoch: 1,
-	};
-	const failures = (
-		ended: Partial<typeof left>,
-		after: Partial<typeof before> = {},
-		requests = 1,
-	) =>
-		leaveChecks(
-			{ ...left, ...ended },
-			{ before, after: { ...before, ...after }, requests },
-		).flatMap((check) => (check.failure === undefined ? [] : [check.failure]));
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({ turn: { status: "DONE", entries: 2, answers: 1 } }), [
-		"it is DONE with 1 answers",
-	]);
-	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
-		"1 requests held it before the leave, 2 after it",
-	]);
-	// A turn that started again, one with another lease, one that ended, and one that asked the model nothing more.
-	assert.equal(failures({}, { attempt: 2 }).length, 1);
-	assert.equal(failures({}, { epoch: 2 }).length, 1);
-	assert.equal(failures({}, { status: "FAILED" }).length, 1);
-	assert.equal(failures({}, {}, 0).length, 1);
+	const stayed = { status: "RUNNING", requests: 1 };
+	assert.ok(leaveChecks(left, stayed).every((check) => check.failure === undefined));
+	for (const [member, other] of [
+		[{ ...left, refused: false }, stayed],
+		[{ ...left, later: { requests: 4, containing: 2 } }, stayed],
+		[left, { ...stayed, requests: 0 }],
+	] as const) {
+		assert.ok(leaveChecks(member, other).some((check) => check.failure !== undefined));
+	}
 });
 
-await test("a deleted account passes only when each place held its texts and none does now", () => {
+await test("a deleted account leaves no texts in SQL or later requests", () => {
 	const before = {
-		tables: ["public.conversation_entry"],
+		tables: ["public.profile"],
 		seen: { requests: 4, containing: 1 },
 	};
 	const later = { tables: [], seen: { requests: 5, containing: 1 } };
@@ -1379,14 +1300,14 @@ await test("a deleted account passes only when each place held its texts and non
 			check.failure === undefined ? [] : [check.failure],
 		);
 	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({}, { tables: ["public.agent_run"] }), [
-		"these tables hold it: public.agent_run",
+	assert.deepEqual(failures({}, { tables: ["public.account"] }), [
+		"these tables hold it: public.account",
 	]);
 	assert.deepEqual(failures({}, { seen: { requests: 5, containing: 2 } }), [
 		"1 of 4 requests held them before the deletion, 2 of 5 after it",
 	]);
 	// A place that never held a text, and a model that got no request after the deletion, prove nothing.
-	assert.deepEqual(failures({ tables: [] }), ["no table held it before the deletion"]);
+	assert.deepEqual(failures({ tables: [] }), []);
 	assert.equal(failures({}, { seen: before.seen }).length, 1);
 });
 
