@@ -10,25 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
-import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,15 +26,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.apache.commons.io.FileUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -53,11 +38,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The receipts of people's data that review attempts copy into their folders. Erasure and purge mark a receipt
- * {@code ERASED} in PostgreSQL and notify {@link EvidenceErasureNotifications#CHANNEL}; every server then removes its own
- * folders of the receipt's job once its leases are released and removal succeeds ({@link #removeErasedFolders}).
- * No erasure waits for a server. {@link EvidenceReceipts} reads the receipts, which only earlier releases
- * wrote.
+ * The receipts of people's data that the reviews of earlier releases copied. Erasure and purge mark a receipt
+ * {@code ERASED} and clear it. {@link EvidenceReceipts} reads the receipts.
  *
  * <p>The steps of a review can quote what its copy holds, so a person's steps are those of the jobs whose receipts name
  * the person, also after the job ended.
@@ -86,15 +68,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
-    private static final Logger log = LoggerFactory.getLogger(EvidenceFolderPersonDataCatalog.class);
-
-    private static final Pattern WORKSPACE_FOLDER = Pattern.compile("[1-9][0-9]{0,18}");
-
-    /** The attempt that a job folder's entry belongs to: {@code <attempt>-…}, or {@code .<attempt>-…} while staged. */
-    private static final Pattern ENTRY_ATTEMPT = Pattern.compile("\\.?([0-9]+)-");
-
     private final ObjectProvider<CalibrationCleanup> calibration;
-    private final FabricLayout layout;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
@@ -104,7 +78,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     private final ObjectProvider<UnattributedResults> unattributed;
 
     public EvidenceFolderPersonDataCatalog(
-            FabricLayout layout,
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
@@ -114,7 +87,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             ObjectProvider<UnattributedResults> unattributed,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
-        this.layout = layout;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
@@ -445,16 +417,15 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                 new SqlArrayValue("text", jobId.toString())));
     }
 
-    // The sandbox ID contains no copied personal data and lets every reconcile retry physical removal.
     private long clearErasedCopies(PersonDataSelection selection) {
         if (!allRemoved(selection)) throw new IllegalStateException("A selected evidence copy is not erased");
         long count = 0;
         for (var key : selection.rows())
             count += jdbc.update(
                     """
-                    UPDATE person_evidence_copy SET payload=jsonb_strip_nulls(jsonb_build_object('sandboxId',payload->'sandboxId'))
+                    UPDATE person_evidence_copy SET payload='{}'::jsonb
                     WHERE id=CAST(? AS uuid) AND job_id=? AND workspace_id=? AND state='ERASED'
-                      AND payload-'sandboxId'<>'{}'::jsonb
+                      AND payload<>'{}'::jsonb
                     """,
                     key.columns().get("copy_id"),
                     UUID.fromString(key.columns().get("job_id")),
@@ -512,37 +483,26 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     /**
      * Removes the receipts of review jobs that retention deleted. Once the job row is gone, no result reaches its
      * receipt (the review item's job reference is cleared), so the receipt vouches for nothing and keeps identities
-     * without a purpose. A receipt that still names a sandbox stays until physical deletion succeeds.
-     * Each server removes the folders of a job without its row in its next reconcile pass.
+     * without a purpose.
      *
-     * @return the larger number of receipts retired or deleted, so a full batch asks for another
+     * @return the number of receipts deleted, so a full batch asks for another
      */
     public int retireReceiptsOfDeletedJobs(int batchSize) {
-        int retired = jdbc.update("""
-            UPDATE person_evidence_copy SET state='ERASED',
-              payload=jsonb_strip_nulls(jsonb_build_object('sandboxId',payload->'sandboxId'))
-            WHERE id IN (SELECT c.id FROM person_evidence_copy c
-              WHERE NOT EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id)
-                AND c.payload->>'sandboxId' IS NOT NULL AND c.state<>'ERASED' LIMIT ?)
-            """, batchSize);
-        int deleted = jdbc.update("""
+        return jdbc.update("""
             DELETE FROM person_evidence_copy WHERE id IN (
               SELECT c.id FROM person_evidence_copy c
               WHERE NOT EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id)
-                AND c.payload->>'sandboxId' IS NULL
               LIMIT ?)
             """, batchSize);
-        return Math.max(retired, deleted);
     }
 
-    /** Erases the workspace's copies in its purge transaction; each server removes its folders after the commit. */
+    /** Erases the workspace's receipts and recorded files in its purge transaction. */
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         jdbc.update(
-                "UPDATE person_evidence_copy SET state='ERASED', payload=jsonb_strip_nulls(jsonb_build_object('sandboxId',payload->'sandboxId')) WHERE workspace_id=?",
+                "UPDATE person_evidence_copy SET state='ERASED', payload='{}'::jsonb WHERE workspace_id=?",
                 workspaceId);
         jdbc.update("DELETE FROM review_attempt_input WHERE workspace_id=?", workspaceId);
-        notifyErased();
     }
 
     @Override
@@ -552,8 +512,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
 
     /**
      * Every job whose inputs contain the exact subject, including developerless proof and copied
-     * inputs. Selection uses retained custody even after the job row expires. Receipts remain until
-     * physical cleanup is acknowledged.
+     * inputs. Selection uses retained custody even after the job row expires.
      */
     public Set<UUID> jobsContaining(PersonScope person) {
         return selectCopies(person, false).rows().stream()
@@ -584,10 +543,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
 
     /**
      * Marks the selected copies erased, then cancels their open jobs and deletes their captured work and their steps. From
-     * then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders} removes
-     * the folders of their jobs, in a later reconcile pass once leases are released. The copies are erased before the
-     * jobs stop, so an attempt that a cancellation ends never finds its folder unclaimed: its release and the sweep leave
-     * the folder to erasure, which removes and counts it.
+     * then on, no attempt can admit or retain the copies or store a step.
      */
     private void requestRemoval(PersonDataSelection selection) {
         var jobs = new LinkedHashMap<UUID, Long>();
@@ -615,32 +571,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             jdbc.update("DELETE FROM review_attempt_input WHERE job_id=? AND workspace_id=?", jobId, workspaceId);
             eraseSteps(jobId, workspaceId);
         });
-        if (!jobs.isEmpty()) notifyErased();
-    }
-
-    /** Sends the wake-up in the caller's transaction, so PostgreSQL delivers it only if the erasure commits. */
-    private void notifyErased() {
-        jdbc.queryForObject(
-                "SELECT 1 FROM (SELECT pg_notify(?, '')) sent", Integer.class, EvidenceErasureNotifications.CHANNEL);
-    }
-
-    /**
-     * The given jobs that have an erased copy, keyed by job id with their workspace. Their folders are erasure's to
-     * remove ({@link #removeErasedFolders}); no other cleanup touches them.
-     */
-    public Set<UUID> erasedJobs(Map<UUID, Long> jobs) {
-        if (jobs.isEmpty()) return Set.of();
-        var ids = new ArrayList<UUID>(jobs.keySet());
-        return Set.copyOf(jdbc.queryForList(
-                """
-                SELECT DISTINCT c.job_id FROM person_evidence_copy c
-                JOIN unnest(CAST(? AS uuid[]), CAST(? AS bigint[])) AS f(job_id, workspace_id)
-                  ON f.job_id=c.job_id AND f.workspace_id=c.workspace_id
-                WHERE c.state='ERASED'
-                """,
-                UUID.class,
-                new SqlArrayValue("uuid", ids.toArray()),
-                new SqlArrayValue("bigint", ids.stream().map(jobs::get).toArray())));
     }
 
     private boolean running(UUID jobId, long workspaceId) {
@@ -666,127 +596,5 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             if (Boolean.TRUE.equals(remains)) return false;
         }
         return true;
-    }
-
-    /**
-     * Removes this server's folders of every job with an erased copy, except the folder of the attempt that the job runs
-     * now if that attempt has a copy that is not erased. The reconcile pass runs it every 30
-     * seconds and on each {@link EvidenceErasureNotifications} wake-up. Held leases and failed removal defer cleanup to
-     * a later pass; an erasure commit has no physical-deletion deadline.
-     *
-     * @return the job folders it removed erased attempts from, and those it could not remove them from now
-     */
-    public ErasedFolders removeErasedFolders() {
-        var local = new HashMap<>(localJobFolders());
-        // No server runs a sandbox any more, so an erased receipt has none left to wait for.
-        jdbc.update("UPDATE person_evidence_copy SET payload=payload-'sandboxId'"
-                + " WHERE state='ERASED' AND payload->>'sandboxId' IS NOT NULL");
-        if (local.isEmpty()) return new ErasedFolders(0, 0);
-        var erased = new HashMap<UUID, Set<String>>();
-        var jobIds = new ArrayList<UUID>(local.keySet());
-        jdbc.query(
-                """
-                SELECT c.job_id,
-                  ARRAY(SELECT l.payload->>'attempt' FROM person_evidence_copy l
-                    JOIN review_job j ON j.id=l.job_id AND j.workspace_id=l.workspace_id
-                    WHERE l.job_id=c.job_id AND l.workspace_id=c.workspace_id AND l.state IN ('CAPTURING','READY')
-                      AND j.status='RUNNING' AND CAST(j.attempt AS text)=l.payload->>'attempt') AS live
-                FROM person_evidence_copy c
-                JOIN unnest(CAST(? AS uuid[]), CAST(? AS bigint[])) AS f(job_id, workspace_id)
-                  ON f.job_id=c.job_id AND f.workspace_id=c.workspace_id
-                WHERE c.state='ERASED'
-                GROUP BY c.job_id, c.workspace_id
-                """,
-                (RowCallbackHandler) rs -> {
-                    var live = new HashSet<String>();
-                    for (Object attempt : (Object[]) rs.getArray(2).getArray())
-                        if (attempt != null) live.add(attempt.toString());
-                    erased.put(Objects.requireNonNull(rs.getObject(1, UUID.class)), live);
-                },
-                new SqlArrayValue("uuid", jobIds.toArray()),
-                new SqlArrayValue("bigint", jobIds.stream().map(local::get).toArray()));
-        int removed = 0;
-        int remaining = 0;
-        for (var entry : erased.entrySet()) {
-            UUID jobId = entry.getKey();
-            long workspaceId = Objects.requireNonNull(local.get(jobId));
-            try {
-                var acquired = EvidenceFolderLease.tryAcquire(layout.root(), workspaceId, jobId);
-                if (acquired.isEmpty()) {
-                    remaining++;
-                    continue;
-                }
-                var lease = acquired.get();
-                try (lease) {
-                    if (removeErasedAttempts(workspaceId, jobId, entry.getValue())) removed++;
-                }
-            } catch (IOException | RuntimeException failure) {
-                log.warn("Could not remove an erased evidence folder: jobId={}", jobId, failure);
-                remaining++;
-            }
-        }
-        return new ErasedFolders(removed, remaining);
-    }
-
-    /**
-     * One pass of {@link #removeErasedFolders}.
-     *
-     * @param remaining erased copies that this server could not remove: cleanup succeeds only once this is 0
-     */
-    public record ErasedFolders(int removed, int remaining) {}
-
-    /** The job folders under this server's jobs root, by job id, with their workspace. */
-    private Map<UUID, Long> localJobFolders() {
-        Path jobs = layout.jobsRoot();
-        if (!Files.isDirectory(jobs, LinkOption.NOFOLLOW_LINKS)) return Map.of();
-        var folders = new HashMap<UUID, Long>();
-        try (var workspaces = Files.list(jobs)) {
-            for (Path workspace : workspaces.toList()) {
-                String workspaceName = String.valueOf(workspace.getFileName());
-                if (!WORKSPACE_FOLDER.matcher(workspaceName).matches()) continue;
-                try (var entries = Files.list(workspace)) {
-                    for (Path job : entries.toList()) {
-                        try {
-                            folders.put(
-                                    UUID.fromString(String.valueOf(job.getFileName())), Long.parseLong(workspaceName));
-                        } catch (IllegalArgumentException notAJob) {
-                            log.debug("Skipping an entry outside the job folder format: path={}", job, notAJob);
-                        }
-                    }
-                } catch (NoSuchFileException removedUnderTheWalk) {
-                    log.debug(
-                            "An evidence workspace folder was removed during the sweep: path={}",
-                            workspace,
-                            removedUnderTheWalk);
-                }
-            }
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
-        }
-        return folders;
-    }
-
-    /**
-     * Deletes each entry of the job's folder that is not of a live attempt: attempt folders, their staging folders
-     * and transcripts. An entry that names no attempt goes too. The emptied job folder goes last.
-     *
-     * @return whether anything was deleted
-     */
-    private boolean removeErasedAttempts(long workspaceId, UUID jobId, Set<String> liveAttempts) throws IOException {
-        Path folder = layout.jobsRoot().resolve(Long.toString(workspaceId)).resolve(jobId.toString());
-        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) return false;
-        boolean removed = false;
-        try (var entries = Files.list(folder)) {
-            for (Path entry : entries.toList()) {
-                var attempt = ENTRY_ATTEMPT.matcher(String.valueOf(entry.getFileName()));
-                if (attempt.lookingAt() && liveAttempts.contains(attempt.group(1))) continue;
-                FileUtils.forceDelete(entry.toFile());
-                removed = true;
-            }
-        }
-        try (var remaining = Files.list(folder)) {
-            if (remaining.findAny().isEmpty()) Files.deleteIfExists(folder);
-        }
-        return removed;
     }
 }

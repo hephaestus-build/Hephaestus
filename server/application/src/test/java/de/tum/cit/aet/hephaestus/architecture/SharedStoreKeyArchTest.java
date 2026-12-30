@@ -45,7 +45,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
             ONE_OWNER,
             List.of(
                     "ConnectionActivityRecorder.lastWriteAtByConnection",
-                    "EvidenceFolderLease.LOCAL",
                     "EvidenceSpool.COPIES",
                     "GitHubAppTokenService.installTokenCache",
                     "GitHubAppTokenService.installTokens",
@@ -54,7 +53,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "GitHubHistoricalBackfillService.repositoryCooldowns",
                     "GitLabHistoricalBackfillService.continuations",
                     "GitLabHistoricalBackfillService.repositoryCooldowns",
-                    "JobEvidenceFiles.rebuilds",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),

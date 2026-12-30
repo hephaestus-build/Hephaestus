@@ -16,9 +16,7 @@ class JobEvidenceMaintenanceConfigurationTest extends BaseUnitTest {
             .withPropertyValues("spring.profiles.active=default")
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(JobEvidenceMaintenanceConfiguration.class)
-            .withBean(JobEvidenceFiles.class, () -> mock(JobEvidenceFiles.class))
-            .withBean(EvidenceReconciler.class, () -> mock(EvidenceReconciler.class))
-            .withBean(EvidenceErasureNotifications.class, () -> mock(EvidenceErasureNotifications.class));
+            .withBean(EvidenceReconciler.class, () -> mock(EvidenceReconciler.class));
 
     @Test
     void shouldScheduleEvidenceReconciliationOnTheServer() {

@@ -234,9 +234,8 @@ class RuntimeRoleContextIntegrationTest {
      * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
      * how many are connected at a given moment depends on timing.
      */
-    private static final List<String> LISTENERS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications");
+    private static final List<String> LISTENERS =
+            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session
