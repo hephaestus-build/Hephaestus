@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -100,6 +101,10 @@ class RunOutcomes {
                 }
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
             target.close(hash, stored, result, reason, clock.instant());
+            if (locked.targets().stream().filter(target::sameWork).allMatch(t -> t.getClosedAt() != null))
+                items.lockAssignment(
+                                review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
+                        .ifPresent(this::ended);
             events.publishEvent(new RunUpdates.Change(review.getWorkspaceId(), target.getRunId()));
         }
         if (review.getKind() == ReviewKind.TRIAL) {
@@ -185,6 +190,22 @@ class RunOutcomes {
             for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
             target.close(digest(body), body, null, reason, clock.instant());
         }
+        if (selected.isEmpty()) return;
+        // Each caller gives every target of a run, and one run has all targets of a practice.
+        var review = selected.getFirst();
+        items
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
+                        review.getWorkspaceId(), review.getReviewId())
+                .stream()
+                .filter(item -> item.getState() != ReviewItemState.WITHHELD)
+                .filter(item -> selected.stream()
+                        .anyMatch(t -> t.getPracticeId() == item.getPracticeId() && t.getItemId() == item.getItemId()))
+                .forEach(this::ended);
+    }
+
+    /** The run is done with a practice of an item when it closed each person of it, with or without a result. */
+    private void ended(ReviewItem item) {
+        if (item.getAttemptedAt() == null) item.setAttemptedAt(clock.instant());
     }
 
     private void seal(Review review) {
@@ -197,6 +218,7 @@ class RunOutcomes {
         boolean partial = all.stream().anyMatch(t -> t.getReason() != null);
         for (var item : items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(ws, id)) {
             if (item.getState() == ReviewItemState.WITHHELD) partial = true;
+            else ended(item);
             if (item.getState() == ReviewItemState.LISTED) {
                 var reasons = all.stream()
                         .filter(t -> t.getPracticeId() == item.getPracticeId() && t.getItemId() == item.getItemId())
@@ -210,7 +232,6 @@ class RunOutcomes {
                 };
                 if (reasons.isEmpty()) partial = true;
                 item.withhold(reason);
-                item.setAttemptedAt(clock.instant());
             }
         }
         closure.finish(
