@@ -1170,7 +1170,8 @@ for ((taskName, command) in
                 // review_history records when a review became context. review_person records who
                 // holds a role in it. Neither table has an entity.
                 // Work uses JDBC for artifact and artifact_dependency. The unique target indexes
-                // cover pending subjects and accepted results. Hibernate cannot describe their predicates.
+                // cover pending subjects and accepted results. Hibernate cannot describe their
+                // predicates.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof is the view of Work that says which proofs of repository access

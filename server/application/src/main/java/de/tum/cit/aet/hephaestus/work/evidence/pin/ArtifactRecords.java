@@ -273,6 +273,18 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.PURGED);
     }
 
+    @Override
+    public void retireRequests(long workspaceId, List<String> requests) {
+        bind(workspaceId);
+        retire(
+                workspaceId,
+                jdbc.query("""
+                SELECT id,review_id,request_key FROM artifact
+                WHERE workspace_id=? AND request_key=ANY(?) AND metadata IS NOT NULL
+                """, Candidate::of, workspaceId, new SqlArrayValue("text", requests.toArray())),
+                Reason.PURGED);
+    }
+
     record Address(long workspaceId, UUID id) {}
 
     /**

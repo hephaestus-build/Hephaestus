@@ -38,4 +38,6 @@ interface ArtifactIndex {
     boolean publish(long workspaceId, UUID id, String version);
 
     void retireDetails(long workspaceId, List<UUID> reviews);
+
+    void retireRequests(long workspaceId, List<String> requests);
 }

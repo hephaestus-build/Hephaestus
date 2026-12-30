@@ -109,6 +109,20 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEndOnlyTheNamedStep() {
+        records.retireRequests(workspace, List.of("another step"));
+        assertUntouched(workspace);
+
+        records.retireRequests(workspace, List.of(KEY));
+        records.retireRequests(workspace, List.of(KEY));
+
+        assertRetired(workspace);
+        sweep(objects);
+        assertThat(objects.recover(workspace, detail)).isEmpty();
+        assertUntouched(other);
+    }
+
+    @Test
     void shouldRemoveAnUnpublishedDetailAtItsExpiryAndNotBefore() {
         sweep(objects);
         assertUntouched(workspace);
@@ -146,6 +160,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
             erasure.deleteBoundRows(workspace);
         });
         assertRetired(workspace);
+        jdbc.update("DELETE FROM workspace WHERE id=?", workspace);
 
         sweep(objects);
 
@@ -155,7 +170,9 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     private void sweep(InMemoryEvidenceObjects bucket) {
         var spaces = mock(Workspaces.class);
-        when(spaces.allIds()).thenReturn(List.of(workspace, other));
+        when(spaces.allIds())
+                .thenReturn(
+                        jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
         new ArtifactExpiry(records, bucket, _ -> mock(CleanupRuns.Cleanup.class), fence, spaces).sweep();
     }
 

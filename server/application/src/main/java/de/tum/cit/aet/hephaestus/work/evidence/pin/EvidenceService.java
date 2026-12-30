@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -437,6 +438,21 @@ class EvidenceService implements PinnedEvidence {
     @Override
     public void retireDetails(long workspaceId, List<UUID> reviewIds) {
         if (!reviewIds.isEmpty()) index.retireDetails(workspaceId, reviewIds);
+    }
+
+    @Override
+    public void retireDetails(long workspaceId, UUID runId, List<String> ids) {
+        var requests = new ArrayList<String>();
+        for (String id : ids) {
+            // All parts of a step end together, so a first part that is gone leaves no other.
+            index.find(workspaceId, detailKey(runId, id, 1))
+                    .map(ArtifactIndex.Stored::metadata)
+                    .ifPresent(first -> {
+                        int parts = first.pin().path("parts").asInt();
+                        for (int part = 1; part <= parts; part++) requests.add(detailKey(runId, id, part));
+                    });
+        }
+        if (!requests.isEmpty()) index.retireRequests(workspaceId, requests);
     }
 
     private <T> T use(

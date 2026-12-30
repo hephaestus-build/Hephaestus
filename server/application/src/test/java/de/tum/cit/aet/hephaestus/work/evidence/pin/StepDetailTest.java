@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -154,6 +156,30 @@ class StepDetailTest {
             assertThat(open("one")).isEqualTo(new PinnedEvidence.Detail(state, null));
             assertThatThrownBy(() -> keep("one", 1, 1, "one")).hasMessage("gone");
         }
+    }
+
+    @Test
+    void shouldEndEveryPartOfTheNamedStepOnly() {
+        keep("one two", 1, 2, "one ");
+        keep("one two", 2, 2, "two");
+        var named = rows.entrySet().stream()
+                .filter(row -> details().contains(row.getValue()))
+                .map(Map.Entry::getKey)
+                .toList();
+        String other = "c".repeat(64);
+        evidence.keepDetail(access, review, run, pin, new PinnedEvidence.DetailPart(other, other, 1, 1, "kept"));
+
+        evidence.retireDetails(7, UUID.randomUUID(), List.of(STEP));
+        verify(index, never()).retireRequests(anyLong(), any());
+        evidence.retireDetails(7, run, List.of(STEP, "d".repeat(64)));
+        verify(index)
+                .retireRequests(eq(7L), assertArg(keys -> assertThat(keys).containsExactlyInAnyOrderElementsOf(named)));
+
+        rows.replaceAll((key, row) ->
+                named.contains(key) ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null) : row);
+        evidence.retireDetails(7, run, List.of(STEP));
+        verify(index, times(1)).retireRequests(anyLong(), any());
+        assertThatThrownBy(() -> keep("one two", 2, 2, "two")).hasMessage("gone");
     }
 
     @Test

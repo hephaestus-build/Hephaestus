@@ -51,6 +51,9 @@ public interface PinnedEvidence {
     /** The reviews are about to be deleted. The caller holds the transaction of the workspace. */
     void retireDetails(long workspaceId, List<UUID> reviewIds);
 
+    /** End the text of these steps of a run and nothing else of its review. A repeated call changes nothing. */
+    void retireDetails(long workspaceId, UUID runId, List<String> ids);
+
     default boolean verify(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
         return verified(access, reviewId, runId, closure).isPresent();
     }
