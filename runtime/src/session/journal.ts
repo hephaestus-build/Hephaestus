@@ -17,7 +17,7 @@ import type { Together } from "#src/together/contract.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, type Posted } from "./timeline.ts";
+import { Timeline, type Posted, type State } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -635,11 +635,10 @@ export class Journal {
 	// Ends what this session holds about a person or a tool account. Returns what it ended.
 	forget(subject: string) {
 		let messages = 0;
-		const gone: Ref[] = [];
+		let notes = this.memory.forget(subject);
 		for (const m of this.rows<Posted>("message:")) {
 			if (m.sender === subject && this.kv.get(key("message:", m.position)) !== undefined) {
-				gone.push({ kind: "message", id: m.nativeId });
-				this.redact(m.conversation, m.nativeId, true);
+				notes += this.redact(m.conversation, m.nativeId, true);
 				messages += 1;
 			}
 		}
@@ -650,9 +649,76 @@ export class Journal {
 				entries += 1;
 			}
 		}
-		const notes = this.memory.forget(subject, gone);
 		this.reset();
 		return { notes, entries, messages };
+	}
+	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
+	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
+	// An answer goes at its own age, not with the question that it rests on.
+	expire(before: { messages: string; copies: string }) {
+		const old = (at: string, limit = before.messages) => Date.parse(at) < Date.parse(limit);
+		const gone: Ref[] = [];
+		const rooms = new Set<string>();
+		for (const row of this.rows<Posted>("message:")) {
+			if (row.deleted !== true && old(row.at)) {
+				this.blank(row);
+				gone.push({ kind: "message", id: row.nativeId });
+				rooms.add(row.conversation);
+			}
+		}
+		let changed = gone.length > 0;
+		for (const turn of this.pending()) {
+			if (gone.some(({ id }) => id === turn.asked?.nativeId)) {
+				this.drop(turn);
+			}
+		}
+		for (const [name, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
+			if (old(row.at)) {
+				this.kv.delete(name);
+				changed = true;
+			}
+		}
+		for (const [name, state] of this.kv.list<State>({ prefix: "status:" })) {
+			if (state.finishedAt !== undefined && old(state.finishedAt)) {
+				this.kv.delete(name);
+			}
+		}
+		for (const [name, row] of this.kv.list<{ at: string; kind?: string; conversation: string }>({
+			prefix: "archive:",
+		})) {
+			// A summary covers its conversation from the first message on.
+			const covers =
+				(row.kind === "SUMMARY" || row.kind === "DIGEST") && rooms.has(name.split(":", 2)[1] ?? "");
+			if (covers || old(row.at, row.kind === "TOOL_RESULT" ? before.copies : before.messages)) {
+				this.kv.delete(name);
+			}
+		}
+		this.memory.lost(gone);
+		const since = this.kv.get<string>("pi:since");
+		if (changed || (since !== undefined && old(since, before.copies))) {
+			this.reset();
+		}
+	}
+	// The words of a message go. Its row stays, so the conversation keeps its order.
+	private blank(row: Posted) {
+		this.kv.put(key("message:", row.position), {
+			...row,
+			text: "",
+			pageContext: undefined,
+			deleted: true,
+			attachments: [],
+			change: this.next(),
+		});
+		this.kv.delete(key("uses:", row.position));
+		this.kv.delete(`basis:${row.nativeId}`);
+		if (row.imported === true) {
+			this.kv.delete(`slack:${row.id}`);
+		}
+	}
+	private drop(turn: Turn) {
+		this.kv.delete(key("pending:", turn.position));
+		this.kv.delete(`status:${turn.id}`);
+		this.settle(turn, "free");
 	}
 	apply({ at, cause, body }: Pick<Envelope, "at" | "cause" | "body">, request: string): void {
 		switch (body.kind) {
@@ -737,22 +803,9 @@ export class Journal {
 				ids.add(row.turnId);
 				this.kv.delete(`status:${row.turnId}`);
 			}
-			if (message !== undefined && direct && row.sender !== self && !whole) {
-				this.kv.put(key("message:", row.position), {
-					...row,
-					text: "",
-					pageContext: undefined,
-					deleted: true,
-					attachments: [],
-					change: this.next(),
-				});
-			} else {
+			this.blank(row);
+			if (message === undefined || !direct || row.sender === self || whole) {
 				this.kv.delete(key("message:", row.position));
-			}
-			this.kv.delete(key("uses:", row.position));
-			this.kv.delete(`basis:${row.nativeId}`);
-			if (row.imported === true) {
-				this.kv.delete(`slack:${row.id}`);
 			}
 		}
 		return { removed, ids };
@@ -782,7 +835,8 @@ export class Journal {
 			}
 		}
 	}
-	// Removes a conversation or one message, with every answer that rests on it.
+	// Removes a conversation or one message, with every answer and note that rests on it.
+	// Returns the number of notes that ended.
 	redact(room: string, message?: string, whole = false) {
 		this.kv.put("epoch", this.timeline.epoch + 1);
 		const { removed, ids } = this.removeMessages(room, message, whole);
@@ -805,11 +859,15 @@ export class Journal {
 				(turn.room === room && (message === undefined || turn.asked?.nativeId === message)) ||
 				this.kv.get<number[]>(`pi:uses:${turn.position}`)?.some((pos) => removed.has(pos)) === true
 			) {
-				this.kv.delete(key("pending:", turn.position));
-				this.kv.delete(`status:${turn.id}`);
-				this.settle(turn, "free");
+				this.drop(turn);
 			}
 		}
+		const gone: Ref[] = [...ids].map((id) => ({ kind: "message", id }));
+		if (message === undefined) {
+			gone.push({ kind: "conversation", id: room });
+		}
+		const notes = this.memory.lost(gone);
 		this.reset();
+		return notes;
 	}
 }

@@ -37,6 +37,8 @@ const model = z.strictObject({
 	maxOutput: z.int().positive(),
 });
 type Model = z.infer<typeof model>;
+const date = z.iso.datetime();
+const retention = z.strictObject({ messages: date, copies: date, next: date });
 const asked = z.object({ messages: z.array(z.custom<object>((one) => typeof one === "object")) });
 interface Identity {
 	workspace: string;
@@ -201,6 +203,10 @@ export class Session extends DurableObject<Env> {
 	}
 	private inactive() {
 		return this.fenced || this.revoked;
+	}
+	private get working() {
+		const { journal } = this;
+		return journal.pending().length > 0 || journal.owed().length > 0 || journal.unread;
 	}
 	private bind(at: Identity) {
 		if (!this.identity && !this.revoked) {
@@ -427,8 +433,7 @@ export class Session extends DurableObject<Env> {
 			if (kv.get<boolean>("closed") === true) {
 				return success({ state: "canceled" });
 			}
-			const open = journal.pending().length > 0 || journal.owed().length > 0 || journal.unread;
-			return success({ state: open ? "running" : "waiting" });
+			return success({ state: this.working ? "running" : "waiting" });
 		});
 	}
 	// One person had two accounts. The Mentor of the account that stays takes the
@@ -548,11 +553,19 @@ export class Session extends DurableObject<Env> {
 	}
 	async restore(at: Identity, body: z.infer<typeof transfer>) {
 		this.bind(at);
-		return this.ctx.blockConcurrencyWhile(async () =>
-			this.fenced || this.revoked
-				? refused("conflict")
-				: success(await restore(this.ctx.storage, this.journal, at.workspace, body)),
-		);
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const { storage } = this.ctx;
+			if (this.fenced || this.revoked) {
+				return refused("conflict");
+			}
+			const value = await restore(storage, this.journal, at.workspace, body);
+			if (body.row === null) {
+				// What came in can be past its retention already.
+				storage.kv.delete("expires");
+				await storage.setAlarm(Date.now() + 1);
+			}
+			return success(value);
+		});
 	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
@@ -651,6 +664,9 @@ export class Session extends DurableObject<Env> {
 			"session",
 		);
 		kv.put(key, opened.id);
+		if (kv.get("pi:since") === undefined) {
+			kv.put("pi:since", new Date().toISOString());
+		}
 		return opened;
 	}
 	// What a turn decides on. It is stored with the turn before the model sees it, so a
@@ -794,6 +810,19 @@ export class Session extends DurableObject<Env> {
 		await work;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
+	// Erases by age, whether the session is open, closed or a converted history. Nothing else
+	// does it: PostgreSQL holds no copy of these messages.
+	private async expire(java: Java) {
+		const { storage } = this.ctx;
+		if (Date.now() < (storage.kv.get<number>("expires") ?? 0)) {
+			return;
+		}
+		const { next, ...before } = await java.call("retention", {}, retention);
+		storage.transactionSync(() => {
+			this.journal.expire(before);
+			storage.kv.put("expires", Date.parse(next));
+		});
+	}
 	// What the session owes Java: the end of a plan entry that a Mentor held, and what a
 	// turn has read. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
@@ -819,9 +848,11 @@ export class Session extends DurableObject<Env> {
 		const { journal } = this;
 		let sizes = this.sizes;
 		try {
+			await this.expire(java);
 			await this.pay(java);
-			if (kv.get<boolean>("closed") === true) {
-				await storage.deleteAlarm();
+			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
+				await this.reset();
+				await this.rest();
 				return;
 			}
 			if (!sizes || this.active.size === 0) {
@@ -840,7 +871,11 @@ export class Session extends DurableObject<Env> {
 				this.sizes = sizes;
 			}
 		} catch {
-			// Java is away. The alarm that is already set tries again.
+			// Java is away. The alarm that is already set tries again, and later when only the
+			// retention waits for it.
+			if (!this.working) {
+				await storage.setAlarm(Date.now() + 900_000);
+			}
 			return;
 		}
 		await this.reset();
@@ -865,12 +900,17 @@ export class Session extends DurableObject<Env> {
 			}
 		}
 		if (first.size === 0 && !harness.wake().active && journal.owed().length === 0) {
-			// Only a wake that waits for its next try keeps the alarm.
-			if (journal.unread) {
-				await storage.setAlarm(Math.max(journal.retryAt, Date.now() + 1));
-			} else {
-				await storage.deleteAlarm();
-			}
+			await this.rest();
 		}
+	}
+	// Nothing is open. The next alarm is the retention's, or that of a wake that waits for its
+	// next try.
+	private async rest() {
+		const { storage } = this.ctx;
+		const { journal } = this;
+		const closed = storage.kv.get<boolean>("closed") === true;
+		const retry = journal.unread && !closed ? journal.retryAt : Infinity;
+		const expires = storage.kv.get<number>("expires") ?? 0;
+		await storage.setAlarm(Math.max(Math.min(retry, expires), Date.now() + 1));
 	}
 }

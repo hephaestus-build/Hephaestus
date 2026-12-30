@@ -4,10 +4,17 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	globSync,
+	mkdtempDisposableSync,
+	readFileSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { Database, type Facts } from "#src/together/fake.ts";
@@ -64,6 +71,12 @@ export class World extends AsyncDisposableStack {
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	// What Java says about the retention: by default nothing is old, and nothing is asked again.
+	retention = {
+		messages: "2000-01-01T00:00:00Z",
+		copies: "2000-01-01T00:00:00Z",
+		next: "2100-01-01T00:00:00Z",
+	};
 	// Wakes that are held back, to choose the order of a scenario.
 	hold: (session: Address) => boolean = () => false;
 	script: (view: View, owner: string) => Call = () => ({
@@ -136,6 +149,9 @@ export class World extends AsyncDisposableStack {
 					preferences: [{ on: "always", words: "Ask one question before you explain" }],
 					notes: [],
 				};
+			}
+			case "retention": {
+				return this.retention;
 			}
 			case "opens": {
 				const { of } = z.object({ of: z.array(z.unknown()) }).parse(body);
@@ -364,12 +380,39 @@ export class World extends AsyncDisposableStack {
 			])
 			.parse(await response.json());
 	}
+	// Every stored row of every session as text: its key-value rows and its transcripts.
+	stored() {
+		let all = "";
+		for (const file of globSync("**/*.sqlite", { cwd: this.disk.path })) {
+			if (file.endsWith("metadata.sqlite")) {
+				continue;
+			}
+			using db = new DatabaseSync(path.join(this.disk.path, file), {
+				readOnly: true,
+				readBigInts: true,
+			});
+			for (const { name } of db
+				.prepare("SELECT name FROM sqlite_master WHERE type='table'")
+				.all()) {
+				for (const row of db.prepare(`SELECT * FROM "${String(name)}"`).all()) {
+					for (const value of Object.values(row)) {
+						all += value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
+					}
+				}
+			}
+		}
+		return all;
+	}
 	mentor(person: string): Address {
 		return `mentor:${this.workspace}/${person}`;
 	}
 	// A person writes to their Mentor in the app.
-	async say(person: string, text: string, key: string = randomUUID()) {
-		const at = new Date().toISOString();
+	async say(
+		person: string,
+		text: string,
+		key: string = randomUUID(),
+		at = new Date().toISOString(),
+	) {
 		return this.post(
 			this.mentor(person),
 			"event",

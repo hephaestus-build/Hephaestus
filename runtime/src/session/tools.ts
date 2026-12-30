@@ -139,7 +139,7 @@ export function shared(desk: Desk) {
 			}),
 			replay: "safe",
 			execute: async (a, api) => {
-				const { room } = placed(desk, api);
+				const { room, turn } = placed(desk, api);
 				if (a.about.length > 0) {
 					// Erasure finds this session by the people that its notes are about.
 					await java.call("appears", { subjects: a.about }, recorded);
@@ -154,7 +154,14 @@ export function shared(desk: Desk) {
 						{
 							id: name,
 							text: a.text,
-							sources: [...a.sources, source(room)],
+							// The note ends when the message that it came from is deleted or expires.
+							sources: [
+								...a.sources,
+								source(room),
+								...(turn.asked
+									? [{ ...source(room), kind: "message", id: turn.asked.nativeId }]
+									: []),
+							],
 							about: a.about,
 							readers: room.readers,
 							by: "session",

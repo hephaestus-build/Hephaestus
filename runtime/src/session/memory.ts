@@ -57,17 +57,25 @@ export class Memory {
 		}
 		return true;
 	}
-	// Ends every note with this person or tool account as its subject or its writer,
-	// and every note that rests on one of the given rows.
-	forget(subject: string, sources: readonly Ref[] = []) {
+	// Ends every note with this person or tool account as its subject or its writer.
+	forget(subject: string) {
 		let ended = 0;
 		for (const note of this.current()) {
-			const rests = note.sources.some((source) =>
-				sources.some((gone) => gone.kind === source.kind && gone.id === source.id),
-			);
 			if (note.about.includes(subject) || note.by === subject) {
 				ended += Number(this.end(note.id, "erased"));
-			} else if (rests) {
+			}
+		}
+		return ended;
+	}
+	// Ends every note that rests on one of these rows.
+	lost(sources: readonly Ref[]) {
+		let ended = 0;
+		for (const note of this.current()) {
+			if (
+				note.sources.some((source) =>
+					sources.some((gone) => gone.kind === source.kind && gone.id === source.id),
+				)
+			) {
 				ended += Number(this.end(note.id, "source gone"));
 			}
 		}

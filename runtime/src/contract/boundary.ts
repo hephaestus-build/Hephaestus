@@ -157,6 +157,10 @@ export interface Java {
 	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
 	// The model that the session's role is bound to now, with the model's own sizes in tokens.
 	model: Pair<{ owner: Durable }, Ref & { context: number; maxOutput: number }>;
+	// What a session erases now, by age, and when it asks again: `messages` is the retention
+	// of conversations, `copies` the shorter one of what tools read. The setting, its margin
+	// and the weekly date are Java's.
+	retention: Pair<{ owner: Durable }, { messages: string; copies: string; next: string }>;
 	// A Mentor's answer in a direct message of a tool. It leaves through Actions.
 	reply: Pair<
 		{
