@@ -21,7 +21,7 @@ import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/imp
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
-import { metered } from "#src/session-model.ts";
+import { metered, wire } from "#src/session-model.ts";
 import type { Address } from "#src/together/forms.ts";
 import { guide, inboxText, isEmpty, pictureText, quote, readOf } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
@@ -734,7 +734,7 @@ export class Session extends Erasable<Env> {
 		}
 		const nothing = inbox !== undefined && turn.asked === undefined && isEmpty(inbox);
 		// A new transcript never starts from zero: it opens with the newest messages of its
-		// conversation, as far as a quarter of the model's context holds them.
+		// conversation, as far as a quarter of the model's context and of one request holds them.
 		const earlier: Posted[] = [];
 		const opens = storage.kv.get(`pi:room:${turn.room}`) === undefined;
 		if (opens) {
@@ -743,8 +743,8 @@ export class Session extends Erasable<Env> {
 				if (message.turnId === turn.id || message.deleted === true) {
 					continue;
 				}
-				size += message.text.length;
-				if (size > sizes.context) {
+				size += new TextEncoder().encode(message.text).length;
+				if (size > Math.min(sizes.context, wire / 4)) {
 					break;
 				}
 				earlier.unshift(message);
@@ -935,7 +935,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([form, character, guide, mentor.place, work.place, sizes.id, sizes.digest]),
+			JSON.stringify([form, character, guide, mentor.place, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.
