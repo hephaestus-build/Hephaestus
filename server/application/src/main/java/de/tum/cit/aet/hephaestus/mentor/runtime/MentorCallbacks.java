@@ -175,16 +175,7 @@ public class MentorCallbacks implements SessionCallbacks {
                     || !cause.required("at")
                             .asString()
                             .equals(receipt.recordedAt().toString())) throw new SecurityException();
-            String comment = null;
-            if (body.has("workComment")) {
-                var discussion = body.required("discussion");
-                if (!work.equals(discussion.required("work").asString())
-                        || !Objects.equals(
-                                row.getItemVersion(),
-                                discussion.required("revision").asString())) throw new SecurityException();
-                comment = words(body, "workComment");
-            }
-            feedback.accepted(event, row.getItemId(), words(body, "text"), comment);
+            feedback.accepted(event, words(body, "text"));
             return confirmed(body);
         }
         return json.createObjectNode()
@@ -206,15 +197,14 @@ public class MentorCallbacks implements SessionCallbacks {
     }
 
     private JsonNode deliver(Binding b, JsonNode action) {
+        if (action.has("workComment")) throw new SecurityException();
         words(action, "text");
         String kind = action.required("destination").required("kind").asString();
         if ("dm".equals(kind) || "shared".equals(kind))
             return messaging.getObject().handle(b, action, true);
         if (!"app".equals(kind)) throw new SecurityException();
         if (action.has("result")) return result(b, action, true);
-        if (action.has("workComment")
-                || "review".equals(action.required("cause").required("source").asString()))
-            throw new SecurityException();
+        if ("review".equals(action.required("cause").required("source").asString())) throw new SecurityException();
         return confirmed(action);
     }
 

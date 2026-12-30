@@ -28,7 +28,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -71,35 +70,12 @@ public class WorkflowFeedbackStore {
 
     /** The caller holds the audience and the accepted result through this write and its Delivery actions. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void accepted(ResultAccepted event, long item, String page, @Nullable String comment) {
+    public void accepted(ResultAccepted event, String page) {
         long workspace = event.workspaceId();
         long account = event.accountId();
         var review = event.reviewId();
         var basis = List.of(new FeedbackBasisInput(event.resultId(), null, 0));
-        var pieces = new ArrayList<FeedbackDraft>();
-        if (comment != null
-                && feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspace, review).stream()
-                        .noneMatch(row -> row.getDestination() == FeedbackDestination.ON_WORK)) {
-            var id = FeedbackIds.onWork(workspace, review, account);
-            var copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
-            pieces.add(new FeedbackDraft(
-                    id,
-                    workspace,
-                    review,
-                    item,
-                    account,
-                    FeedbackDestination.ON_WORK,
-                    FeedbackState.READY,
-                    null,
-                    comment,
-                    basis,
-                    List.of(new FeedbackCopyInput(
-                            copy, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, copy.toString())),
-                    Map.of(),
-                    null,
-                    null));
-        }
-        pieces.add(new FeedbackDraft(
+        var draft = new FeedbackDraft(
                 FeedbackIds.practicePage(workspace, review, account, event.resultId()),
                 workspace,
                 review,
@@ -113,8 +89,8 @@ public class WorkflowFeedbackStore {
                 List.of(),
                 Map.of(),
                 null,
-                null));
-        store(workspace, review, pieces, true);
+                null);
+        store(workspace, review, List.of(draft), true);
     }
 
     private void store(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean accepted) {

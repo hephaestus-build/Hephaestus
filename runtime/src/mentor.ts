@@ -615,7 +615,7 @@ export class Mentor extends DurableObject<Env> {
 	}
 	private async open(access: Access) {
 		const { storage } = this.ctx;
-		const { registry, task, rememberDiscussion } = capabilities(storage, this.journal, access);
+		const { registry, task } = capabilities(storage, this.journal, access);
 		const models = () =>
 			sessionModels(
 				[
@@ -646,7 +646,7 @@ export class Mentor extends DurableObject<Env> {
 			registry,
 			settings: { toolExecution: "sequential", followUpMode: "one-at-a-time" },
 		});
-		return { harness, task, rememberDiscussion };
+		return { harness, task };
 	}
 	private async room(
 		harness: Harness,
@@ -726,8 +726,6 @@ export class Mentor extends DurableObject<Env> {
 				);
 			}
 			if (context.discussion) {
-				const session = await this.session;
-				await session?.rememberDiscussion(turn, context.discussion);
 				journal.timeline.used(turn, "REPOSITORY", context.discussion.receipt.status === "complete");
 			}
 			const room = await this.room(

@@ -16,7 +16,8 @@ let quiet = false;
 let concise = false;
 let pendingSlack = false;
 const reviewRun = randomUUID();
-let changedDiscussion = 0;
+let reviewReads = 0;
+let attemptedWorkComment = false;
 let reviewing = false;
 const boardEvents: string[] = [];
 const events: string[] = [];
@@ -68,10 +69,11 @@ function toolArguments() {
 		return { reason: "No new evidence" };
 	}
 	if (reviewing) {
-		return {
-			text: "I withdraw my earlier claim.",
-			...(changedDiscussion === 1 ? { workComment: "Stale comment." } : {}),
-		};
+		if (!attemptedWorkComment) {
+			attemptedWorkComment = true;
+			return { text: "I withdraw my earlier claim.", workComment: "Stale comment." };
+		}
+		return { text: "I withdraw my earlier claim." };
 	}
 	return { text: "Check the saved score.", source: "123" };
 }
@@ -193,7 +195,7 @@ const server = createServer((req, res) => {
 			omitted: [],
 		};
 		if (reviewing) {
-			changedDiscussion += 1;
+			reviewReads += 1;
 		}
 		const page = {
 			id: "p",
@@ -202,7 +204,7 @@ const server = createServer((req, res) => {
 			revision: "abc",
 			from: 1,
 			to: 1,
-			text: changedDiscussion > 1 ? "The discussion changed." : "One test failed.",
+			text: "One test failed.",
 			plain: "One test failed.",
 			receipt: "receipt",
 		};
@@ -242,6 +244,8 @@ const server = createServer((req, res) => {
 						content.includes("The client test stubs the service.") &&
 						!content.includes("Private saved goal"),
 				);
+				const { tools } = z.object({ tools: z.array(z.unknown()) }).parse(JSON.parse(content));
+				assert.ok(!JSON.stringify(tools).includes("workComment"));
 				checked.push("correction");
 			}
 			if (content.includes("Private saved goal")) {
@@ -299,7 +303,7 @@ const server = createServer((req, res) => {
 			request += chunk;
 		});
 		req.on("end", () => {
-			assert.ok(!request.includes("Stale comment."));
+			assert.ok(!request.includes("workComment") && !request.includes("Stale comment."));
 			checked.push("updated");
 		});
 	}
@@ -985,7 +989,9 @@ reviewing = true;
 await submit(board.cause.id, board.event, "review");
 await until(() => checked.includes("updated"));
 assert.ok(checked.includes("correction"));
-assert.equal(changedDiscussion, 2);
+assert.equal(attemptedWorkComment, true);
+assert.equal(checked.filter((item) => item === "updated").length, 1);
+assert.equal(reviewReads, 1);
 const reviewed = async () =>
 	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } }, "20");
 for (let i = 0; i < 80 && !JSON.stringify(await reviewed()).includes(reviewRun); i += 1) {

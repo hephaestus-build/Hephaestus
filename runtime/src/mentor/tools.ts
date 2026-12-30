@@ -40,20 +40,6 @@ const resultSchema = z.strictObject({
 	explanation: z.string().nullable(),
 });
 const discussionQuery = { op: "source", scope: "discussion" } as const;
-async function discussionDigest(data: z.infer<typeof read>) {
-	return sha(
-		JSON.stringify(
-			data.pages.map(({ source, revision, from, to, text, author }) => ({
-				source,
-				revision,
-				from,
-				to,
-				text,
-				author,
-			})),
-		),
-	);
-}
 const available = z.strictObject({ state: z.literal("available"), value: pin });
 export class Access {
 	env: Env;
@@ -208,19 +194,6 @@ function report(data: unknown, terminate = false): ToolExecutionResult {
 }
 export function capabilities(storage: DurableObjectStorage, journal: Journal, access: Access) {
 	const registry = createRegistry();
-	const rememberDiscussion = async (turn: Turn, data: z.infer<typeof read>) => {
-		if (
-			!equal(data.receipt.query, discussionQuery) ||
-			data.receipt.scope !== "discussion" ||
-			data.receipt.status !== "complete"
-		) {
-			return;
-		}
-		const digest = await discussionDigest(data);
-		if (journal.current(turn)) {
-			storage.kv.put(`pi:discussion:${turn.position}`, { pin: data.receipt.pin, digest });
-		}
-	};
 	const deliver = async (turn: Turn, value: object): Promise<Delivery> => {
 		const action = {
 			decision: String(turn.position),
@@ -347,7 +320,6 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						if (!journal.current(turn)) {
 							return report({ state: "superseded" }, true);
 						}
-						await rememberDiscussion(turn, data);
 						if (!journal.current(turn)) {
 							return report({ state: "superseded" }, true);
 						}
@@ -379,8 +351,8 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 				defineTool({
 					name: "reply",
 					description:
-						"Reply in this conversation. For a Review, supply a separate public work comment only when useful and supported by current discussion.",
-					parameters: obj({ text: str(), source: opt(str()), workComment: opt(str()) }),
+						"Reply in this conversation. For a review, write private feedback for the person who receives it.",
+					parameters: obj({ text: str(), source: opt(str()) }),
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
@@ -390,35 +362,11 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							.min(1)
 							.max(turn.result === undefined ? 12_000 : 8000)
 							.parse(a.text);
-						const prior = storage.kv.get<{ pin: z.infer<typeof pin>; digest: string }>(
-							`pi:discussion:${turn.position}`,
-						);
 						if (turn.room.kind === "shared") {
 							const sources = storage.kv.get<string[]>(`pi:shared:${turn.position}`);
 							if (a.source === undefined || sources?.includes(a.source) !== true) {
 								return report({ state: "refused", reason: "Cite a message in this thread." });
 							}
-						}
-						let discussion;
-						if (a.workComment !== undefined) {
-							if (turn.board === true || turn.result === undefined || !prior) {
-								return report({ state: "refused", reason: "Read the latest discussion first." });
-							}
-							const fresh = await access
-								.inspect(prior.pin.work, null, discussionQuery)
-								.catch(() => null);
-							if (
-								!fresh ||
-								fresh.receipt.status !== "complete" ||
-								fresh.receipt.pin.revision !== prior.pin.revision ||
-								(await discussionDigest(fresh)) !== prior.digest
-							) {
-								return report({
-									state: "refused",
-									reason: "The work or discussion changed. Check it again.",
-								});
-							}
-							discussion = fresh.receipt.pin;
 						}
 						if (!journal.current(turn)) {
 							return report({ state: "superseded" }, true);
@@ -435,7 +383,6 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							source: turn.room.kind === "shared" ? a.source : undefined,
 							threadDigest: storage.kv.get<string>(`pi:thread:${turn.position}`),
 							text,
-							...(a.workComment === undefined ? {} : { workComment: a.workComment, discussion }),
 						});
 						if (journal.current(turn)) {
 							storage.transactionSync(() => journal.finish(turn, status, text));
@@ -446,5 +393,5 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 			],
 		}),
 	);
-	return { registry, task, rememberDiscussion };
+	return { registry, task };
 }
