@@ -164,15 +164,16 @@ class RepositoryConnectionMigrationTest {
             UPDATE repository_to_monitor SET proof_connection_id=981034,proof_access_generation=1 WHERE id=981015;
             INSERT INTO gitlab_item_retry(workspace_id,monitor_id,kind,iid,last_attempt_at)
             VALUES (981015,981015,'ISSUE',2,now()),(981014,981014,'ISSUE',2,now());
-            INSERT INTO organization(id,provider_id,native_id,login) VALUES (981301,981003,79,'jo'),(981302,981003,80,'ann');
+            INSERT INTO organization(id,provider_id,native_id,login)
+            VALUES (981301,981003,79,'jo'),(981302,981003,80,'ann'),(981303,981001,94,'lab');
             INSERT INTO "user"(provider_id,native_id,login,type) VALUES (981003,80,'ann','USER');
             INSERT INTO repository(id,provider_id,native_id,name_with_owner,organization_id,is_private,is_archived,is_disabled)
-            VALUES (981301,981001,95,'lab/taken~95',981001,true,false,false),
-                   (981302,981001,96,'Lab/Taken',981001,true,false,false),
+            VALUES (981301,981001,95,'lab/taken~95',981303,true,false,false),
+                   (981302,981001,96,'Lab/Taken',981303,true,false,false),
                    (981303,981002,97,'lab/taken',981002,true,false,false),
-                   (981304,981001,98,rpad('lab/p',129,'p')||'~98',981001,true,false,false),
-                   (981305,981001,99,rpad('Lab/P',129,'P')||'/api',981001,true,false,false),
-                   (981306,981001,100,'lab/left~100',981001,true,false,false),
+                   (981304,981001,98,rpad('lab/p',129,'p')||'~98',981303,true,false,false),
+                   (981305,981001,99,rpad('Lab/P',129,'P')||'/api',981303,true,false,false),
+                   (981306,981001,100,'lab/left~100',981303,true,false,false),
                    (981307,981003,101,'lab/tool',981003,true,false,false),
                    (981308,981003,102,'jo/moved',981003,true,false,false),
                    (981309,981003,103,'jo/left~103',981003,true,false,false),
