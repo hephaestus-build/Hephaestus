@@ -1,19 +1,19 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { IntegrationCallbackPage } from "@/areas/connections/admin/integrations/IntegrationCallbackPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 
-import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-connect-result-search";
+import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-integrations-search";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
 	head: pageHead("Connecting an integration"),
 	component: IntegrationsCallback,
 	// The server's redirect. `reason` is a code, and the page has the text for it.
 	validateSearch: z.object({
-		...connectResultSearch,
+		status: connectResultSearch.status,
+		reason: connectResultSearch.reason,
 		kind: z.enum(["GITHUB", "SLACK"]).optional().catch(undefined),
 		workspaceSlug: z
 			.string()
@@ -30,9 +30,15 @@ export const Route = createFileRoute("/_authenticated/integrations")({
 			return;
 		}
 		throw redirect({
-			to: DETAIL_ROUTE[kind],
+			to: "/w/$workspaceSlug/admin/integrations",
 			params: { workspaceSlug },
-			search: { status: search.status, reason: search.reason },
+			// A failed attempt opens the form again, so the next step is in view.
+			search: {
+				status: search.status,
+				reason: search.reason,
+				tool: kind,
+				detail: search.status === "error" ? [`add:${kind}`] : undefined,
+			},
 		});
 	},
 });

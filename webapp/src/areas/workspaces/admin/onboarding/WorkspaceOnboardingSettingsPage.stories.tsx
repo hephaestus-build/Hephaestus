@@ -184,7 +184,7 @@ export const Default = meta.story();
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No integrations to require")).toBeVisible();
-		await expect(canvas.getByText(/Connect Slack or Outline under Integrations/u)).toBeVisible();
+		await expect(canvas.getByText(/Connect a tool under Integrations/u)).toBeVisible();
 		// "Members connect these…" would point at cards that are not on screen.
 		await expect(canvas.queryByText(/Members connect these/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(

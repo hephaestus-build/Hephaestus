@@ -25,8 +25,6 @@ beforeAll(
 			"/settings",
 			"/w/acme/people",
 			"/w/acme/admin/integrations",
-			"/w/acme/admin/integrations/scm",
-			"/w/acme/admin/integrations/slack",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );

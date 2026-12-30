@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
@@ -62,7 +63,7 @@ class RunReaders {
                             || !Objects.equals(review.getRequestedById(), account)
                             || !trials.available(review))) throw missing();
         }
-        work.requireReadable(ws, Set.of(review.getItemId()), account);
+        work.requireReadable(ws, Set.of(Reviewed.of(review)), account);
         return review;
     }
 

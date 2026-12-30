@@ -25,7 +25,7 @@ import { useConnectionSync } from "./use-connection-sync";
 import { useWorkspaceFailedEvents } from "./use-failed-events";
 import { useFailedEventsCheck } from "./use-failed-events-check";
 import { useOutlineIntegration } from "./use-outline-integration";
-import { useScmIntegration } from "./use-scm-integration";
+import { useRepositoryConnection } from "./use-repository-connection";
 import { useSlackIntegration } from "./use-slack-integration";
 
 const toasts = vi.hoisted(() => ({ info: vi.fn<(message: string) => void>() }));
@@ -430,7 +430,7 @@ const FAILED_EVENTS = ["/failed-events?size=1", "/failed-events?size=50"];
 it.each([
 	{
 		kind: "GITLAB",
-		usePage: useScmIntegration,
+		usePage: useRepositoryConnection,
 		syncing: [...SYNC_LISTS, "/repositories", "/repositories/stopped"],
 		idle: ["/connections/7"],
 		layout: ["", CATALOG],
@@ -507,7 +507,7 @@ it.each([
 	async ({ lastJob }) => {
 		const page = serveIntegrationPage("GITLAB");
 		page.lastJob = lastJob;
-		await openPage(() => useScmIntegration("acme"));
+		await openPage(() => useRepositoryConnection("acme"));
 		const statusAnswer = deferred();
 		page.statusGate = statusAnswer.promise;
 

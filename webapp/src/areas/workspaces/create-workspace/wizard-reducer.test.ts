@@ -131,24 +131,6 @@ describe("wizardReducer", () => {
 			expect(result.step).toBe(3);
 		});
 
-		it("auto-populates displayName and slug from group name", () => {
-			const state = stateAt(2, { selectedGroup: sampleGroup });
-			const result = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
-			expect(result.displayName).toBe("Hephaestus");
-			expect(result.workspaceSlug).toBe("hephaestus");
-		});
-
-		it("preserves existing displayName and slug (no overwrite)", () => {
-			const state = stateAt(2, {
-				selectedGroup: sampleGroup,
-				displayName: "Custom Name",
-				workspaceSlug: "custom-slug",
-			});
-			const result = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
-			expect(result.displayName).toBe("Custom Name");
-			expect(result.workspaceSlug).toBe("custom-slug");
-		});
-
 		it("rejects advancement when no group is selected (guard)", () => {
 			const state = stateAt(2, { selectedGroup: null });
 			const result = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
@@ -168,44 +150,6 @@ describe("wizardReducer", () => {
 		});
 	});
 
-	describe("SET_DISPLAY_NAME", () => {
-		it("sets the display name", () => {
-			const result = wizardReducer(stateAt(3), { type: "SET_DISPLAY_NAME", value: "My WS" });
-			expect(result.displayName).toBe("My WS");
-		});
-	});
-
-	describe("SET_SLUG", () => {
-		it("sets the slug and manual flag", () => {
-			const result = wizardReducer(stateAt(3), {
-				type: "SET_SLUG",
-				value: "my-ws",
-				manual: true,
-			});
-			expect(result.workspaceSlug).toBe("my-ws");
-			expect(result.slugManuallyEdited).toBe(true);
-		});
-
-		it("sets auto-generated slug with manual false", () => {
-			const result = wizardReducer(stateAt(3), {
-				type: "SET_SLUG",
-				value: "auto-slug",
-				manual: false,
-			});
-			expect(result.workspaceSlug).toBe("auto-slug");
-			expect(result.slugManuallyEdited).toBe(false);
-		});
-
-		it("keeps what was typed, so the field never moves the caret", () => {
-			const result = wizardReducer(stateAt(3), {
-				type: "SET_SLUG",
-				value: "My Team",
-				manual: true,
-			});
-			expect(result.workspaceSlug).toBe("My Team");
-		});
-	});
-
 	describe("GO_BACK", () => {
 		it("returns same state from step 1 (no-op)", () => {
 			const state = stateAt(1);
@@ -218,21 +162,14 @@ describe("wizardReducer", () => {
 			const result = wizardReducer(state, { type: "GO_BACK" });
 			expect(result.step).toBe(1);
 			expect(result.selectedGroup).toBeNull();
-			expect(result.displayName).toBe("");
-			expect(result.workspaceSlug).toBe("");
 		});
 
 		it("goes from step 3 to step 2, clearing step-3 state but keeping the group", () => {
-			const state = stateAt(3, {
-				displayName: "Test",
-				workspaceSlug: "test",
-				slugManuallyEdited: true,
-			});
+			const state = stateAt(3, { projectScope: "SELECTED", selectedProjectIds: [11] });
 			const result = wizardReducer(state, { type: "GO_BACK" });
 			expect(result.step).toBe(2);
-			expect(result.displayName).toBe("");
-			expect(result.workspaceSlug).toBe("");
-			expect(result.slugManuallyEdited).toBe(false);
+			expect(result.projectScope).toBe("ALL");
+			expect(result.selectedProjectIds).toStrictEqual([]);
 			// The group stays chosen.
 			expect(result.selectedGroup).toStrictEqual(sampleGroup);
 		});
@@ -327,9 +264,6 @@ describe("wizardReducer", () => {
 				{
 					type: "ADVANCE_TO_CONFIGURE",
 					draft: {
-						displayName: "Team",
-						workspaceSlug: "team",
-						slugManuallyEdited: true,
 						projectScope: "SELECTED",
 						selectedProjectIds: [11, 13],
 					},
@@ -387,8 +321,6 @@ describe("wizardReducer", () => {
 			state = wizardReducer(state, { type: "SELECT_GROUP", group: sampleGroup });
 			state = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
 			expect(state.step).toBe(3);
-			expect(state.displayName).toBe("Hephaestus");
-			expect(state.workspaceSlug).toBe("hephaestus");
 		});
 
 		it("round-trip: 1 → 2 → 3 → back → back → 1", () => {
@@ -400,32 +332,10 @@ describe("wizardReducer", () => {
 
 			state = wizardReducer(state, { type: "GO_BACK" });
 			expect(state.step).toBe(2);
-			expect(state.displayName).toBe("");
 
 			state = wizardReducer(state, { type: "GO_BACK" });
 			expect(state.step).toBe(1);
 			expect(state.selectedGroup).toBeNull();
-		});
-
-		it("back-and-forward picks up new group name", () => {
-			const groupB: GitLabGroup = {
-				id: 99,
-				name: "New Group",
-				fullPath: "org/new-group",
-			};
-			let state = initialWizardState;
-			state = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", request });
-			state = wizardReducer(state, { type: "SELECT_GROUP", group: sampleGroup });
-			state = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
-			expect(state.displayName).toBe("Hephaestus");
-
-			// Go back, pick a different group, advance again
-			state = wizardReducer(state, { type: "GO_BACK" });
-			state = wizardReducer(state, { type: "SELECT_GROUP", group: groupB });
-			state = wizardReducer(state, { type: "ADVANCE_TO_CONFIGURE" });
-			// displayName was cleared on GO_BACK, so auto-populate uses new group
-			expect(state.displayName).toBe("New Group");
-			expect(state.workspaceSlug).toBe("new-group");
 		});
 	});
 });
