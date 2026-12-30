@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -63,7 +63,8 @@ class ReviewDueTest {
                         mock(ItemEventTiming.class),
                         clock,
                         gauges,
-                        new ReviewStarts(agent), mock(ItemEventService.class))
+                        new ReviewStarts(agent),
+                        mock(ItemEventService.class))
                 .register();
         return gauges;
     }

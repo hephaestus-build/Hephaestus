@@ -109,7 +109,12 @@ record EvidenceQuery(
     }
 
     static String cursor(String key, int start, boolean incomplete) {
-        return start + "." + new CanonicalDigest().add(key).addInt(start).addInt(incomplete ? 1 : 0).hex();
+        return start + "."
+                + new CanonicalDigest()
+                        .add(key)
+                        .addInt(start)
+                        .addInt(incomplete ? 1 : 0)
+                        .hex();
     }
 
     private static Predicate<String> glob(String pattern) {

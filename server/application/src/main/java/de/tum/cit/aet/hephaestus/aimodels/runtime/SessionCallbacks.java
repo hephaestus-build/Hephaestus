@@ -8,7 +8,14 @@ import tools.jackson.databind.JsonNode;
 
 /** A session owner checks current access for each operation, including each purchase. */
 public interface SessionCallbacks {
-    record Binding(long workspace, String owner, long account, long generation, String audience, @Nullable UUID review, @Nullable UUID result) {}
+    record Binding(
+            long workspace,
+            String owner,
+            long account,
+            long generation,
+            String audience,
+            @Nullable UUID review,
+            @Nullable UUID result) {}
 
     String kind();
 

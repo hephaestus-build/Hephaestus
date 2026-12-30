@@ -657,11 +657,11 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var run = RuntimeJobTestData.insertRun(jdbc, workspaceId, reviewId, status.name(), 0);
         jdbc.sql("INSERT INTO"
-            + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
-            + " VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE"
-            + " id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN :status='QUEUED' THEN NULL"
-            + " ELSE CAST(:at AS timestamptz) END,CASE WHEN :status='FAILED' THEN CAST(:at AS timestamptz) ELSE NULL"
-            + " END)")
+                        + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
+                        + " VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE"
+                        + " id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN :status='QUEUED' THEN NULL"
+                        + " ELSE CAST(:at AS timestamptz) END,CASE WHEN :status='FAILED' THEN CAST(:at AS timestamptz) ELSE NULL"
+                        + " END)")
                 .param("id", id)
                 .param("run", run)
                 .param("review", reviewId)

@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -50,18 +49,25 @@ public class BoardSession {
     private final BoardFeedbackStore store;
     private final BoardFeedbackPort feedback;
 
-    private record Held(long board, ResultAccepted event, SealedReviewReads.SealedBoardResult row, Set<DataHandlingTier> models) {}
+    private record Held(
+            long board, ResultAccepted event, SealedReviewReads.SealedBoardResult row, Set<DataHandlingTier> models) {}
 
     private Held hold(Binding b) {
         long ws = b.workspace();
         var review = b.review();
         var result = b.result();
-        if (review == null || result == null || ws <= 0 || b.account() <= 0 || b.generation() != 1
-                || !b.audience().equals("BOARD") || !b.owner().equals("mentor:" + b.account()))
-            throw new SecurityException();
+        if (review == null
+                || result == null
+                || ws <= 0
+                || b.account() <= 0
+                || b.generation() != 1
+                || !b.audience().equals("BOARD")
+                || !b.owner().equals("mentor:" + b.account())) throw new SecurityException();
         copies.holdForCapture();
         if (!workspaces.holdActive(ws)) throw new SecurityException();
-        var item = reviews.audienceFacts(ws, review).orElseThrow(SecurityException::new).item();
+        var item = reviews.audienceFacts(ws, review)
+                .orElseThrow(SecurityException::new)
+                .item();
         var board = item.sourceId();
         if (board == null || !item.kind().isCapturedWork() || !boards.hold(ws, board)) throw new SecurityException();
         owners.ofBoardJob(ws, board);
@@ -69,11 +75,14 @@ public class BoardSession {
         var models = access.holdBoard(event);
         var row = reads.forBoard(ws, board, review).stream()
                 .filter(r -> result.equals(r.result().id()))
-                .findFirst().orElseThrow(SecurityException::new);
+                .findFirst()
+                .orElseThrow(SecurityException::new);
         var candidate = row.result().candidate();
-        if (candidate.developerId() != null || candidate.itemId() != item.itemId()
+        if (candidate.developerId() != null
+                || candidate.itemId() != item.itemId()
                 || !(results.holdForBoard(ws, List.of(row.versionId()), List.of(result), List.of())
-                        .get(result) instanceof Results.Held.Stands)
+                                .get(result)
+                        instanceof Results.Held.Stands)
                 || !boards.endedVersions(ws, board, List.of(row.versionId())).isEmpty()
                 || !policy.allows(ws, review, Set.of(candidate.practiceId()))) throw new SecurityException();
         return new Held(board, event, row, models);
@@ -94,12 +103,17 @@ public class BoardSession {
         var reply = JsonNodeFactory.instance.objectNode();
         var review = event.reviewId().toString();
         var result = event.resultId().toString();
-        if (op.equals("context") && "result".equals(body.path("op").asString(""))
-                && review.equals(body.path("review").asString("")) && result.equals(body.path("id").asString(""))) {
+        if (op.equals("context")
+                && "result".equals(body.path("op").asString(""))
+                && review.equals(body.path("review").asString(""))
+                && result.equals(body.path("id").asString(""))) {
             var candidate = held.row().result().candidate();
-            return reply.put("review", review).put("result", result)
-                    .put("work", Long.toString(candidate.itemId())).put("revision", candidate.itemVersion())
-                    .put("outcome", candidate.outcome().name()).put("summary", candidate.summary())
+            return reply.put("review", review)
+                    .put("result", result)
+                    .put("work", Long.toString(candidate.itemId()))
+                    .put("revision", candidate.itemVersion())
+                    .put("outcome", candidate.outcome().name())
+                    .put("summary", candidate.summary())
                     .put("explanation", candidate.explanation());
         }
         if (!op.equals("deliver")) throw new SecurityException();
@@ -109,17 +123,27 @@ public class BoardSession {
         var id = event.reviewId();
         var existing = store.recorded(ws, held.board(), id);
         if (action.has("quiet")) {
-            if (!action.path("quiet").isBoolean() || !action.path("quiet").booleanValue()
-                    || !action.path("reason").isString() || action.path("reason").asString().isBlank())
-                throw new SecurityException();
+            if (!action.path("quiet").isBoolean()
+                    || !action.path("quiet").booleanValue()
+                    || !action.path("reason").isString()
+                    || action.path("reason").asString().isBlank()) throw new SecurityException();
             if (existing.isPresent()) return refused();
             feedback.withheld(ws, id, Reason.NO_UPDATE);
-            return reply.put("state", "confirmed").put("nativeId", "quiet:" + action.path("decision").asString());
+            return reply.put("state", "confirmed")
+                    .put("nativeId", "quiet:" + action.path("decision").asString());
         }
         var text = action.path("text");
-        if (!text.isString() || text.asString().isBlank() || text.asString().length() > 12000) throw new SecurityException();
-        var post = new BoardPost(ws, held.board(), id, event.resultId(), text.asString(), Set.of(id),
-                List.of(new BoardPost.Source(BoardPost.Kind.VERSION, held.row().versionId(), false),
+        if (!text.isString() || text.asString().isBlank() || text.asString().length() > 12000)
+            throw new SecurityException();
+        var post = new BoardPost(
+                ws,
+                held.board(),
+                id,
+                event.resultId(),
+                text.asString(),
+                Set.of(id),
+                List.of(
+                        new BoardPost.Source(BoardPost.Kind.VERSION, held.row().versionId(), false),
                         new BoardPost.Source(BoardPost.Kind.RESULT, event.resultId(), true)));
         if (existing.isPresent()) {
             var prior = existing.orElseThrow();
@@ -135,20 +159,28 @@ public class BoardSession {
         String review = event.reviewId().toString();
         String result = event.resultId().toString();
         if (action.size() != (action.has("quiet") ? 7 : 6)
-                || action.path("cause").size() != 3 || action.path("destination").size() != 2
-                || !review.equals(action.path("review").asString("")) || !result.equals(action.path("result").asString(""))
+                || action.path("cause").size() != 3
+                || action.path("destination").size() != 2
+                || !review.equals(action.path("review").asString(""))
+                || !result.equals(action.path("result").asString(""))
                 || !"review".equals(action.at("/cause/source").asString(""))
-                || !(result + "/" + event.accountId()).equals(action.at("/cause/id").asString(""))
+                || !(result + "/" + event.accountId())
+                        .equals(action.at("/cause/id").asString(""))
                 || !at.equals(action.at("/cause/at").asString(""))
                 || !"app".equals(action.at("/destination/kind").asString(""))
                 || !("board:" + review).equals(action.at("/destination/id").asString(""))
-                || !action.path("decision").isString() || !action.path("decision").asString().matches("[1-9][0-9]{0,18}"))
-            throw new SecurityException();
+                || !action.path("decision").isString()
+                || !action.path("decision").asString().matches("[1-9][0-9]{0,18}")) throw new SecurityException();
     }
 
     private static JsonNode refused() {
-        return JsonNodeFactory.instance.objectNode().put("state", "refused").put("reason", "Board feedback already decided");
+        return JsonNodeFactory.instance
+                .objectNode()
+                .put("state", "refused")
+                .put("reason", "Board feedback already decided");
     }
 
-    private enum Reason { NO_UPDATE }
+    private enum Reason {
+        NO_UPDATE
+    }
 }

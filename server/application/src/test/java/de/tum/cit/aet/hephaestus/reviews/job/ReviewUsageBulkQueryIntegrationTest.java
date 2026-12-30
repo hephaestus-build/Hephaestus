@@ -549,8 +549,8 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 "UPDATE review_job SET status = 'CANCELLED', completed_at = now() WHERE id = ?", ends);
                         jdbc.update(
                                 "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1, hold_reason ="
-                                    + " NULL, started_at = now(), leased_until = now() + interval '10 minutes' WHERE"
-                                    + " id = (SELECT run_id FROM review_job WHERE id = ?)",
+                                        + " NULL, started_at = now(), leased_until = now() + interval '10 minutes' WHERE"
+                                        + " id = (SELECT run_id FROM review_job WHERE id = ?)",
                                 claimed);
                         jdbc.update(
                                 "UPDATE review_job SET status = 'RUNNING', attempt = 0, started_at = now() WHERE id ="
@@ -721,10 +721,10 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         jdbc.update(
                 "INSERT INTO"
-                    + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,version_kind,audience)"
-                    + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND"
-                    + " workspace_id=?),'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now(),"
-                    + "'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND"
+                        + " workspace_id=?),'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now(),"
+                        + "'ITEM_REVISION','PERSONAL')",
                 id,
                 workspace.getId(),
                 item,

@@ -69,11 +69,18 @@ class RuntimeController {
             String audience = header(request, "Audience");
             long ws = Long.parseLong(workspace);
             long epoch = Long.parseLong(generation);
-            require(ws > 0 && epoch > 0 && workspace.equals(Long.toString(ws)) && generation.equals(Long.toString(epoch)), "denied");
+            require(
+                    ws > 0
+                            && epoch > 0
+                            && workspace.equals(Long.toString(ws))
+                            && generation.equals(Long.toString(epoch)),
+                    "denied");
             var body = envelope.path("body");
             if (!owner.startsWith("run:")) {
-                require(principal.matches("account:[1-9][0-9]*")
-                        && Set.of("PERSONAL", "BOARD", "OPERATIONAL").contains(audience), "denied");
+                require(
+                        principal.matches("account:[1-9][0-9]*")
+                                && Set.of("PERSONAL", "BOARD", "OPERATIONAL").contains(audience),
+                        "denied");
                 UUID review = null;
                 UUID result = null;
                 if (audience.equals("BOARD")) {
@@ -84,9 +91,13 @@ class RuntimeController {
                     result = UUID.fromString(source);
                     require(source.equals(result.toString()), "denied");
                 } else {
-                    require(request.getHeader("X-Runtime-Review") == null && request.getHeader("X-Runtime-Result") == null, "denied");
+                    require(
+                            request.getHeader("X-Runtime-Review") == null
+                                    && request.getHeader("X-Runtime-Result") == null,
+                            "denied");
                 }
-                var session = new Binding(ws, owner, Long.parseLong(principal.substring(8)), epoch, audience, review, result);
+                var session =
+                        new Binding(ws, owner, Long.parseLong(principal.substring(8)), epoch, audience, review, result);
                 return object().put("ok", true).set("value", sessions.invoke(session, op, body));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);

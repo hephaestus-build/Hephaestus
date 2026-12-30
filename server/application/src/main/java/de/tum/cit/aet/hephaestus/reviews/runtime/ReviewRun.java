@@ -55,6 +55,7 @@ class ReviewRun {
 
     @Column(nullable = false)
     private Instant queuedAt;
+
     private @Nullable Instant startAckAt;
     private @Nullable Instant lastStartAttemptAt;
     private @Nullable Instant endedAt;

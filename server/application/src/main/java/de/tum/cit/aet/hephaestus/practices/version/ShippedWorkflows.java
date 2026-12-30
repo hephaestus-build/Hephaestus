@@ -53,7 +53,11 @@ public final class ShippedWorkflows {
             var meta = new WorkflowMetaDTO(
                     published.required("graph").required("name").asString(),
                     List.of(),
-                    published.required("roles").valueStream().map(JsonNode::asString).toList());
+                    published
+                            .required("roles")
+                            .valueStream()
+                            .map(JsonNode::asString)
+                            .toList());
             items.put(key, new WorkflowFiles.Checked(Collections.unmodifiableSortedMap(files), meta, digest));
         }
         if (!items.containsKey("default")) throw new IllegalStateException("The default workflow is missing.");

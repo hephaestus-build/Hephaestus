@@ -40,15 +40,18 @@ class SessionOperations {
         } else {
             require(binding.audience().equals("OPERATIONAL"), "denied");
             fields(owner, "kind id");
-            require(kind.equals("calibration") && binding.owner().equals("calibration:" + UUID.fromString(text(owner, "id")))
-                    && binding.owner().equals("calibration:" + text(owner, "id")), "denied");
+            require(
+                    kind.equals("calibration")
+                            && binding.owner().equals("calibration:" + UUID.fromString(text(owner, "id")))
+                            && binding.owner().equals("calibration:" + text(owner, "id")),
+                    "denied");
         }
         if ("settle".equals(op)) {
             var attempt = attempt(binding, body);
             RuntimeProtocol.settlement(body);
             // The grant still identifies a bill after account removal. Do not reopen the session.
-            return transactions.writeOfWorkspace(binding.workspace(),
-                    () -> payments.settle(attempt, body, RuntimeProtocol.digest(body)));
+            return transactions.writeOfWorkspace(
+                    binding.workspace(), () -> payments.settle(attempt, body, RuntimeProtocol.digest(body)));
         }
         var session = callbacks.stream()
                 .filter(s -> s.kind().equals(kind))
@@ -64,15 +67,25 @@ class SessionOperations {
             }
             fields(body, "owner call attempt inputDigest role maxInput maxOutput");
             require(kind.equals(text(body, "role")), "denied");
-            return payments.reserve(attempt, route, kind, kind, positive(body, "maxInput"),
-                    positive(body, "maxOutput"), null, false, false);
+            return payments.reserve(
+                    attempt,
+                    route,
+                    kind,
+                    kind,
+                    positive(body, "maxInput"),
+                    positive(body, "maxOutput"),
+                    null,
+                    false,
+                    false);
         });
     }
 
     static RuntimePayments.Attempt attempt(Binding binding, JsonNode body) {
         String call = text(body, "call");
         String input = text(body, "inputDigest");
-        require(call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}") && positive(body, "attempt") == 1, "invalid");
+        require(
+                call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}") && positive(body, "attempt") == 1,
+                "invalid");
         var key = new CanonicalDigest()
                 .add(binding.owner())
                 .add(Long.toString(binding.account()))

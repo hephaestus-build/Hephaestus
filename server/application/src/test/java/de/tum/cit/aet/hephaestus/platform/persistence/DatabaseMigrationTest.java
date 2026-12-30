@@ -104,7 +104,8 @@ class DatabaseMigrationTest {
     void shouldApplyTheChangelogAndExitWhenTheMigrateProfileRuns() throws Exception {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_fresh");
 
-        assertThat(DatabaseMigration.run(arguments(database), TransferProbe.class)).isZero();
+        assertThat(DatabaseMigration.run(arguments(database), TransferProbe.class))
+                .isZero();
         assertThat(jdbc(database).queryForObject("SELECT count(*) FROM transfer_probe", Integer.class))
                 .isEqualTo(1);
 

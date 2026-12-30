@@ -109,8 +109,8 @@ class RunAuthority {
             if (requester == null) throw new IllegalArgumentException("denied");
             audience = new Members.Board(requester);
         } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
-        var answer = members.mayServeHeld(
-                new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
+        var answer =
+                members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
         if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
         if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
@@ -136,10 +136,7 @@ class RunAuthority {
                 workspace,
                 reviewId,
                 review.getItemId(),
-                selected.stream()
-                        .map(ReviewTarget::getPracticeId)
-                        .distinct()
-                        .toList());
+                selected.stream().map(ReviewTarget::getPracticeId).distinct().toList());
         var people = new HashSet<Long>();
         for (var target : selected) {
             var a = pinned.get(target.getPracticeId());

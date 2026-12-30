@@ -78,8 +78,10 @@ public class RuntimeClient {
     }
 
     public JsonNode compile(long workspace, long account, String workflow, String source) {
-        var body = JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
-        var reply = post("compile", workspace, "workflow:" + workflow, "account:" + account, 1, "PERSONAL", workflow, body);
+        var body =
+                JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
+        var reply =
+                post("compile", workspace, "workflow:" + workflow, "account:" + account, 1, "PERSONAL", workflow, body);
         if (!reply.path("ok").isBoolean() || !reply.path("ok").asBoolean()) {
             throw new IllegalArgumentException("Invalid workflow");
         }

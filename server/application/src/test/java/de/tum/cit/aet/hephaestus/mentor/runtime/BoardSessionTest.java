@@ -60,20 +60,47 @@ class BoardSessionTest {
     private final BoardFeedbackStore store = mock(BoardFeedbackStore.class);
     private final BoardFeedbackPort feedback = mock(BoardFeedbackPort.class);
     private final BoardSession session = new BoardSession(
-            mock(PersonDataCopyFence.class), workspaces, mock(OwnerScope.class), reviews, boards,
-            mock(AcceptedResultAccess.class), results, reads, policy, routes, store, feedback);
+            mock(PersonDataCopyFence.class),
+            workspaces,
+            mock(OwnerScope.class),
+            reviews,
+            boards,
+            mock(AcceptedResultAccess.class),
+            results,
+            reads,
+            policy,
+            routes,
+            store,
+            feedback);
 
     @BeforeEach
     void allow() {
         when(workspaces.holdActive(7)).thenReturn(true);
         var item = new ItemRef(7, 9, new ItemKind(ItemKind.CAPTURED_BOARD), 13L, null, null);
-        when(reviews.audienceFacts(7, review)).thenReturn(Optional.of(
-                new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, ReviewOrigin.REQUEST, item)));
+        when(reviews.audienceFacts(7, review))
+                .thenReturn(Optional.of(
+                        new ReviewSnapshotQuery.AudienceFacts(ReviewKind.ITEM, ReviewOrigin.REQUEST, item)));
         when(boards.hold(7, 13)).thenReturn(true);
-        var candidate = new ResultCandidate(5, 6, 9, version.toString(), null, ResultOutcome.MET,
-                "Summary", "Explanation", new ResultEvidence(List.of(), null, null, List.of()), null, null, List.of());
-        when(reads.forBoard(7, 13, review)).thenReturn(List.of(new SealedReviewReads.SealedBoardResult(
-                new AdmittedResultSnapshot(result, candidate, List.of()), "Practice", version, Instant.EPOCH, Map.of())));
+        var candidate = new ResultCandidate(
+                5,
+                6,
+                9,
+                version.toString(),
+                null,
+                ResultOutcome.MET,
+                "Summary",
+                "Explanation",
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                null,
+                List.of());
+        when(reads.forBoard(7, 13, review))
+                .thenReturn(List.of(new SealedReviewReads.SealedBoardResult(
+                        new AdmittedResultSnapshot(result, candidate, List.of()),
+                        "Practice",
+                        version,
+                        Instant.EPOCH,
+                        Map.of())));
         when(results.holdForBoard(7, List.of(version), List.of(result), List.of()))
                 .thenReturn(Map.of(result, new Results.Held.Stands()));
         when(policy.allows(7, review, Set.of(5L))).thenReturn(true);
@@ -81,10 +108,16 @@ class BoardSessionTest {
 
     private ObjectNode request() {
         var body = JsonNodeFactory.instance.objectNode();
-        var action = body.putObject("action").put("review", review.toString()).put("result", result.toString())
-                .put("decision", "3").put("text", "Feedback");
+        var action = body.putObject("action")
+                .put("review", review.toString())
+                .put("result", result.toString())
+                .put("decision", "3")
+                .put("text", "Feedback");
         action.putObject("destination").put("kind", "app").put("id", "board:" + review);
-        action.putObject("cause").put("source", "review").put("id", result + "/4").put("at", Instant.EPOCH.toString());
+        action.putObject("cause")
+                .put("source", "review")
+                .put("id", result + "/4")
+                .put("at", Instant.EPOCH.toString());
         return body;
     }
 
@@ -95,25 +128,32 @@ class BoardSessionTest {
         var body = request();
         var first = session.invoke(binding, "deliver", body);
         assertThat(first.path("nativeId").asString()).isEqualTo(post.toString());
-        when(store.recorded(7, 13, review)).thenReturn(Optional.of(new BoardFeedbackStore.Recorded(post, result, "Feedback")));
+        when(store.recorded(7, 13, review))
+                .thenReturn(Optional.of(new BoardFeedbackStore.Recorded(post, result, "Feedback")));
         assertThat(session.invoke(binding, "deliver", body)).isEqualTo(first);
         body.withObject("/action").put("text", "Changed");
-        assertThat(session.invoke(binding, "deliver", body).path("state").asString()).isEqualTo("refused");
+        assertThat(session.invoke(binding, "deliver", body).path("state").asString())
+                .isEqualTo("refused");
         var written = ArgumentCaptor.forClass(BoardPost.class);
         verify(store).write(written.capture());
         verify(feedback).delivered(7, review);
-        assertThat(written.getValue().sources()).containsExactly(
-                new BoardPost.Source(BoardPost.Kind.VERSION, version, false),
-                new BoardPost.Source(BoardPost.Kind.RESULT, result, true));
+        assertThat(written.getValue().sources())
+                .containsExactly(
+                        new BoardPost.Source(BoardPost.Kind.VERSION, version, false),
+                        new BoardPost.Source(BoardPost.Kind.RESULT, result, true));
     }
 
     @Test
     void shouldRefuseAReplacedVersionBeforeDisclosurePurchaseOrWrite() {
         when(boards.endedVersions(7, 13, List.of(version))).thenReturn(Set.of(version));
-        var context = JsonNodeFactory.instance.objectNode().put("op", "result")
-                .put("review", review.toString()).put("id", result.toString());
+        var context = JsonNodeFactory.instance
+                .objectNode()
+                .put("op", "result")
+                .put("review", review.toString())
+                .put("id", result.toString());
         assertThatThrownBy(() -> session.invoke(binding, "context", context)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> session.pay(binding, "dispatch", route -> context)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> session.pay(binding, "dispatch", route -> context))
+                .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> session.invoke(binding, "deliver", request())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(routes, feedback, store);
     }

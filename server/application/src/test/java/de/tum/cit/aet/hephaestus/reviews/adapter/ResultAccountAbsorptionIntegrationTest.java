@@ -116,16 +116,17 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                     SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',
                         CASE WHEN ? THEN NULL ELSE now() END,?
                     FROM result WHERE workspace_id=? AND id=?
-                    """, id, run, account, open, open ? null : id.toString(),
-                    link.workspace(), link.result());
+                    """, id, run, account, open, open ? null : id.toString(), link.workspace(), link.result());
         }
         people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
         assertThat(owner.queryForList("""
                 SELECT person_account_id FROM review_target WHERE workspace_id=? AND run_id=?
-                """, Long.class, link.workspace(), run)).containsExactly(link.target(), link.target());
+                """, Long.class, link.workspace(), run))
+                .containsExactly(link.target(), link.target());
         assertThat(owner.queryForObject("""
                 SELECT closure_digest FROM review_target WHERE workspace_id=? AND id=? AND closed_at IS NOT NULL
-                """, String.class, link.workspace(), accepted)).isEqualTo(accepted.toString());
+                """, String.class, link.workspace(), accepted))
+                .isEqualTo(accepted.toString());
         assertThat(owner.queryForObject("""
                 SELECT coalesce(reason,closure_digest) FROM review_target
                 WHERE workspace_id=? AND id=? AND closed_at IS NOT NULL

@@ -57,7 +57,8 @@ class RuntimeStartsTest {
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
         when(authority.held(eq(7L), eq(run.getRunId()), any()))
-                .thenAnswer(i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
+                .thenAnswer(
+                        i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
 
         when(tx.maintenanceBarrierLifted()).thenReturn(false, true);
         starts.start(7, run.getRunId());

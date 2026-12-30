@@ -107,7 +107,8 @@ class PinnedReadTest {
     void shouldKeepAnOmittedMatchOnTheFinalPageAndStillReturnLaterMatches() {
         var work = fixture(130, "complete", "repeat".repeat(22000));
         var first = work.read(search());
-        var second = work.read(search().put("cursor", first.at("/receipt/cursor").asString()));
+        var second =
+                work.read(search().put("cursor", first.at("/receipt/cursor").asString()));
         var last = work.read(search().put("cursor", second.at("/receipt/cursor").asString()));
 
         assertThat(last.at("/pages/0/source").asString()).isEqualTo("s129");

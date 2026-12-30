@@ -79,8 +79,7 @@ class ResultNotificationAccess implements AcceptedResultAccess {
     private Optional<Receipt> check(ResultAccepted event, RunAuthority.Locked locked) {
         long ws = event.workspaceId();
         var review = locked.review();
-        var result =
-                results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
+        var result = results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
         if (result == null
                 || result.getEndedAt() != null
                 || !result.getReviewId().equals(review.getId())
@@ -97,7 +96,9 @@ class ResultNotificationAccess implements AcceptedResultAccess {
                         review.getId(),
                         locked.run().getRunId(),
                         pin)) return Optional.empty();
-        return Optional.of(
-                new Receipt(result.getRecordedAt(), review.getAudience().name(), locked.run().getRunId()));
+        return Optional.of(new Receipt(
+                result.getRecordedAt(),
+                review.getAudience().name(),
+                locked.run().getRunId()));
     }
 }

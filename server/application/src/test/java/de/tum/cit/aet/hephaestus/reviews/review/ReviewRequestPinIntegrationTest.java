@@ -191,7 +191,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 pin.release().countDown();
                 assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
                         .hasCauseInstanceOf(MaintenanceInProgressException.class);
-                assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
+                assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                                workspaceId, repository.itemId()))
                         .isEmpty();
             } finally {
                 pin.release().countDown();
