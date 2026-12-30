@@ -1,10 +1,13 @@
+import { addMonday, type Monday } from "./world-monday";
 import { addSharedDocument, link, type Scene } from "./world-story";
 import { DAY, HOUR, need, type WorldItem, type WorldPerson } from "./world-types";
 import { addChange, addIssue, emit, newItem, placesOf, quietTeamOf, weekStart } from "./world-work";
 
 /** What the journeys of the work pages need, beyond what a normal week brings. */
-export interface Journeys {
-	developer: WorldPerson;
+export interface Journeys extends Monday {
+	mondayReader: WorldPerson;
+	weeklyLead: WorldPerson;
+	weeklyMember: WorldPerson;
 	busyReviewer: WorldPerson;
 	outsider: WorldPerson;
 	feedbackPullRequest: string;
@@ -12,7 +15,7 @@ export interface Journeys {
 	decisionDocument: string;
 	firstAnswerWaiting: string;
 	quietTeam: string;
-	leadTeam: string;
+	weeklyTeam: string;
 }
 
 const QUEUE_TITLES = [
@@ -67,15 +70,21 @@ function addRequest(
 /** A member of the core with ten requests, from an hour to eleven days old. */
 function addQueues(
 	scene: Scene,
-): Pick<Journeys, "developer" | "busyReviewer" | "feedbackPullRequest" | "leadTeam"> {
+): Pick<
+	Journeys,
+	| "mondayReader"
+	| "weeklyLead"
+	| "weeklyMember"
+	| "busyReviewer"
+	| "feedbackPullRequest"
+	| "weeklyTeam"
+> {
 	const { draft, random, cast } = scene;
 	const busyReviewer = cast.reviewers.find((person) => person.role === "core") ?? scene.maintainer;
 	for (const [index, days] of QUEUE_DAYS.entries()) {
 		addRequest(scene, busyReviewer, days, index);
 	}
 	const developer = cast.reviewers.find((person) => person.role === "regular") ?? scene.maintainer;
-	addRequest(scene, developer, 1, 10);
-	addRequest(scene, developer, 3, 11);
 	// The developer's own change: reviewed, with one point of feedback that is still open.
 	const own = addChange(draft, random, {
 		tool: "GITHUB",
@@ -90,22 +99,51 @@ function addQueues(
 		lines: 240,
 	});
 	own.isDraft = false;
-	// The lead's team has one change that waits since eight days.
-	const leadTeam = "gh:a@ingest";
-	const member = draft.people.find(
-		(person) =>
-			draft.places.byId.get(leadTeam)?.memberIds.includes(person.id) === true &&
-			person.id !== busyReviewer.id,
-	);
-	if (member !== undefined) {
-		addRequest(scene, busyReviewer, 8, 5, member);
-	}
 	return {
-		developer,
+		mondayReader: developer,
 		busyReviewer,
 		feedbackPullRequest: own.id,
-		leadTeam: draft.places.byId.has(leadTeam) ? leadTeam : "gh:a@maintainers",
+		...addWeekly(scene, busyReviewer),
 	};
+}
+
+/** The team that a lead looks at before the weekly meeting: one member has three open things, one waits since eight days. */
+function addWeekly(
+	scene: Scene,
+	reviewer: WorldPerson,
+): Pick<Journeys, "weeklyLead" | "weeklyMember" | "weeklyTeam"> {
+	const { draft, random, cast } = scene;
+	const weeklyTeam = draft.places.byId.has("gh:a@ingest") ? "gh:a@ingest" : "gh:a@maintainers";
+	const team = need(draft.places.byId.get(weeklyTeam), "team");
+	const members = draft.people.filter(
+		(person) => team.memberIds.includes(person.id) && person.id !== reviewer.id,
+	);
+	const weeklyLead =
+		members.find((person) => person.role === "maintainer") ?? members[0] ?? scene.maintainer;
+	const weeklyMember = members.find((person) => person.id !== weeklyLead.id) ?? scene.maintainer;
+	const placeId = team.repositoryIds[0] ?? scene.core;
+	addRequest(scene, reviewer, 8, 5, weeklyMember);
+	const draftChange = addChange(draft, random, {
+		tool: "GITHUB",
+		placeId,
+		author: weeklyMember,
+		at: draft.now - 2 * DAY - 5 * HOUR,
+		title: "Write a batch in one transaction",
+		reviewerPool: [],
+		fate: "open",
+	});
+	draftChange.isDraft = true;
+	const issue = addIssue(draft, random, {
+		tool: "GITHUB",
+		placeId,
+		title: "Ingest is slow when a batch has more than 10,000 readings",
+		at: draft.now - 6 * DAY,
+		author: weeklyMember,
+		pool: cast.reviewers,
+		staysOpen: true,
+	});
+	issue.assigneeIds = [weeklyMember.id];
+	return { weeklyLead, weeklyMember, weeklyTeam };
 }
 
 /** Pull requests and issues of people from outside the organization that no person answered. */
@@ -255,8 +293,10 @@ function addDecision(scene: Scene): Pick<Journeys, "decisionThread" | "decisionD
 }
 
 export function addJourneys(scene: Scene): Journeys {
+	const queues = addQueues(scene);
 	return {
-		...addQueues(scene),
+		...queues,
+		...addMonday(scene, queues.mondayReader),
 		...addOutsideWork(scene),
 		quietTeam: addQuietTeam(scene),
 		...addDecision(scene),
