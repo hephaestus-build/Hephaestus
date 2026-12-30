@@ -61,20 +61,20 @@ class RunHistoryTest {
     private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
+    private final WorkReadAccess work = mock(WorkReadAccess.class);
     private final RunHistory history = new RunHistory(
             transactions,
             runs,
             targets,
             repository,
-            reviews,
             workspace,
             access,
-            live,
             trials,
-            mock(WorkReadAccess.class),
+            work,
             evidence,
             results,
-            authorization);
+            authorization,
+            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence));
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
         var row = Review.builder()
