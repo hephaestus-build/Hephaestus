@@ -51,7 +51,7 @@ public class MentorOperations {
             long value = Long.parseLong(cursor);
             if (value > 0 && Long.toString(value).equals(cursor)) return value;
         } catch (NumberFormatException invalid) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, invalid);
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }

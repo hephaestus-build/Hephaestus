@@ -392,7 +392,7 @@ class EvidenceService implements PinnedEvidence {
     /** The first part of each text. All parts of a text carry the same people, sources and expiry. */
     private List<ArtifactIndex.Stored> continued(long workspace, List<KeptDetail> texts) {
         return texts.stream()
-                .map(text -> index.find(workspace, detailKey(text.runId(), text.id(), 1))
+                .map(text -> index.find(workspace, EvidenceKeys.detailKey(text.runId(), text.id(), 1))
                         .filter(row -> row.metadata() != null && row.state().equals("ready"))
                         .filter(row -> clock.instant().isBefore(row.expiresAt()))
                         .orElseThrow(() -> new IllegalArgumentException("gone")))
@@ -443,11 +443,11 @@ class EvidenceService implements PinnedEvidence {
         var requests = new ArrayList<String>();
         for (String id : ids) {
             // All parts of a step end together, so a first part that is gone leaves no other.
-            index.find(workspaceId, detailKey(runId, id, 1))
+            index.find(workspaceId, EvidenceKeys.detailKey(runId, id, 1))
                     .map(ArtifactIndex.Stored::metadata)
                     .ifPresent(first -> {
                         int parts = first.pin().path("parts").asInt();
-                        for (int part = 1; part <= parts; part++) requests.add(detailKey(runId, id, part));
+                        for (int part = 1; part <= parts; part++) requests.add(EvidenceKeys.detailKey(runId, id, part));
                     });
         }
         if (!requests.isEmpty()) index.retireRequests(workspaceId, requests);
