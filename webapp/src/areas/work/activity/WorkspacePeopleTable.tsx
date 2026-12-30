@@ -5,7 +5,7 @@ import { millisecondsInWeek } from "date-fns/constants";
 import { HistoryIcon, XIcon } from "lucide-react";
 import { type ReactElement, createContext, use, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis } from "recharts";
-import type { ProviderReference, VisibleReference } from "@/api/types.gen";
+import type { CheckState, ProviderReference, VisibleReference, WorkItem } from "@/api/types.gen";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { parseDetailStack, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -20,6 +20,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { Pagination } from "@/components/ui/pagination";
 import {
 	Popover,
 	PopoverTrigger,
@@ -38,14 +39,15 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+
 import type { PanelState } from "@/lib/panel-state";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
 
 import { useNow } from "@/hooks/use-now";
 import type { ActivityMeasure, LibraryAdapter } from "@/integrations/define-integration";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { describeRef, emptyScope, placeName, refKey, refText } from "@/integrations/items/ladder";
-import { usePresentation } from "@/integrations/items/presentation";
+import { placeName, refKey, refText } from "@/integrations/items/ladder";
+import { WorkCheck } from "@/integrations/items/WorkCheck";
 import { Where, type WhereProps } from "@/integrations/places/Where";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
@@ -56,6 +58,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 import { formatNumber } from "@/lib/numbers";
 
+import { WorkReference, WorkRow } from "@/areas/work/items/WorkRow";
 import { useActivityGrammar } from "./activity-grammar";
 import { ACTIVITY_KINDS } from "./activity-kind-defs";
 import { ambiguousKeys } from "./activity-options";
@@ -69,6 +72,7 @@ import { ActivityTabs } from "./ActivityViews";
 import { activityEvent } from "./timeline-events";
 
 interface WorkEvent {
+	authorKey?: string;
 	placeKey?: string;
 	reference: VisibleReference;
 	occurredAt: Date;
@@ -83,6 +87,10 @@ interface ReviewRequest {
 	reviewer?: string;
 	since?: Date;
 }
+interface WorkWeek {
+	start: Date;
+	items: { reference: VisibleReference; kind: string }[];
+}
 interface Person {
 	key: string;
 	name: string;
@@ -90,7 +98,15 @@ interface Person {
 	linkAccount?: string;
 	accounts: VisibleReference[];
 	lastWork?: WorkEvent;
-	current: { reference: VisibleReference; request?: ReviewRequest }[];
+	weekly?: Record<string, WorkWeek[]>;
+	current: {
+		work?: WorkItem;
+		placeKey?: string;
+		reference: VisibleReference;
+		state?: string;
+		checks?: CheckState;
+		request?: ReviewRequest;
+	}[];
 	cells: { provider: string; kind: string; items: CountedWork[]; query?: string }[];
 	events: WorkEvent[];
 }
@@ -126,25 +142,6 @@ const Links = createContext(workspaceLinks);
 const Tools = createContext<readonly LibraryAdapter[]>([]);
 const ShowPlaces = createContext(false);
 
-function NamedWork({ item, compact = false }: { item: VisibleReference; compact?: boolean }) {
-	const { icon: Glyph, ink, label: state } = usePresentation(item);
-
-	const { label, suffix, note } = describeRef(item, "named", emptyScope);
-	return (
-		<span className="flex items-start gap-1 leading-5 whitespace-normal">
-			<span className="flex h-5 w-4 shrink-0 items-center justify-center" title={state}>
-				<Glyph aria-hidden size={16} className={ink} />
-			</span>
-			<span className={compact ? "truncate" : undefined}>
-				{label}
-				{suffix !== undefined && (
-					<span className="font-normal text-muted-foreground">&nbsp;{suffix}</span>
-				)}
-				{note && <span className="font-normal text-muted-foreground"> · {note}</span>}
-			</span>
-		</span>
-	);
-}
 function WorkTitle({
 	onFollow,
 	item,
@@ -168,7 +165,9 @@ function WorkTitle({
 			className="max-w-full min-w-0"
 			title={compact ? refText(item, "named") : undefined}
 		>
-			<NamedWork item={item} compact={compact} />
+			<span className={compact ? "block truncate" : undefined}>
+				<ItemReference to={item} level="named" interactive={false} />
+			</span>
 			{includePlace && showPlace && placeName(item) !== undefined && (
 				<span className="block ps-5 text-xs font-normal text-muted-foreground">
 					{placeName(item)}
@@ -183,6 +182,7 @@ function Identity({
 	selected,
 }: {
 	row: Person;
+
 	repeated: boolean;
 	selected: boolean;
 }) {
@@ -247,14 +247,7 @@ function Identity({
 }
 
 function PersonWork({ person, starts }: { person: Person; starts: Date[] }) {
-	const places = new Set(
-		person.cells.flatMap((cell) =>
-			cell.items.flatMap(({ reference: item }) => {
-				const name = isAvailableReference(item) && placeName(item);
-				return typeof name === "string" ? [name] : [];
-			}),
-		),
-	);
+	const tools = use(Tools);
 	return (
 		<div data-agent-hidden className="space-y-5 text-sm">
 			<div className="flex items-center gap-2 text-muted-foreground">
@@ -269,36 +262,80 @@ function PersonWork({ person, starts }: { person: Person; starts: Date[] }) {
 				</span>
 			</div>
 			<section className="space-y-2">
-				<h3 className="font-medium">Now</h3>
-				{person.current.length === 0 && <p className="text-muted-foreground">No open work.</p>}
+				<h3 className="font-medium">Working on · {formatNumber(person.current.length)}</h3>
+				{person.current.length === 0 && <p className="text-muted-foreground">No open work</p>}
 				{person.current.map((item) => (
 					<CurrentItem item={item} key={refKey(item.reference)} />
 				))}
 			</section>
 			<section className="space-y-2">
-				<h3 className="font-medium">Last action</h3>
+				<h3 className="font-medium">Last activity</h3>
 				{person.lastWork ? (
 					<LastWork event={person.lastWork} />
 				) : (
-					<p className="text-muted-foreground">No activity in this range.</p>
+					<p className="text-muted-foreground">No activity</p>
 				)}
 			</section>
 			{person.events.length > 0 && (
 				<section className="border-t pt-4">
-					<h3 className="mb-2 font-medium">Activity by week</h3>
+					<h3 className="mb-2 font-medium">Weekly activity</h3>
+					<PersonActivity person={person} />
 					<Weeks row={person} starts={starts} />
 				</section>
 			)}
-			{places.size > 0 && (
+			{placesOf(person).length > 0 && (
 				<section className="space-y-2 border-t pt-4">
-					<h3 className="font-medium">Places</h3>
-					<ul>
-						{[...places].map((place) => (
-							<li key={place}>{place}</li>
-						))}
-					</ul>
+					<h3 className="font-medium">{placeHeading(tools)}</h3>
+					<PersonPlaces row={person} expanded />
 				</section>
 			)}
+		</div>
+	);
+}
+
+function PersonActivity({ person }: { person: Person }) {
+	const tools = use(Tools);
+	return (
+		<div className="mb-3 space-y-2 text-xs">
+			{tools.map((tool) => {
+				const events = person.events.filter((event) => event.provider === tool.provider);
+				if (events.length === 0) {
+					return null;
+				}
+				const opened = events.filter((event) => event.kind === "PULL_REQUEST_OPENED").length;
+				const merged = events.filter((event) => event.kind === "PULL_REQUEST_MERGED").length;
+				const helped = new Set(
+					events.flatMap((event) =>
+						event.kind.startsWith("REVIEW_") &&
+						event.authorKey !== undefined &&
+						event.authorKey !== person.key
+							? [event.authorKey]
+							: [],
+					),
+				);
+				const values = person.weekly?.[tool.provider];
+				return (
+					<div key={tool.provider} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+						<tool.mark aria-label={tool.name} size={14} />
+						{(opened > 0 || merged > 0) && (
+							<span>
+								{tool.provider === "GITLAB" ? "Merge requests" : "Pull requests"} ·{" "}
+								{formatNumber(opened)} opened · {formatNumber(merged)} merged
+							</span>
+						)}
+						{helped.size > 0 && (
+							<span>
+								{formatNumber(helped.size)} {helped.size === 1 ? "person" : "people"} helped
+							</span>
+						)}
+						{values && (
+							<span className="basis-full text-muted-foreground tabular-nums">
+								Last 12 weeks · {values.map((week) => formatNumber(week.items.length)).join(" · ")}
+							</span>
+						)}
+					</div>
+				);
+			})}
 		</div>
 	);
 }
@@ -378,13 +415,18 @@ function WorkCount({
 					aria-label={`${title}, ${amount}`}
 					title={measure.label}
 				>
-					<CountIcon measure={measure} tool={tool} />
+					<span className="@4xl/people:hidden">
+						<CountIcon measure={measure} tool={tool} />
+					</span>
 					<span className="min-w-[2ch] text-end font-normal tabular-nums">{amount}</span>
 				</PopoverTrigger>
 			)}
 			<PopoverContent data-agent-hidden className="w-96">
 				<div className="flex items-center gap-2">
-					<PopoverTitle className="flex-1">{title}</PopoverTitle>
+					<PopoverTitle className="flex-1">
+						{title}
+						{!trigger && ` · ${amount}`}
+					</PopoverTitle>
 					{links.length > 0 && <CopyButton aria-label="Copy links" value={links.join("\n")} />}
 					<PopoverClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
 						<XIcon aria-hidden />
@@ -400,7 +442,7 @@ function WorkCount({
 										{review.author && (
 											<>
 												<PersonAvatar size="sm" person={review.author} />
-												<span className="min-w-0 truncate">{review.author.name}</span> ·{" "}
+												<span className="min-w-0">{review.author.name}</span> ·{" "}
 											</>
 										)}
 										<EventMark event={review.event} showLabel />
@@ -422,15 +464,26 @@ function WorkCount({
 
 function waitingLabel(request: ReviewRequest) {
 	return request.reviewer === undefined
-		? "Waiting for review"
-		: `Waiting for ${request.reviewer} to review`;
+		? "Review requested"
+		: `Review requested from ${request.reviewer}`;
 }
 function CurrentItem({ item }: { item: Person["current"][number] }) {
+	const links = use(Links);
 	const now = useNow();
 	const { request } = item;
 	return (
 		<div>
-			<WorkTitle item={item.reference} />
+			{item.work ? (
+				<WorkRow viewer="member" item={item.work} {...links} />
+			) : (
+				<>
+					<WorkTitle item={item.reference} />
+					<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+						{item.state}
+						{item.checks && <WorkCheck work={item} />}
+					</div>
+				</>
+			)}
 			{request && (
 				<div className="ps-5 text-xs text-muted-foreground">
 					{waitingLabel(request)}
@@ -446,26 +499,33 @@ function CurrentItem({ item }: { item: Person["current"][number] }) {
 	);
 }
 function CurrentWork({ items, person }: { items: Person["current"]; person: Person }) {
-	const { personLink } = use(Links);
+	const links = use(Links);
+	const { personLink } = links;
 	const first = items[0];
 	if (!first) {
 		return null;
 	}
 	return (
 		<div className="min-w-0 whitespace-normal">
-			<WorkTitle item={first.reference} includePlace={false} compact />
+			{first.work ? (
+				<div className="truncate">
+					<WorkReference viewer="member" item={first.work} {...links} hidePlace />
+				</div>
+			) : (
+				<WorkTitle item={first.reference} includePlace={false} compact />
+			)}
 			<div className="flex items-center gap-x-2 ps-5 text-xs text-muted-foreground">
 				<span className="truncate" title={first.request && waitingLabel(first.request)}>
-					{first.request ? waitingLabel(first.request) : placeName(first.reference)}
+					{first.state ?? (first.request ? "Review requested" : first.reference.state?.name)}
 				</span>
 				{items.length > 1 && (
 					<InlineLink
 						size="xs"
 						className="shrink-0"
 						render={personLink(person.key)}
-						aria-label={`More open work for ${person.name}`}
+						aria-label={`+${formatNumber(items.length - 1)} more open work for ${person.name}`}
 					>
-						More
+						+{formatNumber(items.length - 1)}
 					</InlineLink>
 				)}
 			</div>
@@ -519,7 +579,18 @@ function Weeks({ row, starts }: { row: Person; starts: Date[] }) {
 }
 
 function workColumns(tools: LibraryAdapter[]) {
-	return tools.map((tool) => ({ tool, measures: tool.activityMeasures ?? [] }));
+	return tools.map((tool) => ({
+		tool,
+		measures: (tool.activityMeasures ?? []).map((measure) => {
+			if (measure.kind === "scm.pull_request_review") {
+				return { ...measure, label: "Code reviews" };
+			}
+			if (measure.kind === "chat.thread") {
+				return { ...measure, label: "Messages" };
+			}
+			return measure;
+		}),
+	}));
 }
 
 function LastWork({
@@ -532,10 +603,10 @@ function LastWork({
 	repeatsCurrent?: boolean;
 }) {
 	const { placeLink } = use(Links);
-	const place = use(ShowPlaces) ? placeName(event.reference) : undefined;
+	const place = use(ShowPlaces) && !compact ? placeName(event.reference) : undefined;
 	return (
 		<div className="min-w-0 whitespace-normal">
-			<div className={repeatsCurrent ? "@max-2xl/people:hidden" : undefined}>
+			<div className={repeatsCurrent ? "@max-4xl/people:hidden" : undefined}>
 				<WorkTitle item={event.reference} includePlace={false} compact={compact} />
 			</div>
 			<div className={cn("ps-5 text-xs text-muted-foreground", compact && "truncate")}>
@@ -557,6 +628,149 @@ function LastWork({
 		</div>
 	);
 }
+function WeeklyBars({ weeks, tool, person }: { weeks: WorkWeek[]; tool: string; person: string }) {
+	const peak = Math.max(...weeks.map((week) => week.items.length));
+	const [open, setOpen] = useState(false);
+	const [selected, setSelected] = useState<Date>();
+	const title = `${person} · ${tool} · Weekly activity`;
+	const current =
+		weeks.find((week) => week.start.getTime() === selected?.getTime()) ??
+		[...weeks].reverse().find((week) => week.items.length > 0);
+	if (!current) {
+		return null;
+	}
+	return (
+		<Popover presentation="auto" open={open} onOpenChange={setOpen}>
+			<PopoverTrigger
+				aria-label={`${title} · 12 weeks`}
+				title={title}
+				className="block w-full max-w-24 cursor-pointer"
+			>
+				<svg
+					aria-hidden
+					className="h-5 w-full py-1 text-chart-3 hover:text-foreground"
+					viewBox="0 0 48 14"
+					preserveAspectRatio="none"
+				>
+					{weeks.map((week, index) => {
+						const height = Math.max(1, (14 * week.items.length) / peak);
+						return (
+							<g key={week.start.getTime()} onPointerDown={() => setSelected(week.start)}>
+								<rect x={index * 4} width={4} height={14} fill="transparent" />
+								<rect
+									x={index * 4}
+									y={14 - height}
+									width={3}
+									height={height}
+									rx={0.75}
+									fill="currentColor"
+								/>
+							</g>
+						);
+					})}
+				</svg>
+			</PopoverTrigger>
+			<PopoverContent data-agent-hidden className="w-96">
+				<PopoverTitle>{title}</PopoverTitle>
+				<div className="flex flex-wrap gap-1">
+					{weeks.map((week) => (
+						<Button
+							key={week.start.getTime()}
+							size="xs"
+							variant={current === week ? "secondary" : "ghost"}
+
+							title={formatUtcShortDay(week.start)}
+							aria-label={`${formatNumber(week.items.length)} · Week of ${formatUtcShortDay(week.start)}`}
+							onClick={() => setSelected(week.start)}
+						>
+							{formatNumber(week.items.length)}
+						</Button>
+					))}
+				</div>
+				<h4 className="text-sm font-medium">
+					Week of {formatUtcShortDay(current.start)} · {formatNumber(current.items.length)}
+				</h4>
+				{current.items.length === 0 && (
+					<p className="text-sm text-muted-foreground">No activity in this period</p>
+				)}
+				<ul className="max-h-[45dvh] divide-y overflow-y-auto">
+					{current.items.map(({ reference, kind }, i) => (
+						<li className="py-2" key={i}>
+							<WorkTitle item={reference} onFollow={() => setOpen(false)} />
+							{kind === "scm.pull_request_review" && (
+								<span className="block text-xs text-muted-foreground">Code review</span>
+							)}
+						</li>
+					))}
+				</ul>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+function placesOf(row: Person) {
+	const places = new Map<string, { provider: string; name: string; key?: string }>();
+	for (const { reference, placeKey: key } of [...row.current, ...row.events]) {
+		const name = placeName(reference);
+		if (name === undefined) {
+			continue;
+		}
+		const { provider } = reference.origin;
+
+		places.set(`${provider}:${key ?? name}`, { provider, name, key });
+	}
+	return [...places.values()];
+}
+
+function PersonPlaces({ row, expanded = false }: { row: Person; expanded?: boolean }) {
+	const tools = use(Tools);
+	const { placeLink, personLink } = use(Links);
+	const places = placesOf(row);
+	return (
+		<div className="min-w-0 space-y-0.5 text-xs">
+			{places.slice(0, expanded ? undefined : 2).map(({ provider, name, key }, index) => {
+				const tool = tools.find((candidate) => candidate.provider === provider);
+				const label = (
+					<span dir="rtl" className="block truncate text-left">
+						<bdi>{name}</bdi>
+					</span>
+				);
+				return (
+					<div
+						key={`${provider}:${key ?? name}`}
+						className="flex min-w-0 items-center gap-1 overflow-hidden"
+						title={name}
+					>
+						{tool && <tool.mark size={13} className="shrink-0" aria-label={tool.name} />}
+						{key === undefined ? (
+							label
+						) : (
+							<InlineLink
+								className="block min-w-0 overflow-hidden"
+								size="xs"
+								tone="muted"
+								render={placeLink(key)}
+							>
+								{label}
+							</InlineLink>
+						)}
+						{!expanded && index === 1 && places.length > 2 && (
+							<InlineLink
+								className="shrink-0"
+								size="xs"
+								render={personLink(row.key)}
+								aria-label={`+${formatNumber(places.length - 2)} · All repositories and channels for ${row.name}`}
+							>
+								+{formatNumber(places.length - 2)}
+							</InlineLink>
+						)}
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 function PeopleGrid({
 	noActivityLabel,
 	selectedKey,
@@ -572,77 +786,136 @@ function PeopleGrid({
 	columns: ReturnType<typeof workColumns>;
 	repeated: Set<string>;
 }) {
-	const multi = use(Tools).length > 1;
+	const showPlaces = use(ShowPlaces);
+	const single = columns.length === 1;
+
 	return (
 		<Table
 			bordered
 			aria-label={label}
 			containerClassName="@container/people"
-			className="table-fixed @max-2xl/people:block"
+			className="table-fixed [--cell-inset:--spacing(2)] @max-4xl/people:block"
 		>
-			<TableHeader className="@max-2xl/people:sr-only">
+			<TableHeader className="@max-4xl/people:sr-only">
 				<TableRow variant="static">
-					<TableHead className="w-40 @5xl/people:w-60">
-						{label === "Automation" ? "Account" : "Person"}
-					</TableHead>
-					<TableHead>Now</TableHead>
-					<TableHead className="@2xl/people:w-[30%]">Last</TableHead>
-
-					<TableHead className="@2xl/people:w-44 @4xl/people:w-60 @5xl/people:w-72">
-						Activity
-					</TableHead>
+					<TableHead className="w-[16%]">Person</TableHead>
+					<TableHead className="w-[19%]">Working on</TableHead>
+					{columns.map(({ tool, measures }) => (
+						<TableHead
+							key={tool.provider}
+							colSpan={measures.length}
+							className="px-0 py-1 text-center"
+						>
+							{!single && (
+								<div className="flex items-center justify-center gap-1 text-xs" title={tool.name}>
+									<tool.mark size={13} aria-label={tool.name} />
+									<span className={measures.length === 1 ? "sr-only" : undefined}>{tool.name}</span>
+								</div>
+							)}
+							<div className="flex items-center">
+								{measures.map((measure) => (
+									<span
+										className="@container/measure flex min-w-0 flex-1 flex-col items-center justify-center"
+										key={measure.kind}
+										title={measure.label}
+									>
+										<CountIcon tool={tool} measure={measure} />
+										<span
+											className={
+												single
+													? "whitespace-normal"
+													: "sr-only @min-[4.5rem]/measure:not-sr-only @min-[4.5rem]/measure:text-xs @min-[4.5rem]/measure:whitespace-normal"
+											}
+										>
+											{measure.label}
+										</span>
+									</span>
+								))}
+							</div>
+						</TableHead>
+					))}
+					{showPlaces && (
+						<TableHead className="w-[15%] whitespace-normal">
+							{placeHeading(columns.map((column) => column.tool))}
+						</TableHead>
+					)}
+					<TableHead className="w-[19%]">Last activity</TableHead>
 				</TableRow>
 			</TableHeader>
-			<TableBody className="@max-2xl/people:block">
+			<TableBody className="@max-4xl/people:block">
 				{rows.map((row) => {
-					const { lastWork } = row;
+					const { lastWork, current } = row;
 					const selected = selectedKey === row.key;
-					const { current } = row;
-					const counts = columns.map(({ tool, measures }) => {
-						const cells = measures.flatMap((measure) => {
-							const cell = row.cells.find(
-								(candidate) =>
-									candidate.provider === tool.provider && candidate.kind === measure.kind,
-							);
-							return cell && cell.items.length > 0 ? [{ cell, measure }] : [];
-						});
-						const content = cells.length > 0 && (
-							<span key={tool.provider} className="inline-flex items-center">
-								{multi && (
-									<span className="me-1" title={tool.name}>
-										<tool.mark aria-hidden size={14} />
-									</span>
-								)}
-								{cells.map(({ cell, measure }) => (
-									<WorkCount
-										key={cell.kind}
-										tool={tool}
-										measure={measure}
-										items={cell.items}
-										query={cell.query}
-										title={`${row.name} · ${tool.name} · ${measure.label}`}
-									/>
-								))}
-							</span>
-						);
-						return content;
-					});
 					return (
 						<TableRow
-							className="@max-2xl/people:flex @max-2xl/people:flex-wrap @max-2xl/people:items-center"
+							className="@max-4xl/people:flex @max-4xl/people:flex-wrap @max-4xl/people:items-center"
 							key={row.key}
 							variant={(selectedKey === undefined ? row.own : selected) ? "highlighted" : "default"}
 						>
-							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full @max-2xl/people:pt-3">
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
 								<Identity row={row} selected={selected} repeated={repeated.has(row.name)} />
 							</TableCell>
-							<TableCell
-								data-empty={current.length === 0 ? "" : undefined}
-								className="py-2 @max-2xl/people:block @max-2xl/people:w-full @max-2xl/people:data-empty:hidden"
-							>
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full @max-4xl/people:empty:hidden">
 								<CurrentWork items={current} person={row} />
 							</TableCell>
-							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full">
+							{columns.map(({ tool, measures }) => {
+								const cells = measures.map((measure) =>
+									row.cells.find(
+										(cell) =>
+											cell.provider === tool.provider &&
+											cell.kind === measure.kind &&
+											cell.items.length > 0,
+									),
+								);
+								const values = row.weekly?.[tool.provider];
+								return (
+									<TableCell
+										key={tool.provider}
+										colSpan={measures.length}
+										className="px-0 py-1 @max-4xl/people:block @max-4xl/people:px-2 @max-4xl/people:empty:hidden"
+									>
+										{(cells.some(Boolean) || values !== undefined) && (
+											<div className="flex flex-col items-center @max-4xl/people:flex-row @max-4xl/people:gap-1">
+												<span className="@4xl/people:hidden">
+													<tool.mark size={14} aria-label={tool.name} />
+												</span>
+												<div className="flex w-full items-center @max-4xl/people:w-auto">
+													{measures.map((measure, index) => {
+														const cell = cells[index];
+														return (
+															<span
+																key={measure.kind}
+																className="flex min-w-0 flex-1 justify-center @max-4xl/people:empty:hidden"
+															>
+																{cell && (
+																	<WorkCount
+																		tool={tool}
+																		measure={measure}
+																		items={cell.items}
+																		query={cell.query}
+																		title={`${row.name} · ${tool.name} · ${measure.label}`}
+																	/>
+																)}
+															</span>
+														);
+													})}
+												</div>
+												{values && (
+													<div className="flex w-full justify-center px-1 @max-4xl/people:w-16">
+														<WeeklyBars weeks={values} tool={tool.name} person={row.name} />
+													</div>
+												)}
+											</div>
+										)}
+									</TableCell>
+								);
+							})}
+							{showPlaces && (
+								<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
+									<PersonPlaces row={row} />
+								</TableCell>
+							)}
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
 								{lastWork && (
 									<LastWork
 										event={lastWork}
@@ -655,13 +928,9 @@ function PeopleGrid({
 								)}
 								{!lastWork && row.events.length === 0 && row.cells.length === 0 && (
 									<span className="text-xs whitespace-normal text-muted-foreground">
-										{noActivityLabel ?? "No activity in this period"}
+										{noActivityLabel ?? "No activity"}
 									</span>
 								)}
-							</TableCell>
-
-							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full @max-2xl/people:pb-2">
-								<div className="flex flex-wrap items-center gap-x-2">{counts}</div>
 							</TableCell>
 						</TableRow>
 					);
@@ -671,10 +940,40 @@ function PeopleGrid({
 	);
 }
 
+function placeHeading(tools: readonly LibraryAdapter[]) {
+	const kinds = new Map([
+		["GITHUB", "Repositories"],
+		["GITLAB", "Projects"],
+		["SLACK", "Channels"],
+		["OUTLINE", "Collections"],
+		["FIGMA", "Projects"],
+	]);
+	const names = [...new Set(tools.flatMap((tool) => kinds.get(tool.provider) ?? []))];
+	const [first, second] = names;
+	if (names.length === 2 && first !== undefined && second !== undefined) {
+		return `${first} and ${second.toLowerCase()}`;
+	}
+	if (names.length > 2) {
+		return "Repositories and channels";
+	}
+	return first ?? "Repositories";
+}
+
+export function latestActivityFirst(a: Person, b: Person) {
+	return (
+		(b.lastWork?.occurredAt.getTime() ?? 0) - (a.lastWork?.occurredAt.getTime() ?? 0) ||
+		a.name.localeCompare(b.name)
+	);
+}
+
 export interface WorkspacePeopleListProps extends WorkLinks {
+	allPeopleLink?: ReactElement;
+	limit?: number;
 	state: PanelState<
 		Pick<WorkspacePeople, "people" | "automation" | "tools" | "showPlaces"> & {
 			emptyMessage?: string;
+			coverage?: { completeRepositories: number; totalRepositories: number };
+			stale?: boolean;
 			noActivityLabel?: string;
 		}
 	>;
@@ -682,7 +981,18 @@ export interface WorkspacePeopleListProps extends WorkLinks {
 }
 
 /** The page owns the scope and the open path. The read supplies one row per identity. */
-export function WorkspacePeopleList({ state, selectedKey, ...links }: WorkspacePeopleListProps) {
+export function WorkspacePeopleList({
+	state,
+	selectedKey,
+
+	allPeopleLink,
+	limit = 8,
+	...links
+}: WorkspacePeopleListProps) {
+	const [search, setSearch] = useState("");
+	const [byName, setByName] = useState(false);
+	const [waiting, setWaiting] = useState(false);
+	const [page, setPage] = useState(1);
 	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Loading people…">
@@ -704,29 +1014,131 @@ export function WorkspacePeopleList({ state, selectedKey, ...links }: WorkspaceP
 			/>
 		);
 	}
-	const { people, automation, tools, showPlaces, noActivityLabel } = state;
+	const { people, automation, tools, showPlaces, noActivityLabel, coverage } = state;
+	const overview = allPeopleLink !== undefined;
+	const query = overview ? "" : search.trim().toLowerCase();
+	const requestsOnly = !overview && waiting;
+	const matches = (row: Person) =>
+		[row.name, ...row.accounts.flatMap((account) => [account.nativeLabel, account.title])].some(
+			(name) => name?.toLowerCase().includes(query) === true,
+		);
+	const rows = people.filter((row) =>
+		overview
+			? row.lastWork !== undefined
+			: matches(row) && (!requestsOnly || row.current.some((item) => item.request)),
+	);
+	rows.sort(!overview && byName ? (a, b) => a.name.localeCompare(b.name) : latestActivityFirst);
+	const bots = overview || requestsOnly ? [] : automation.filter(matches);
+	if (overview && rows.length === 0) {
+		return null;
+	}
+	const peoplePerPage = 25;
+	const pages = Math.ceil(rows.length / peoplePerPage);
+	const activePage = Math.max(1, Math.min(page, pages));
+	const offset = overview ? 0 : (activePage - 1) * peoplePerPage;
+	const visible = rows.slice(offset, offset + (overview ? limit : peoplePerPage));
 	const grid = {
-		columns: workColumns(tools),
+		columns: workColumns(tools).filter((column) => column.measures.length > 0),
 		selectedKey,
+
 		noActivityLabel,
-		repeated: ambiguousKeys([...people, ...automation].map((row) => row.name)),
+		repeated: ambiguousKeys([...people, ...bots].map((row) => row.name)),
 	};
 	return (
 		<Links value={links}>
 			<Tools value={tools}>
 				<ShowPlaces value={showPlaces}>
-					<div data-agent-hidden className="space-y-4">
-						{people.length > 0 ? (
-							<PeopleGrid {...grid} rows={people} label="People" />
-						) : (
+					<div data-agent-hidden className="@container/list space-y-3">
+						{coverage && coverage.completeRepositories < coverage.totalRepositories && (
 							<p className="text-sm text-muted-foreground">
-								{state.emptyMessage ?? "No activity from people in this range."}
+								{formatNumber(coverage.completeRepositories)} of{" "}
+								{formatNumber(coverage.totalRepositories)} repositories
 							</p>
 						)}
-						{automation.length > 0 && (
+						{state.stale === true && (
+							<p role="status" className="text-sm text-muted-foreground">
+								Activity may be out of date.
+							</p>
+						)}
+						{!overview && (
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="me-auto text-sm font-medium" role="status" aria-label="Results">
+									{(query || requestsOnly) && `${formatNumber(rows.length)} of `}
+									{formatNumber(people.length)} {people.length === 1 ? "person" : "people"}
+								</span>
+								<Toggle
+									variant="outline"
+									size="sm"
+									title="Order by name"
+									pressed={byName}
+									onPressedChange={(next) => {
+										setByName(next);
+										setPage(1);
+									}}
+								>
+									Name
+								</Toggle>
+								{people.some((row) => row.current.some((item) => item.request)) && (
+									<Toggle
+										variant="outline"
+										size="sm"
+										pressed={waiting}
+										onPressedChange={(next) => {
+											setWaiting(next);
+											setPage(1);
+										}}
+									>
+										Review requested
+									</Toggle>
+								)}
+								<SearchInput
+									className="w-full @2xl/list:w-64"
+									placeholder="Search people"
+									aria-label="Search people"
+									value={search}
+									onChange={(event) => {
+										setSearch(event.target.value);
+										setPage(1);
+									}}
+								/>
+							</div>
+						)}
+						{visible.length > 0 ? (
+							<PeopleGrid
+								{...grid}
+								rows={
+									requestsOnly
+										? visible.map((row) => ({
+												...row,
+												current: row.current.filter((item) => item.request),
+											}))
+										: visible
+								}
+								label="People"
+							/>
+						) : (
+							<p className="text-sm text-muted-foreground">
+								{query || requestsOnly ? "No matching people" : (state.emptyMessage ?? "No people")}
+							</p>
+						)}
+						{allPeopleLink ? (
+							<InlineLink render={allPeopleLink}>
+								All {formatNumber(people.length)} {people.length === 1 ? "person" : "people"}
+							</InlineLink>
+						) : (
+							pages > 1 && (
+								<Pagination
+									aria-label="People pages"
+									page={activePage}
+									pageCount={pages}
+									onPageChange={setPage}
+								/>
+							)
+						)}
+						{bots.length > 0 && (
 							<section className="space-y-3 pt-4">
 								<h2 className="font-medium">Automation</h2>
-								<PeopleGrid {...grid} rows={automation} label="Automation" />
+								<PeopleGrid {...grid} rows={bots} label="Automation" />
 							</section>
 						)}
 					</div>
@@ -1143,18 +1555,10 @@ export function WorkspacePersonWork({
 
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
 function WorkPanels({ data, where, view = "people", onViewChange, onPeriodChange }: PanelProps) {
-	const [search, setSearch] = useState("");
 	const [waiting, setWaiting] = useState(false);
 	const [itemSearch, setItemSearch] = useState("");
 	const itemsView = view === "timeline";
-	const query = (itemsView ? itemSearch : search).trim().toLowerCase();
-	const rows = data.people.filter(
-		(row) =>
-			(!waiting || row.current.some((item) => item.request)) &&
-			[row.name, ...row.accounts.flatMap((account) => [account.nativeLabel, account.title])].some(
-				(name) => name?.toLowerCase().includes(query) === true,
-			),
-	);
+	const query = itemSearch.trim().toLowerCase();
 	const items = data.items.filter(
 		(entry) =>
 			(!waiting || entry.request !== undefined) &&
@@ -1164,9 +1568,9 @@ function WorkPanels({ data, where, view = "people", onViewChange, onPeriodChange
 				),
 			),
 	);
-	const total = itemsView ? data.items.length : data.people.length;
-	const shown = itemsView ? items.length : rows.length;
-	const noun = itemsView ? ["item", "items"] : ["person", "people"];
+	const total = data.items.length;
+	const shown = items.length;
+	const noun = ["item", "items"];
 	const starts = weekStarts(data.from, data.to);
 	const selectedKey = useSearch({
 		strict: false,
@@ -1227,36 +1631,40 @@ function WorkPanels({ data, where, view = "people", onViewChange, onPeriodChange
 													</CollapsibleContent>
 												</Collapsible>
 											)}
-											<div className="flex flex-wrap items-center gap-2">
-												<span
-													className="me-auto text-sm font-medium"
-													role="status"
-													aria-label="Results"
-												>
-													{(query !== "" || waiting) && `${formatNumber(shown)} of `}
-													{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
-												</span>
-												<span className="text-xs text-muted-foreground">Latest activity first</span>
-												{data.people.some((row) => row.current.some((item) => item.request)) && (
-													<Toggle
-														variant="outline"
-														size="sm"
-														pressed={waiting}
-														onPressedChange={setWaiting}
+											{itemsView && (
+												<div className="flex flex-wrap items-center gap-2">
+													<span
+														className="me-auto text-sm font-medium"
+														role="status"
+														aria-label="Results"
 													>
-														Waiting for a review
-													</Toggle>
-												)}
-												<SearchInput
-													className="w-full sm:w-64"
-													placeholder={itemsView ? "Search items" : "Search people"}
-													aria-label={itemsView ? "Search items" : "Search people"}
-													value={itemsView ? itemSearch : search}
-													onChange={(event) =>
-														(itemsView ? setItemSearch : setSearch)(event.target.value)
-													}
-												/>
-											</div>
+														{(query !== "" || waiting) && `${formatNumber(shown)} of `}
+														{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
+													</span>
+
+													<span className="text-xs text-muted-foreground">
+														Latest activity first
+													</span>
+
+													{data.people.some((row) => row.current.some((item) => item.request)) && (
+														<Toggle
+															variant="outline"
+															size="sm"
+															pressed={waiting}
+															onPressedChange={setWaiting}
+														>
+															Waiting for a review
+														</Toggle>
+													)}
+													<SearchInput
+														className="w-full sm:w-64"
+														placeholder="Search items"
+														aria-label="Search items"
+														value={itemSearch}
+														onChange={(event) => setItemSearch(event.target.value)}
+													/>
+												</div>
+											)}
 											{itemsView &&
 												(items.length > 0 ? (
 													<ItemList
@@ -1275,20 +1683,14 @@ function WorkPanels({ data, where, view = "people", onViewChange, onPeriodChange
 													selectedKey={selectedKey}
 													state={{
 														status: "ready",
-														people: waiting
-															? rows.map((row) => ({
-																	...row,
-																	current: row.current.filter((item) => item.request),
-																}))
-															: rows,
-														automation: waiting ? [] : data.automation,
+														people: data.people,
+														automation: data.automation,
 														tools: data.tools,
 														showPlaces: data.showPlaces,
 														noActivityLabel:
 															data.period.kind === "preset" && data.period.preset !== "all"
 																? `No activity in ${ACTIVITY_RANGE_DEFS[data.period.preset].inSentence}`
 																: undefined,
-														emptyMessage: query ? "No people match your search." : undefined,
 													}}
 												/>
 											)}

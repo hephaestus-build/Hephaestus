@@ -4,7 +4,7 @@ import { BuildingIcon, HashIcon, FolderGit2Icon, FolderIcon, BookOpenIcon } from
 import { useState, type ComponentProps } from "react";
 import { expect, screen, within, fn, spyOn } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import type { VisibleReference } from "@/api/types.gen";
+import type { GitHubDetail, VisibleReference } from "@/api/types.gen";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
 import {
 	parseDetailStack,
@@ -21,8 +21,9 @@ import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { GitHubComment } from "@/integrations/github/components/Comment";
-import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
+import { WorkPage } from "@/integrations/github/components/WorkPage";
 import { placeName, refKey, refText } from "@/integrations/items/ladder";
+
 import type { WherePlace } from "@/integrations/places/Where";
 import { adapters, useArtwork } from "@/integrations/registry";
 import { dayAfterInstant } from "@/lib/date-range-search";
@@ -47,6 +48,7 @@ import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { worldPeople } from "@/stories/work-people";
 import { selectItem } from "@/stories/world/world-api";
 import { buildWorld, type World } from "@/stories/world/world-model";
+import { seenBy, viewersOf } from "@/stories/world/world-viewer";
 import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
@@ -57,6 +59,7 @@ import {
 	WorkspacePersonWork,
 	WorkspacePeopleTable,
 	type WorkspacePeople,
+	latestActivityFirst,
 } from "./WorkspacePeopleTable";
 
 const names = [
@@ -752,7 +755,7 @@ function sample(
 		to: endDate,
 		tools: connectedTools,
 		showPlaces: true,
-		people: [...people].sort((a, b) => a.name.localeCompare(b.name)),
+		people: [...people].sort(latestActivityFirst),
 		connected,
 		items,
 		weeks,
@@ -829,23 +832,15 @@ function sampleItem(
 				},
 			],
 		},
-	} satisfies WorkContentProps["detail"];
+	} satisfies GitHubDetail;
 	return {
 		...item,
 		work: detail.work,
-		content: (feedback) => (
-			<WorkContent
-				detail={detail}
-				level={3}
-				afterSummary={
-					<>
-						{feedback}
-						<InlineLink render={<DetailStackLink entry={{ kind: "part", id: "comment:12" }} />}>
-							Open comment on offline use
-						</InlineLink>
-					</>
-				}
-			/>
+		renderItem: (parts) => <WorkPage detail={detail} {...parts} />,
+		feedback: (
+			<InlineLink render={<DetailStackLink entry={{ kind: "part", id: "comment:12" }} />}>
+				Open comment on offline use
+			</InlineLink>
 		),
 		review: {
 			recordedAt: minutesBefore(15),
@@ -896,8 +891,15 @@ function WorldItemPanel({ world, reference }: { world: World; reference: Visible
 }
 function WorkspaceExample({
 	world,
+
+	overview = false,
 	...args
-}: ComponentProps<typeof WorkspacePeopleTable> & { world?: World }) {
+}: ComponentProps<typeof WorkspacePeopleTable> & {
+	world?: World;
+
+	overview?: boolean;
+}) {
+	const [showAll, setShowAll] = useState(false);
 	const [where, setWhere] = useState(args.where.value);
 	const [period, setPeriod] = useState(args.data.period);
 	const places = samplePlaces(args.data.tools);
@@ -919,6 +921,9 @@ function WorkspaceExample({
 		...[...result.people, ...result.automation].flatMap((row) => [
 			...row.events.map((event) => event.reference),
 			...row.current.map((entry) => entry.reference),
+			...Object.values(row.weekly ?? {}).flatMap((weeks) =>
+				weeks.flatMap((week) => week.items.map((item) => item.reference)),
+			),
 			...row.cells.flatMap((cell) =>
 				cell.items.map((item) => item.reference).filter(isAvailableReference),
 			),
@@ -929,13 +934,16 @@ function WorkspaceExample({
 	const stack = useSearch({
 		strict: false,
 		select: (search) =>
-			parseDetailStack(stackInSearch(search.detail), ["person", "item", "part", "result"]),
+			parseDetailStack(stackInSearch(search.detail), ["person", "item", "part", "result", "place"]),
 	});
 	const { close } = useDetailStack();
 	const people = [...result.people, ...result.automation];
 	function labelOf(entry: DetailStackEntry) {
 		if (entry.kind === "person") {
 			return people.find((row) => row.key === entry.id)?.name ?? "Person";
+		}
+		if (entry.kind === "place") {
+			return world?.places.find((place) => place.id === entry.id)?.name ?? "Repository";
 		}
 		const reference = byId.get(entry.id);
 		return reference ? refText(reference, "named") : "Work";
@@ -949,6 +957,11 @@ function WorkspaceExample({
 				<>
 					{world ? (
 						<WorkspacePeopleList
+							allPeopleLink={
+								overview && !showAll ? (
+									<button type="button" onClick={() => setShowAll(true)} />
+								) : undefined
+							}
 							{...workspaceLinks}
 							selectedKey={stack.find((entry) => entry.kind === "person")?.id}
 							state={{ status: "ready", ...result }}
@@ -977,6 +990,26 @@ function WorkspaceExample({
 					<DetailDrawerStack stack={stack} onClose={close}>
 						{(entry, drawer) => {
 							const at = { nested: drawer.nested, path: pathAt(drawer) };
+							if (entry.kind === "place" && world) {
+								const place = world.places.find((candidate) => candidate.id === entry.id);
+								if (place) {
+									return (
+										<>
+											<LevelHeader
+												{...at}
+												current={capitalise(place.noun.one)}
+												title={place.name}
+											/>
+											<DrawerBody data-agent-hidden>
+												<WorkspacePeopleList
+													{...workspaceLinks}
+													state={{ status: "ready", ...worldPeople(world, place.id) }}
+												/>
+											</DrawerBody>
+										</>
+									);
+								}
+							}
 							const person = people.find((row) => row.key === entry.id);
 							if (entry.kind === "person" && person) {
 								return (
@@ -1014,14 +1047,16 @@ function WorkspaceExample({
 											</DrawerTitle>
 										</DetailDrawerHeader>
 										<DrawerBody data-agent-hidden>
-											{world ? (
-												<WorldItemPanel world={world} reference={reference} />
-											) : (
-												<WorkItemDetails
-													frame="panel"
-													state={{ ...sampleItem(reference, result), links }}
-												/>
-											)}
+											<article>
+												{world ? (
+													<WorldItemPanel world={world} reference={reference} />
+												) : (
+													<WorkItemDetails
+														frame="panel"
+														state={{ ...sampleItem(reference, result), links }}
+													/>
+												)}
+											</article>
 										</DrawerBody>
 									</>
 								);
@@ -1075,11 +1110,12 @@ export const AllFiveTools = meta.story({
 		await expect(table).toBeVisible();
 		const rows = within(table).getAllByRole("row");
 		await expect(rows).toHaveLength(21);
-		await expect(rows[1]).toHaveTextContent("Alexandra Papadopoulou");
-		await expect(within(table).getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(rows[1]).toHaveTextContent("Maya Chen");
+		await expect(canvas.queryByText("Latest activity first")).toBeNull();
+		await expect(within(table).getByRole("columnheader", { name: "Last activity" })).toBeVisible();
 		await expect(
 			within(canvas.getByRole("table", { name: "Automation" })).getByRole("columnheader", {
-				name: "Account",
+				name: "Person",
 			}),
 		).toBeVisible();
 	},
@@ -1087,23 +1123,23 @@ export const AllFiveTools = meta.story({
 export const ActivityColumn = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
-		await expect(table.getByRole("columnheader", { name: "Activity" })).toBeVisible();
-		await expect(table.getAllByRole("columnheader")).toHaveLength(4);
+		await expect(table.getByRole("columnheader", { name: "Last activity" })).toBeVisible();
+		await expect(table.getAllByRole("columnheader")).toHaveLength(9);
 		await expect(table.getByText("No activity in the last 30 days")).toBeVisible();
 		const last = table.getAllByRole("row").find((row) => row.textContent.includes("You"));
 		if (!last) {
 			throw new Error("Missing reviewer");
 		}
-		await expect(last).toHaveTextContent(/Preview the route.*Approved · .* · geo-lab\/tiles/u);
+		await expect(last).toHaveTextContent(/geo-lab\/tiles.*Preview the route.*Approved/u);
 	},
 });
 export const MoreOpenWork = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "More open work for Imani Cole" }));
+		await userEvent.click(canvas.getByRole("link", { name: "+4 more open work for Imani Cole" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Imani Cole" })).toBeVisible();
-		await expect(panel.getByText("Places")).toBeVisible();
+		await expect(panel.getByText("Repositories and channels")).toBeVisible();
 	},
 });
 export const WeekDetails = meta.story({
@@ -1111,7 +1147,7 @@ export const WeekDetails = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Activity by week")).toBeVisible();
+		await expect(panel.getByText("Weekly activity")).toBeVisible();
 		await expect(panel.getAllByText(/Week of/u).length).toBeGreaterThan(1);
 		await expect(panel.queryByText("Items by tool")).toBeNull();
 		const entry = panel
@@ -1130,7 +1166,7 @@ export const PersonDrawer = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		const { width } = table.getBoundingClientRect();
-		const activity = within(table).getByRole("columnheader", { name: "Activity" });
+		const activity = within(table).getByRole("columnheader", { name: "Last activity" });
 		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
 		await expect(canvas.getByRole("button", { name: "Since you last looked" })).toHaveAttribute(
 			"aria-expanded",
@@ -1139,10 +1175,10 @@ export const PersonDrawer = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
 		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText(/Waiting for Jo Kim/u)).toBeVisible();
+		await expect(panel.getByText(/Review requested from Jo Kim/u)).toBeVisible();
 		await expect(table.getBoundingClientRect().width).toBe(width);
 		await expect(activity).toBeInTheDocument();
-		await expect(table.querySelectorAll("tbody tr:first-child td")).toHaveLength(4);
+		await expect(table.querySelectorAll("tbody tr:first-child td")).toHaveLength(9);
 		within(table).getByText("Selected person");
 	},
 });
@@ -1151,7 +1187,7 @@ export const DrawerPhone = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
-		await expect(within(await settledDrawerPanel()).getByText("Last action")).toBeVisible();
+		await expect(within(await settledDrawerPanel()).getByText("Last activity")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -1225,11 +1261,11 @@ export const ThisWeek = meta.story({
 		if (week) {
 			await expect(week).toHaveAttribute("aria-checked", "true");
 			await expect(
-				canvas.queryByRole("button", { name: /Maya Chen · GitHub · Reviews/u }),
+				canvas.queryByRole("button", { name: /Maya Chen · GitHub · Code reviews/u }),
 			).toBeNull();
 			await userEvent.click(canvas.getByRole("radio", { name: "30 days" }));
 			await expect(
-				canvas.getByRole("button", { name: "Maya Chen · GitHub · Reviews, 3" }),
+				canvas.getByRole("button", { name: "Maya Chen · GitHub · Code reviews, 3" }),
 			).toBeVisible();
 			await userEvent.click(week);
 		} else {
@@ -1242,13 +1278,12 @@ export const ThisWeek = meta.story({
 });
 export const WaitingForReview = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const filter = canvas.getByRole("button", { name: "Waiting for a review" });
+		const filter = canvas.getByRole("button", { name: "Review requested" });
 		await userEvent.click(filter);
 		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(
 			"4 of 20 people",
 		);
-		await expect(canvas.getByText("Waiting for Jo Kim to review")).toBeVisible();
-		await expect(canvas.getByText("Waiting for Imani Cole to review")).toBeVisible();
+		await expect(canvas.getAllByTitle(/Review requested from/u)).toHaveLength(4);
 		await userEvent.click(filter);
 		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(/^20 people$/u);
 		await userEvent.click(filter);
@@ -1264,7 +1299,7 @@ export const GitLabOnly = meta.story({
 	args: { data: sample([merge]) },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Maya Chen · GitLab · Approvals, 3" }),
+			canvas.getByRole("button", { name: "Maya Chen · GitLab · Code reviews, 3" }),
 		);
 		const popup = await screen.findByRole("dialog");
 		await expect(within(popup).getAllByText("Approved")).toHaveLength(3);
@@ -1296,7 +1331,9 @@ export const Reflow = meta.story({
 export const ReviewsOpen = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: /Maya Chen · GitHub · Code reviews/u }),
+		);
 		const popup = await screen.findByRole("dialog");
 		await expect(within(popup).getByRole("button", { name: "Copy links" })).toBeVisible();
 		await expect(within(popup).getAllByRole("listitem")).toHaveLength(3);
@@ -1318,7 +1355,9 @@ export const ReviewsOpen = meta.story({
 export const ReviewItem = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
+		await userEvent.click(
+			canvas.getByRole("button", { name: /Maya Chen · GitHub · Code reviews/u }),
+		);
 		const popup = within(await screen.findByRole("dialog"));
 		await userEvent.click(popup.getByRole("link", { name: /Import ferry timetables/u }));
 		await expect(
@@ -1372,9 +1411,9 @@ export const Items = meta.story({
 		await userEvent.hover(author);
 		await expect(await screen.findByRole("tooltip")).toHaveTextContent("Commented on code");
 		await userEvent.unhover(author);
-		await expect(list.getAllByTitle("Merged")[0]).toBeVisible();
-		await expect(list.getAllByTitle("Closed")[0]).toBeVisible();
-		await expect(list.getAllByTitle("Draft")[0]).toBeVisible();
+		await expect(list.getAllByRole("img", { name: /Merged/iu })[0]).toBeVisible();
+		await expect(list.getAllByRole("img", { name: /Closed/iu })[0]).toBeVisible();
+		await expect(list.getAllByRole("img", { name: /Draft/iu })[0]).toBeVisible();
 		const waiting = canvas.getByRole("button", { name: "Waiting for a review" });
 		await userEvent.click(waiting);
 		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent("4 of");
@@ -1426,10 +1465,10 @@ export const Repository = meta.story({
 	args: { where: { ...whereProps, value: "location:connection:GITHUB/0" } },
 	play: async ({ canvas, userEvent }) => {
 		const people = within(canvas.getByRole("table", { name: "People" }));
-		await expect(people.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(people.getByRole("columnheader", { name: "Last activity" })).toBeVisible();
 		await expect(people.queryByText("geo-lab/tiles")).toBeNull();
 		await expect(
-			canvas.getByRole("button", { name: "Maya Chen · GitHub · Reviews, 1" }),
+			canvas.getByRole("button", { name: "Maya Chen · GitHub · Code reviews, 1" }),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
 		await expect(canvas.getByRole("button", { name: "maps" })).toBeVisible();
@@ -1457,12 +1496,12 @@ export const ChoosePlace = meta.story({
 		await userEvent.click(all.getByRole("button", { name: "Expand atlas-lab" }));
 		await userEvent.click(all.getByRole("button", { name: "maps" }));
 		await expect(
-			await canvas.findByRole("button", { name: "Maya Chen · GitHub · Reviews, 1" }),
+			await canvas.findByRole("button", { name: "Maya Chen · GitHub · Code reviews, 1" }),
 		).toBeVisible();
 		const scoped = await tree("maps");
 		await userEvent.click(scoped.getByRole("button", { name: "Everything" }));
 		const restored = within(await canvas.findByRole("table", { name: "People" }));
-		await expect(restored.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(restored.getByRole("columnheader", { name: "Last activity" })).toBeVisible();
 	},
 });
 
@@ -1482,7 +1521,7 @@ export const PeopleList = meta.story({
 			"href",
 			expect.stringContaining("person"),
 		);
-		await expect(canvas.queryByRole("searchbox")).toBeNull();
+		await expect(canvas.getByLabelText("Search people")).toBeVisible();
 	},
 });
 
@@ -1525,18 +1564,71 @@ export const Retrying = meta.story({
 	),
 });
 
-function TidewaterList(args: ComponentProps<typeof WorkspacePeopleTable>) {
-	const [world] = useState(() => buildWorld({ size: "normal", now: minutesBefore(0) }));
+function TidewaterList({
+	overview,
+	...args
+}: ComponentProps<typeof WorkspacePeopleTable> & { overview?: boolean }) {
+	const [world] = useState(() => {
+		const source = buildWorld({ size: "normal", now: minutesBefore(0) });
+		return seenBy(source, viewersOf(source).member);
+	});
 	const [rows] = useState(() => worldPeople(world));
-	return <WorkspaceExample {...args} data={rows} world={world} />;
+	return <WorkspaceExample {...args} data={rows} world={world} overview={overview} />;
 }
 
+export const InTheOverview = meta.story({
+	render: (args) => <TidewaterList {...args} overview />,
+	play: async ({ canvas, userEvent }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getAllByRole("row")).toHaveLength(9);
+		await expect(canvas.queryByLabelText("Search people")).toBeNull();
+		await expect(table.getAllByRole("button", { name: /12 weeks/u }).length).toBeGreaterThan(0);
+		await expectNoPageOverflow();
+		const bars = table.getAllByRole("button", { name: /12 weeks/u })[0];
+		if (!bars) {
+			throw new Error("Missing weekly activity");
+		}
+		await userEvent.click(bars);
+		await expect(await screen.findByRole("dialog", { name: /Weekly activity/u })).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+	},
+});
+export const ShowAllPeople = meta.story({
+	render: (args) => <TidewaterList {...args} overview />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /All .* people/u }));
+		await expect(canvas.getByLabelText("Search people")).toBeVisible();
+	},
+});
 export const Tidewater = meta.story({
 	render: (args) => <TidewaterList {...args} />,
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
-		await expect(table.getAllByRole("row").length).toBeGreaterThan(20);
-		await expect(table.getByText("You")).toBeVisible();
+		await expect(table.getAllByRole("row")).toHaveLength(26);
+		await userEvent.click(canvas.getByRole("button", { name: "Go to next page" }));
+		await expect(canvas.getByRole("button", { name: "Go to page 2" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Name" }));
+		await expect(canvas.getByRole("button", { name: "Go to page 1" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Name" }));
 		await expectNoPageOverflow();
 	},
+});
+export const Incomplete = meta.story({
+	render: () => (
+		<WorkspacePeopleList
+			{...workspaceLinks}
+
+			state={{
+				...listState,
+				coverage: { completeRepositories: 4, totalRepositories: 6 },
+				stale: true,
+			}}
+		/>
+	),
 });
