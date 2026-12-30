@@ -470,7 +470,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C1'",
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
+                        + " slack_channel_id='C1'",
                 fixture.item().workspaceId());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
@@ -538,7 +539,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build());
         if (newerTurn) {
             jdbc.update(
-                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND id=?",
+                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND"
+                            + " id=?",
                     workspaceId,
                     threadId);
         }
@@ -925,6 +927,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId(teamId);
+        channel.setConnectionId(connection.getId());
         channel.setSlackChannelId("C1");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
         channels.save(channel);
@@ -947,7 +950,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
-        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null));
+        var item = items.importRoot(
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null), connection.getId());
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 

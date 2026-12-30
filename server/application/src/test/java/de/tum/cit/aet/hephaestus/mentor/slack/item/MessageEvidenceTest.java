@@ -54,7 +54,7 @@ class MessageEvidenceTest {
             references,
             Optional.of(readers),
             Clock.fixed(NOW, ZoneOffset.UTC));
-    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
+    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null, 20L, "SLACK");
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
             "context/conversation_thread.json#/messages/2/text",
@@ -75,7 +75,7 @@ class MessageEvidenceTest {
         rows.addObject().put("text", "<script>").put("ts", "4").put("author", "D");
         rows.addObject().put("text", "x".repeat(4100)).put("ts", "5").put("author", "E");
         rows.addObject().put("text", "outside").put("ts", "6").put("author", "F");
-        when(projection.threadPayload(1, "C", "1")).thenReturn(payload);
+        when(projection.threadPayload(1, "T", "C", "1")).thenReturn(payload);
         var version = ThreadEvents.version(json.writeValueAsBytes(payload), "6");
         request = new EvidenceReader.Request(item, 7, version.value(), Instant.EPOCH, Map.of(), citation, false);
     }
@@ -85,8 +85,10 @@ class MessageEvidenceTest {
         when(readers.check(1, 7, 3))
                 .thenReturn(Optional.of((account, team, channel) ->
                         account == 7 && team.workspaceId() == 1 && team.teamId().equals("T") && channel.equals("C")));
-        when(teams.findUse(1)).thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 1, "T", 20)));
+        when(teams.findUse(1, 20))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 1, "T", 20)));
         when(threads.findConsentedCandidateRow(1, 3)).thenReturn(Optional.of(thread));
+        when(thread.getConnectionId()).thenReturn(20L);
         when(thread.getWorkspaceId()).thenReturn(1L);
         when(thread.getSlackTeamId()).thenReturn("T");
         when(thread.getSlackChannelId()).thenReturn("C");
@@ -95,7 +97,7 @@ class MessageEvidenceTest {
         when(references.references(1, 7, List.of(item)))
                 .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(true);
-        when(projection.threadReadability(1, "C", "1")).thenReturn(ThreadReadability.READABLE);
+        when(projection.threadReadability(1, "T", "C", "1")).thenReturn(ThreadReadability.READABLE);
         when(messages.fitsEvidenceWindow(1, "T", "C", "1")).thenReturn(true);
         for (int i = 1; i <= 6; i++)
             when(projection.sourceEffectiveAt(Integer.toString(i))).thenReturn(Instant.ofEpochSecond(i));
@@ -147,7 +149,7 @@ class MessageEvidenceTest {
     @ParameterizedTest
     @EnumSource(value = ThreadReadability.class, names = "READABLE", mode = EnumSource.Mode.EXCLUDE)
     void shouldWithholdWhenThreadIsClosed(ThreadReadability reason) {
-        when(projection.threadReadability(1, "C", "1")).thenReturn(reason);
+        when(projection.threadReadability(1, "T", "C", "1")).thenReturn(reason);
         assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
@@ -163,8 +165,11 @@ class MessageEvidenceTest {
 
     @Test
     void shouldWithholdWhenTeamOrChannelOrWorkspaceChanges() {
+        when(thread.getConnectionId()).thenReturn(21L);
+        assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(thread.getWorkspaceId()).thenReturn(2L);
         assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);
+        when(thread.getConnectionId()).thenReturn(20L);
         when(thread.getWorkspaceId()).thenReturn(1L);
         when(thread.getSlackTeamId()).thenReturn("other");
         assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);

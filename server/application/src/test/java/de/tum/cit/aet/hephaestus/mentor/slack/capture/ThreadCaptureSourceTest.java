@@ -67,19 +67,20 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     ThreadCaptureSourceTest() {
         var connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L);
-        when(connections.findUse(7L)).thenReturn(messageUse(connection));
+        when(connections.findUse(7L, 21L)).thenReturn(messageUse(connection));
         thread.setWorkspaceId(7L);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(THREAD_TS);
         when(threads.findByWorkspaceIdAndId(7L, 19L)).thenReturn(Optional.of(thread));
         var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(candidate.getSlackTeamId()).thenReturn("T1");
+        when(candidate.getConnectionId()).thenReturn(21L);
         when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));
     }
 
     @Test
     void shouldNotReadThePinnedThreadThroughAnotherConnectionToTheSameTeam() {
-        when(connections.findUse(7L))
+        when(connections.findUse(7L, 21L))
                 .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
@@ -97,13 +98,14 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldFailTheCaptureAsNotReadyWhenSlackRefusesTheTokenAfterThePin(boolean during) {
         var active = messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L));
-        when(connections.findUse(7L))
+        when(connections.findUse(7L, 21L))
                 .thenReturn(during ? active : TOKEN_REFUSED)
                 .thenReturn(TOKEN_REFUSED);
         thread.setLastTs(THREAD_TS);
         var payload = mapper.createObjectNode().put("channel", "C1");
-        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
-        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
+                .thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "T1", "C1", THREAD_TS)).thenReturn(payload);
         var pinned = snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
@@ -128,13 +130,14 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardThePayloadWhenTheConnectionChangesDuringCapture() {
-        when(connections.findUse(7L))
+        when(connections.findUse(7L, 21L))
                 .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L)))
                 .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 22L)));
         thread.setLastTs(THREAD_TS);
         var payload = mapper.createObjectNode().put("channel", "C1");
-        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
-        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
+                .thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "T1", "C1", THREAD_TS)).thenReturn(payload);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
         var captured = captureSource()
@@ -149,7 +152,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdSourceBytesWhenChannelConsentIsPausedAfterPinning() {
-        when(projection.threadReadability(7L, "C1", THREAD_TS))
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
@@ -166,7 +169,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     @Test
     void shouldNameAnErasedThreadInsteadOfItsConsentWhenItEmptiesAfterPinning() {
         when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.empty());
-        when(projection.threadReadability(7L, "C1", THREAD_TS))
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.NOT_FOUND);
 
         var request = new CaptureRequest(
@@ -180,7 +183,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldCaptureNoBytesAndNameTheErasureWhenARestoreErasedATurnsWords() {
-        when(projection.threadReadability(7L, "C1", THREAD_TS))
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
                 .thenReturn(ThreadProjection.ThreadReadability.WORDS_ERASED);
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.4.0", 3);
@@ -199,8 +202,9 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         payload.putArray("messages").addObject().put("text", LeftOutWords.MARKER);
         payload.put("messageCount", 1).put("truncated", true);
         thread.setLastTs(THREAD_TS);
-        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
-        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
+                .thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "T1", "C1", THREAD_TS)).thenReturn(payload);
         var request = new CaptureRequest(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -234,8 +238,9 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                 .put("text", question);
         payload.put("messageCount", 1).put("truncated", false);
         thread.setLastTs(THREAD_TS);
-        when(projection.threadReadability(7L, "C1", THREAD_TS)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
-        when(projection.threadPayload(7L, "C1", THREAD_TS)).thenReturn(payload);
+        when(projection.threadReadability(7L, "T1", "C1", THREAD_TS))
+                .thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        when(projection.threadPayload(7L, "T1", "C1", THREAD_TS)).thenReturn(payload);
         var pinned = snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS));
 
         var chatPractices = ScmCaptureFixtures.bundledPractices().entrySet().stream()
@@ -336,7 +341,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     }
 
     private static ItemSnapshot snapshot(ItemVersion version) {
-        var item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
+        var item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null, 21L, "SLACK");
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L))

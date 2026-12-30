@@ -60,20 +60,21 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
     @Override
     Read readableItem(Connection connection) {
         var teams = mock(MessageTeams.class);
-        when(teams.findUse(WORKSPACE))
+        when(teams.findUse(WORKSPACE, connection.getId()))
                 .thenReturn(messageUse(new WorkspaceConnectionRef(
                         connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
+        when(thread.getConnectionId()).thenReturn(connection.getId());
         when(thread.getSlackTeamId()).thenReturn("T1");
         when(thread.getSlackChannelId()).thenReturn("C1");
         when(thread.getSlackThreadTs()).thenReturn("1.0");
         when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.of(thread));
         var messages = mock(SlackMessageRepository.class);
-        when(messages.countLiveTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
+        when(messages.countLiveTurns(WORKSPACE, "T1", "C1", "1.0")).thenReturn(2L);
         when(messages.countVisibleTurns(WORKSPACE, "T1", "C1", "1.0")).thenReturn(2L);
         var projection = mock(SlackThreadProjector.class);
-        when(projection.threadReadability(WORKSPACE, "C1", "1.0"))
+        when(projection.threadReadability(WORKSPACE, "T1", "C1", "1.0"))
                 .thenReturn(ThreadProjection.ThreadReadability.READABLE);
         var reader = new ThreadItemSource(
                 threads,
@@ -91,7 +92,8 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                         case ITEM_WITHDRAWN ->
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
-                        case DISCONNECTED -> when(teams.findUse(WORKSPACE)).thenReturn(NO_MESSAGE_USE);
+                        case DISCONNECTED ->
+                            when(teams.findUse(WORKSPACE, connection.getId())).thenReturn(NO_MESSAGE_USE);
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->
                             when(threads.findConsentedCandidateRow(WORKSPACE + 1, SOURCE))

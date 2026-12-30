@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.Co
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -42,6 +43,18 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
         if (refusedSince(workspaceId).isPresent()) return new MessageUse(null, true);
         return new MessageUse(
                 stored.findActive(workspaceId, IntegrationKind.SLACK)
+                        .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
+                        .flatMap(SlackConnectionResolver::teamOf)
+                        .orElse(null),
+                false);
+    }
+
+    @Override
+    public MessageUse findUse(long workspaceId, long connectionId) {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, null, connectionId);
+        if (stored.credentialRefused(ref)) return new MessageUse(null, true);
+        return new MessageUse(
+                stored.findActive(ref)
                         .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
                         .flatMap(SlackConnectionResolver::teamOf)
                         .orElse(null),

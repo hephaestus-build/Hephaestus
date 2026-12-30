@@ -142,7 +142,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
                 ws,
                 rootTs);
 
-        ObjectNode payload = projector.threadPayload(ws, "C1", rootTs);
+        ObjectNode payload = projector.threadPayload(ws, "T" + ws, "C1", rootTs);
 
         assertThat(payload.get("channel").asString()).isEqualTo("C1");
         assertThat(payload.get("messageCount").asInt()).isEqualTo(2);
@@ -168,7 +168,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
             seedMessage(ws, "C1", ts, i == 0 ? null : rootTs);
         }
 
-        ObjectNode payload = projector.threadPayload(ws, "C1", rootTs);
+        ObjectNode payload = projector.threadPayload(ws, "T" + ws, "C1", rootTs);
 
         assertThat(payload.get("messages")).hasSize(messageCount);
         assertThat(payload.get("truncated").asBoolean()).isFalse();
@@ -189,8 +189,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
                     workspace, "T" + workspace, "C1", rootTs, null, workspace == own ? instruction : canary);
         }
 
-        var ownPayload = projector.threadPayload(own, "C1", rootTs);
-        var otherPayload = projector.threadPayload(other, "C1", rootTs);
+        var ownPayload = projector.threadPayload(own, "T" + own, "C1", rootTs);
+        var otherPayload = projector.threadPayload(other, "T" + other, "C1", rootTs);
 
         assertThat(ownPayload.path("messages")).hasSize(1);
         assertThat(ownPayload.toString()).contains(instruction).doesNotContain(canary);
@@ -214,7 +214,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedMessage(wsRevoked, "C1", rootTs, null);
         seedMessage(wsRevoked, "C1", replyTs, rootTs);
 
-        ObjectNode revoked = projector.threadPayload(wsRevoked, "C1", rootTs);
+        ObjectNode revoked = projector.threadPayload(wsRevoked, "T" + wsRevoked, "C1", rootTs);
         assertThat(revoked.get("messageCount").asInt()).isZero();
         assertThat(revoked.get("messages")).isEmpty();
 
@@ -224,7 +224,9 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedThread(wsPaused, "C1", rootTs, replyTs, 2, "{100}");
         seedMessage(wsPaused, "C1", rootTs, null);
         seedMessage(wsPaused, "C1", replyTs, rootTs);
-        assertThat(projector.threadPayload(wsPaused, "C1", rootTs).get("messages"))
+        assertThat(projector
+                        .threadPayload(wsPaused, "T" + wsPaused, "C1", rootTs)
+                        .get("messages"))
                 .isEmpty();
 
         // Control: the SAME thread shape on an ACTIVE channel still projects both turns.
@@ -233,7 +235,9 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedThread(wsActive, "C1", rootTs, replyTs, 2, "{100}");
         seedMessage(wsActive, "C1", rootTs, null);
         seedMessage(wsActive, "C1", replyTs, rootTs);
-        assertThat(projector.threadPayload(wsActive, "C1", rootTs).get("messages"))
+        assertThat(projector
+                        .threadPayload(wsActive, "T" + wsActive, "C1", rootTs)
+                        .get("messages"))
                 .hasSize(2);
     }
 

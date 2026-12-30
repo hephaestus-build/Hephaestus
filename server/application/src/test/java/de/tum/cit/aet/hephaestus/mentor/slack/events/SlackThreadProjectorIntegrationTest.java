@@ -190,9 +190,9 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
             assertThat(thread.path("messages")).isEmpty();
             assertThat(thread.path("truncated").asBoolean()).isTrue();
         });
-        var withheldThread = projector.threadPayload(workspace, "C1", "100.0");
+        var withheldThread = projector.threadPayload(workspace, "T" + workspace, "C1", "100.0");
         assertThat(withheldThread.path("messages")).isEmpty();
-        assertThat(projector.threadReadability(workspace, "C1", "100.0"))
+        assertThat(projector.threadReadability(workspace, "T" + workspace, "C1", "100.0"))
                 .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
     }
 
@@ -237,15 +237,15 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM slack_message WHERE workspace_id = ? AND slack_ts = '300.5'", Long.class, ws));
         assertThat(messageRepository.eraseEditedText(ws, edited)).isEqualTo(1);
 
-        assertThat(projector.threadReadability(ws, "C1", "300.0"))
+        assertThat(projector.threadReadability(ws, "T" + ws, "C1", "300.0"))
                 .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
-        assertThat(projector.threadPayload(ws, "C1", "300.0").get("messages"))
+        assertThat(projector.threadPayload(ws, "T" + ws, "C1", "300.0").get("messages"))
                 .as("never an empty reply under its author's name")
                 .isEmpty();
 
         // The next history read stores Slack's words, and the thread reads again.
         messageRepository.applyEdit(ws, "C1", "300.5", "Words after the edit", Instant.now());
-        assertThat(projector.threadReadability(ws, "C1", "300.0"))
+        assertThat(projector.threadReadability(ws, "T" + ws, "C1", "300.0"))
                 .isEqualTo(ThreadProjection.ThreadReadability.READABLE);
     }
 
@@ -369,7 +369,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isZero();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT text FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
+                        "SELECT text FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts ="
+                                + " ?",
                         String.class,
                         ws,
                         "C1",
@@ -467,10 +468,10 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .when(arriving)
                 .findThreadMessages(anyLong(), anyString(), anyString(), anyString(), any());
 
-        assertThat(texts(projectorReading(arriving).threadPayload(ws, "C1", "100.1")))
+        assertThat(texts(projectorReading(arriving).threadPayload(ws, "T" + ws, "C1", "100.1")))
                 .as("the new message is not read yet, and nobody refused it")
                 .containsExactly("Is the release out?", LeftOutWords.MARKER, "Tomorrow morning.");
-        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+        assertThat(texts(projector.threadPayload(ws, "T" + ws, "C1", "100.1")))
                 .containsExactly("Is the release out?", LeftOutWords.MARKER, "Tomorrow morning.", "Thank you.");
     }
 
@@ -494,7 +495,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .when(refusal)
                 .countReadableTurns(anyLong(), anyString(), anyString(), anyString());
 
-        assertThat(texts(projectorReading(refusal).threadPayload(ws, "C1", "100.1")))
+        assertThat(texts(projectorReading(refusal).threadPayload(ws, "T" + ws, "C1", "100.1")))
                 .containsExactly("Is the release out?", LeftOutWords.MARKER);
     }
 
@@ -525,7 +526,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2);
         assertThat(messageRepository.countVisibleTurns(ws, "T" + ws, "C1", "100.1"))
                 .isEqualTo(3);
-        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+        assertThat(texts(projector.threadPayload(ws, "T" + ws, "C1", "100.1")))
                 .containsExactly(
                         "An author without an account",
                         LeftOutWords.MARKER,
@@ -553,7 +554,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE identity SET provider_id = ? WHERE account_id = ?", otherProvider, refusing);
 
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isTrue();
-        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+        assertThat(texts(projector.threadPayload(ws, "T" + ws, "C1", "100.1")))
                 .containsExactly("Is the release out?", "Tomorrow morning.");
     }
 
@@ -569,11 +570,15 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedTurnOf(ws, "U2", member, "100.2", "Tomorrow");
         messageRepository.applyEdit(ws, "C1", "100.2", "Tomorrow morning.", Instant.now());
 
-        assertThat(projector.threadPayload(ws, "C1", "100.1").path("messages").toString())
+        assertThat(projector
+                        .threadPayload(ws, "T" + ws, "C1", "100.1")
+                        .path("messages")
+                        .toString())
                 .isEqualTo("""
-                        [{"ts":"100.1","author":"U1","accountId":null,"text":"Is the release out?"},\
-                        {"ts":"100.2","author":"U2","accountId":"%d","authorName":"Grace",\
-                        "text":"Tomorrow morning.","edited":true}]""".formatted(member));
+                    [{"ts":"100.1","author":"U1","accountId":null,"text":"Is the release out?"},\
+                    {"ts":"100.2","author":"U2","accountId":"%d","authorName":"Grace",\
+                    "text":"Tomorrow morning.","edited":true}]\
+                    """.formatted(member));
     }
 
     /** A reply in the thread {@code 100.1} of the channel {@code C1}. */
@@ -619,16 +624,25 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         // A later, smaller gap never narrows the recorded one.
         channels.recordHistoryGap(ws, "C1", "120.0");
 
-        assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
+        assertThat(projector
+                        .threadPayload(ws, "T" + ws, "C1", "100.0")
+                        .path("truncated")
+                        .asBoolean())
                 .isTrue();
-        assertThat(projector.threadPayload(ws, "C1", "200.0").path("truncated").asBoolean())
+        assertThat(projector
+                        .threadPayload(ws, "T" + ws, "C1", "200.0")
+                        .path("truncated")
+                        .asBoolean())
                 .isFalse();
 
         // A completed first window that left nothing unread closes the gap.
         jdbc.update("UPDATE slack_monitored_channel SET last_history_synced_ts = '300.0' WHERE workspace_id = ?", ws);
         channels.closeFirstHistoryWindow(ws, "C1", "300.0", null);
 
-        assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
+        assertThat(projector
+                        .threadPayload(ws, "T" + ws, "C1", "100.0")
+                        .path("truncated")
+                        .asBoolean())
                 .isFalse();
     }
 }

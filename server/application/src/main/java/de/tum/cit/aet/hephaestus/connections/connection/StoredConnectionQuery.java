@@ -138,6 +138,15 @@ public class StoredConnectionQuery {
         return connections.findWorkspacesOfAccounts(kind, providerAccountIds);
     }
 
+    public boolean credentialRefused(WorkspaceConnectionRef ref) {
+        return connections
+                .findSummaryRow(ref.workspaceId(), ref.connectionId())
+                .filter(row -> row.kind().equals(ref.kind()))
+                .stream()
+                .flatMap(row -> row.problems().stream())
+                .anyMatch(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
     /** Since when the provider refuses the credential. An earlier release did not record the time. */
     public Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
         return connections.findCredentialRefusedSince(workspaceId, kind);

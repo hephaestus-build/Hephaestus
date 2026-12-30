@@ -70,7 +70,9 @@ public class ThreadCaptureSource {
         if (!ThreadEvents.THREAD.equals(pinned.item().kind())
                 || integration == null
                 || !IntegrationKind.SLACK.equals(integration.kind())
-                || integration.workspaceId() != pinned.item().workspaceId())
+                || integration.workspaceId() != pinned.item().workspaceId()
+                || !IntegrationKind.SLACK.name().equals(pinned.item().sourceTool())
+                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
         if (!connected(integration)) return noProvider();
@@ -87,11 +89,16 @@ public class ThreadCaptureSource {
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
         var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
-        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.providerAccountId()))
+        if (candidate.isPresent()
+                && (!candidate.get().getSlackTeamId().equals(integration.providerAccountId())
+                        || !Objects.equals(candidate.get().getConnectionId(), integration.connectionId())))
             return noProvider();
         var row = thread.get();
-        var readability =
-                projection.threadReadability(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
+        var readability = projection.threadReadability(
+                row.getWorkspaceId(),
+                Objects.requireNonNull(integration.providerAccountId()),
+                row.getSlackChannelId(),
+                row.getSlackThreadTs());
         switch (readability) {
             case CONSENT_NOT_ACTIVE -> {
                 return contribution(
@@ -131,14 +138,21 @@ public class ThreadCaptureSource {
                     Map.of(),
                     Map.of(SOURCE, new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE)));
         }
-        var payload = projection.threadPayload(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
+        var payload = projection.threadPayload(
+                row.getWorkspaceId(),
+                Objects.requireNonNull(integration.providerAccountId()),
+                row.getSlackChannelId(),
+                row.getSlackThreadTs());
         String lastTs = row.getLastTs();
         byte[] record = mapper.writeValueAsBytes(payload);
         if (lastTs == null || !ThreadEvents.version(record, lastTs).equals(pinned.version())) {
             throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Thread version changed");
         }
-        var settled =
-                projection.threadReadability(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
+        var settled = projection.threadReadability(
+                row.getWorkspaceId(),
+                Objects.requireNonNull(integration.providerAccountId()),
+                row.getSlackChannelId(),
+                row.getSlackThreadTs());
         if (settled != ThreadProjection.ThreadReadability.READABLE)
             return contribution(
                     Map.of(),
@@ -186,7 +200,7 @@ public class ThreadCaptureSource {
 
     /** A refused token can be accepted again, so the capture fails as a wait. Any other end leaves no provider. */
     private boolean connected(WorkspaceConnectionRef pinned) {
-        var use = connections.findUse(pinned.workspaceId());
+        var use = connections.findUse(pinned.workspaceId(), pinned.connectionId());
         if (use.tokenRefused())
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token");
         return use.allowed()

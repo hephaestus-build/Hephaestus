@@ -81,6 +81,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
         var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
         lenient().when(connections.findUse(anyLong())).thenReturn(messageUse(slack));
+        lenient().when(connections.findWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         lenient().when(connections.findActive(anyLong())).thenReturn(Optional.of(messageTeam("T1", null)));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
@@ -91,7 +92,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountIdentityQuery.IdentityView(1L, 3L, "U1", "T1")));
         // Every thread is readable unless a test says otherwise: all its live turns pass the consent gate.
         lenient()
-                .when(messageRepository.countLiveTurns(anyLong(), anyString(), anyString()))
+                .when(messageRepository.countLiveTurns(anyLong(), anyString(), anyString(), anyString()))
                 .thenReturn(1L);
         lenient()
                 .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString(), anyString()))
@@ -163,10 +164,11 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     @Test
     void shouldReadNoMessageWithoutAConnectedSlack() {
         when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
+        when(connections.findWorkspaceId("T1")).thenReturn(Optional.empty());
 
         assertThat(projector.isMessageReadable(WORKSPACE, "C1", "1760000000.000100"))
                 .isFalse();
-        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+        assertThat(projector.threadReadability(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
         projector.forEachWorkspaceMessage(WORKSPACE, message -> fail("A message was read"));
 
@@ -214,15 +216,17 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldMarkNoTurnWhenSlackDisconnectsWhileTheThreadIsRead() {
-        when(connections.findActive(WORKSPACE))
-                .thenReturn(Optional.of(messageTeam("T1", null)))
+        when(connections.findWorkspaceId("T1"))
+                .thenReturn(Optional.of(WORKSPACE))
                 .thenReturn(Optional.empty());
         lenient()
                 .when(messageRepository.findThreadMessages(
                         WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
                 .thenReturn(List.of(message("1760000000.000100", DEVELOPER, null)));
 
-        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+        assertThat(projector
+                        .threadPayload(WORKSPACE, "T1", "C1", "1760000000.000100")
+                        .path("messages"))
                 .as("no marker, which would name an author's choice as the reason")
                 .isEmpty();
     }
@@ -231,9 +235,11 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldWithholdTheThreadWhenMoreThanAnAiChoiceHidesATurn() {
         turnsLiveReadableVisible(3L, 1L, 2L);
 
-        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+        assertThat(projector.threadReadability(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
-        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+        assertThat(projector
+                        .threadPayload(WORKSPACE, "T1", "C1", "1760000000.000100")
+                        .path("messages"))
                 .isEmpty();
     }
 
@@ -241,12 +247,12 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldWithholdAThreadWhoseAuthorsAllChoseNoAi() {
         turnsLiveReadableVisible(2L, 0L, 2L);
 
-        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+        assertThat(projector.threadReadability(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
     }
 
     private void turnsLiveReadableVisible(long live, long readable, long visible) {
-        when(messageRepository.countLiveTurns(WORKSPACE, "C1", "1760000000.000100"))
+        when(messageRepository.countLiveTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .thenReturn(live);
         when(messageRepository.countReadableTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .thenReturn(readable);
@@ -258,10 +264,10 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     @Test
     void shouldWithholdAThreadWithATurnWhoseWordsARestoreErasedUntilItsWordsAreStoredAgain() {
         threads(thread("C1", "1760000000.000100"));
-        when(messageRepository.countWordlessTurns(WORKSPACE, "C1", "1760000000.000100"))
+        when(messageRepository.countWordlessTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .thenReturn(1L);
 
-        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+        assertThat(projector.threadReadability(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
         JsonNode conversation = projector
                 .buildPayload(WORKSPACE, DEVELOPER)

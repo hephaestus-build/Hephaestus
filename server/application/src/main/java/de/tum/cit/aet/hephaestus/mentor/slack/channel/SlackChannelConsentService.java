@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -135,13 +134,13 @@ public class SlackChannelConsentService {
                     () -> applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName, attempt));
         }
 
-        String teamId = slackConnections
+        var source = slackConnections
                 .findActive(workspaceId)
-                .map(MessageTeam::teamId)
-                .filter(team -> !team.isBlank())
+                .filter(team -> !team.teamId().isBlank())
                 // Registration needs an ACTIVE Slack connection to know which Slack team this channel belongs to.
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
 
+        String teamId = source.teamId();
         var lookup = slackMessageService.lookupConversation(workspaceId, slackChannelId);
         SlackConversationInfo info = lookup == null ? null : lookup.orElse(null);
         boolean needsJoin = info != null && !info.privateChannel() && !info.member() && !info.archived();
@@ -165,6 +164,7 @@ public class SlackChannelConsentService {
             SlackMonitoredChannel channel = new SlackMonitoredChannel();
             channel.setWorkspaceId(workspaceId);
             channel.setSlackTeamId(teamId);
+            channel.setConnectionId(source.connection().connectionId());
             channel.setSlackChannelId(slackChannelId);
             channel.setChannelName(resolvedName);
             channel.setConsentState(ConsentState.PENDING);

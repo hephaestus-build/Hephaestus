@@ -33,6 +33,8 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
         return new ThreadCandidate(
                 row.getWorkspaceId(),
                 row.getThreadId(),
+                row.getConnectionId(),
+                row.getSlackTeamId(),
                 row.getSlackChannelId(),
                 row.getSlackChannelName(),
                 row.getSlackThreadTs(),
@@ -42,15 +44,16 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
     }
 
     @Override
-    public long liveTurnCount(long workspaceId, String channelId, String threadTs) {
-        return messageRepository.countLiveTurns(workspaceId, channelId, threadTs);
+    public long liveTurnCount(long workspaceId, String teamId, String channelId, String threadTs) {
+        return messageRepository.countLiveTurns(workspaceId, teamId, channelId, threadTs);
     }
 
     @Override
-    public long liveTurnCountSince(long workspaceId, String channelId, String threadTs, @Nullable String watermark) {
+    public long liveTurnCountSince(
+            long workspaceId, String teamId, String channelId, String threadTs, @Nullable String watermark) {
         // Slack ts strings sort lexicographically; '' is below any real ts, so a null watermark counts everything.
         String floor = watermark == null ? "" : watermark;
-        return messageRepository.countLiveTurnsSince(workspaceId, channelId, threadTs, floor);
+        return messageRepository.countLiveTurnsSince(workspaceId, teamId, channelId, threadTs, floor);
     }
 
     @Override

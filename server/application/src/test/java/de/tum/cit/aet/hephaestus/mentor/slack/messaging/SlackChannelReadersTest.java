@@ -60,9 +60,12 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(row.getThreadId()).thenReturn(8L);
         lenient().when(row.getSlackTeamId()).thenReturn("T1");
         lenient().when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
-        lenient().when(teams.findUse(7L)).thenReturn(new MessageUse(TEAM, false));
+        lenient().when(row.getConnectionId()).thenReturn(42L);
+        lenient().when(teams.findUse(7L, 42L)).thenReturn(new MessageUse(TEAM, false));
         lenient().when(threads.findConsentedCandidateRow(7L, 8L)).thenReturn(Optional.of(row));
-        lenient().when(requests.find(7L)).thenReturn(Optional.of(GRANT));
+        lenient()
+                .when(requests.findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK))
+                .thenReturn(Optional.of(GRANT));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient().when(identities.activeLinksForAccount(9L)).thenReturn(List.of(new IdentityView(1L, 3L, "U1", "T1")));
         lenient().when(identities.resolveActiveAccountId(3L, "U1", "T1")).thenReturn(Optional.of(9L));

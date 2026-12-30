@@ -59,6 +59,10 @@ public class SlackMonitoredChannel {
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
 
+    /** Missing on old selections whose importing connection cannot be proved. */
+    @Column(name = "connection_id")
+    private @Nullable Long connectionId;
+
     @Column(name = "slack_team_id", nullable = false, length = 32)
     private String slackTeamId;
 

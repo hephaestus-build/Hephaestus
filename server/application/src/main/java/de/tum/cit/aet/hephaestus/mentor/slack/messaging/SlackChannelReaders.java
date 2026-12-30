@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
@@ -57,8 +58,10 @@ class SlackChannelReaders implements ChannelReaders {
         if (TransactionSynchronizationManager.isActualTransactionActive()) return Optional.empty();
         Reader candidate = transactions.execute(status -> candidate(workspaceId, reader, threadId));
         if (candidate == null || refusals.getIfPresent(candidate) != null) return Optional.empty();
-        var grant = requests.find(workspaceId).orElse(null);
         var team = candidate.team();
+        var grant = requests.findWithBot(
+                        workspaceId, team.connection().connectionId(), team.teamId(), ConnectionPurpose.WORK)
+                .orElse(null);
         if (grant == null
                 || grant.workspaceId() != workspaceId
                 || !grant.teamId().equals(team.teamId())
@@ -79,10 +82,14 @@ class SlackChannelReaders implements ChannelReaders {
     }
 
     private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
-        var team = teams.findUse(workspaceId).allowed().orElse(null);
-        if (team == null || team.workspaceId() != workspaceId || team.teamId().isBlank()) return null;
         var thread = threads.findConsentedCandidateRow(workspaceId, threadId).orElse(null);
-        if (thread == null
+        Long source = thread == null ? null : thread.getConnectionId();
+        if (thread == null || source == null) return null;
+        var team = teams.findUse(workspaceId, source).allowed().orElse(null);
+        if (team == null
+                || team.workspaceId() != workspaceId
+                || team.teamId().isBlank()
+                || team.connection().connectionId() != source
                 || thread.getWorkspaceId() != workspaceId
                 || thread.getThreadId() != threadId
                 || !team.teamId().equals(thread.getSlackTeamId())

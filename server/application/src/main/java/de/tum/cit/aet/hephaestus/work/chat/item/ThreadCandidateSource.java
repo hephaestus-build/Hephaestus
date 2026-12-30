@@ -11,13 +11,14 @@ public interface ThreadCandidateSource {
      */
     List<ThreadCandidate> settledCandidates(int minMessageCount);
 
-    long liveTurnCount(long workspaceId, String channelId, String threadTs);
+    long liveTurnCount(long workspaceId, String teamId, String channelId, String threadTs);
 
     /**
      * Count of non-tombstoned turns with {@code slack_ts} strictly greater than {@code watermark}
      * (lexicographic; a null watermark counts everything).
      */
-    long liveTurnCountSince(long workspaceId, String channelId, String threadTs, @Nullable String watermark);
+    long liveTurnCountSince(
+            long workspaceId, String teamId, String channelId, String threadTs, @Nullable String watermark);
 
     void markReviewed(long workspaceId, long threadId, String lastTs);
 }

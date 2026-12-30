@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,7 +47,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private final ThreadItemSource source = mock(ThreadItemSource.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
-    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
+    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null, 21L, "SLACK");
     private final ItemVersion version = new ItemVersion("frozen-version", null);
 
     private SlackThreadEventScheduler scheduler() {
@@ -71,14 +72,14 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     @Test
     void settledThreadRecordsOneFrozenEventWithoutMovingItsWatermarkOrCloningParticipantReviews() {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
-        var candidate =
-                new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        var candidate = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
-        when(candidates.liveTurnCount(7L, "C1", candidate.threadTs())).thenReturn(4L);
-        when(candidates.liveTurnCountSince(7L, "C1", candidate.threadTs(), null))
+        when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        when(items.upsert(any())).thenReturn(item);
+        when(items.importRoot(any(), eq(21L))).thenReturn(item);
         when(source.pin(item, null)).thenReturn(snapshot(version));
         assertThat(scheduler().sweepNow()).isEqualTo(1);
         var captured = ArgumentCaptor.forClass(ItemEventInput.class);
@@ -95,15 +96,18 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     @Test
     void shouldRecordTheOtherThreadsWhenOneThreadCannotBeRead() {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
-        var poisoned = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
-        var healthy = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        var poisoned =
+                new ThreadCandidate(8L, 20L, 22L, "T2", "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
+        var healthy = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(poisoned, healthy));
-        when(candidates.liveTurnCount(8L, "C2", poisoned.threadTs()))
+        when(candidates.liveTurnCount(8L, "T2", "C2", poisoned.threadTs()))
                 .thenThrow(new IllegalStateException("unreadable thread"));
-        when(candidates.liveTurnCount(7L, "C1", healthy.threadTs())).thenReturn(4L);
-        when(candidates.liveTurnCountSince(7L, "C1", healthy.threadTs(), null)).thenReturn(4L);
+        when(candidates.liveTurnCount(7L, "T1", "C1", healthy.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", healthy.threadTs(), null))
+                .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        when(items.upsert(any())).thenReturn(item);
+        when(items.importRoot(any(), eq(21L))).thenReturn(item);
         when(source.pin(item, null)).thenReturn(snapshot(version));
 
         assertThat(scheduler().sweepNow()).isEqualTo(1);
@@ -117,28 +121,30 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     @Test
     void shouldStopThePassWhenTheDatabaseIsUnavailable() {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
-        var first = new ThreadCandidate(8L, 20L, "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
-        var second = new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        var first =
+                new ThreadCandidate(8L, 20L, 22L, "T2", "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
+        var second = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(first, second));
-        when(candidates.liveTurnCount(8L, "C2", first.threadTs()))
+        when(candidates.liveTurnCount(8L, "T2", "C2", first.threadTs()))
                 .thenThrow(new DataAccessResourceFailureException("database unavailable"));
 
         assertThatThrownBy(() -> scheduler().sweepNow()).isInstanceOf(DataAccessResourceFailureException.class);
 
-        verify(candidates, never()).liveTurnCount(7L, "C1", second.threadTs());
+        verify(candidates, never()).liveTurnCount(7L, "T1", "C1", second.threadTs());
     }
 
     @Test
     void aThreadWhoseConsentEndedRecordsNoEvent() {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
-        var candidate =
-                new ThreadCandidate(7L, 19L, "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        var candidate = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
         when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
-        when(candidates.liveTurnCount(7L, "C1", candidate.threadTs())).thenReturn(4L);
-        when(candidates.liveTurnCountSince(7L, "C1", candidate.threadTs(), null))
+        when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        when(items.upsert(any())).thenReturn(item);
+        when(items.importRoot(any(), eq(21L))).thenReturn(item);
         when(source.pin(item, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Consent ended"));
         assertThat(scheduler().sweepNow()).isZero();

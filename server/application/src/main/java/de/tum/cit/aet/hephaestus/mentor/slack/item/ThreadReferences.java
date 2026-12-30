@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -26,9 +27,25 @@ public class ThreadReferences implements ItemReferenceSource {
 
     @Override
     public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
-        var ids = ItemReferenceSource.bySource(workspaceId, items, ThreadEvents.THREAD);
-        if (ids.isEmpty()) return Map.of();
-        var team = connections.findUse(workspaceId).allowed().orElse(null);
+        var grouped = new HashMap<Long, Map<Long, Long>>();
+        for (var item : items) {
+            Long source = item.sourceId();
+            Long connection = item.connectionId();
+            if (source != null
+                    && connection != null
+                    && item.workspaceId() == workspaceId
+                    && ThreadEvents.THREAD.equals(item.kind())
+                    && IntegrationKind.SLACK.name().equals(item.sourceTool()))
+                grouped.computeIfAbsent(connection, ignored -> new HashMap<>()).put(source, item.itemId());
+        }
+        var result = new HashMap<Long, ProviderReference>();
+        grouped.forEach((connection, ids) -> result.putAll(references(workspaceId, connection, accountId, ids)));
+        return result;
+    }
+
+    private Map<Long, ProviderReference> references(
+            long workspaceId, long connectionId, long accountId, Map<Long, Long> ids) {
+        var team = connections.findUse(workspaceId, connectionId).allowed().orElse(null);
         if (team == null || team.workspaceId() != workspaceId || team.teamId().isBlank()) return Map.of();
         var provider = team.connection().kind();
         var origin =
@@ -36,7 +53,7 @@ public class ThreadReferences implements ItemReferenceSource {
         var name = words.name(provider.name(), ThreadEvents.THREAD.value());
         var noun = new ProviderReference.Noun(name.one(), name.many());
         var result = new HashMap<Long, ProviderReference>();
-        for (var row : threads.references(workspaceId, accountId, team.teamId(), ids.keySet())) {
+        for (var row : threads.references(workspaceId, connectionId, accountId, team.teamId(), ids.keySet())) {
             var id = ids.get(row);
             if (id == null) continue;
             // A turn proves participation in this thread. It cannot prove current access to the whole channel.

@@ -77,6 +77,9 @@ public interface ActiveConnections {
          * when the answer here is no.
          */
         MessageUse findUse(long workspaceId);
+
+        /** The named import only. A refusal of a different credential cannot pause it. */
+        MessageUse findUse(long workspaceId, long connectionId);
     }
 
     /**
