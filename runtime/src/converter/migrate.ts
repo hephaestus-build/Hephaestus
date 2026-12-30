@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { publish } from "#src/graph/publish.ts";
-import { catalog, convert, select, shipped } from "./conversion.ts";
+import { convert, select } from "./conversion.ts";
+import { release } from "./release.ts";
 
 const identifier = z
 	.string()
@@ -33,30 +32,6 @@ const inventory = z.strictObject({
 		}),
 	),
 });
-
-export function verifyExecutable(workflow: string, executable: string) {
-	const digest = createHash("sha256").update(executable).digest("hex");
-	if (digest !== catalog.get(workflow)?.executable) {
-		throw new Error(`The reviewed executable for ${workflow} changed.`);
-	}
-	return digest;
-}
-export function packages() {
-	return [...shipped.values()].map((item) => {
-		const runtimePackage = {
-			...publish(`${item.workflow}.ts`, item.files["workflow.ts"]),
-			dependencies: [],
-		};
-		return {
-			...item,
-			runtimePackage,
-			executableDigest: verifyExecutable(item.workflow, runtimePackage.source),
-		};
-	});
-}
-
-// Compile only the pinned release once, independently of the number of workspaces.
-export const release = packages();
 
 // Use one immutable snapshot. The writer resolves each selected original ID through its successor.
 export function migrate(input: unknown) {

@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
 import { catalog, packageDigest, verifySource } from "./conversion.ts";
-import { migrate, verifyExecutable } from "./migrate.ts";
+import { migrate } from "./migrate.ts";
+import { verifyExecutable } from "./release.ts";
 
 const workspace = "9223372036854775806";
 const workflow = "engaging-with-inline-review-comments";

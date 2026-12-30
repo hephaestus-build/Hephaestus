@@ -182,10 +182,37 @@ val compileWorkflowTypes by
         )
     }
 
+val workflowRelease = layout.buildDirectory.file("generated/workflows/release.json")
+val compileShippedWorkflows by
+    tasks.registering(Exec::class) {
+        val runtime = rootProject.file("../runtime")
+        inputs.files(
+            fileTree(runtime) {
+                include(
+                    "package.json",
+                    "src/converter/server-release.ts",
+                    "src/converter/release.ts",
+                    "src/converter/conversion.ts",
+                    "src/converter/workflows/*.ts",
+                    "src/graph/**/*.ts",
+                    "src/contract/**/*.ts",
+                )
+            }
+        )
+        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        outputs.file(workflowRelease)
+        commandLine(
+            "node",
+            runtime.resolve("src/converter/server-release.ts").absolutePath,
+            workflowRelease.get().asFile.absolutePath,
+        )
+    }
+
 // agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
 // one.
 tasks.processResources {
-    dependsOn(compileAgentRuntime, compileWorkflowTypes)
+    dependsOn(compileAgentRuntime, compileWorkflowTypes, compileShippedWorkflows)
+    from(workflowRelease) { into("workflows") }
     from(workflowTypes) {
         include("lib/**/*.d.ts", "kits/**/*.d.ts")
         into("workflows/types")

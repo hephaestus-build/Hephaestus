@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import type { Client } from "pg";
 
 import { catalog } from "./conversion.ts";
-import { migrate, release } from "./migrate.ts";
+import { migrate } from "./migrate.ts";
+import { release } from "./release.ts";
 
 type Report = ReturnType<typeof migrate>;
 interface Saved {

@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { apply, inspect } from "./apply.ts";
-import { release } from "./migrate.ts";
+import { release } from "./release.ts";
 
 export async function run(args: string[]) {
 	const [action, digest] = args;
