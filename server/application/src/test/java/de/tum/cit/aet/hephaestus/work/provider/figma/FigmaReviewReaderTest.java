@@ -136,6 +136,7 @@ class FigmaReviewReaderTest {
         assertThat(entry.revision()).isEqualTo(revision);
         assertThat(entry.path()).isEqualTo("context/snapshot/main.txt");
         assertThat(entry.author()).isNull();
+        assertThat(entry.writers()).isEmpty();
         assertThat(entry.side()).isNull();
         assertThat(entry.text().lines().toList())
                 .containsExactlyElementsOf(index.elements().stream()

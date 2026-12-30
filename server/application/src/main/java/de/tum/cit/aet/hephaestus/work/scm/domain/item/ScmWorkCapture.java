@@ -136,6 +136,13 @@ public class ScmWorkCapture {
         preparer.fetch(reviewed);
     }
 
+    /** Fetches only a range that the mirror lacks; the caller runs it with no transaction. Returns whether it fetched. */
+    boolean fetchMissing(ReviewRepositoryPreparer.Remote reviewed) {
+        if (preparer.inMirror(reviewed).isPresent()) return false;
+        preparer.fetch(reviewed);
+        return true;
+    }
+
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
         var kind = reviewed.kind();
         if (IntegrationKind.GITHUB.equals(kind)) return;

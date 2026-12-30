@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
@@ -172,7 +172,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private RuntimeClient runtimeClient;
 
     @Autowired
-    private ReviewResultQueryService resultDetails;
+    private ReviewResultDetails resultDetails;
 
     @Autowired
     private RunHistory history;
@@ -358,12 +358,12 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 result = ReviewRunFixture.export(
                         json, details, resultDetails, history, workspace, author, review, run, graph);
                 permitted.set(false);
-                var hidden = resultDetails.get(workspace, result, author);
+                var hidden = resultDetails.result(workspace, result, author);
                 assertThat(hidden.evidenceHidden()).isTrue();
                 assertThat(hidden.summary()).isNull();
                 assertThat(hidden.evidence()).isNull();
                 permitted.set(true);
-                assertThat(resultDetails.get(workspace, result, author).evidenceHidden())
+                assertThat(resultDetails.result(workspace, result, author).evidenceHidden())
                         .isFalse();
             } finally {
                 SecurityContextHolder.setContext(previous);
@@ -385,7 +385,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             assertThat(history.step(reader, run, step)).isEqualTo(new RunDetailDTO("deleted", null));
-            assertThatThrownBy(() -> resultDetails.get(workspace, result, author))
+            assertThatThrownBy(() -> resultDetails.result(workspace, result, author))
                     .isInstanceOf(EntityNotFoundException.class);
             assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("deleted", null));
         } else {

@@ -75,22 +75,26 @@ class AdmittedSourceOperations implements SourceOperations {
             if (before.isEmpty()) return Optional.empty();
 
             var operation = read.operation();
+            if (operation.reader().prepare(access, pin)) {
+                before = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
+                if (before.isEmpty()) return Optional.empty();
+            }
             var sections = operation.admit(operation.reader().read(access, pin));
             if (sections.isEmpty()) return Optional.empty();
 
             // The adapter can do I/O. Re-read the workspace, item and all grants after that window.
             var after = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
-            if (after.isEmpty()
-                    || !before.get().dependencies().equals(after.get().dependencies())) return Optional.empty();
-            var grant = before.get();
-            var limit = after.get().expiresAt();
+            if (after.isEmpty() || !holds(after.get(), sealed(before.get().dependencies()))) return Optional.empty();
+            // The later proof also names what arrived while the adapter read, so an erasure of it reaches this copy.
+            var grant = after.get();
+            var limit = before.get().expiresAt();
             var expiry = grant.expiresAt().isBefore(limit) ? grant.expiresAt() : limit;
             if (!expiry.isAfter(clock.instant())) return Optional.empty();
             return Optional.of(new Snapshot(
                     exact,
                     asOf,
                     expiry,
-                    grant.dependencies(),
+                    sealed(grant.dependencies()),
                     grant.accounts(),
                     sections.get(),
                     UUID.randomUUID().toString()));
@@ -100,12 +104,21 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public Optional<Files> files(Access access, String work, String revision, Tree tree) {
+        if (!validRevision(revision)) return Optional.empty();
+        return resolve(access, work, clock.instant())
+                .filter(read -> read.operation().outputs().containsKey(tree.kind()))
+                .flatMap(read -> read.operation().reader().files(access, read.item(), revision, tree));
+    }
+
+    @Override
     public boolean permits(Access access, String work, String revision, List<String> dependencies) {
         if (!validRevision(revision) || dependencies.isEmpty()) return false;
         try {
             return resolve(access, work, clock.instant())
                     .flatMap(read -> authorize(access, read, revision))
-                    .filter(grant -> grant.dependencies().equals(dependencies))
+                    .filter(grant -> holds(grant, dependencies))
                     .isPresent();
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
             return false;
@@ -123,7 +136,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var now = clock.instant();
             var prior = resolve(original, work, now)
                     .flatMap(read -> authorize(original, read, revision))
-                    .filter(grant -> grant.dependencies().equals(dependencies))
+                    .filter(grant -> holds(grant, dependencies))
                     .orElse(null);
             if (prior == null || prior.content() == null || prior.content().isBlank()) return false;
             var reader = new Access(
@@ -141,6 +154,27 @@ class AdmittedSourceOperations implements SourceOperations {
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
             return false;
         }
+    }
+
+    /**
+     * Whether all that a stored copy depends on still holds. The work goes on after the copy: a new comment or a
+     * finished check adds keys and takes none away. A key that is gone is a withdrawn permission or an erasure.
+     * The last stored element seals the list, so a shorter list is not a copy.
+     */
+    private static boolean holds(Proof current, List<String> stored) {
+        if (stored.size() < 2) return false;
+        var keys = stored.subList(0, stored.size() - 1);
+        return stored.equals(sealed(keys))
+                && keys.contains(current.dependencies().getLast())
+                && new HashSet<>(current.dependencies()).containsAll(keys);
+    }
+
+    private static List<String> sealed(List<String> keys) {
+        var seal = new CanonicalDigest().add("seal").addInt(keys.size());
+        keys.forEach(seal::add);
+        var result = new ArrayList<>(keys);
+        result.add(seal.hex());
+        return result;
     }
 
     private static boolean validRevision(String value) {
@@ -258,8 +292,9 @@ class AdmittedSourceOperations implements SourceOperations {
         if (access.accountId() > 0) accounts.add(access.accountId());
         if (accounts.isEmpty() && access.audience().equals("PERSONAL")) return Optional.empty();
 
-        // Preserve the adapter keys for erasure. Bind the entire set to this item and reader independently
-        // of the invocation owner: a review pins it and its authenticated run reads it.
+        // Preserve the adapter keys for erasure. Bind them to this item and reader independently of the
+        // invocation owner: a review pins it and its authenticated run reads it. The keys and the people are not
+        // in the binding, because both grow while the work goes on.
         var item = read.item();
         var binding = new CanonicalDigest()
                 .add(catalog.catalogDigest())
@@ -279,13 +314,9 @@ class AdmittedSourceOperations implements SourceOperations {
                         switch (access.ownerKind()) {
                             case "review", "run" -> "review";
                             default -> access.ownerKind();
-                        })
-                .addInt(accounts.size());
-        for (long account : accounts) binding.add(Long.toString(account));
+                        });
         var keys = new TreeSet<>(grant.dependencies());
         keys.addAll(read.dependencies());
-        keys.forEach(binding::add);
-        if (grant.content() != null) binding.add(grant.content());
         var dependencies = new ArrayList<>(keys);
         dependencies.add(binding.hex());
         return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts), grant.content()));

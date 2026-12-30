@@ -218,6 +218,8 @@ public class ResultAdmission {
         evidence.saveAllAndFlush(rows.evidence());
         var outcome = result.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
+        var validity = freshness.sourceValidity(workspaceId, List.of(result)).get(resultId);
+        var lapsed = validity instanceof ResultValidity.Old old ? old.reason() : null;
         // A listener writes what follows from the result in this transaction, so its failure leaves no result behind.
         events.publishEvent(new ResultsAdmitted(
                 workspaceId,
@@ -232,9 +234,9 @@ public class ResultAdmission {
                         about.accountId(),
                         about.role(),
                         answer.outcome().name(),
+                        lapsed == null ? null : lapsed.name(),
                         news))));
-        var validity = freshness.sourceValidity(workspaceId, List.of(result)).get(resultId);
-        return new Admitted(result, validity instanceof ResultValidity.Old old ? old.reason() : null, news);
+        return new Admitted(result, lapsed, news);
     }
 
     /**

@@ -379,6 +379,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 mock(IssueEvidenceVersion.class),
                 mapper,
                 capture,
+                mock(ScmGitTree.class),
                 mock(ScmRetainedOccasionEvidence.class),
                 new ScmItemTransactions(),
                 Clock.systemUTC());

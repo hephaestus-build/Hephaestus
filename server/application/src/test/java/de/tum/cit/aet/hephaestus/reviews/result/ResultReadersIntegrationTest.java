@@ -27,6 +27,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** What each member reads of the results on one pull request, through the real access of its repository. */
 class ResultReadersIntegrationTest extends BaseIntegrationTest {
+    /** Without the receipt of its capture a result shows no words. */
+    private static final HistoryCustody CAPTURED = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -138,7 +141,8 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheResultAndHideItsQuotesWhenItsPersonOrAnAdminLosesAccess() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var at = Instant.now();
+        var result = data.operationalResultWithCustody(scenario, ResultOutcome.NOT_MET, at, at, "version-1", CAPTURED);
         for (String path : List.of("/practices/results/", "/practices/reviews/results/")) {
             get(account(), path + result.getId())
                     .expectStatus()
@@ -173,13 +177,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAnObservationForTheMentorAndHideItsWorkWhenItsPersonLosesAccess() {
         var at = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var result = data.resultWithCustody(
-                scenario,
-                ResultOutcome.NOT_MET,
-                at,
-                at,
-                "version-1",
-                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+        var result = data.resultWithCustody(scenario, ResultOutcome.NOT_MET, at, at, "version-1", CAPTURED);
         assertThat(observation(result)).satisfies(open -> {
             assertThat(open.itemId()).isEqualTo(result.getItemId());
             assertThat(open.revision()).isEqualTo("version-1");
@@ -224,7 +222,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private Result aboutTheWork() {
-        var result = data.resultWithoutPerson(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.resultWithoutPerson(scenario, ResultOutcome.NOT_MET, Instant.now(), CAPTURED);
         practiceOf(result, "NULL", "'AUTOMATIC'");
         return result;
     }
@@ -240,7 +238,8 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
 
     private void closeTheRepository() {
         assertThat(jdbc.sql("UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
-                                + " proof_reason = 'LISTING_INCOMPLETE' WHERE workspace_id = :ws")
+                                + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
+                                + " public_observation_at = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

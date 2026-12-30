@@ -53,8 +53,9 @@ class ConversationRequestScopeTest extends BaseUnitTest {
 
     @Test
     void shouldNameOnlyTheWorkOfAThreadThatThePersonCanOpenNow() {
-        when(tools.open(WORKSPACE, PERSON, Set.of(421L, 433L)))
-                .thenReturn(new OpenableItems.Opening(Set.of(421L), Set::of));
+        var opening = mock(OpenableItems.Opening.class);
+        when(opening.items()).thenReturn(Set.of(421L));
+        when(tools.open(WORKSPACE, PERSON, Set.of(421L, 433L))).thenReturn(opening);
         var conversation = UUID.randomUUID();
         var thread = new ConversationThreadDTO(
                 message(421L), conversation, new CursorPageDTO<>(List.of(message(433L), message(null)), "older"));

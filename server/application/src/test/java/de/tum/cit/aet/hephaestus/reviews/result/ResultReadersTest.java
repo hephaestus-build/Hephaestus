@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -50,9 +53,7 @@ class ResultReadersTest extends BaseUnitTest {
         when(work.open(eq(WORKSPACE), eq(READER), anyCollection())).thenAnswer(call -> {
             Collection<Long> asked = call.getArgument(2);
             var opened = asked.stream().filter(open::contains).collect(Collectors.toSet());
-            return new Opening(
-                    opened,
-                    () -> opened.stream().filter(stillOpen.get()::contains).collect(Collectors.toSet()));
+            return new Opened(opened, stillOpen);
         });
         when(items.find(anyLong(), anyLong())).thenReturn(Optional.empty());
     }
@@ -67,14 +68,14 @@ class ResultReadersTest extends BaseUnitTest {
     @Test
     void shouldAnswerAsForAnUnknownResultWhenTheMemberMayNotOpenTheWork() {
         var closed = stored(null);
-        assertThatThrownBy(() -> title(closed))
-                .isInstanceOf(EntityNotFoundException.class)
-                .hasMessageContaining(closed.getId().toString());
         var unknown = UUID.randomUUID();
         when(results.find(WORKSPACE, unknown, READER)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> readers.read(WORKSPACE, READER, unknown, (result, quotes) -> "shown"))
+        var refusal = catchThrowableOfType(
+                EntityNotFoundException.class,
+                () -> readers.read(WORKSPACE, READER, unknown, (result, quotes) -> "shown"));
+        assertThatThrownBy(() -> title(closed))
                 .isInstanceOf(EntityNotFoundException.class)
-                .hasMessageContaining(unknown.toString());
+                .hasMessage(refusal.getMessage());
     }
 
     @Test
@@ -95,7 +96,7 @@ class ResultReadersTest extends BaseUnitTest {
     @Test
     void shouldAskNoToolForAnOwnResultWithoutQuotes() {
         assertThat(title(stored(READER))).isEqualTo("shown");
-        verifyNoInteractions(work);
+        verify(work, never()).open(anyLong(), anyLong(), argThat(asked -> !asked.isEmpty()));
     }
 
     @Test
@@ -151,6 +152,13 @@ class ResultReadersTest extends BaseUnitTest {
         var result = result(about, WORK);
         when(results.find(WORKSPACE, result.getId(), READER)).thenReturn(Optional.of(result));
         return result;
+    }
+
+    private record Opened(Set<Long> items, Supplier<Set<Long>> stillOpen) implements Opening {
+        @Override
+        public Set<Long> recheck() {
+            return items.stream().filter(stillOpen.get()::contains).collect(Collectors.toSet());
+        }
     }
 
     private static Result result(@Nullable Long about, long item) {

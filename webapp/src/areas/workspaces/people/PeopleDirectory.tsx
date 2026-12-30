@@ -1,13 +1,15 @@
-import { useSearch } from "@tanstack/react-router";
+import { lazyRouteComponent, useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
 
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
+import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import {
@@ -21,20 +23,38 @@ import {
 } from "@/components/ui/table";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonRow } from "@/integrations/levels/PersonRow";
 import { PlaceRow } from "@/integrations/levels/PlaceRow";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
+import { WorkLevelStack, type WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
 import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+import { MembersNotVisible, membershipDetails } from "./membership-details";
 import { peopleKinds, peopleStack } from "./people-address";
-import { PersonDrawer } from "./PersonDrawer";
-import { PersonPage, membershipDetails } from "./PersonPage";
-import { MembersNotVisible, PlaceDrawer } from "./PlaceDrawer";
+
+const PersonDrawer = lazyRouteComponent(async () => import("./PersonDrawer"), "PersonDrawer");
+const PersonPage = lazyRouteComponent(async () => import("./PersonPage"), "PersonPage");
+const PlaceDrawer = lazyRouteComponent(async () => import("./PlaceDrawer"), "PlaceDrawer");
+
+function LoadingDrawer({
+	path,
+	nested,
+	title,
+}: Pick<WorkLevelAt, "path" | "nested"> & { title: string }) {
+	return (
+		<>
+			<LevelHeader path={path} nested={nested} current={title} />
+			<DrawerBody>
+				<LevelLoading label="Loading details…" />
+			</DrawerBody>
+		</>
+	);
+}
 
 export interface DirectoryEntry {
 	id: string;
@@ -206,16 +226,19 @@ export function PeopleDirectory({
 				place: (entry, at) => {
 					const place = placeByKey.get(entry.id);
 					return (
-						<PlaceDrawer
-							setup={
-								place?.tool.people?.places.get(place.kind)?.teamSetup === true && teamSetup?.(place)
-							}
-							{...at}
-							place={place}
-							onSelect={choose}
-							places={places}
-							roster={place?.membersVisible === true ? placeRoster(place.key) : undefined}
-						/>
+						<Suspense fallback={<LoadingDrawer {...at} title="Membership" />}>
+							<PlaceDrawer
+								setup={
+									place?.tool.people?.places.get(place.kind)?.teamSetup === true &&
+									teamSetup?.(place)
+								}
+								{...at}
+								place={place}
+								onSelect={choose}
+								places={places}
+								roster={place?.membersVisible === true ? placeRoster(place.key) : undefined}
+							/>
+						</Suspense>
 					);
 				},
 				person: (entry, at) => {
@@ -224,18 +247,20 @@ export function PeopleDirectory({
 					const context = parent === undefined ? undefined : placeByKey.get(parent);
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
-						<PersonDrawer
-							access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
-							{...at}
-							person={person}
-							state={personStates?.get(entry.id)}
-							places={data.places}
-							selected={context ?? selected}
-							previous={rows[index - 1]}
-							next={index >= 0 ? rows[index + 1] : undefined}
-							workspaceSlug={workspaceSlug}
-							query={view.q}
-						/>
+						<Suspense fallback={<LoadingDrawer {...at} title="Person" />}>
+							<PersonDrawer
+								access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
+								{...at}
+								person={person}
+								state={personStates?.get(entry.id)}
+								places={data.places}
+								selected={context ?? selected}
+								previous={rows[index - 1]}
+								next={index >= 0 ? rows[index + 1] : undefined}
+								workspaceSlug={workspaceSlug}
+								query={view.q}
+							/>
+						</Suspense>
 					);
 				},
 			}}
@@ -244,14 +269,16 @@ export function PeopleDirectory({
 	if (view.person !== undefined) {
 		return (
 			<>
-				<PersonPage
-					access={subject?.accountId !== undefined && memberAccess?.(subject.accountId)}
-					person={subject}
-					places={data.places}
-					selected={selected}
-					state={personStates?.get(view.person)}
-					onBack={back}
-				/>
+				<Suspense fallback={<LevelLoading label="Loading person…" />}>
+					<PersonPage
+						access={subject?.accountId !== undefined && memberAccess?.(subject.accountId)}
+						person={subject}
+						places={data.places}
+						selected={selected}
+						state={personStates?.get(view.person)}
+						onBack={back}
+					/>
+				</Suspense>
 				{subject && levels}
 			</>
 		);

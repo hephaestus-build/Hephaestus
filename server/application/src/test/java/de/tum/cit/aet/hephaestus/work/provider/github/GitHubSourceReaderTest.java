@@ -18,12 +18,20 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeFiles;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -35,17 +43,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
+    private static final PersonIdentity ALICE = new PersonIdentity(9, "22", null);
+    private static final PersonIdentity BOB = new PersonIdentity(9, "23", null);
+    private static final PersonIdentity CAROL = new PersonIdentity(9, "24", null);
     private final GitHubActivity activity = mock();
     private final PersonIdentityResolver identities = mock();
     private final People people = mock();
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ScmItemService items = mock();
-    private final GitHubSourceReader reader =
-            new GitHubSourceReader(activity, identities, people, mapper, items, mock());
+    private final GitHubSourceReader reader = new GitHubSourceReader(
+            activity, identities, people, mapper, items, mock(), new ChangeSections(items, mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -93,8 +106,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void preservesTheSubmittedRevisionWithoutDatingTheDismissal() {
         var submitted = Instant.parse("2026-01-02T03:04:05Z");
-        var review = new GitHubActivity.Decision(
-                11, "alice", 22, submitted, "b".repeat(40), PullRequestReview.State.APPROVED, true, "Reviewed");
+        var review = new GitHubActivity.Submitted(new ChangeDiscussion.Decision(
+                11, "alice", 22, submitted, "b".repeat(40), PullRequestReview.State.APPROVED, true, "Reviewed", ALICE));
         var snapshot = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 2, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -102,8 +115,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(submitted.plusSeconds(60), "grant"),
                 "epoch",
                 Set.of(),
+                List.of(),
                 Set.of(),
-                false,
+                null,
                 null);
         var section = reader.sections(snapshot).getFirst();
         assertThat(section.scope()).isEqualTo("decisions");
@@ -119,6 +133,147 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void readsTheWholeDiscussionAndNamesWhatIsMissing() {
+        var head = "b".repeat(40);
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var general =
+                new ChangeDiscussion.Comment(1, "alice", at.plusSeconds(1), null, "Why not reuse the reader?", ALICE);
+        var inline = new ChangeDiscussion.Inline(
+                1,
+                "bob",
+                at,
+                null,
+                "This can return null.",
+                "thread-a",
+                PullRequestReviewThread.State.RESOLVED,
+                false,
+                new ChangeDiscussion.Position("src/A.java", head, null, 7, null, null),
+                null,
+                BOB);
+        var checks = new HeadCheckRuns(
+                head,
+                List.of(
+                        new HeadCheckRuns.Run("Unit tests", null, "success", true, null, at, at),
+                        new HeadCheckRuns.Run("Route tests", null, "in_progress", false, null, at, null)),
+                false,
+                at,
+                null);
+
+        var whole = reader.sections(pull(head, checks, List.of(inline), List.of(general), ChangeDiscussion.Gaps.NONE));
+
+        var discussion = section(whole, "discussion");
+        assertThat(discussion.status()).isEqualTo("complete");
+        assertThat(discussion.entries())
+                .extracting(SourceOperations.Entry::path)
+                .containsExactly("item/comments/1.json", "item/general-comments/1.json");
+        var decisions = section(whole, "decisions");
+        assertThat(decisions.status()).isEqualTo("complete");
+        var thread = mapper.readTree(decisions.entries().getFirst().text());
+        assertThat(thread.path("resolution").asString()).isEqualTo("RESOLVED");
+        assertThat(thread.at("/position/path").asString()).isEqualTo("src/A.java");
+        assertThat(thread.at("/position/line").asInt()).isEqualTo(7);
+        assertThat(thread.at("/comments/0/body").asString()).isEqualTo("This can return null.");
+        var tests = section(whole, "tests");
+        assertThat(tests.status()).isEqualTo("partial");
+        assertThat(tests.omissions())
+                .containsExactly("The result of the check \"Route tests\", which has not finished");
+
+        var gaps = new ChangeDiscussion.Gaps(List.of(), List.of("1 comment that Hephaestus may not read"));
+        var partial = reader.sections(pull(head, null, List.of(inline), List.of(), gaps));
+        assertThat(section(partial, "discussion").omissions()).isEqualTo(gaps.discussion());
+        assertThat(section(partial, "decisions").status()).isEqualTo("complete");
+        assertThat(section(partial, "tests").omissions()).containsExactly("The checks of commit " + head);
+    }
+
+    @Test
+    void namesEachPersonWhoseWordsAreInAnEntryAndNeverInItsText() {
+        var head = "b".repeat(40);
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var first = new ChangeDiscussion.Inline(
+                1, "alice", at, null, "Is this safe?", "thread-a", null, false, null, null, ALICE);
+        var answer = new ChangeDiscussion.Inline(
+                2, "bob", at.plusSeconds(1), null, "Yes.", "thread-a", null, false, null, null, BOB);
+        var checks = new HeadCheckRuns(head, List.of(), true, at, null);
+
+        var sections =
+                reader.sections(pull(head, checks, List.of(first, answer), List.of(), ChangeDiscussion.Gaps.NONE));
+
+        assertThat(section(sections, "decisions").entries().getFirst().writers())
+                .containsExactly(ALICE, BOB);
+        assertThat(section(sections, "discussion").entries())
+                .extracting(SourceOperations.Entry::writers)
+                .containsExactly(List.of(ALICE), List.of(BOB));
+        // A check run names no person.
+        assertThat(section(sections, "tests").entries().getFirst().writers()).isEmpty();
+        assertThat(sections)
+                .flatExtracting(SourceOperations.Section::entries)
+                .extracting(SourceOperations.Entry::text)
+                .noneMatch(text -> text.contains("writer") || text.contains("providerId"));
+    }
+
+    @Test
+    void namesTheNewestCommentsThatDoNotFit() {
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var comments = IntStream.range(0, 300)
+                .mapToObj(i ->
+                        new ChangeDiscussion.Comment(i, "alice", at.plusSeconds(i), null, "a".repeat(60_000), ALICE))
+                .toList();
+        var section = section(
+                reader.sections(pull("b".repeat(40), null, List.of(), comments, ChangeDiscussion.Gaps.NONE)),
+                "discussion");
+        assertThat(section.status()).isEqualTo("partial");
+        int missing = comments.size() - section.entries().size();
+        assertThat(missing).isPositive();
+        assertThat(section.omissions())
+                .containsExactly("The newest " + missing + " comments, beyond the size that one review reads");
+    }
+
+    private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
+        return new ChangeSections.Place(
+                current.connectionEpoch(), current.grant().dependency(), current.version());
+    }
+
+    private static SourceOperations.Section section(List<SourceOperations.Section> sections, String scope) {
+        return sections.stream()
+                .filter(section -> section.scope().equals(scope))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static GitHubActivity.Snapshot pull(
+            String head,
+            @Nullable HeadCheckRuns checks,
+            List<ChangeDiscussion.Inline> inline,
+            List<ChangeDiscussion.Comment> comments,
+            ChangeDiscussion.Gaps gaps) {
+        var ticket =
+                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        return new GitHubActivity.Snapshot(
+                new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
+                new ItemVersion("revision", null),
+                new GitHubActivity.Pull(
+                        ticket,
+                        "a".repeat(40),
+                        head,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        null,
+                        checks,
+                        new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of()),
+                        List.of()),
+                new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
+                "epoch",
+                Set.of(),
+                List.of(),
+                Set.of(),
+                null,
+                null);
+    }
+
+    @Test
     void splitsTheCapturedPatchAtFileBoundariesAndKeepsTheMergeBaseAndOriginalBytes() {
         var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
         var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
@@ -130,7 +285,18 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var ticket =
                 new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
-                ticket, target, head, null, null, false, null, null, null, null, List.of(), List.of(), List.of());
+                ticket,
+                target,
+                head,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                ChangeDiscussion.Said.NOTHING,
+                List.of());
         var current = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
@@ -138,8 +304,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(),
+                List.of(ALICE),
                 Set.of(),
-                true,
+                List.of(CAROL),
                 null);
         when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(Optional.of(current));
@@ -186,6 +353,11 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .extracting(SourceOperations.Entry::side)
                 .containsExactly(CitationSide.NEW, CitationSide.OLD);
         assertThat(patches.entries()).extracting(SourceOperations.Entry::base).containsOnly(base);
+        assertThat(record.entries().getFirst().writers()).containsExactly(ALICE);
+        assertThat(patches.entries())
+                .extracting(SourceOperations.Entry::writers)
+                .containsOnly(List.of(CAROL));
+        assertThat(sections.getLast().entries().getFirst().writers()).containsExactly(CAROL);
         var repository = sections.getLast();
         assertThat(repository.scope()).isEqualTo("repository");
         assertThat(repository.status()).isEqualTo("partial");
@@ -194,8 +366,19 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .isNotEqualTo(patches.entries().getFirst().source());
         var other = ScmVersion.pullRequest(target, "d".repeat(40), "Title", null);
         var moved = new GitHubActivity.Snapshot(
-                current.origin(), other, pull, current.grant(), "epoch", Set.of(), Set.of(), true, null);
-        assertThat(GitHubChange.sections(moved, capture, mapper)).containsExactly(GitHubChange.UNAVAILABLE);
+                current.origin(),
+                other,
+                pull,
+                current.grant(),
+                "epoch",
+                Set.of(),
+                List.of(),
+                Set.of(),
+                List.of(),
+                null);
+        assertThat(ChangeFiles.sections(place(moved), capture, mapper, List.of()))
+                .extracting(SourceOperations.Section::status)
+                .containsExactly("unavailable");
         var incomplete = new CaptureContribution(
                 capture.files(),
                 Map.of(DIFF, SourceCompleteness.PARTIAL),
@@ -210,11 +393,24 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 capture.citableTexts());
-        var partial = GitHubChange.sections(current, incomplete, mapper).getFirst();
+        var partial = ChangeFiles.sections(place(current), incomplete, mapper, List.of())
+                .getFirst();
         assertThat(partial.status()).isEqualTo("partial");
         assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
         file[0] = 0;
-        assertThat(reader.read(access, pinned).getLast()).isEqualTo(GitHubChange.UNAVAILABLE);
+        assertThat(section(reader.read(access, pinned), "change").status()).isEqualTo("unavailable");
+        file[0] = ' ';
+        when(activity.readsRepository()).thenReturn(true);
+        when(items.reviewedFiles(pinned)).thenReturn(mock());
+        var whole = section(reader.read(access, pinned), "repository");
+        assertThat(whole.status()).isEqualTo("complete");
+        assertThat(whole.tree()).isEqualTo(new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head));
+        assertThat(whole.entries()).extracting(SourceOperations.Entry::path).containsExactly("src/A");
+        when(items.reviewedFiles(pinned))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The mirror is gone"));
+        var gone = section(reader.read(access, pinned), "repository");
+        assertThat(gone.status()).isEqualTo("unavailable");
+        assertThat(gone.omissions()).containsExactly("The repository at commit " + head);
     }
 
     @Test
@@ -222,7 +418,18 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var ticket =
                 new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
-                ticket, "base", "head", null, null, false, null, null, null, null, List.of(), List.of(), List.of());
+                ticket,
+                "base",
+                "head",
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                ChangeDiscussion.Said.NOTHING,
+                List.of());
         var check = new GitHubActivity.ClosingCheck(mock(), "https://example.org/o/r/pull/1", Instant.EPOCH);
         String json = """
                 {"number":1,"url":"https://example.org/o/r/pull/1","updatedAt":"1970-01-01T00:00:00Z",

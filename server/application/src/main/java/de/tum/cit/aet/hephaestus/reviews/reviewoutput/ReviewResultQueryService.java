@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
@@ -58,7 +57,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -67,7 +65,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReviewResultQueryService {
     private final ResultRepository results;
-    private final ResultReaders readers;
     private final SightingRepository sightings;
     private final ProblemRecords problemRecords;
     private final EvidenceRepository evidence;
@@ -221,13 +218,8 @@ public class ReviewResultQueryService {
         return quote.getRevision() != null && quote.getRevision().equals(revision) ? element : null;
     }
 
-    /** One result for an admin: its quotes only from work that this admin may open in its tool now. */
-    @Transactional(propagation = Propagation.NEVER)
-    public ReviewResultDetailDTO get(long ws, UUID id, long readerAccountId) {
-        return readers.withQuotes(ws, readerAccountId, access -> get(ws, id, access));
-    }
-
-    private ReviewResultDetailDTO get(long ws, UUID id, QuoteAccess access) {
+    /** @param access of {@link ReviewResultDetails}, which each reader uses */
+    ReviewResultDetailDTO get(long ws, UUID id, QuoteAccess access) {
         var r = results.findForStaff(id, ws).orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
@@ -305,14 +297,11 @@ public class ReviewResultQueryService {
 
     /**
      * A problem has one id in each result that saw it. The detail shows it as the last of those results that Practice
-     * reviews show saw it, by the order of the reviews. Its quotes are only from work that this admin may open in its tool now.
+     * reviews show saw it, by the order of the reviews.
+     *
+     * @param access of {@link ReviewResultDetails}, which each reader uses
      */
-    @Transactional(propagation = Propagation.NEVER)
-    public ReviewProblemDetailDTO problem(long ws, UUID id, long readerAccountId) {
-        return readers.withQuotes(ws, readerAccountId, access -> problem(ws, id, access));
-    }
-
-    private ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
+    ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
         var seen = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
                 .filter(Sighting::isSeen)
                 .collect(Collectors.toMap(Sighting::getResultId, Function.identity()));

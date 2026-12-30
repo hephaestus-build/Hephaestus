@@ -102,7 +102,7 @@ public class ResultReaders {
                 continue;
             }
             var still = openings.stream()
-                    .flatMap(earlier -> earlier.recheck().get().stream())
+                    .flatMap(earlier -> earlier.recheck().stream())
                     .collect(Collectors.toSet());
             return still.containsAll(open) ? answer : snapshot.read(() -> read.apply(new Access(workspaceId, still)));
         }

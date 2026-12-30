@@ -100,6 +100,21 @@ export default (async (kit) =>
 			const note = skipped.map((p) => p.path).join("\n");
 			kit.log("excluded", `${skipped.length} files outside the practice or generated.\n${note}`);
 		}
+		const { apart, rest, searched } = divide(evidence, selected, parts.length > 0);
+		const uses = await kit.parallel("useParts", apart, async (part) =>
+			kit.agent(
+				"checkUses",
+				`The change files show where the name ${part.name} changed. The repository pages show lines outside the change that use it. Decide only whether the change leaves one of these uses broken under this practice. Return DOES_NOT_APPLY if these pages show no problem. Never infer absence elsewhere. Write each statement as one short sentence.`,
+				{
+					role: "judge",
+					label: "Check the uses of a changed name",
+					schema: kit.answer,
+					target,
+					evidence: pick(evidence, part.pages),
+					tools: false,
+				},
+			),
+		);
 		if (parts.length > 0) {
 			const decisions = await kit.parallel("parts", parts, async (part) =>
 				kit.agent(
@@ -110,21 +125,22 @@ export default (async (kit) =>
 						label: "Check this part",
 						schema: kit.answer,
 						target,
-						evidence: select(evidence, part.pages),
+						evidence: pick(evidence, part.pages),
 						tools: false,
 					},
 				),
 			);
-			return combine(decisions);
+			return combine([...decisions, ...uses]);
 		}
-		return kit.agent("judge", brief(supplied, names.length > 0, context), {
+		const value = await kit.agent("judge", brief(supplied, searched, context), {
 			role: "judge",
 			label: "Check the practice",
 			schema: kit.answer,
 			target,
-			evidence: selected,
+			evidence: rest,
 			tools: supplied ? false : {},
 		});
+		return uses.length > 0 ? combine([{ id: "change", ok: true, value }, ...uses]) : value;
 	})) satisfies Workflow;
 
 function lost(part: Read) {
@@ -164,6 +180,11 @@ function brief(supplied: boolean, searched: boolean, context: string) {
 const definition =
 	/\b(?:class|interface|record|enum|struct|trait|protocol|func|fun|function|def|fn|export (?:const|type))\s+(?<declared>[A-Za-z_$][\w$]{3,})|\b(?<called>[A-Za-z_$][\w$]{3,})\s*\([^;=]*\)\s*(?:throws [\w., ]+)?\{\s*$/u;
 const keywords = new Set(["catch", "while", "switch", "super", "return", "when", "guard", "else"]);
+function declared(line: string) {
+	const match = /^[+-](?![+-]{2} )/u.test(line) ? definition.exec(line) : null;
+	const name = match?.groups?.declared ?? match?.groups?.called;
+	return name === undefined || keywords.has(name) ? undefined : name;
+}
 // A name that the change removes or redefines can break a use that the diff does not show.
 function changedNames(evidence: Read[]) {
 	const redefined = new Set<string>();
@@ -173,12 +194,8 @@ function changedNames(evidence: Read[]) {
 		.flatMap((r) => r.pages)
 		.flatMap((p) => p.text.split("\n"));
 	for (const line of lines) {
-		if (!/^[+-](?![+-]{2} )/u.test(line)) {
-			continue;
-		}
-		const match = definition.exec(line);
-		const name = match?.groups?.declared ?? match?.groups?.called;
-		if (name !== undefined && !keywords.has(name)) {
+		const name = declared(line);
+		if (name !== undefined) {
 			(line.startsWith("-") ? redefined : added).add(name);
 		}
 	}
@@ -200,6 +217,77 @@ function applies(path: string, target: Target) {
 	return !/(?:^|\/)(?:pnpm-lock\.yaml|yarn\.lock|package-lock\.json|Cargo\.lock|go\.sum|Podfile\.lock|Gemfile\.lock|composer\.lock|generated\/.*|node_modules\/.*|[^/]+\.(?:gen|generated)\.[^/]+)$/u.test(
 		path,
 	);
+}
+function weigh(evidence: Read[]) {
+	return evidence
+		.filter((r) => ["change", "repository"].includes(r.receipt.scope))
+		.flatMap((r) => r.pages)
+		.reduce((n, p) => n + size(p), 0);
+}
+// The receipt stays, so the run shows what was read.
+function bare(evidence: Read[]): Read[] {
+	return evidence.map((r) =>
+		r.receipt.scope === "repository" ? { receipt: r.receipt, pages: [] } : r,
+	);
+}
+function pick(evidence: Read[], pages: Page[]): Read[] {
+	return bare(evidence).map((r, i) =>
+		r.receipt.scope === "change" || evidence[i]?.receipt.query.op === "search"
+			? { receipt: r.receipt, pages: pages.filter((p) => p.receipt === r.receipt.id) }
+			: r,
+	);
+}
+// The hunk that declares the name, or the lines around the declaration if the hunk is large.
+function declaring(files: Page[], name: string) {
+	const found = files.flatMap((file) => {
+		const lines = file.text.split("\n");
+		const starts = lines.flatMap((line, i) => (i === 0 || line.startsWith("@@ ") ? [i] : []));
+		return starts.flatMap((start, n) => {
+			const end = starts[n + 1] ?? lines.length;
+			const line = lines.findIndex((l, i) => i >= start && i < end && declared(l) === name);
+			return line === -1 ? [] : [{ file, lines, start, end, line }];
+		});
+	});
+	const quota = partBytes / 2 / Math.max(1, found.length);
+	return found.map(({ file, lines, start, end, line }) => {
+		const around = (n: number) =>
+			excerpt(file, lines, Math.max(start, line - n), Math.min(end, line + n + 1));
+		let reach = end - start;
+		while (reach > 0 && size(around(reach)) > quota) {
+			reach = Math.floor(reach / 2);
+		}
+		return around(reach);
+	});
+}
+// One call holds the file list and the uses only if they fit beside the change.
+// Otherwise each name gets its own calls, and the judge lists the files with its tools.
+function divide(evidence: Read[], selected: Read[], split: boolean) {
+	if (split || weigh(selected) > partBytes) {
+		return { apart: useParts(evidence), rest: bare(selected), searched: false };
+	}
+	const searched = evidence.some(
+		({ receipt }) => receipt.scope === "repository" && receipt.query.op === "search",
+	);
+	return { apart: [], rest: selected, searched };
+}
+function useParts(evidence: Read[]) {
+	const files = evidence.filter((r) => r.receipt.scope === "change").flatMap((r) => r.pages);
+	const names = new Map<string, Page[]>();
+	for (const { receipt, pages } of evidence) {
+		const { query, scope } = receipt;
+		if (scope === "repository" && query.op === "search" && pages.length > 0) {
+			names.set(query.pattern, [...(names.get(query.pattern) ?? []), ...pages]);
+		}
+	}
+	return [...names].flatMap(([name, pages]) => {
+		const context = declaring(files, name);
+		const room = partBytes - context.reduce((n, p) => n + size(p), 0);
+		return partition(pages, room).map((part) => ({
+			id: `${name}:${part.id}`,
+			name,
+			pages: [...context, ...part.pages],
+		}));
+	});
 }
 function select(evidence: Read[], files: Page[]): Read[] {
 	return evidence.map((r) =>
@@ -233,8 +321,8 @@ function overviewPages(files: Page[], code: Page[]) {
 		return excerpt(p, lines, start, end);
 	});
 }
-function hunks(file: Page) {
-	if (size(file) <= partBytes) {
+function hunks(file: Page, limit = partBytes) {
+	if (size(file) <= limit) {
 		return [file];
 	}
 	const lines = file.text.split("\n");
@@ -244,7 +332,7 @@ function hunks(file: Page) {
 	let seenHunk = false;
 	for (const [i, line] of lines.entries()) {
 		const { length } = new TextEncoder().encode(JSON.stringify(line));
-		if (i > start && (bytes + length > partBytes || (line.startsWith("@@ ") && seenHunk))) {
+		if (i > start && (bytes + length > limit || (line.startsWith("@@ ") && seenHunk))) {
 			chunks.push(excerpt(file, lines, start, i));
 			start = i;
 			bytes = 0;
@@ -255,13 +343,13 @@ function hunks(file: Page) {
 	chunks.push(excerpt(file, lines, start, lines.length));
 	return chunks;
 }
-function partition(files: Page[]) {
+function partition(files: readonly Page[], limit = partBytes) {
 	const parts: { id: string; pages: Page[] }[] = [];
 	let bytes = 0;
-	for (const page of files.flatMap(hunks)) {
+	for (const page of files.flatMap((file) => hunks(file, limit))) {
 		const length = size(page);
 		let part = parts.at(-1);
-		if (!part || bytes + length > partBytes) {
+		if (!part || bytes + length > limit) {
 			part = { id: String(parts.length + 1), pages: [] };
 			parts.push(part);
 			bytes = 0;
