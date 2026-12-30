@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -51,15 +53,18 @@ class RunHistoryTest {
     private final DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
+    private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
+    private final StandingWorkspaceAccess workspace = mock(StandingWorkspaceAccess.class);
+    private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
     private final RunHistory history = new RunHistory(
             transactions,
             runs,
-            mock(ReviewTargetRepository.class),
+            targets,
             repository,
             reviews,
-            mock(StandingWorkspaceAccess.class),
+            workspace,
             access,
-            mock(ReviewLiveQueryService.class),
+            live,
             trials,
             mock(WorkReadAccess.class),
             evidence,
@@ -139,6 +144,35 @@ class RunHistoryTest {
         assertThatThrownBy(() -> history.step(new RunHistory.Reader(9, 8, null, () -> false), run, STEP))
                 .isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void shouldRequireThePersonalReaderToOwnEveryTargetAndStillSeeAllPractices() {
+        assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
+        var personal = new RunHistory.Reader(9, 8, review, () -> false);
+        when(workspace.isMember(9, 8)).thenReturn(true);
+        var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), Set.of(10L));
+        when(live.requireOwn(9, 100, review, 8)).thenReturn(shown);
+        var target = mock(ReviewTarget.class);
+        when(target.getRunId()).thenReturn(run);
+        when(target.getPerson()).thenReturn(8L);
+        when(target.getPracticeId()).thenReturn(10L);
+        var sibling = mock(ReviewTarget.class);
+        when(sibling.getRunId()).thenReturn(run);
+        when(sibling.getPerson()).thenReturn(7L);
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target, sibling));
+        assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        when(sibling.getPerson()).thenReturn(8L);
+        when(sibling.getPracticeId()).thenReturn(11L);
+        assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(client);
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target));
+        when(client.post(
+                        eq("inspect"), eq(9L), eq("run:" + run), eq("account:8"), eq(1L), eq("PERSONAL"), any(), any()))
+                .thenReturn(RuntimeProtocol.object().put("ok", true).put("value", "original"));
+        assertThat(history.step(personal, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
+        when(workspace.isMember(9, 8)).thenReturn(false);
+        assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
