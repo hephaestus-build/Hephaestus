@@ -12,14 +12,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.StoppedConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.adapter.StoppedReviewEvidence;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,7 +44,11 @@ class StoppedEvidenceImportTest {
         try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             var objects = mock(EvidenceObjects.class);
-            var importer = new StoppedEvidenceImport(connection, objects);
+            var importer = new StoppedEvidenceImport(
+                    connection,
+                    objects,
+                    new StoppedReviewEvidence(connection, Duration.ofDays(3)),
+                    new StoppedConnections(connection));
             assertThatThrownBy(() -> importer.inspect(7)).isInstanceOf(IllegalStateException.class);
             jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
             seed(jdbc);
@@ -109,7 +121,11 @@ class StoppedEvidenceImportTest {
         try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             var objects = mock(EvidenceObjects.class);
-            var importer = new StoppedEvidenceImport(connection, objects);
+            var importer = new StoppedEvidenceImport(
+                    connection,
+                    objects,
+                    new StoppedReviewEvidence(connection, Duration.ofDays(3)),
+                    new StoppedConnections(connection));
             jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
             seed(jdbc);
             jdbc.execute("""
@@ -190,12 +206,107 @@ class StoppedEvidenceImportTest {
         }
     }
 
+    @Test
+    void shouldPreserveTheJobDeadlineSeparatelyFromEachCopyAndVerifyRetainedWords() throws SQLException {
+        var db = PostgreSQLTestContainer.createDatabase("hephaestus_evidence_trace");
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var objects = mock(EvidenceObjects.class);
+            var importer = new StoppedEvidenceImport(
+                    connection,
+                    objects,
+                    new StoppedReviewEvidence(connection, Duration.ofDays(3)),
+                    new StoppedConnections(connection));
+            jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
+            seed(jdbc);
+            var first = new UUID(0, 1);
+            var current = new UUID(0, 2);
+            var step = UUID.randomUUID();
+            var job = Objects.requireNonNull(jdbc.queryForObject("SELECT id FROM review_job", UUID.class));
+            var review = Objects.requireNonNull(jdbc.queryForObject("SELECT review_id FROM review_job", UUID.class));
+            var completed = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+            jdbc.update("""
+                UPDATE review_job SET evidence_copy_id=?,completed_at=?,output='{"out":1}',capture='{"input":2,"feedbackReaders":{"reader":{"person":15}}}'
+                """, current, Timestamp.from(completed));
+            jdbc.update("""
+                INSERT INTO review_step VALUES(7,?,?,?,'{"retained":true}',15,NULL,NULL),
+                (7,gen_random_uuid(),?,?,NULL,0,NULL,NULL)
+                """, step, job, current, job, current);
+            jdbc.update(
+                    "UPDATE person_evidence_copy SET payload=jsonb_set(payload,'{repositories}','[3]') WHERE workspace_id=7");
+            var bytes = new HashMap<UUID, byte[]>();
+            when(objects.put(anyLong(), any(), any())).thenAnswer(call -> {
+                bytes.put(call.getArgument(1), call.getArgument(2));
+                return "fixed";
+            });
+            when(objects.get(anyLong(), any(), anyString(), anyInt()))
+                    .thenAnswer(call -> bytes.get(call.getArgument(1, UUID.class)));
+            var report = importer.inspect(7);
+            assertThat(report.unresolved()).isEqualTo(1);
+            importer.transfer(7, report);
+            assertThat(report.retainedSteps()).isEqualTo(2);
+            assertThat(report.retainedOutputs()).isOne();
+            assertThat(report.retainedCaptures()).isOne();
+            assertThat(importer.transfer(7, report)).isEqualTo(report);
+            assertThat(bytes).hasSize(3);
+            assertThat(new String(bytes.get(first), StandardCharsets.UTF_8)).doesNotContain("feedbackReader", "steps");
+            assertThat(importer.receipt(7, review, first).orElseThrow().ready()).isTrue();
+            assertThat(importer.receipt(7, review, current).orElseThrow().ready())
+                    .isFalse();
+            var oldTrace = importer.trace(7, review, job, first).orElseThrow();
+            assertThat(oldTrace.output()).isNull();
+            assertThat(oldTrace.capture()).isNull();
+            assertThat(oldTrace.steps()).hasSize(1);
+            var retained = importer.trace(7, review, job, current).orElseThrow();
+            assertThat(retained.steps()).containsExactlyEntriesOf(Map.of(step, "{\"retained\": true}"));
+            assertThat(retained.expiresAt()).isEqualTo(completed.plus(Duration.ofDays(3)));
+            assertThat(retained.output()).isEqualTo("{\"out\": 1}");
+            assertThat(retained.capture())
+                    .isEqualTo(jdbc.queryForObject("SELECT capture::text FROM review_job", String.class));
+            assertThat(importer.trace(8, review, job, current)).isEmpty();
+            assertThat(importer.trace(7, UUID.randomUUID(), job, current)).isEmpty();
+            assertThat(importer.trace(7, review, UUID.randomUUID(), current)).isEmpty();
+            assertThat(importer.trace(7, review, job, new UUID(0, 3))).isEmpty();
+            assertThat(importer.receipt(7, review, new UUID(0, 5))).isEmpty();
+            var traceId = jdbc.queryForObject(
+                    "SELECT id FROM artifact WHERE workspace_id=7 AND request_key=?",
+                    UUID.class,
+                    "history-trace:" + current);
+            assertThat(jdbc.queryForList("""
+                SELECT artifact_id FROM artifact_dependency WHERE workspace_id=7 AND account_id=15
+                """, UUID.class))
+                    .containsExactlyInAnyOrder(current, Objects.requireNonNull(traceId));
+            assertThat(jdbc.queryForList("""
+                SELECT source_key FROM artifact_dependency WHERE workspace_id=7 AND artifact_id=? AND source_key IS NOT NULL
+                """, String.class, traceId))
+                    .containsExactlyInAnyOrder(
+                            SourceDependencies.item(7, 42), SourceDependencies.connection(7, 18, "GITHUB"));
+            var stored = Objects.requireNonNull(bytes.get(Objects.requireNonNull(traceId)));
+            stored[0] ^= 1;
+            assertThatThrownBy(() -> importer.trace(7, review, job, current)).isInstanceOf(IllegalStateException.class);
+            stored[0] ^= 1;
+            jdbc.update(
+                    "UPDATE artifact SET expires_at=now()-interval '1 second' WHERE workspace_id=7 AND id=?", traceId);
+            assertThat(importer.trace(7, review, job, current)).isEmpty();
+            jdbc.update("UPDATE review_job SET completed_at=now()-interval '5 days'");
+            var expired = importer.inspect(7);
+            assertThat(expired.retainedSteps()).isZero();
+            assertThat(expired.retainedOutputs()).isZero();
+            assertThat(expired.retainedCaptures()).isZero();
+            assertThatThrownBy(() -> importer.transfer(7, report)).isInstanceOf(IllegalStateException.class);
+            jdbc.update("UPDATE connection SET origin='https://example.test' WHERE id=19 AND workspace_id=7");
+            assertThat(importer.inspect(7).unresolved()).isEqualTo(4);
+            jdbc.execute("SELECT pg_advisory_unlock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
+            assertThatThrownBy(() -> importer.trace(7, review, job, first)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
     private static void seed(JdbcTemplate jdbc) {
         jdbc.execute("""
                 CREATE TEMP TABLE artifact(workspace_id bigint,id uuid,request_key text,state text,created_at timestamptz,expires_at timestamptz,metadata jsonb,review_id uuid,object_version text,erased_at timestamptz,PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,request_key));
                 CREATE TEMP TABLE artifact_dependency(workspace_id bigint,artifact_id uuid,ordinal int,source_key text,account_id bigint,PRIMARY KEY(workspace_id,artifact_id,ordinal));
                 CREATE TEMP TABLE person_evidence_copy(workspace_id bigint,id uuid,job_id uuid,created_at timestamptz,state text,payload jsonb);
-                CREATE TEMP TABLE review_job(workspace_id bigint,id uuid,review_id uuid);
+                CREATE TEMP TABLE review_job(workspace_id bigint,id uuid,review_id uuid,evidence_copy_id uuid,completed_at timestamptz,output jsonb,capture jsonb);
                 CREATE TEMP TABLE review(workspace_id bigint,id uuid,item_id bigint,item_version text,requested_by_id bigint,audience text);
                 CREATE TEMP TABLE review_person(workspace_id bigint,review_id uuid,account_id bigint);
                 CREATE TEMP TABLE review_item_copied_identity(workspace_id bigint,review_id uuid,item_id bigint,provider_type text,provider_origin text,subject text,team_id text);
@@ -203,13 +314,17 @@ class StoppedEvidenceImportTest {
                 CREATE TEMP TABLE review_attempt_input(workspace_id bigint,job_id uuid,copy_id uuid,path text,sha256 text,permissions text,content bytea);
                 CREATE TEMP TABLE review_step(workspace_id bigint,id uuid,job_id uuid,evidence_copy_id uuid,content jsonb,content_bytes int,reader_id bigint,reader_key uuid);
                 CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
-                CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text);
+                CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text,origin text);
+                CREATE TEMP TABLE repository(id bigint,native_id bigint,provider_id bigint);
+                CREATE TEMP TABLE repository_to_monitor(workspace_id bigint,native_id bigint,connection_id bigint);
+                INSERT INTO repository VALUES(3,123,61);
+                INSERT INTO repository_to_monitor VALUES(7,123,18),(7,123,19),(8,123,28);
                 CREATE TEMP TABLE identity_provider_view(id bigint,type text,server_url text);
                 CREATE TEMP TABLE identity(account_id bigint,provider_id bigint,provider_user_key text,provider_team_id text);
                 CREATE TEMP TABLE calibration_capture(workspace_id bigint,id uuid,account_id bigint,item_id bigint,item_version text,digest text,captured_at timestamptz,expires_at timestamptz,dependencies jsonb);
                 CREATE TEMP TABLE calibration_file(workspace_id bigint,capture_id uuid,account_id bigint,path text,sha256 text,permissions text,content bytea);
                 INSERT INTO item VALUES(7,42,99,18,'GITHUB',NULL),(8,42,99,28,'GITHUB',NULL);
-                INSERT INTO connection VALUES(7,18,'GITHUB'),(8,28,'GITHUB');
+                INSERT INTO connection VALUES(7,18,'GITHUB','https://example.test'),(7,19,'GITHUB','https://other.test'),(8,28,'GITHUB','https://example.test');
                 INSERT INTO identity_provider_view VALUES(61,'GITHUB','https://example.test/'),(62,'GITHUB','https://other.test');
                 INSERT INTO identity VALUES(13,61,'99',''),(88,62,'99','');
                 """);

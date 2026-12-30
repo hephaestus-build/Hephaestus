@@ -49,6 +49,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         UUID expired = UUID.randomUUID();
+        UUID trace = UUID.randomUUID();
         String key = id.toString();
         assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
         try {
@@ -151,6 +152,11 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 assertThat(records.due(workspace, 20)).isEmpty();
             }
             assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
+            var traceKey = "history-trace:" + expired;
+            var traceData = new ArtifactIndex.Metadata(
+                    "input", "history-trace", pin, 42, metadata.accounts(), metadata.dependencies(), null);
+            assertThat(records.begin(left, traceKey, trace, expiry, traceData)).isTrue();
+            assertThat(records.publish(left, trace, "retained")).isTrue();
             var expiredKey = "history:" + expired;
             assertThat(records.begin(left, expiredKey, expired, expiry, metadata))
                     .isTrue();
@@ -168,6 +174,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.due(left, 20)).containsExactly(address);
             records.removed(address);
             assertThat(records.find(left, expiredKey).orElseThrow().metadata()).isNull();
+            assertThat(records.hold(left, trace)).isTrue();
             assertThat(events.stream(ArtifactsRetiring.class))
                     .containsExactly(
                             new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.EXPIRED));
@@ -179,19 +186,28 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
             transactions.executeWithoutResult(_ -> {
                 owners.ofJob(contributor);
-                assertThat(store.select(person).rows()).hasSize(1);
+                assertThat(store.select(person).rows()).hasSize(2);
                 erasure.erased(new SourceErased(left, "origin/item"));
                 assertThat(store.select(person).rows()).isEmpty();
             });
             assertThat(events.stream(ArtifactsRetiring.class))
                     .containsExactly(
                             new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.WITHDRAWN));
+            assertThat(records.find(left, traceKey).orElseThrow().metadata()).isNull();
+            var traceAddress = new ArtifactRecords.Address(left, trace);
+            assertThat(records.due(left, 20)).containsExactly(traceAddress);
+            records.removed(traceAddress);
             assertThat(records.due(left, 20)).isEmpty();
         } finally {
             for (long workspace : List.of(left, right)) {
                 transactions.executeWithoutResult(_ -> {
                     owners.ofWorkspaceJob(workspace);
-                    jdbc.update("DELETE FROM artifact WHERE workspace_id=? AND id IN (?,?)", workspace, id, expired);
+                    jdbc.update(
+                            "DELETE FROM artifact WHERE workspace_id=? AND id IN (?,?,?)",
+                            workspace,
+                            id,
+                            expired,
+                            trace);
                 });
                 jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, "proof-" + workspace);
             }

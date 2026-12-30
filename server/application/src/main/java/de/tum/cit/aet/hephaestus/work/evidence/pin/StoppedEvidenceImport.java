@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.connections.contract.HistoricalConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.ArchivedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Copy;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
@@ -16,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import software.amazon.awssdk.services.s3.S3Client;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -23,17 +29,32 @@ import tools.jackson.databind.json.JsonMapper;
  * session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
  * The archived bytes have no runtime authority. Only the original ids and disposition survive missing history.
  */
-public final class StoppedEvidenceImport {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+public final class StoppedEvidenceImport implements ArchivedEvidence {
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build();
     private final Connection session;
     private final JdbcTemplate jdbc;
     private final EvidenceObjects objects;
+    private final LegacyReviewEvidence reviews;
+    private final HistoricalConnections connections;
 
-    public StoppedEvidenceImport(Connection session, S3Client client, String bucket) {
-        this(session, new S3EvidenceObjects(client, bucket));
+    public StoppedEvidenceImport(
+            Connection session,
+            S3Client client,
+            String bucket,
+            LegacyReviewEvidence reviews,
+            HistoricalConnections connections) {
+        this(session, new S3EvidenceObjects(client, bucket), reviews, connections);
     }
 
-    StoppedEvidenceImport(Connection session, EvidenceObjects objects) {
+    StoppedEvidenceImport(
+            Connection session,
+            EvidenceObjects objects,
+            LegacyReviewEvidence reviews,
+            HistoricalConnections connections) {
+        this.reviews = reviews;
+        this.connections = connections;
         this.session = session;
         this.jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
         this.objects = objects;
@@ -48,6 +69,9 @@ public final class StoppedEvidenceImport {
             int erased,
             int missingBytes,
             int unresolved,
+            int retainedSteps,
+            int retainedOutputs,
+            int retainedCaptures,
             long orphanFiles,
             long orphanResults,
             long orphanSteps,
@@ -68,21 +92,25 @@ public final class StoppedEvidenceImport {
         return result;
     }
 
-    private Report scan(long workspace, boolean write) throws SQLException {
+    private void requireBarrier(long workspace) {
         if (workspace <= 0
-                || !session.getAutoCommit()
                 || !Boolean.TRUE.equals(
                         jdbc.queryForObject("""
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_locks
               WHERE pid=pg_backend_pid() AND locktype='advisory' AND mode='ExclusiveLock' AND granted
               AND (classid::int,objid::int)=(%s) AND objsubid=2)
-            AND NOT row_security_active('review_step') AND NOT row_security_active('review_person')
-            AND NOT row_security_active('calibration_capture') AND NOT row_security_active('calibration_file')
             AND NOT row_security_active('artifact') AND NOT row_security_active('artifact_dependency')
             """.formatted(MaintenanceBarrier.MIGRATION_LOCK), Boolean.class)))
             throw new IllegalStateException("Evidence import requires the stopped migration session");
-        var legacy = new LegacyEvidence(jdbc, workspace);
-        var copies = legacy.copies();
+    }
+
+    private Report scan(long workspace, boolean write) throws SQLException {
+        requireBarrier(workspace);
+        if (!session.getAutoCommit() || !reviews.readableOn(session))
+            throw new IllegalStateException("Cannot inspect the stopped source rows");
+        var legacy = new LegacyEvidence(jdbc, workspace, reviews, connections.sources(workspace));
+        var copies = reviews.copies(workspace);
+        int steps = 0, outputs = 0, captures = 0;
         var fingerprint = new CanonicalDigest().add(Long.toString(workspace));
         int ready = 0, expired = 0, erased = 0, missing = 0, unresolved = 0;
         for (var copy : copies) {
@@ -117,29 +145,31 @@ public final class StoppedEvidenceImport {
                 if (body == null) missing++;
                 else ready++;
             }
-            byte[] bytes = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
-            if (bytes.length > EvidenceObjects.MAX_BYTES)
-                throw new IllegalStateException("Historical evidence is too large");
+            byte[] bytes = encode(body);
             String digest = input.addNullable(body).hex();
             fingerprint.add(digest);
-            if (write && (body != null || copy.review() != null)) store(workspace, copy, proof, expiry, digest, bytes);
+            if (write && (body != null || copy.review() != null))
+                store(workspace, copy, proof, expiry, digest, bytes, false);
+
+            var retained = reviews.trace(workspace, copy, EvidenceObjects.MAX_BYTES);
+            if (retained.isPresent()) {
+                var trace = retained.orElseThrow();
+                steps += trace.steps().size();
+                if (trace.output() != null) outputs++;
+                if (trace.capture() != null) captures++;
+                String text = JSON.writeValueAsString(trace);
+                byte[] traceBytes = encode(text);
+                String hash = traceDigest(
+                        workspace,
+                        Objects.requireNonNull(copy.review()),
+                        Objects.requireNonNull(copy.job()),
+                        copy.id(),
+                        text);
+                fingerprint.add(hash);
+                if (write) store(workspace, copy, proof, trace.expiresAt(), hash, traceBytes, true);
+            }
         }
-        long files = count("""
-            SELECT count(*) FROM review_attempt_input f WHERE f.workspace_id=? AND NOT EXISTS(
-              SELECT 1 FROM person_evidence_copy c WHERE c.workspace_id=f.workspace_id AND c.job_id=f.job_id AND c.id=f.copy_id)
-            """, workspace) + count("""
-            SELECT count(*) FROM calibration_file f WHERE f.workspace_id=? AND NOT EXISTS(
-              SELECT 1 FROM calibration_capture c WHERE c.workspace_id=f.workspace_id AND c.account_id=f.account_id AND c.id=f.capture_id)
-            """, workspace);
-        long results = count("""
-            SELECT count(*) FROM result r WHERE r.workspace_id=? AND r.evidence_copy_id IS NOT NULL AND NOT EXISTS(
-              SELECT 1 FROM person_evidence_copy c JOIN review_job j ON j.workspace_id=c.workspace_id AND j.id=c.job_id
-              WHERE c.workspace_id=r.workspace_id AND c.id=r.evidence_copy_id AND j.review_id=r.review_id)
-            """, workspace);
-        long steps = count("""
-            SELECT count(*) FROM review_step s WHERE s.workspace_id=? AND NOT EXISTS(
-              SELECT 1 FROM person_evidence_copy c WHERE c.workspace_id=s.workspace_id AND c.job_id=s.job_id AND c.id=s.evidence_copy_id)
-            """, workspace);
+        var orphans = reviews.orphans(workspace);
         return new Report(
                 workspace,
                 copies.size(),
@@ -148,14 +178,84 @@ public final class StoppedEvidenceImport {
                 erased,
                 missing,
                 unresolved,
-                files,
-                results,
                 steps,
+                outputs,
+                captures,
+                orphans.files(),
+                orphans.results(),
+                orphans.steps(),
                 fingerprint.hex());
     }
 
-    private long count(String sql, long workspace) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, workspace));
+    private static byte[] encode(@Nullable String body) {
+        byte[] bytes = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > EvidenceObjects.MAX_BYTES)
+            throw new IllegalStateException("Historical evidence is too large");
+        return bytes;
+    }
+
+    private static String traceKey(UUID copy) {
+        return "history-trace:" + copy;
+    }
+
+    private static String traceDigest(long workspace, UUID review, UUID job, UUID copy, String text) {
+        return new CanonicalDigest()
+                .add(Long.toString(workspace))
+                .add(review.toString())
+                .add(job.toString())
+                .add(copy.toString())
+                .add(text)
+                .hex();
+    }
+
+    @Override
+    public Optional<Receipt> receipt(long workspace, UUID review, UUID copy) {
+        requireBarrier(workspace);
+        return jdbc
+                .query(
+                        """
+            SELECT expires_at,state='ready' AND expires_at>clock_timestamp() AND object_version IS NOT NULL
+            FROM artifact WHERE workspace_id=? AND review_id=? AND id=? AND request_key=? AND state IN ('ready','expired')
+            """,
+                        (rs, n) -> new Receipt(
+                                Objects.requireNonNull(rs.getTimestamp(1)).toInstant(), rs.getBoolean(2)),
+                        workspace,
+                        review,
+                        copy,
+                        ArtifactRecords.historyKey(copy))
+                .stream()
+                .findFirst();
+    }
+
+    private record Address(UUID id, Instant expiry, String version, int bytes, String digest) {}
+
+    @Override
+    public Optional<Trace> trace(long workspace, UUID review, UUID job, UUID copy) {
+        if (receipt(workspace, review, copy).isEmpty()) return Optional.empty();
+        var rows = jdbc.query(
+                """
+            SELECT id,expires_at,object_version,(metadata->>'bytes')::int,metadata->>'requestDigest'
+            FROM artifact WHERE workspace_id=? AND request_key=? AND state='ready' AND expires_at>clock_timestamp()
+            AND metadata->'pin'->>'job'=? AND metadata->>'authority'='history-trace'
+            """,
+                (rs, n) -> new Address(
+                        Objects.requireNonNull(rs.getObject(1, UUID.class)),
+                        Objects.requireNonNull(rs.getTimestamp(2)).toInstant(),
+                        Objects.requireNonNull(rs.getString(3)),
+                        rs.getInt(4),
+                        Objects.requireNonNull(rs.getString(5))),
+                workspace,
+                traceKey(copy),
+                job.toString());
+        if (rows.isEmpty()) return Optional.empty();
+        var address = rows.getFirst();
+        byte[] bytes = objects.get(workspace, address.id(), address.version(), address.bytes());
+        if (bytes.length != address.bytes()
+                || !traceDigest(workspace, review, job, copy, new String(bytes, StandardCharsets.UTF_8))
+                        .equals(address.digest())) throw changed();
+        var trace = JSON.readValue(bytes, Trace.class);
+        if (!address.expiry().equals(trace.expiresAt())) throw changed();
+        return trace.expiresAt().isAfter(Instant.now()) ? Optional.of(trace) : Optional.empty();
     }
 
     private record Stored(
@@ -168,22 +268,37 @@ public final class StoppedEvidenceImport {
 
     private void store(
             long workspace,
-            LegacyEvidence.Copy copy,
+            Copy copy,
             LegacyEvidence.Proof proof,
             Instant expiry,
             String digest,
-            byte[] bytes) {
-        UUID id = copy.id();
-        String key = ArtifactRecords.historyKey(id);
+            byte[] bytes,
+            boolean trace) {
+        String key = trace ? traceKey(copy.id()) : ArtifactRecords.historyKey(copy.id());
+        UUID id = trace
+                ? jdbc
+                        .query(
+                                "SELECT id FROM artifact WHERE workspace_id=? AND request_key=?",
+                                (rs, n) -> Objects.requireNonNull(rs.getObject(1, UUID.class)),
+                                workspace,
+                                key)
+                        .stream()
+                        .findFirst()
+                        .orElseGet(UUID::randomUUID)
+                : copy.id();
+        // Only the original receipt links to results. The trace has the same owners and its own expiry.
+        UUID review = trace ? null : copy.review();
+        var pin = JSON.createObjectNode().put("id", copy.id().toString());
+        if (trace) pin.put("job", Objects.requireNonNull(copy.job()).toString());
         boolean gap = bytes.length == 0;
         var details = new ArtifactIndex.Metadata(
                 digest,
-                "history",
-                JSON.createObjectNode().put("id", id.toString()),
+                trace ? "history-trace" : "history",
+                pin,
                 bytes.length,
                 proof.accounts(),
                 proof.sources(),
-                copy.review());
+                review);
         boolean inserted =
                 ArtifactRecords.reserve(jdbc, JSON, workspace, key, id, copy.created(), expiry, details, gap);
         var saved = jdbc.queryForObject(
@@ -191,7 +306,7 @@ public final class StoppedEvidenceImport {
             SELECT a.state,a.object_version,a.metadata->>'requestDigest',a.review_id,
               ARRAY(SELECT d.source_key FROM artifact_dependency d WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND source_key IS NOT NULL ORDER BY ordinal),
               ARRAY(SELECT d.account_id FROM artifact_dependency d WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND account_id IS NOT NULL ORDER BY ordinal DESC)
-            FROM artifact a WHERE a.workspace_id=? AND a.id=? AND a.request_key=?
+            FROM artifact a WHERE a.workspace_id=? AND a.id=? AND a.request_key=? AND a.expires_at=?
             """,
                 (rs, n) -> new Stored(
                         Objects.requireNonNull(rs.getString(1)),
@@ -203,9 +318,10 @@ public final class StoppedEvidenceImport {
                         List.of((Long[]) Objects.requireNonNull(rs.getArray(6)).getArray())),
                 workspace,
                 id,
-                key);
+                key,
+                Timestamp.from(expiry));
         if (saved == null
-                || !Objects.equals(saved.review(), copy.review())
+                || !Objects.equals(saved.review(), review)
                 || !saved.people().equals(proof.accounts())
                 || !saved.sources().equals(proof.sources())) throw changed();
         if (gap) {
