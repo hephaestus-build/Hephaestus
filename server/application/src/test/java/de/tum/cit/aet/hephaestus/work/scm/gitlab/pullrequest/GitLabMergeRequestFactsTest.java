@@ -163,7 +163,8 @@ class GitLabMergeRequestFactsTest extends BaseUnitTest {
             """.formatted(discussion, BASE, START, HEAD);
         var facts = answers(MERGE, versions, notes, MERGE, versions.replace("\"id\":11", "\"id\":12"));
         when(permission.discussion(request, discussion, 1, 4)).thenReturn(true);
-        when(permission.discussion(eq(request), eq(discussion), anyLong(), eq(5L))).thenReturn(true);
+        when(permission.discussion(eq(request), eq(discussion), anyLong(), eq(5L)))
+                .thenReturn(true);
         var reviewed = new ScmDiffVersion(11, BASE, START, HEAD);
         var result = facts.discussion(discussion, 1, reviewed, AT).orElseThrow();
         assertThat(result.laterReplies())

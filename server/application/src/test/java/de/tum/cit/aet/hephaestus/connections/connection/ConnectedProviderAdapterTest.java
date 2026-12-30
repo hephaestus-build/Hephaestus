@@ -67,7 +67,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void aGitHubAppNamesItsServer() {
-        active(gitHubApp(1L, 7L));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
 
         assertThat(adapter.find(WORKSPACE))
                 .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://github.com"));
@@ -81,8 +81,15 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         var listings = adapter.findAll(List.of(5L, 6L, 7L));
         assertThat(listings).containsOnlyKeys(5L, 6L, 7L);
         assertThat(Objects.requireNonNull(listings.get(5L)).soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
-        assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of()));
-        assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of()));
+        assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of()));
+        assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of()));
+    }
+
+    @Test
+    void shouldReturnNoSingleServerWhenSeveralAreActive() {
+        when(sources.activeSources(WORKSPACE))
+                .thenReturn(List.of(gitHubApp(1L, 7L), gitLab(2L, 3L, SELF_HOSTED_GITLAB)));
+        assertThat(adapter.find(WORKSPACE)).isEmpty();
     }
 
     @Test
@@ -116,6 +123,10 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
         assertThat(listing.soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
         assertThat(listing.sites()).isEmpty();
+        assertThat(listing.activitySources())
+                .containsExactly(
+                        ProviderReference.Origin.connection(12L, IntegrationKind.GITLAB, "http://gitlab.example.org")
+                                .tool(null, false));
     }
 
     @Test
@@ -130,9 +141,10 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         assertThat(adapter.findAll(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         1L,
-                        new Listing(Set.of("slack.com", ".slack.com", "docs.example.org"), Set.of(), List.of()),
+                        new Listing(
+                                Set.of("slack.com", ".slack.com", "docs.example.org"), Set.of(), List.of(), List.of()),
                         2L,
-                        new Listing(Set.of(), Set.of(), List.of())));
+                        new Listing(Set.of(), Set.of(), List.of(), List.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any(), any());
     }
 
@@ -152,11 +164,17 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 Set.of(IntegrationKind.GITHUB),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITHUB, "https://github.com")
+                                        .tool(null, false)),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITHUB, "https://github.com")
                                         .tool(null, false))),
                         4L,
                         new Listing(
                                 Set.of("gitlab.example.org"),
                                 Set.of(IntegrationKind.GITLAB),
+                                List.of(ProviderReference.Origin.connection(
+                                                11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
+                                        .tool(null, false)),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
                                         .tool(null, false)))));
@@ -174,7 +192,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void aTokenConnectionNamesItsServer() {
-        active(gitHubToken(1L, "https://ghe.example.org"));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubToken(1L, "https://ghe.example.org")));
 
         assertThat(adapter.find(WORKSPACE))
                 .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://ghe.example.org"));

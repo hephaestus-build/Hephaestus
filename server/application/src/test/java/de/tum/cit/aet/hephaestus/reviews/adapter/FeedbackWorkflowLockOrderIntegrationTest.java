@@ -89,7 +89,7 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
                 hold -> transactions.executeWithoutResult(status -> {
                     var current = round.get();
                     var draft = current.draft();
-                    if (optOut) optOuts.erasePerson(draft.workspaceId(), "T1",draft.developerId(), null);
+                    if (optOut) optOuts.erasePerson(draft.workspaceId(), "T1", draft.developerId(), null);
                     else channels.erase(draft.workspaceId(), current.thread().channel(), Instant.now());
                     hold.run();
                 }),

@@ -76,14 +76,19 @@ public record WorkspaceListItemDTO(
                         + " Any other link shows as text.")
         Set<String> linkHosts,
 
-        @NonNull List<ProviderReference> sites) {
+        @NonNull List<ProviderReference> sites,
+
+        @NonNull
+        @Schema(description = "Active repository sources for the activity selector. These grant no browser access.")
+        List<ProviderReference> activitySources) {
     public static WorkspaceListItemDTO from(
             WorkspaceListData workspace,
             String workspaceAddress,
             boolean instanceAllowsPublicActivity,
             boolean onlyOwner,
             Set<String> linkHosts,
-            List<ProviderReference> sites) {
+            List<ProviderReference> sites,
+            List<ProviderReference> activitySources) {
         return new WorkspaceListItemDTO(
                 workspace.id(),
                 workspace.workspaceSlug(),
@@ -101,6 +106,7 @@ public record WorkspaceListItemDTO(
                         && Boolean.TRUE.equals(workspace.publicActivityEnabled()),
                 onlyOwner,
                 linkHosts,
-                sites);
+                sites,
+                activitySources);
     }
 }

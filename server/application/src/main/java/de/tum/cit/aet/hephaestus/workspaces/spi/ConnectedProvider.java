@@ -16,9 +16,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ConnectedProvider {
     /**
-     * The provider that the workspace uses now.
-     *
-     * @throws IllegalStateException when the workspace has more than one active source connection
+     * The sole repository source. Empty for a workspace with no source or several sources.
      */
     Optional<Provider> find(long workspaceId);
 
@@ -61,9 +59,14 @@ public interface ConnectedProvider {
     /**
      * @param scmKinds source-control tools with active, matching settings, including non-HTTPS servers
      * @param sites active HTTPS source-control origins for explicit browser grants
+     * @param activitySources the workspace's repository sources, including HTTP servers without browser grants
      * @param linkHosts hosts of all active connections. Workspaces adds its own addresses.
      */
-    record Listing(Set<String> linkHosts, Set<IntegrationKind> scmKinds, List<ProviderReference> sites) {
+    record Listing(
+            Set<String> linkHosts,
+            Set<IntegrationKind> scmKinds,
+            List<ProviderReference> sites,
+            List<ProviderReference> activitySources) {
         public @Nullable IntegrationKind soleScmKind() {
             return scmKinds.size() == 1 ? scmKinds.iterator().next() : null;
         }

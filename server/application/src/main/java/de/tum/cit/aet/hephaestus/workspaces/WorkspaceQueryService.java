@@ -110,7 +110,9 @@ public class WorkspaceQueryService implements PublicActivity {
                             listing.map(ConnectedProvider.Listing::linkHosts)
                                     .map(linkHosts::withInstanceHosts)
                                     .orElse(Set.of()),
-                            listing.map(ConnectedProvider.Listing::sites).orElse(List.of()));
+                            listing.map(ConnectedProvider.Listing::sites).orElse(List.of()),
+                            listing.map(ConnectedProvider.Listing::activitySources)
+                                    .orElse(List.of()));
                 })
                 .toList();
     }

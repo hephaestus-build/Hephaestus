@@ -30,7 +30,10 @@ class ConnectedProviderAdapter implements ConnectedProvider {
 
     @Override
     public Optional<Provider> find(long workspaceId) {
-        return sources.findActive(workspaceId).map(source -> new Provider(source.kind(), source.serverUrl()));
+        var active = sources.activeSources(workspaceId);
+        if (active.size() != 1) return Optional.empty();
+        var source = active.getFirst();
+        return Optional.of(new Provider(source.kind(), source.serverUrl()));
     }
 
     @Override
@@ -47,20 +50,22 @@ class ConnectedProviderAdapter implements ConnectedProvider {
         var hosts = new HashSet<String>();
         var kinds = new HashSet<IntegrationKind>();
         var sites = new ArrayList<ProviderReference>();
+        var activitySources = new ArrayList<ProviderReference>();
         for (var row : active) {
             if (!row.config().kind().equals(row.kind())) continue;
             hosts.addAll(row.config().linkHosts());
             if (row.kind().family() != IntegrationFamily.SCM) continue;
             row.config().sourceAccess().ifPresent(access -> {
                 kinds.add(row.kind());
-                ScmOrigin.serverUrl(access.serverUrl())
-                        .filter(origin -> origin.startsWith("https://"))
-                        .ifPresent(origin ->
-                                sites.add(ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin)
-                                        .tool(null, false)));
+                ScmOrigin.serverUrl(access.serverUrl()).ifPresent(origin -> {
+                    var reference = ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin)
+                            .tool(null, false);
+                    activitySources.add(reference);
+                    if (origin.startsWith("https://")) sites.add(reference);
+                });
             });
         }
-        return new Listing(Set.copyOf(hosts), Set.copyOf(kinds), List.copyOf(sites));
+        return new Listing(Set.copyOf(hosts), Set.copyOf(kinds), List.copyOf(sites), List.copyOf(activitySources));
     }
 
     @Override

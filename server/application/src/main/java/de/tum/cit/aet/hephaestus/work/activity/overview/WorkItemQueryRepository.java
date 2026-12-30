@@ -33,6 +33,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
                     AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
             )
             AND work.repository.id IN :repositoryIds
+            AND work.repository.providerId = (SELECT u.providerId FROM User u WHERE u.id = :userId)
             """;
 
     @Query("""

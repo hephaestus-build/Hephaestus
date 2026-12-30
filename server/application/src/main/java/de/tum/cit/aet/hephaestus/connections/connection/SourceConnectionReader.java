@@ -37,6 +37,13 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     private final ConnectionWebhooks webhooks;
 
     @Override
+    public List<ActiveConnection> activeSources(long workspaceId) {
+        return sources(connections.findActiveOrNamed(workspaceId, null)).stream()
+                .flatMap(row -> access(row.kind(), row.config()).map(access -> active(row, access)).stream())
+                .toList();
+    }
+
+    @Override
     public Optional<ActiveConnection> findActive(long workspaceId) {
         return onlyActive(sources(connections.findActiveOrNamed(workspaceId, null)))
                 .flatMap(row -> access(row.kind(), row.config()).map(access -> active(row, access)));

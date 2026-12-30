@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +19,9 @@ import org.springframework.modulith.NamedInterface;
 @SourceControlContract
 @NamedInterface(name = "connection", propagate = false)
 public interface ActiveConnections {
+    /** All active repository sources with matching settings. No source is preferred. */
+    List<ActiveConnection> activeSources(long workspaceId);
+
     /**
      * The active connection of the workspace. Empty when it has none.
      *

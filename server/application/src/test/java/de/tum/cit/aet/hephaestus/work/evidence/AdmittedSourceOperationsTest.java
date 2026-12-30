@@ -326,7 +326,9 @@ class AdmittedSourceOperationsTest {
         var operations = documents();
         when(connections.tools()).thenReturn(Map.of());
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        when(connections.tools()).thenReturn(Map.of(TOOL, true));
+        when(connections.tools())
+                .thenReturn(Map.of(
+                        TOOL.path(), new Connections.Tool(true, TOOL.family().name(), TOOL.displayName())));
         when(source.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(false);
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
         when(source.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
@@ -353,7 +355,9 @@ class AdmittedSourceOperationsTest {
         when(members.mayServe(any())).thenReturn(ALLOWED);
         when(items.find(item.workspaceId(), item.itemId()))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, item.connectionId())));
-        when(connections.tools()).thenReturn(Map.of(tool, true));
+        when(connections.tools())
+                .thenReturn(Map.of(
+                        tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));
         when(manifest.kind()).thenReturn(tool);
         when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of(), Map.of()));
         when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));

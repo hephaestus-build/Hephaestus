@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -28,4 +29,15 @@ public record ActivityWorkDTO(
         Instant lastOccurredAt,
 
         @NonNull @Schema(description = "Everyone this activity counts for, by name")
-        List<UserInfoDTO> people) {}
+        List<UserInfoDTO> people,
+
+        @NonNull
+        @Schema(description = "The latest 20 occurrences, newest first. The action counts include older occurrences.")
+        List<ActivityOccurrenceDTO> occurrences) {
+    public record ActivityOccurrenceDTO(
+            @NonNull ActivityKind kind,
+            @NonNull Instant occurredAt,
+
+            @NonNull @Schema(description = "The person credited in this activity, who can differ from the operator")
+            Long actorId) {}
+}

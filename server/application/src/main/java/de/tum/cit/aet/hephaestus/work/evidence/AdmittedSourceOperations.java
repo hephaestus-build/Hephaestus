@@ -134,9 +134,11 @@ class AdmittedSourceOperations implements SourceOperations {
                 ? origins.submission(item.kind().value()).map(ItemOrigins.Submission::tool)
                 : Optional.of(tool);
         var manifest = origin.map(IntegrationKind::fromName).flatMap(manifests::manifestFor);
-        if (manifest.isEmpty()
-                || (tool != null
-                        && !connections.tools().getOrDefault(manifest.get().kind(), false))) return Optional.empty();
+        if (manifest.isEmpty()) return Optional.empty();
+        if (tool != null) {
+            var declared = connections.tools().get(manifest.get().kind().path());
+            if (declared == null || !declared.turnedOn()) return Optional.empty();
+        }
         var purpose = access.ownerKind().equals("mentor")
                 ? SourceUsePurpose.CONVERSATIONAL_MENTORING
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;

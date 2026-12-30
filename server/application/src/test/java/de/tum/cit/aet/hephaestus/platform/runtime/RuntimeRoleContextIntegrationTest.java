@@ -452,9 +452,9 @@ class RuntimeRoleContextIntegrationTest {
         linkSlackMember(application, workspace, team, otherMember);
 
         var consents = application.getBean(SlackParticipantConsentRepository.class);
-        var actorKey = new SlackParticipantConsent.Id(workspace.getId(),team, actor);
-        var otherKey = new SlackParticipantConsent.Id(workspace.getId(),team, otherMember);
-        var siblingKey = new SlackParticipantConsent.Id(sibling.getId(),team, actor);
+        var actorKey = new SlackParticipantConsent.Id(workspace.getId(), team, actor);
+        var otherKey = new SlackParticipantConsent.Id(workspace.getId(), team, otherMember);
+        var siblingKey = new SlackParticipantConsent.Id(sibling.getId(), team, actor);
         assertThat(consents.findById(actorKey)).isEmpty();
         assertThat(consents.findById(otherKey)).isEmpty();
         assertThat(consents.findById(siblingKey)).isEmpty();

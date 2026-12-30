@@ -109,7 +109,15 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, WORDS);
         insert(
                 "slack_participant_consent",
-                Map.of("workspace_id", workspaceId, "slack_team_id", TEAM, "slack_user_id", "UEFFECTS", "ingestion_opted_out", true));
+                Map.of(
+                        "workspace_id",
+                        workspaceId,
+                        "slack_team_id",
+                        TEAM,
+                        "slack_user_id",
+                        "UEFFECTS",
+                        "ingestion_opted_out",
+                        true));
         insert(
                 "slack_channel_consent_event",
                 Map.of(

@@ -88,7 +88,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String GROUPED = "SELECT CASE WHEN (" + WORK_ID + ") IS NULL THEN concat('event:', cast(e.id AS String))"
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
-                e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
+                e.id AS eventId, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id
@@ -151,6 +151,42 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             @Param("range") TimeRange range,
             @Param("after") ActivityWorkCursor after,
             @Param("limit") Limit limit);
+
+    // Rank only the groups on this page. The same ledger predicates govern totals and occurrences.
+    String RECENT = """
+            ), ranked AS (
+                SELECT g.id AS groupKey, g.occurredAt AS occurredAt, g.eventType AS eventType, g.actorId AS actorId,
+                    row_number() over (partition by g.id order by g.occurredAt desc, g.eventId desc) AS positionInGroup
+                FROM grouped g WHERE g.id IN :groupKeys
+            )
+            SELECT r.groupKey AS groupKey, r.occurredAt AS occurredAt, r.eventType AS eventType, r.actorId AS actorId
+            FROM ranked r WHERE r.positionInGroup <= 20
+            ORDER BY r.groupKey, r.positionInGroup
+            """;
+
+    @Query(CANDIDATES + COUNTED + RECENT)
+    List<Occurrence> recent(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("groupKeys") Collection<String> groupKeys);
+
+    @Query(CANDIDATES + COUNTED + IN_TEAMS + RECENT)
+    List<Occurrence> recentInTeams(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range,
+            @Param("groupKeys") Collection<String> groupKeys);
+
+    interface Occurrence {
+        String getGroupKey();
+
+        Instant getOccurredAt();
+
+        ActivityEventType getEventType();
+
+        long getActorId();
+    }
 
     interface WorkGroup {
         String getId();

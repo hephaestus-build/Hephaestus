@@ -228,13 +228,8 @@ public class ActivityPeopleService {
         var source = references.page(workspace);
         var facets = memberFacets(workspace, source);
         var repositories = facets.repositories();
-        var contributor = queries.contributor(
-                source,
-                workspace,
-                userId,
-                own,
-                repositories.stream().map(ActivityRepositoryDTO::id).toList());
         var scope = select(workspace, team, repositoryKeys, facets.teams(), repositories);
+        var contributor = queries.contributor(source, workspace, userId, own, List.copyOf(scope.repositoryIds()));
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(source, scope, range, userId, own, contributor, repositories);
     }

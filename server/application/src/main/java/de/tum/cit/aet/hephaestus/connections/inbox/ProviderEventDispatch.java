@@ -207,7 +207,9 @@ public class ProviderEventDispatch {
                 context.handler().eventType(),
                 workspaceId,
                 context.stored().receivedAt(),
-                connection instanceof VerifiedJson verified ? verified.content() : context.stored().contentAsText(),
+                connection instanceof VerifiedJson verified
+                        ? verified.content()
+                        : context.stored().contentAsText(),
                 connection);
         return switch (handler.handle(event, context)) {
             case EventHandler.Answer.Done() -> true;

@@ -94,9 +94,9 @@ public final class SlackThreadTestSupport {
             String participantArrayLiteral) {
         jdbc.update(
                 "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
-                    + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, (SELECT slack_team_id"
-                    + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?), ?, ?, ?, ?, ?,"
-                    + " CAST(? AS bigint[]), now())",
+                        + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, (SELECT slack_team_id"
+                        + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?), ?, ?, ?, ?, ?,"
+                        + " CAST(? AS bigint[]), now())",
                 workspaceId,
                 workspaceId,
                 channelId,

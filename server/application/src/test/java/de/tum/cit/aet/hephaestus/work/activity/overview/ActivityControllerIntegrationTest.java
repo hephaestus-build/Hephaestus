@@ -3035,7 +3035,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldKeepASourceOnEachMemberReadAndRejectAnotherConnection() {
-        var selector = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
+        var source = WorkspaceTestFixtures.sourceId(workspace.getId());
+        var selector = "source:" + source;
+        get("/me/open-work", uri -> uri.queryParam("source", source))
+                .isOk()
+                .expectBody()
+                .returnResult();
+        get("/me/open-work", uri -> uri.queryParam("source", "0")).isNotFound().expectBody(Void.class);
         for (String endpoint : List.of("/me", "/me/work", "/me/work/list", "/people", "/work", "/work/list")) {
             get(endpoint, uri -> uri.queryParam("repo", selector, monitored.getNameWithOwner()))
                     .isOk()
@@ -3975,6 +3981,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1),
                             new ActivityActionDTO(ActivityKind.COMMENTED, 3));
             assertThat(adas.lastOccurredAt()).isEqualTo(DAY.plusSeconds(600));
+            assertThat(adas.occurrences())
+                    .hasSize(4)
+                    .allMatch(event -> event.actorId().equals(ada.getId()));
+            assertThat(adas.occurrences().getFirst())
+                    .isEqualTo(new ActivityWorkDTO.ActivityOccurrenceDTO(
+                            ActivityKind.REVIEW_APPROVED, DAY.plusSeconds(600), ada.getId()));
+            assertThat(everyones.occurrences())
+                    .hasSize(5)
+                    .anyMatch(event ->
+                            event.actorId().equals(zoe.getId()) && event.kind() == ActivityKind.PULL_REQUEST_OPENED);
             assertThat(adas.people()).extracting(person -> person.id()).containsExactly(ada.getId());
             assertThat(Objects.requireNonNull(adas.work()).type()).isEqualTo(WorkItemDTO.WorkItemType.PULL_REQUEST);
             assertThat(everyones.actions())

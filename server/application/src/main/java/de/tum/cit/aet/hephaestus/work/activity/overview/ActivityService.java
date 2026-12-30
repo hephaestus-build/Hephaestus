@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -60,14 +60,14 @@ public class ActivityService {
             long workspaceId, long userId, @Nullable String team, Set<String> repositoryKeys) {
         var facets = people.facets(workspaceId);
         var repositories = facets.repositories();
+        var selected = people.select(workspaceId, team, repositoryKeys, facets.teams(), repositories);
         peopleQueries.contributor(
                 references.page(workspaceId),
                 workspaceId,
                 userId,
                 CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
-                repositories.stream().map(ActivityRepositoryDTO::id).toList());
-        return people.select(workspaceId, team, repositoryKeys, facets.teams(), repositories)
-                .of(Set.of(userId));
+                List.copyOf(selected.repositoryIds()));
+        return selected.of(Set.of(userId));
     }
 
     /**
@@ -132,8 +132,17 @@ public class ActivityService {
                 : queries.findWork(scope, eventTypes, range, after, page.lookahead());
         boolean hasNext = groups.size() > page.pageSize();
         List<WorkGroup> content = hasNext ? groups.subList(0, page.pageSize()) : groups;
+        if (content.isEmpty()) return CursorPageDTO.empty();
+        var groupKeys = content.stream().map(WorkGroup::getId).toList();
+        var recent = scope.inTeams()
+                ? queries.recentInTeams(scope, eventTypes, range, groupKeys)
+                : queries.recent(scope, eventTypes, range, groupKeys);
         return new CursorPageDTO<>(
-                workAssembler.assemble(scope, content),
+                workAssembler.assemble(
+                        scope,
+                        content,
+                        recent.stream()
+                                .collect(Collectors.groupingBy(ActivityQueryRepository.Occurrence::getGroupKey))),
                 hasNext ? ActivityWorkCursor.after(range, content.getLast()).encode() : null);
     }
 }

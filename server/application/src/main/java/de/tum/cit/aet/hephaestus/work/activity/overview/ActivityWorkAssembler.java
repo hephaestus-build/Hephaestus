@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
@@ -35,7 +36,7 @@ class ActivityWorkAssembler {
     private final ActivityScmFacts scm;
     private final ScmReferences references;
 
-    List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups) {
+    List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups, Map<String, List<Occurrence>> recent) {
         var page = references.page(scope.workspaceId());
         Set<Long> workIds = groups.stream()
                 .map(WorkGroup::getId)
@@ -70,6 +71,13 @@ class ActivityWorkAssembler {
                                 .filter(Objects::nonNull)
                                 .sorted(ActivityScopeResolver.BY_NAME)
                                 .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, page)))
+                                .toList(),
+                        recent.getOrDefault(group.getId(), List.of()).stream()
+                                .filter(event -> userById.containsKey(event.getActorId()))
+                                .map(event -> new ActivityWorkDTO.ActivityOccurrenceDTO(
+                                        ActivityKind.of(event.getEventType()).orElseThrow(),
+                                        event.getOccurredAt(),
+                                        event.getActorId()))
                                 .toList()))
                 .toList();
     }
