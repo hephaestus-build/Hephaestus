@@ -7849,10 +7849,8 @@ export const zPracticeConflict = z.object({
 });
 
 export const zProblemDetail = z.object({
-	activeReviewId: z.uuid().optional(),
 	callbackError: z.string().optional(),
 	conflicts: z.array(zPracticeConflict).optional(),
-	currentVersion: z.string().optional(),
 	currentVersionId: z.string().optional(),
 	declaredTier: z.string().optional(),
 	detail: z.string().optional(),
@@ -7881,15 +7879,12 @@ export const zProblemDetail = z.object({
 		.regex(/^[0-9a-f]{32}$/)
 		.optional(),
 	retryAfterSeconds: z.int().optional(),
-	reviewId: z.uuid().optional(),
 	sizeBytes: z.int().optional(),
 	slackError: z.string().optional(),
 	status: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	stop: z.string().optional(),
-	supportedRef: z.string().optional(),
 	title: z.string(),
 	type: zProblemType.optional(),
 	what: z.string().optional(),
