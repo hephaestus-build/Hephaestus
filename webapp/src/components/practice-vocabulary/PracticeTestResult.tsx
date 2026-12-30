@@ -7,7 +7,7 @@ export function PracticeTestResult({ outcome, title }: { outcome: TrialOutcome; 
 	return (
 		<>
 			<p className="font-medium">
-				{title && <>{title} · </>}
+				{title !== undefined && <>{title} · </>}
 				{outcomeLabel(outcome.outcome, outcome.problems.length)}
 			</p>
 			<p className="whitespace-pre-wrap">{trialSummary(outcome.summary)}</p>

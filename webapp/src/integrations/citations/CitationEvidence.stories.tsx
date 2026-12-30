@@ -88,7 +88,8 @@ export const Document = meta.story({
 		children: undefined,
 	},
 	play: async ({ canvas }) => {
-		await expect((await canvas.findByText(passage.quote)).tagName).toBe("MARK");
+		const marked = await canvas.findByText(passage.quote);
+		await expect(marked.tagName).toBe("MARK");
 	},
 });
 
@@ -135,9 +136,9 @@ export const LongMessage = meta.story({
 		return () => clipboard.mockRestore();
 	},
 	play: async ({ canvas, args, userEvent }) => {
-		const passage = canvas.getByRole("blockquote");
-		await expect(passage).toHaveAttribute("data-agent-hidden");
-		await expect(passage.textContent).toBe(args.citations[0]?.quote);
+		const message = canvas.getByRole("blockquote");
+		await expect(message).toHaveAttribute("data-agent-hidden");
+		await expect(message.textContent).toBe(args.citations[0]?.quote);
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Copy passage" }));
 		await expect(writeText).toHaveBeenCalledWith(args.citations[0]?.quote);

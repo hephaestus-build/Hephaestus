@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResultEvidence } from "@/api/types.gen";
 import { toEvidenceCheck } from "./evidence";
+
 const NO_EVIDENCE: ResultEvidence = {
 	citations: [],
 	openQuestions: [],

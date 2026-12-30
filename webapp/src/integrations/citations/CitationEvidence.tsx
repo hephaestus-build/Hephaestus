@@ -13,6 +13,7 @@ import {
 import { CopyButton } from "@/components/ui/copy-button";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
+import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 import { EvidenceExcerpt } from "./EvidenceFrame";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
@@ -38,9 +39,11 @@ export function CitationEvidence({
 	problemId,
 	locator,
 	children,
-}: CitationEvidenceProps) {
+}: CitationEvidenceProps): ReactNode {
 	const scope = use(EvidenceReaderContext);
-	if (citations.length === 0) return children ?? null;
+	if (citations.length === 0) {
+		return children ?? null;
+	}
 	return (
 		<div className="grid min-w-0 grid-cols-1 gap-2">
 			{citations.map((citation, index) => {
@@ -50,7 +53,11 @@ export function CitationEvidence({
 					(problemId === undefined
 						? { piece: "CITATION" as const, index }
 						: { piece: "PROBLEM" as const, problemId, index });
-				const own = scope && resultId && isAvailableReference(reference) && hasText(citation.quote);
+				const own =
+					scope !== null &&
+					hasText(resultId) &&
+					isAvailableReference(reference) &&
+					hasText(citation.quote);
 				const discussion = own && (
 					<ResultEvidence resultId={resultId} locator={{ ...target, discussion: true }} />
 				);
@@ -59,7 +66,7 @@ export function CitationEvidence({
 						{note}
 					</StoredPassage>
 				);
-				const piece = citation.piece;
+				const { piece } = citation;
 				if (piece && piece.kind !== "QUOTE") {
 					return (
 						<EvidenceExcerpt key={index} state={{ status: "ready", piece }} discussion={discussion}>
@@ -67,12 +74,13 @@ export function CitationEvidence({
 						</EvidenceExcerpt>
 					);
 				}
-				if (!own)
+				if (!own) {
 					return (
 						<div key={index} className="min-w-0">
 							{fallback}
 						</div>
 					);
+				}
 				const { Reader, workspaceSlug, reader } = scope;
 				return (
 					<Reader
@@ -128,21 +136,24 @@ function StoredPassage({
 	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
 	const kind = source?.workKind;
 	const provider =
-		isAvailableReference(reference) && kind && reference.kind.split(".")[0] === kind.split(".")[0]
+		isAvailableReference(reference) &&
+		kind !== undefined &&
+		reference.kind.split(".")[0] === kind.split(".")[0]
 			? reference.origin.provider
 			: undefined;
 	const Glyph = useWorkGlyph(kind ?? "", provider);
 	const Icon = provider === undefined && source ? source.icon : Glyph;
-	const tool = provider ? byProvider.get(provider) : undefined;
+	const tool = provider !== undefined ? byProvider.get(provider) : undefined;
 	const code = source === undefined || source.locator === "code";
 	const { path, startLine, endLine, quote } = citation;
 	const file = code && hasText(path) ? path.split("/").at(-1) : undefined;
-	const location =
-		file && path
-			? startLine === null
+	let location;
+	if (code && hasText(path)) {
+		location =
+			startLine === null
 				? path
-				: codeCitationLocator({ path, startLine, endLine: endLine ?? undefined })
-			: undefined;
+				: codeCitationLocator({ path, startLine, endLine: endLine ?? undefined });
+	}
 	const side =
 		code && "side" in citation && (citation.side === "NEW" || citation.side === "OLD")
 			? citation.side
@@ -169,25 +180,27 @@ function StoredPassage({
 				{hasText(quote) && (
 					<CopyButton
 						value={quote}
-						aria-label={file ? `Copy passage from ${file}` : "Copy passage"}
+						aria-label={hasText(file) ? `Copy passage from ${file}` : "Copy passage"}
 					/>
 				)}
 			</figcaption>
-			{!hasText(quote) ? (
+			{!hasText(quote) && (
 				<p className="p-3 text-muted-foreground">
-					{location
+					{location !== undefined
 						? "Not quoted. The passage was withheld, so only its location was kept."
 						: "Not quoted. The passage was withheld."}
 				</p>
-			) : code ? (
+			)}
+			{hasText(quote) && code && (
 				<pre
 					data-agent-hidden
 					dir="ltr"
-					className="max-h-60 overflow-auto border-s-2 border-brand bg-muted/20 py-1 text-xs leading-5"
+					className="max-h-60 overflow-auto border-s-2 border-brand bg-muted/50 py-1 text-xs leading-5"
 				>
 					<code>
 						{quote.split(/\r?\n/u).map((text, index) => {
-							const line = location && startLine !== null ? startLine + index : undefined;
+							const line =
+								location !== undefined && startLine !== null ? startLine + index : undefined;
 							return (
 								<span key={index} className="block min-h-5 px-3">
 									{line !== undefined && (endLine === null || line <= endLine) && (
@@ -204,7 +217,8 @@ function StoredPassage({
 						})}
 					</code>
 				</pre>
-			) : (
+			)}
+			{hasText(quote) && !code && (
 				<blockquote data-agent-hidden dir="auto" className="p-3 wrap-anywhere whitespace-pre-wrap">
 					<mark className="bg-brand/10 text-inherit">{quote}</mark>
 				</blockquote>
@@ -214,7 +228,7 @@ function StoredPassage({
 					Commit <code>{citation.commit}</code>
 				</p>
 			)}
-			{children && <div className="border-t p-3">{children}</div>}
+			{rendersContent(children) && <div className="border-t p-3">{children}</div>}
 		</figure>
 	);
 }

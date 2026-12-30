@@ -11,6 +11,7 @@ import {
 	type EvidenceSourceGroup,
 	groupCitationsBySource,
 } from "@/components/practice-vocabulary/evidence-source-defs";
+
 export interface ResultEvidenceProps {
 	citations: EvidenceCitation[];
 	hidden?: boolean;

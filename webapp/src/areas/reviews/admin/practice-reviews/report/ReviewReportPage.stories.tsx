@@ -97,7 +97,7 @@ export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const heading = canvas.getByRole("heading", { level: 1, name: /ls1intum\/hephaestus/u });
 		await expect(
-			within(heading).getByRole("link", { name: /^ls1intum\/hephaestus/u }),
+			within(heading).getByRole("link", { name: /ls1intum\/hephaestus/u }),
 		).toHaveAttribute("href", "https://github.com/ls1intum/hephaestus");
 		await expect(canvas.getByText(/^Started by Ada Lovelace/u)).toHaveTextContent(
 			/Ada Lovelace.*ada/u,

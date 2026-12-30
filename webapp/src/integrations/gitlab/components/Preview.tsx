@@ -14,6 +14,7 @@ import {
 	isVisibleReference,
 	type ProviderReference,
 } from "@/lib/item-reference";
+import { rendersContent } from "@/lib/react-node";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { GitLabDiff, GitLabLog } from "./Diff";
@@ -319,7 +320,7 @@ export const citations = {
 				diff={{ ...diff, location: diff.selection ? path : diff.location }}
 				register="native"
 			>
-				{children || annotation ? (
+				{rendersContent(children) || rendersContent(annotation) ? (
 					<>
 						{children}
 						{annotation}

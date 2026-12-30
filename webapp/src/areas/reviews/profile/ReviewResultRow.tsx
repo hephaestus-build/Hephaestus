@@ -7,8 +7,7 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
-import type { ProviderReference } from "@/lib/item-reference";
-import { isAvailableReference } from "@/lib/item-reference";
+import { type ProviderReference, isAvailableReference } from "@/lib/item-reference";
 
 import type {
 	OpenQuestion,
