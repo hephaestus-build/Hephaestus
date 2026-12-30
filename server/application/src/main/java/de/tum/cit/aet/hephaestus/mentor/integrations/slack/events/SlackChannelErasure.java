@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -57,6 +58,7 @@ public class SlackChannelErasure {
 
     private final ConversationEntryService conversationEntries;
     private final ConversationContextFence contextFence;
+    private final ToolDisconnects mentors;
     private final ApplicationEventPublisher events;
     private final PrivacyJournal journal;
 
@@ -70,11 +72,13 @@ public class SlackChannelErasure {
             SlackMessageRepository messages,
             ConversationEntryService conversationEntries,
             ConversationContextFence contextFence,
+            ToolDisconnects mentors,
             ApplicationEventPublisher events,
             PrivacyJournal journal) {
         this.locks = locks;
         this.journal = journal;
         this.contextFence = contextFence;
+        this.mentors = mentors;
         this.events = events;
         this.providerEvents = providerEvents;
         this.threads = threads;
@@ -90,13 +94,18 @@ public class SlackChannelErasure {
         locks.hold(workspaceId, channelId);
         fence(workspaceId);
         // Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived.
-        Instant collectedSince = collectedSince(workspaceId, channelId, null);
+        Instant collectedSince = collectedSince(workspaceId, channelId, erasedAt, null);
         eraseChannelRows(workspaceId, channelId);
         // Slack may deliver a deletion after its event time, while the channel content is still available.
         Instant copiesErasedThrough = conversationEntries
                 .redactCopyingToolResults(workspaceId, null, collectedSince)
                 .filter(createdAt -> createdAt.isAfter(erasedAt))
                 .orElse(erasedAt);
+        if (collectedSince != null) {
+            Instant looksErasedThrough = mentors.forgetLooks(workspaceId, collectedSince);
+            if (looksErasedThrough.isAfter(copiesErasedThrough)) copiesErasedThrough = looksErasedThrough;
+        }
+        Instant copiesThrough = copiesErasedThrough;
         journal.record(
                 PrivacyJournalKind.SLACK_CHANNEL_ERASED,
                 Map.of(
@@ -111,7 +120,7 @@ public class SlackChannelErasure {
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("slack.channel.id", channelId)
                 .addKeyValue("slack.channel.erased_at", erasedAt)
-                .addKeyValue("slack.channel.copies_erased_through", copiesErasedThrough)
+                .addKeyValue("slack.channel.copies_erased_through", copiesThrough)
                 .addKeyValue("slack.channel.collected", collectedSince != null)
                 .log("A Slack channel was erased"));
     }
@@ -136,12 +145,11 @@ public class SlackChannelErasure {
                                 workspaceId, channelId, ConsentState.PENDING, erasedAt));
         if (!registeredAgain) eraseChannelRows(workspaceId, channelId);
         // A restored database without the activation holds only results from before it, so no answer used the channel.
-        conversationEntries.redactCopyingToolResults(
-                workspaceId,
-                copiesErasedThrough,
-                Boolean.FALSE.equals(collected)
-                        ? null
-                        : collectedSince(workspaceId, channelId, collected == null ? erasedAt : copiesErasedThrough));
+        Instant collectedSince = Boolean.FALSE.equals(collected)
+                ? null
+                : collectedSince(workspaceId, channelId, erasedAt, collected == null ? erasedAt : copiesErasedThrough);
+        conversationEntries.redactCopyingToolResults(workspaceId, copiesErasedThrough, collectedSince);
+        if (collectedSince != null) mentors.forgetLooks(workspaceId, collectedSince, copiesErasedThrough);
     }
 
     /** Deletes the stored events of the channel, also those that a server handles now. */
@@ -170,15 +178,20 @@ public class SlackChannelErasure {
      * {@code through}, or up to now without it. Null if it collected none. Only a later answer can have used what this
      * period collected. An earlier removal answered for the period before it, so a channel that never activated since
      * takes only the tool results with it. A removal keeps the activation before it. The journal entry records whether
-     * the live erasure found an activation, so a replay repeats it.
+     * the live erasure found an activation, so a replay repeats it. The recorded cutoff is later than the erasure, so a
+     * registration after {@code erasedAt} does not replace the period that the erasure ended.
      */
-    private @Nullable Instant collectedSince(long workspaceId, String channelId, @Nullable Instant through) {
+    private @Nullable Instant collectedSince(
+            long workspaceId, String channelId, Instant erasedAt, @Nullable Instant through) {
         Instant since = null;
         for (var event :
                 consentEvents.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(workspaceId, channelId)) {
             Instant at = event.getCreatedAt();
             if (through != null && at != null && at.isAfter(through)) break;
-            if (event.getToState() == ConsentState.PENDING) since = null;
+            if (event.getToState() == ConsentState.PENDING) {
+                if (through != null && since != null && at != null && at.isAfter(erasedAt)) break;
+                since = null;
+            }
             if (event.getToState() == ConsentState.ACTIVE && since == null) since = at;
         }
         return since;
