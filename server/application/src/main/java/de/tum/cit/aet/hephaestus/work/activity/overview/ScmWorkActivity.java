@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ScmWorkActivity implements WorkActivityReader {
     private final ActivityService ledger;
-    private final WorkItemRows rows;
+    private final WorkItemRowRepository rows;
     private final ScmPlaces accounts;
 
     @Override
@@ -47,12 +47,13 @@ class ScmWorkActivity implements WorkActivityReader {
                                 Collectors.mapping(ActivityQueryRepository.Day::getActorId, Collectors.toSet()))));
         return new Found(
                 days.stream()
-                        .filter(day -> items.containsKey(new WorkItemRows.Stored(day.getConnectionId(), day.work()))
-                                && people.getOrDefault(day.getConnectionId(), Map.of())
-                                        .containsKey(day.getActorId()))
+                        .filter(day ->
+                                items.containsKey(new WorkItemRowRepository.Stored(day.getConnectionId(), day.work()))
+                                        && people.getOrDefault(day.getConnectionId(), Map.of())
+                                                .containsKey(day.getActorId()))
                         .map(day -> {
                             var item = Objects.requireNonNull(
-                                    items.get(new WorkItemRows.Stored(day.getConnectionId(), day.work())));
+                                    items.get(new WorkItemRowRepository.Stored(day.getConnectionId(), day.work())));
                             return new Event(
                                     item.ref(),
                                     item.origin(),

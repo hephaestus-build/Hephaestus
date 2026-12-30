@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Latest;
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRows.Filter;
+import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Filter;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
@@ -50,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The list of work, its counts and its durations for one reader. All three resolve a {@link WorkItemQuery} the same
- * way: stored work is read through {@link WorkItemRows}, and what happened in a period through {@link WorkActivity}.
+ * way: stored work is read through {@link WorkItemRowRepository}, and what happened in a period through {@link WorkActivity}.
  * Both can ask a tool, so no transaction is open here.
  */
 @Service
@@ -65,7 +65,7 @@ public class WorkReads {
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
     private static final Set<String> NARROWING = Set.of("tool", "type", "person", "status", "stage", "measure");
 
-    private final WorkItemRows rows;
+    private final WorkItemRowRepository rows;
     private final WorkActivity activity;
     private final WorkTypes types;
     private final AdmittedWorkService admitted;
@@ -203,7 +203,7 @@ public class WorkReads {
                 .toList();
         var groups = by.isEmpty()
                 ? List.<WorkActivity.Group>of()
-                : all.stream().limit(WorkItemRows.GROUPS).toList();
+                : all.stream().limit(WorkItemRowRepository.GROUPS).toList();
         var visible = new HashSet<String>();
         var answered = new HashSet<IntegrationKind>();
         var incomplete = new TreeSet<String>();
@@ -320,7 +320,7 @@ public class WorkReads {
                 act,
                 found.groups().stream()
                         .flatMap(group -> group.latest().stream())
-                        .map(WorkItemRows.Latest::itemId)
+                        .map(WorkItemRowRepository.Latest::itemId)
                         .collect(Collectors.toSet()));
         return new WorkCountsDTO(
                 now,
@@ -354,8 +354,8 @@ public class WorkReads {
                                     latest(
                                             shown,
                                             group.latest(),
-                                            WorkItemRows.Latest::itemId,
-                                            WorkItemRows.Latest::at,
+                                            WorkItemRowRepository.Latest::itemId,
+                                            WorkItemRowRepository.Latest::at,
                                             ignored -> null),
                                     group.automated() ? true : null,
                                     viewer(accountId, group.by()));

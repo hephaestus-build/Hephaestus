@@ -199,7 +199,7 @@ class WorkActivity {
                                     .max(Comparator.naturalOrder())
                                     .orElseThrow(),
                             weeks(current, start, end),
-                            latest.stream().limit(WorkItemRows.LATEST).toList(),
+                            latest.stream().limit(WorkItemRowRepository.LATEST).toList(),
                             by.contains("person")
                                     && entry.getValue().stream()
                                             .map(row -> row.event().actor())

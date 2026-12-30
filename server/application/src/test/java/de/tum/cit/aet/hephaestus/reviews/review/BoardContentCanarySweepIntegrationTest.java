@@ -150,7 +150,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     private static final Set<String> WORK_ROUTES =
             Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
-    /** These reads take any question, and refuse one that selects nothing, so each probe asks for the boards. */
+    /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
             "type=figma.board",
@@ -837,9 +837,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             var param = parameter.getParameterAnnotation(RequestParam.class);
             if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
                 continue;
-            // A map takes every parameter of the request and names none.
-            if (Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
+            // A map without a name takes every parameter of the request. With a name it is one required parameter.
+            if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
             names.add(name);
         }

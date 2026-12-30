@@ -60,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-class WorkItemRows {
+class WorkItemRowRepository {
     static final int GROUPS = 500;
     private static final Pattern MEMBER = Pattern.compile("member[.]([1-9][0-9]{0,17})");
     private static final Pattern ACCOUNT = Pattern.compile("(?:github|gitlab)[.]account[.]([1-9][0-9]{0,17})");
@@ -437,7 +437,7 @@ class WorkItemRows {
                     person >= 0 ? null : instant(row[by.size() + 1]),
                     latest.getOrDefault(Arrays.asList(Arrays.copyOf(row, by.size())), List.of()),
                     automated);
-            groups.merge(value, group, WorkItemRows::sum);
+            groups.merge(value, group, WorkItemRowRepository::sum);
         }
         var ordered = new ArrayList<>(groups.values());
         if (person >= 0) ordered.sort(readerFirst(reader.accountId()));
