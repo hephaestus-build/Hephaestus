@@ -808,10 +808,14 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         };
         // ScriptedGitLabTransport wraps the real client. Stubbing must not read the token before the Add.
         long workspaceId = workspace.getId();
+        var grant = connections
+                .findByIdAndWorkspaceId(WorkspaceTestFixtures.sourceId(workspaceId), workspaceId)
+                .orElseThrow()
+                .fencingToken();
         doAnswer(call -> GitLabCallsFixture.answeredBy(sourceCredentials, exchange)
-                        .ofWorkspace(workspaceId))
+                        .ofWorkspace(workspaceId, grant))
                 .when(gitlab)
-                .ofWorkspace(workspaceId);
+                .ofWorkspace(workspaceId, grant);
     }
 
     private Repository repository(String nameWithOwner) {
