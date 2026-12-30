@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
@@ -53,25 +54,40 @@ class SlackDiscussion implements ThreadDiscussion {
 
     private <T> Optional<T> admitted(
             SourceOperations.Access access, ItemRef item, String revision, Function<Grant, Optional<T>> read) {
-        long reader = access.accountId();
-        Long id = item.sourceId();
-        Long connection = item.connectionId();
-        long ws = item.workspaceId();
-        if (reader <= 0
-                || !access.audience().equals("PERSONAL")
-                || access.workspaceId() != ws
-                || connection == null
-                || id == null
-                || revision.isBlank()
-                || !source.supports(item)) return Optional.empty();
-        // A live check declines inside a transaction. No local roster or DM can replace it.
-        var live = readers.check(ws, reader, id).orElse(null);
-        if (live == null) return Optional.empty();
+        if (!access.audience().equals("PERSONAL") || access.workspaceId() != item.workspaceId() || revision.isBlank())
+            return Optional.empty();
         var purpose = switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
             case "calibration" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
             default -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         };
+        return admitted(access.accountId(), item, purpose, revision, read);
+    }
+
+    @Override
+    public boolean supports(ItemRef item) {
+        return item.connectionId() != null && item.sourceId() != null && source.supports(item);
+    }
+
+    @Override
+    public Optional<Discussion> current(long workspaceId, long accountId, ItemRef item) {
+        if (item.workspaceId() != workspaceId) return Optional.empty();
+        return admitted(
+                accountId, item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, null, grant -> discussion(grant, 50));
+    }
+
+    private <T> Optional<T> admitted(
+            long reader,
+            ItemRef item,
+            SourceUsePurpose purpose,
+            @Nullable String revision,
+            Function<Grant, Optional<T>> read) {
+        Long id = item.sourceId();
+        Long connection = item.connectionId();
+        long ws = item.workspaceId();
+        if (reader <= 0 || connection == null || id == null || !supports(item)) return Optional.empty();
+        var live = readers.check(ws, reader, id).orElse(null);
+        if (live == null) return Optional.empty();
         return Optional.ofNullable(transactions.execute(status -> {
             var team = teams.findUse(ws, connection).allowed().orElse(null);
             var thread = threads.findConsentedCandidateRow(ws, id).orElse(null);
@@ -102,14 +118,15 @@ class SlackDiscussion implements ThreadDiscussion {
                     .add(floor.toString())
                     .add(id.toString())
                     .add(thread.getSlackThreadTs())
-                    .add(revision)
+                    .add(revision == null ? "current" : revision)
                     .add(Long.toString(reader))
                     .hex();
             var payload =
                     projector.threadPayload(ws, team.teamId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
-            if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
-                    .value()
-                    .equals(revision)) return null;
+            if (revision != null
+                    && !ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
+                            .value()
+                            .equals(revision)) return null;
             var result = read.apply(new Grant(team, thread, key, payload));
             return live.permits(reader, team, thread.getSlackChannelId()) ? result.orElse(null) : null;
         }));
@@ -149,17 +166,24 @@ class SlackDiscussion implements ThreadDiscussion {
 
     @Override
     public Optional<Discussion> open(SourceOperations.Access access, ItemSnapshot pinned) {
-        return admitted(access, pinned.item(), pinned.version().value(), grant -> discussion(pinned, grant));
+        return admitted(
+                access,
+                pinned.item(),
+                pinned.version().value(),
+                grant -> grant.team().ref().equals(pinned.integration()) ? discussion(grant, 100) : Optional.empty());
     }
 
-    private Optional<Discussion> discussion(ItemSnapshot pinned, Grant grant) {
-        if (!grant.team().ref().equals(pinned.integration())) return Optional.empty();
+    private Optional<Discussion> discussion(Grant grant, int limit) {
         var thread = grant.thread();
         String root = thread.getSlackThreadTs();
         var payload = grant.payload();
         var admitted = new ArrayList<Message>();
         boolean partial = payload.path("truncated").asBoolean(true);
         for (var turn : payload.path("messages")) {
+            if (admitted.size() >= limit) {
+                partial = true;
+                break;
+            }
             String ts = turn.path("ts").asString("");
             var sentAt = SlackTs.toInstant(ts);
             String author = turn.path("author").asString("");
@@ -174,7 +198,7 @@ class SlackDiscussion implements ThreadDiscussion {
                 continue;
             }
             admitted.add(new Message(
-                    ts, sentAt, !root.equals(ts), turn.path("edited").asBoolean(false), author, text));
+                    ts, sentAt, !root.equals(ts), turn.path("edited").asBoolean(false), author, text, null));
         }
         if (admitted.isEmpty()) return Optional.empty();
         return Optional.of(
