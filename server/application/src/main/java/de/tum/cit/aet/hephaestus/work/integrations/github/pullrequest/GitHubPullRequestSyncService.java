@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -136,7 +137,7 @@ public class GitHubPullRequestSyncService {
      * PRs needing additional review pagination. Stores PR ID rather than an entity reference so
      * the reference survives if the creating transaction rolls back.
      */
-    private record PullRequestWithReviewCursor(Long pullRequestId, String reviewCursor, int inlineCount) {}
+    private record PullRequestWithReviewCursor(Long pullRequestId, String reviewCursor) {}
 
     /**
      * PRs needing additional review thread/comment pagination. Stores PR ID rather than an
@@ -413,16 +414,14 @@ public class GitHubPullRequestSyncService {
                 }
             } catch (Exception e) {
                 rethrowIfStopped(e);
-                if (e instanceof GitHubClosingIssueClient.UnreadableReferences stop && stop.settled) {
-                    abortReason = stop.failure.category() == Category.RATE_LIMITED
+                if (e instanceof GitHubClosingIssueClient.UnreadableReferences references) {
+                    abortReason = references.stop == Stop.RATE_LIMITED
                             ? SyncResult.Status.ABORTED_RATE_LIMIT
                             : SyncResult.Status.ABORTED_ERROR;
                     discussionReads.stop(abortReason);
                     break;
                 }
-                ClassificationResult classification = e instanceof GitHubClosingIssueClient.UnreadableReferences missing
-                        ? missing.failure
-                        : exceptionClassifier.classifyWithDetails(e);
+                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 Category category = classification.category();
 
                 switch (category) {
@@ -537,8 +536,7 @@ public class GitHubPullRequestSyncService {
                             prWithCursor.pullRequestId());
                     continue;
                 }
-                SyncResult read = reviewSyncService.syncRemainingReviews(
-                        scopeId, pr, prWithCursor.reviewCursor(), prWithCursor.inlineCount());
+                SyncResult read = reviewSyncService.syncRemainingReviews(scopeId, pr, prWithCursor.reviewCursor());
                 totalReviewsSynced += read.count();
                 discussionReads.record(prWithCursor.pullRequestId(), read);
             }
@@ -849,9 +847,7 @@ public class GitHubPullRequestSyncService {
 
             if (embeddedReviews.needsPagination()) {
                 prsNeedingReviewPagination.add(new PullRequestWithReviewCursor(
-                        entity.getId(),
-                        Objects.requireNonNull(embeddedReviews.endCursor()),
-                        embeddedReviews.reviews().size()));
+                        entity.getId(), Objects.requireNonNull(embeddedReviews.endCursor())));
             }
 
             EmbeddedReviewThreadsDTO embeddedThreads = prWithReviews.embeddedReviewThreads();

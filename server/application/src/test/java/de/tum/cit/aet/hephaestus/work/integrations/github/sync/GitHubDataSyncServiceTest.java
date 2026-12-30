@@ -670,13 +670,13 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         CollaboratorListing listing = new CollaboratorListing(
                 GRANT, CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
-        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
         service.syncSyncTarget(syncTarget(null, null));
 
         InOrder order = inOrder(syncTargetProvider, collaboratorSyncService);
-        order.verify(collaboratorSyncService).listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID);
+        order.verify(collaboratorSyncService).listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID);
         order.verify(syncTargetProvider)
                 .recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L, 12L)));
         order.verify(collaboratorSyncService).storeCollaborators(REPOSITORY_ID, listing);
@@ -692,7 +692,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(GRANT, outcome, List.of(listed(11L)), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
@@ -708,7 +708,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         readOf(Repository.Visibility.PRIVATE, true);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
@@ -732,7 +732,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
 
@@ -750,7 +750,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(syncTargetProvider, never()).readersListingDue(any(), any(), any(), any());
         verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
-        verify(collaboratorSyncService, never()).listCollaborators(any(), any(), anyLong());
+        verify(collaboratorSyncService, never()).listCollaborators(anyLong(), any(), anyLong());
     }
 
     /** The enrichment brings the people and the text of the commits that the lists store. */

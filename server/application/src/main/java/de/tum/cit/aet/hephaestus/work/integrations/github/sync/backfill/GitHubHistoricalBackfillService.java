@@ -1094,10 +1094,7 @@ public class GitHubHistoricalBackfillService {
                 processedPrs++;
                 try {
                     SyncResult read = reviewSyncService.syncRemainingReviews(
-                            scopeId,
-                            prWithCursor.pullRequest(),
-                            prWithCursor.reviewCursor(),
-                            prWithCursor.inlineCount());
+                            scopeId, prWithCursor.pullRequest(), prWithCursor.reviewCursor());
                     totalReviewsSynced += read.count();
                     discussionReads.record(
                             Objects.requireNonNull(prWithCursor.pullRequest().getId()), read);
@@ -1381,9 +1378,7 @@ public class GitHubHistoricalBackfillService {
                         // Track PRs that need additional review pagination (with cursor for efficient continuation)
                         if (embeddedReviews.needsPagination()) {
                             prsNeedingReviewPagination.add(new PullRequestWithReviewCursor(
-                                    processed,
-                                    Objects.requireNonNull(embeddedReviews.endCursor()),
-                                    embeddedReviews.reviews().size()));
+                                    processed, Objects.requireNonNull(embeddedReviews.endCursor())));
                         }
 
                         // Process embedded review threads and their comments
@@ -1572,7 +1567,7 @@ public class GitHubHistoricalBackfillService {
     /**
      * Container for PRs that need additional review pagination.
      */
-    private record PullRequestWithReviewCursor(PullRequest pullRequest, String reviewCursor, int inlineCount) {}
+    private record PullRequestWithReviewCursor(PullRequest pullRequest, String reviewCursor) {}
 
     /**
      * Result of processing a page of pull requests with embedded reviews and comments.

@@ -976,7 +976,7 @@ public class GitHubDataSyncService {
         var grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         CollaboratorListing listing;
         try {
-            listing = collaboratorSyncService.listCollaborators(grant, repositoryId, repositoryNativeId);
+            listing = collaboratorSyncService.listCollaborators(scopeId, repositoryId, repositoryNativeId);
         } catch (InstallationNotFoundException | InstallationRefusedException stop) {
             if (readersDue)
                 syncTargetProvider.recordRepositoryReaders(

@@ -312,11 +312,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var coordinator = new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier);
         var reader = new GitHubIssueSyncService(
                 repositoryRepository,
-                new GitHubReads(
-                        application.getBean(RepositorySources.class),
-                        content,
-                        application.getBean(GitHubGraphQlConfig.class),
-                        coordinator),
+                readsOf(content),
                 application.getBean(GitHubIssueProcessor.class),
                 timelineRecorder,
                 application.getBean(GitHubIssueCommentProcessor.class),
@@ -764,24 +760,20 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @ParameterizedTest
     @CsvSource({"true, false", "true, true", "false, false", "false, true"})
     void shouldStopBeforeRepositoriesWhenTheInstallationFailsOnAnIssueTypePage(boolean missing, boolean later) {
-        var page = mock(RequestSpec.class);
-        types = issueTypeReader(page);
+        var content = mock(GitHubContent.class);
+        types = issueTypeReader(content);
         Run run = connect(true);
-        var failure = new IllegalStateException("GraphQL transport", installationFailure(missing));
-        var firstPage = new AtomicBoolean(later);
-        when(page.execute()).thenAnswer(call -> {
-            if (!firstPage.getAndSet(false)) return Mono.error(failure);
-            return Mono.just(GitHubGraphQlTestResponses.decode("""
-                    {"data":{"organization":{"databaseId":1234,"issueTypes":{
-                      "pageInfo":{"hasNextPage":true,"endCursor":"next"},"totalCount":2,
-                      "nodes":[{"id":"IT_a","name":"Bug","color":"RED","isEnabled":true}]
-                    }}}}
-                    """));
-        });
+        var firstPage = new GitHubContent.Data("""
+                {"organization":{"databaseId":1234,"issueTypes":{
+                  "pageInfo":{"hasNextPage":true,"endCursor":"next"},"totalCount":2,
+                  "nodes":[{"id":"IT_a","name":"Bug","color":"RED","isEnabled":true}]}}}
+                """, List.of());
+        when(content.read(any(), eq("GetOrganizationIssueTypes"), any(), any()))
+                .thenReturn(later ? firstPage : installationRefusal(missing), installationRefusal(missing));
 
         run.initial();
 
-        verify(page, times(later ? 2 : 1)).execute();
+        verify(content, times(later ? 2 : 1)).read(any(), eq("GetOrganizationIssueTypes"), any(), any());
         verifyNoInteractions(typeRows, metadata, teams);
         assertUntouched(first);
         assertUntouched(second);
@@ -827,17 +819,15 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             doThrow(new CannotAcquireLockException("Shared listing locked"))
                     .when(shared)
                     .readersUnlisted(first.getId());
+        var content = mock(GitHubContent.class);
         collaborators = new GitHubCollaboratorSyncService(
                 repositoryRepository,
                 application.getBean(RepositoryCollaboratorRepository.class),
                 shared,
-                graphQlClients,
                 application.getBean(GitHubUserProcessor.class),
                 application.getBean(ErasedScmPeople.class),
-                application.getBean(GitHubSyncProperties.class),
-                exceptionClassifier,
-                new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier),
-                sourceWrites);
+                sourceWrites,
+                readsOf(content));
         Run run = connect(true, jobs, 0);
         monitorRepository.delete(monitor(second));
         var active = monitor(first);
@@ -857,17 +847,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         transactions.executeWithoutResult(status -> assertThat(
                         observations.readersListed(first.getId(), Instant.now(), first.getReadersGeneration()))
                 .isTrue());
-        var client = mock(HttpGraphQlClient.class);
-        var page = mock(RequestSpec.class);
-        when(graphQlClients.forScope(eq(workspace.getId()), any())).thenReturn(client);
-        when(client.documentName("GetRepositoryCollaborators")).thenReturn(page);
-        when(page.variable(anyString(), any())).thenReturn(page);
-        when(page.execute())
-                .thenReturn(Mono.error(new IllegalStateException("GraphQL transport", installationFailure(missing))));
+        when(content.read(any(), eq("GetRepositoryCollaborators"), any(), any()))
+                .thenReturn(installationRefusal(missing));
 
         run.initial();
 
-        verify(page).execute();
+        verify(content).read(any(), eq("GetRepositoryCollaborators"), any(), any());
         if (sharedWriteFails) verify(shared).readersUnlisted(first.getId());
         if (lossWriteFails) verify(syncTargets).recordRepositoryLoss(any());
         else assertInstallationFailure(run, missing);
@@ -905,16 +890,16 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldPassOnLossOfTheJobDuringAnIssueTypePage() {
         connect(true);
         var lost = mock(SyncRunLostException.class);
-        var page = mock(RequestSpec.class);
-        var reader = issueTypeReader(page);
-        when(page.execute()).thenReturn(Mono.error(lost));
+        var content = mock(GitHubContent.class);
+        var reader = issueTypeReader(content);
+        when(content.read(any(), any(), any(), any())).thenThrow(lost);
 
         assertThatThrownBy(() -> reader.syncIssueTypesForScope(workspace.getId()))
                 .isSameAs(lost);
         verifyNoInteractions(typeRows);
     }
 
-    private GitHubIssueTypeSyncService issueTypeReader(RequestSpec page) {
+    private GitHubIssueTypeSyncService issueTypeReader(GitHubContent content) {
         long id = workspace.getId();
         var scopes = mock(SyncTargetProvider.class);
         when(scopes.getSyncMetadata(eq(id), any()))
@@ -923,20 +908,26 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         org.setNativeId(1234L);
         var organizations = mock(OrganizationRepository.class);
         when(organizations.findById(7L)).thenReturn(Optional.of(org));
-        var client = mock(HttpGraphQlClient.class);
-        when(graphQlClients.forScope(eq(id), any())).thenReturn(client);
-        when(client.documentName("GetOrganizationIssueTypes")).thenReturn(page);
-        when(page.variable(anyString(), any())).thenReturn(page);
         return new GitHubIssueTypeSyncService(
                 typeRows,
                 organizations,
                 scopes,
-                graphQlClients,
-                application.getBean(GitHubSyncProperties.class),
-                exceptionClassifier,
                 application.getBean(SyncSchedulerProperties.class),
-                new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier),
-                sourceWrites);
+                sourceWrites,
+                readsOf(content));
+    }
+
+    /** The stored connection fences each read, and only the answers of GitHub are of the test. */
+    private GitHubReads readsOf(GitHubContent content) {
+        return new GitHubReads(
+                application.getBean(RepositorySources.class),
+                content,
+                application.getBean(GitHubGraphQlConfig.class),
+                new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier));
+    }
+
+    private static GitHubContent.Failed installationRefusal(boolean missing) {
+        return new GitHubContent.Failed(missing ? new GitHubContent.Missing(123L) : new GitHubContent.Refused(123L));
     }
 
     @Test
@@ -1281,7 +1272,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     /** The collaborator service as a sync of a repository with no collaborators finds it: a complete, empty listing. */
     private static GitHubCollaboratorSyncService collaboratorsThatListNoOne() {
         GitHubCollaboratorSyncService collaborators = mock(GitHubCollaboratorSyncService.class);
-        when(collaborators.listCollaborators(any(), any(), anyLong()))
+        when(collaborators.listCollaborators(anyLong(), any(), anyLong()))
                 .thenReturn(new CollaboratorListing(
                         new SourceGrant(1L, new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L)),
                         CollaboratorListing.Outcome.COMPLETE,
