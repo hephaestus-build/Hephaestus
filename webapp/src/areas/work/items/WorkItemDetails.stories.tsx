@@ -31,6 +31,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
+import { storyWorld, selectItem } from "@/stories/world/world-api";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
 const { detail } = MergeRequest.composed.args;
@@ -126,7 +127,11 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { name: /Keep the route after a reload/u, level: 1 }),
+			await canvas.findByRole(
+				"heading",
+				{ name: /Keep the route after a reload/u, level: 1 },
+				{ timeout: 5000 },
+			),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Open in GitLab/u })).toHaveAttribute(
 			"href",
@@ -136,10 +141,12 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
-		const reviewHeading = canvas.getByRole("heading", { name: "Review" });
+		const reviewHeading = await canvas.findByRole("heading", { name: "Review" }, { timeout: 5000 });
 		await expect(canvas.getByText("routes/restore-on-reload")).toAppearBefore(reviewHeading);
 		await expect(await canvas.findByRole("heading", { name: "Test plan" })).toBeVisible();
-		const findings = within(canvas.getByRole("list", { name: "Practice results" }));
+		const findings = within(
+			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+		);
 		const problem = findings.getByText("Test the reported problem").closest("li");
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
 		await expect(canvas.queryByRole("list", { name: "Observations in this review" })).toBeNull();
@@ -368,10 +375,9 @@ const conversation = {
 export const ThreadLink = meta.story({
 	args: { state: conversation },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Open in Slack/u })).toHaveAttribute(
-			"href",
-			conversation.reference.url,
-		);
+		await expect(
+			await canvas.findByRole("link", { name: /Open in Slack/u }, { timeout: 5000 }),
+		).toHaveAttribute("href", conversation.reference.url);
 		await expect(
 			await canvas.findByRole("link", { name: "View message" }, { timeout: 5000 }),
 		).toBeVisible();
@@ -473,7 +479,9 @@ const boardState = {
 export const Board = meta.story({
 	args: { state: boardState },
 	play: async ({ canvas }) => {
-		const results = within(canvas.getByRole("list", { name: "Practice results" }));
+		const results = within(
+			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+		);
 		await expect(await results.findByRole("link", { name: "What we try next" })).toBeVisible();
 		await expect(canvas.getAllByText(boardFinding)).toHaveLength(1);
 		await expect(results.queryByText(boardFinding)).toBeNull();
@@ -591,7 +599,9 @@ const saveFinding =
 export const ReviewedPullRequest = meta.story({
 	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding) },
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
+		const evidence = within(
+			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+		);
 		const jump = await evidence.findByRole("link", { name: /route.ts:24/u });
 		await expect(evidence.queryByText(saveFinding)).toBeNull();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Files changed/u }));
@@ -606,10 +616,12 @@ export const ReviewedPullRequest = meta.story({
 export const EarlierCommit = meta.story({
 	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding, "1aa74c3") },
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
-		await expect(await evidence.findByText("Selected new line")).toAppearBefore(
-			evidence.getByText(saveFinding),
+		const evidence = within(
+			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
 		);
+		await expect(
+			await evidence.findByText("Selected new line", {}, { timeout: 5000 }),
+		).toAppearBefore(evidence.getByText(saveFinding));
 		await expect(
 			evidence.getByRole("link", { name: /route.ts:24/u }).getAttribute("href"),
 		).not.toMatch(/^#/u);
@@ -628,11 +640,68 @@ export const ReviewedMergeRequest = meta.story({
 		state: reviewedChange(detail, 17, reloadFinding),
 	},
 	play: async ({ canvas, userEvent }) => {
-		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
+		const evidence = within(
+			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+		);
 		await expect(await evidence.findByRole("link", { name: /load-route.ts:17/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Changes/u }));
 		const files = canvas.getByRole("tabpanel", { name: /^Changes/u });
 		await expect(within(files).getByText(reloadFinding)).toBeVisible();
 		await expect(canvas.getAllByText(reloadFinding)).toHaveLength(1);
+	},
+});
+
+const world = storyWorld();
+function busyItem(id: string): WorkItemState {
+	const { detail: response } = selectItem(world, id);
+	if (!response) {
+		throw new Error("The example needs an admitted item.");
+	}
+	const { item, history, relations, omitted } = response;
+	const { reference } = item;
+	const { provider } = reference.origin;
+	const tools = new Map<string, Artwork>([
+		["GITHUB", github],
+		["GITLAB", gitlab],
+		["SLACK", slack],
+		["OUTLINE", outline],
+		["FIGMA", figma],
+	]);
+	const native = tools.get(provider)?.workDetail?.(response, 2);
+	return {
+		...native,
+		status: "ready",
+		asOf: response.asOf,
+		reference,
+		discussion: response.discussion,
+		discussionActors: history.flatMap(({ actor }) => (actor ? [actor] : [])),
+		history: (
+			<WorkHistory
+				provider={provider}
+				events={history}
+				discussions={native?.discussions}
+				historyDetails={native?.historyDetails}
+				omitted={omitted}
+			/>
+		),
+		links: relations.map(({ kind, item: other }) => ({
+			label: kind === "CLOSES" ? "Closes" : "Closed by",
+			reference: other.reference,
+			link: <a href={`#${other.id}`} />,
+		})),
+	};
+}
+export const LargePullRequest = meta.story({
+	args: { state: busyItem(world.picks.hugePullRequest) },
+});
+export const IncidentThread = meta.story({ args: { state: busyItem(world.picks.incidentThread) } });
+export const LongDocument = meta.story({ args: { state: busyItem(world.picks.releaseChecklist) } });
+export const Retrospective = meta.story({ args: { state: busyItem(world.picks.retroBoard) } });
+export const LongTitle = meta.story({
+	args: { state: busyItem(world.picks.longestTitle) },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("heading", { level: 1 }, { timeout: 5000 })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
