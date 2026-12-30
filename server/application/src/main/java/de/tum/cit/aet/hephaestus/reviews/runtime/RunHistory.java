@@ -8,16 +8,19 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashMap;
@@ -49,6 +52,8 @@ public class RunHistory {
     private final SavedTrialInputs trials;
     private final WorkReadAccess work;
     private final PinnedEvidence evidence;
+    private final ResultRepository results;
+    private final EvidenceAuthorization authorization;
     private final ObjectProvider<RuntimeClient> clients;
 
     public record Reader(
@@ -254,7 +259,14 @@ public class RunHistory {
             var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunHistory::missing);
             var state = availability(reader, run, review);
             if (!state.equals("available")) return new RunDetailDTO(state, null);
-            return new RunDetailDTO("available", closure);
+            var resultId = closure.resultId();
+            if (resultId != null
+                    && results.findForStaff(resultId, reader.workspace())
+                            .filter(result -> result.getReviewId().equals(review.getId()))
+                            .filter(result -> authorization.permits(
+                                    reader.workspace(), result, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                            .isEmpty()) return unavailable();
+            return new RunDetailDTO("available", closure.content());
         });
     }
 }

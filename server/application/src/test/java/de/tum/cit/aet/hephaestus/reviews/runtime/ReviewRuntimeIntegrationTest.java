@@ -62,6 +62,9 @@ import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -230,7 +233,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 transactions.writeOfWorkspace(workspace, () -> runs.findByWorkspaceIdAndReviewId(workspace, review));
         assertThat(assignments).hasSize(1);
         var run = assignments.getFirst().getRunId();
-        supplyDiff(workspace, author, item, review, run, change, audience);
+        var permitted = supplyDiff(workspace, author, item, review, run, change, audience);
 
         // The result was flushed by the writer. Its inserting transaction must also publish the event.
         var atomic = new AtomicBoolean();
@@ -329,7 +332,28 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                             + " public_observation_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
-            ReviewRunFixture.export(json, details, resultDetails, history, workspace, author, review, run, graph);
+            var previous = SecurityContextHolder.getContext();
+            var actor = SecurityContextHolder.createEmptyContext();
+            actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                    .header("alg", "none")
+                    .subject(Long.toString(author))
+                    .build()));
+            SecurityContextHolder.setContext(actor);
+            UUID result;
+            try {
+                result = ReviewRunFixture.export(
+                        json, details, resultDetails, history, workspace, author, review, run, graph);
+                permitted.set(false);
+                var hidden = resultDetails.get(workspace, result);
+                assertThat(hidden.evidenceHidden()).isTrue();
+                assertThat(hidden.summary()).isNull();
+                assertThat(hidden.evidence()).isNull();
+                permitted.set(true);
+                assertThat(resultDetails.get(workspace, result).evidenceHidden())
+                        .isFalse();
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
             var step = history.events(reader, run, null, 100).content().stream()
                     .map(RunEventDTO::detailId)
                     .filter(Objects::nonNull)
@@ -347,6 +371,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             assertThatThrownBy(() -> history.step(reader, run, step)).isInstanceOf(EntityNotFoundException.class);
+            assertThatThrownBy(() -> resultDetails.get(workspace, result)).isInstanceOf(EntityNotFoundException.class);
             assertThatThrownBy(() -> history.evidence(reader, run, target)).isInstanceOf(EntityNotFoundException.class);
         } else {
             var detail = details.detailForRequester(workspace, review, author);
@@ -376,7 +401,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         return compiled.required("graph");
     }
 
-    private void supplyDiff(
+    private AtomicBoolean supplyDiff(
             long workspace, long author, long item, UUID review, UUID run, Change change, ReviewAudience audience) {
         var owner = new SourceOperations.Access(workspace, author, "review", review.toString(), 1, audience.name());
         var reader = new SourceOperations.Access(workspace, author, "run", run.toString(), 1, audience.name());
@@ -407,7 +432,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     List.of(new SourceOperations.Section("change", "complete", entries, List.of())),
                     "receipt"));
         });
+        var permitted = new AtomicBoolean(true);
         when(sources.permits(any(), eq(work), anyString(), eq(dependencies)))
-                .thenAnswer(call -> List.of(owner, reader).contains(call.getArgument(0)));
+                .thenAnswer(call -> permitted.get() && List.of(owner, reader).contains(call.getArgument(0)));
+        return permitted;
     }
 }

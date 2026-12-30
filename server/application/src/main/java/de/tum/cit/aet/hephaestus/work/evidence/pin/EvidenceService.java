@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -122,7 +123,7 @@ class EvidenceService implements PinnedEvidence {
                 && access.accountId() > 0
                 && access.audience().equals("OPERATIONAL")
                 && access.savedCase() == null
-                && heldPin(access, id, pin);
+                && heldPin(access, id, pin).isPresent();
     }
 
     @Override
@@ -276,22 +277,33 @@ class EvidenceService implements PinnedEvidence {
     @Override
     public boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString())) return false;
-        return heldPin(access, access.evidenceOwner(reviewId), pin);
+        return heldPin(access, access.evidenceOwner(reviewId), pin).isPresent();
     }
 
-    private boolean heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) return false;
+    private Optional<ArtifactIndex.Metadata> heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || sources == null) return Optional.empty();
         try {
             fence.holdForCapture();
             String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
-            return index.hold(access.workspaceId(), row.id())
-                    && permitted(access, authority(access, access.evidenceOwner(reviewId)), row)
-                            .pin()
-                            .equals(pin);
+            if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))
+                    || !index.hold(access.workspaceId(), row.id())) return Optional.empty();
+            var metadata = permitted(access, authority(access, access.evidenceOwner(reviewId)), row);
+            return metadata.pin().equals(pin) ? Optional.of(metadata) : Optional.empty();
         } catch (SecurityException | IllegalArgumentException denied) {
-            return false;
+            return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<List<Long>> resultAccounts(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
+        if (!access.ownerKind().equals("run")
+                || !access.ownerId().equals(runId.toString())
+                || access.savedCase() != null) return Optional.empty();
+        return heldPin(access, reviewId, pin)
+                .filter(metadata -> reviewId.equals(metadata.reviewId())
+                        && !metadata.dependencies().isEmpty())
+                .map(ArtifactIndex.Metadata::accounts);
     }
 
     @Override

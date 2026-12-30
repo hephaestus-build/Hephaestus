@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityReposito
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunResultCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -96,6 +97,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
     final ReviewablePractices practices = mock(ReviewablePractices.class);
 
+    final RunResultCustody runtime = mock(RunResultCustody.class);
     final ResultSourceAuthorization authorization = new ResultSourceAuthorization(
             items,
             assignments,
@@ -108,7 +110,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             accounts,
             problems,
             itemRows,
-            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices));
+            new ResultWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices),
+            runtime);
 
     @BeforeEach
     void custodyFromDetail() {
@@ -152,6 +155,32 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
     HistoryCustody receipt(List<PersonCopyIdentity> copies) {
         return new HistoryCustody(true, false, copies, List.of(), List.of(job));
+    }
+
+    @Test
+    void shouldRequireTheAdmittedRunAndAllItsAccountsWithoutBypassingSourceChecks() {
+        var current = resultBuilder(result).reviewId(REVIEW).build();
+        var rows = List.of(current.facts());
+        var member = ReviewItem.builder()
+                .workspaceId(1)
+                .reviewId(REVIEW)
+                .practiceId(current.getPracticeId())
+                .itemId(2)
+                .state(ReviewItemState.JUDGED)
+                .build();
+        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(REVIEW))).thenReturn(List.of(member));
+        assertThat(authorization.permitsAll(1, rows, purpose)).isEmpty();
+        when(runtime.accounts(1, List.of(current.getId()))).thenReturn(Map.of(current.getId(), List.of(7L)));
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        assertThat(authorization.permitsAll(1, rows, purpose)).containsExactly(current.getId());
+        when(source.permits(item, purpose)).thenReturn(false);
+        assertThat(authorization.permitsAll(1, rows, purpose)).isEmpty();
+        when(source.permits(item, purpose)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
+        assertThat(authorization.permitsAll(1, rows, purpose)).isEmpty();
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
+        account(7, Account.Status.DELETING, AiChoice.CLOUD);
+        assertThat(authorization.permitsAll(1, rows, purpose)).isEmpty();
     }
 
     @Test

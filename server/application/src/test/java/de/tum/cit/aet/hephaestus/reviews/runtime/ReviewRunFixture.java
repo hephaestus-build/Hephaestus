@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class ReviewRunFixture {
     private ReviewRunFixture() {}
 
-    static void export(
+    static UUID export(
             JsonMapper json,
             ReviewDetailQueryService details,
             ReviewResultQueryService resultDetails,
@@ -74,6 +74,9 @@ final class ReviewRunFixture {
                 .findFirst()
                 .orElseThrow();
         var result = resultDetails.get(workspace, accepted);
+        assertThat(result.evidenceHidden()).isFalse();
+        assertThat(result.evidence()).isNotNull();
+        assertThat(result.summary()).isEqualTo("The change includes a test for a late read.");
         var file = Path.of("build", "contracts", "review-run-6891.json");
         Files.createDirectories(Objects.requireNonNull(file.getParent()));
         Files.writeString(
@@ -94,5 +97,6 @@ final class ReviewRunFixture {
                                 steps,
                                 "evidence",
                                 evidence)));
+        return accepted;
     }
 }

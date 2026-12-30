@@ -265,6 +265,7 @@ class EvidenceServiceTest {
             var row = stored.get().orElseThrow();
             stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata())));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
+            assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
             stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("deleted");
         } finally {
@@ -280,9 +281,20 @@ class EvidenceServiceTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             assertThat(evidence.permits(reader, review, run, pin)).isTrue();
+            assertThat(evidence.resultAccounts(reader, review, run, pin)).contains(List.of(3L));
+            assertThat(evidence.resultAccounts(reader, UUID.randomUUID(), run, pin))
+                    .isEmpty();
+            assertThat(evidence.resultAccounts(reader, review, UUID.randomUUID(), pin))
+                    .isEmpty();
+            assertThat(evidence.resultAccounts(reader.forCase(review), review, run, pin))
+                    .isEmpty();
+            assertThat(evidence.resultAccounts(
+                            reader, review, run, JSON.createObjectNode().put("work", "4")))
+                    .isEmpty();
             when(sources.permits(reader.authority(), "4", "a", List.of("origin")))
                     .thenReturn(false);
             assertThat(evidence.permits(reader, review, run, pin)).isFalse();
+            assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }

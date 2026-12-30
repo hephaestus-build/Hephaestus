@@ -172,11 +172,13 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         """)
     List<RunEvent> events(long workspaceId, UUID run, long after, int size);
 
+    record Closure(@Nullable UUID resultId, String content) {}
+
     @Query(value = """
-        SELECT cast(jsonb_build_object('coverage',t.closure->'coverage','missing',t.closure->'missing',
+        SELECT t.result_id,cast(jsonb_build_object('coverage',t.closure->'coverage','missing',t.closure->'missing',
           'evidence',coalesce(r.evidence,t.closure->'evidence',t.closure->'judgment'->'evidence')) as text)
         FROM review_target t LEFT JOIN result r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.result_id
         WHERE t.workspace_id=:workspaceId AND t.run_id=:run AND t.id=:target AND t.closure IS NOT NULL
         """, nativeQuery = true)
-    Optional<String> closure(long workspaceId, UUID run, UUID target);
+    Optional<Closure> closure(long workspaceId, UUID run, UUID target);
 }

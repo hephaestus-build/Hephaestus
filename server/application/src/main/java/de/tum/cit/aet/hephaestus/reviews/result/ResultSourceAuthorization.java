@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunResultCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -79,6 +80,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final ProblemRepository problems;
     private final WorkItems itemRows;
     private final ResultWorkRefusals refusals;
+    private final RunResultCustody runtime;
 
     public HistoryCustody custody(ResultFacts result) {
         return custody(result, lookups(result.workspaceId()));
@@ -89,7 +91,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (retained.size() == 1) return retained.getFirst();
         if (retained.size() > 1) return new HistoryCustody(false, true, List.of(), List.of(), List.of());
         var job = lookups.producingJob(result);
-        if (job == null) return new HistoryCustody(false, false, List.of(), List.of(), List.of());
+        if (job == null) {
+            var complete = lookups.permitsRun(result);
+            return new HistoryCustody(complete, false, List.of(), List.of(), List.of());
+        }
         return lookups.receipts.computeIfAbsent(job, ignored -> custody.find(result.workspaceId(), List.of(job)));
     }
 
@@ -225,6 +230,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 .distinct()
                 .toList();
         if (!jobs.isEmpty()) lookups.receipts.putAll(this.custody.findEach(workspaceId, jobs));
+        lookups.readRunCustody(workspaceId, owned);
         Map<UUID, HistoryCustody> custody = new HashMap<>();
         for (var result : owned) custody.put(result.id(), custody(result, lookups));
         lookups.prefetchChecks(workspaceId, owned, custody.values());
@@ -289,6 +295,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
+        private final Map<UUID, Boolean> runCustody = new HashMap<>();
         // The sources that each practice version declares; empty when its definition cannot be read.
         private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
         // Registered by prefetchChecks and read in one batch, as the items below are.
@@ -410,6 +417,39 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 var suppressed = removals.held(Removals.Held.REVIEW_JOB, chunk);
                 chunk.forEach(job -> suppressedJobs.put(job, suppressed.contains(job)));
             }
+        }
+
+        // A runtime capture records accounts and source dependencies instead of a sandbox job and provider copies.
+        // Never let an assignment without a matching, live receipt supply proof for a result.
+        void readRunCustody(long workspaceId, List<ResultFacts> rows) {
+            var ids = rows.stream()
+                    .filter(r -> !r.migratedHistory() && !runCustody.containsKey(r.id()))
+                    .filter(r -> producer(r)
+                                    .filter(m -> produced(r, m) && m.getJobId() == null)
+                                    .isPresent()
+                            && retainedCustody(r).isEmpty())
+                    .map(ResultFacts::id)
+                    .distinct()
+                    .toList();
+            for (var chunk : chunks(ids)) {
+                var grants = runtime.accounts(workspaceId, chunk);
+                for (var id : chunk) {
+                    var copy = grants.get(id);
+                    runCustody.put(
+                            id,
+                            copy != null
+                                    && copy.stream()
+                                            .allMatch(person -> account(person)
+                                                            .filter(a -> !a.erased())
+                                                            .isPresent()
+                                                    && !accountSuppressed(person)));
+                }
+            }
+        }
+
+        boolean permitsRun(ResultFacts result) {
+            if (!runCustody.containsKey(result.id())) readRunCustody(result.workspaceId(), List.of(result));
+            return runCustody.getOrDefault(result.id(), false);
         }
 
         /** The job whose receipt decides {@link #custody} of {@code result}, absent when the result keeps its own. */

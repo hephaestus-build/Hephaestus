@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,9 @@ public interface PinnedEvidence {
 
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
+
+    /** Accounts covered by a current result receipt, absent if any source or the original authority is no longer valid. */
+    Optional<List<Long>> resultAccounts(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
 
     /** Check the original capture and the current reader against every dependency before disclosing a trace. */
     String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader);
