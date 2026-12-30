@@ -2126,7 +2126,8 @@ CREATE CONSTRAINT TRIGGER sighting_whole AFTER INSERT OR DELETE ON public.sighti
 CREATE CONSTRAINT TRIGGER evidence_whole AFTER DELETE ON public.evidence DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION public.check_result_whole();
 
--- 8. The new tables belong to a workspace. Reads without an owner join them from result, which has no policy either.
+-- 8. The new tables belong to a workspace. As parts of result, which has no policy, they are readable without an owner.
+-- An ordinary read names the workspace, and an authorized personal read selects by the person.
 ALTER TABLE public.problem ENABLE ROW LEVEL SECURITY;
 CREATE POLICY problem_owner ON public.problem TO hephaestus_app
     USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))
