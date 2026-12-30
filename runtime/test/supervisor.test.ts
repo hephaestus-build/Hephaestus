@@ -5,7 +5,7 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { get, IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { execPath } from "node:process";
+import { execPath, platform } from "node:process";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -24,7 +24,7 @@ setTimeout(() => {
 
 await test(
 	"a workflow waits for its place, and a nested one does not wait for its parent",
-	{ timeout: 20_000 },
+	{ timeout: 20_000, skip: platform === "linux" ? false : "prlimit runs only on Linux" },
 	async () => {
 		using files = mkdtempDisposableSync(path.join(tmpdir(), "supervisor-"));
 		const binary = path.join(files.path, "worker");

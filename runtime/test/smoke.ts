@@ -199,6 +199,7 @@ const records: string[] = [];
 const reservations = new Set<string>();
 const queries: unknown[] = [];
 const kept = new Map<string, string[]>();
+const continued: unknown[] = [];
 // Larger than the old limit of a stored detail, and than one part.
 const long = "One long line. ".repeat(50_000);
 
@@ -351,6 +352,7 @@ function page(query: unknown) {
 function keep(body: object) {
 	assert.ok("id" in body && "digest" in body && "part" in body && "text" in body);
 	assert.ok(typeof body.part === "number" && typeof body.text === "string");
+	continued.push("continued" in body ? body.continued : undefined);
 	const pieces = kept.get(String(body.digest)) ?? [];
 	pieces[body.part - 1] = body.text;
 	kept.set(String(body.digest), pieces);
@@ -910,6 +912,11 @@ function assertCalls() {
 		// The step asked Java for round one and round two of the same step in the earlier run.
 		assert.equal(earlierQuestions.length, fault === "continues" ? 2 : 0);
 		assert.equal(remembered, fault === "continues");
+		// Java keeps the new text for the people of the one earlier text that the step read.
+		assert.deepEqual(
+			continued.filter((steps) => steps !== undefined),
+			fault === "continues" ? [[z.object({ id: z.string() }).parse(earlierQuestions[0]).id]] : [],
+		);
 	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
 		assert.ok(!records.some((r) => r.includes("sample detail")));
