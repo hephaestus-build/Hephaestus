@@ -127,6 +127,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -535,8 +536,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldKeepGitLabActivityClosedAfterADelayedGroupListing() {
             var source = ensureGitLabProvider();
             connectPublicSource(source);
-            monitored.setProviderId(Objects.requireNonNull(source.getId()));
-            repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, source);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
@@ -574,8 +573,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldRefuseAnotherWorkspacesPublicAnswerAfterAnIdenticalPrivateRefresh() {
             var provider = ensureGitLabProvider();
             connectPublicSource(provider);
-            monitored.setProviderId(Objects.requireNonNull(provider.getId()));
-            repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, provider);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
@@ -622,8 +619,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldKeepAClosedAfterAnotherWorkspaceConfirmsTheGitLabProjectIsPublic() {
             var source = ensureGitLabProvider();
             connectPublicSource(source);
-            monitored.setProviderId(Objects.requireNonNull(source.getId()));
-            repositoryRepository.saveAndFlush(monitored);
             actorOnProvider(ada, source);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
@@ -668,10 +663,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var source = ensureGitLabProvider();
             long providerId = Objects.requireNonNull(source.getId());
             long nativeId = monitored.getNativeId();
-            monitored.setProviderId(Objects.requireNonNull(source.getId()));
-            repositoryRepository.saveAndFlush(monitored);
-            actorOnProvider(ada, source);
             connectPublicSource(source);
+            actorOnProvider(ada, source);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
 
@@ -854,6 +847,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, -3, DAY, privateRepo);
             var other =
                     createWorkspace("other-public", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
+            WorkspaceTestFixtures.connectGitHubApp(connections, other, 9345L);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspaceId(other.getId());
             WorkspaceTestFixtures.bindMonitor(sharedMonitor, WorkspaceTestFixtures.sourceId(other.getId()));
@@ -892,21 +886,24 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @ParameterizedTest
         @EnumSource(IdentityProviderType.class)
         void shouldPublishOnlyGitHubAndGitLabActivity(IdentityProviderType type) {
-            var provider =
-                    gitProviderRepository.save(new IdentityProvider(type, "https://public-" + type + ".example"));
-            monitored.setProviderId(Objects.requireNonNull(provider.getId()));
-            repositoryRepository.save(monitored);
-            actorOnProvider(ada, provider);
+            var provider = gitProviderRepository.save(
+                    new IdentityProvider(type, "https://public-" + type.name().toLowerCase(Locale.ROOT) + ".example"));
+            boolean scm = type == IdentityProviderType.GITHUB || type == IdentityProviderType.GITLAB;
+            if (scm) {
+                connectPublicSource(provider);
+                actorOnProvider(ada, provider);
+            } else {
+                monitored.setProviderId(Objects.requireNonNull(provider.getId()));
+                repositoryRepository.save(monitored);
+                ada.setProviderId(Objects.requireNonNull(provider.getId()));
+                userRepository.save(ada);
+            }
             var work = issue(monitored, Issue.State.OPEN, ada);
             work.setAuthor(ada);
             work.setProviderId(Objects.requireNonNull(provider.getId()));
             work.setHtmlUrl(provider.getServerUrl() + "/" + monitored.getNameWithOwner()
                     + (type == IdentityProviderType.GITLAB ? "/-/issues/" : "/issues/") + work.getNumber());
             issueRepository.save(work);
-            boolean scm = type == IdentityProviderType.GITHUB || type == IdentityProviderType.GITLAB;
-            if (scm) {
-                connectPublicSource(provider);
-            }
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, work.getId(), DAY);
             var result = page();
             assertThat(result.people()).hasSize(scm ? 1 : 0);
@@ -1049,7 +1046,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             }
             webTestClient
                     .get()
-                    .uri("/public/workspaces/{slug}/activity", workspace.getWorkspaceSlug())
+                    .uri(uri -> uri.path("/public/workspaces/{slug}/activity")
+                            .queryParam("range", "all")
+                            .queryParam("to", TO)
+                            .build(workspace.getWorkspaceSlug()))
                     .exchange()
                     .expectStatus()
                     .isOk()
@@ -1992,7 +1992,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             personRead(zoe, "/work", uri -> uri)
                     .isOk()
                     .expectBody()
-                    .jsonPath("$.content[0].work.title")
+                    .jsonPath("$.content[0].work.reference.title")
                     .isEqualTo(pull.getTitle())
                     .jsonPath("$.content[0].work.author")
                     .doesNotExist()
@@ -2083,8 +2083,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .orElseThrow();
             ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(connection);
-            connection = connections.saveAndFlush(
-                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null)));
+            var peer = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null));
+            ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
+            connections.saveAndFlush(peer);
+            assertThat(page().people()).isEmpty();
             for (ConnectionState state :
                     List.of(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, ConnectionState.ACTIVE)) {
                 ConnectionFixtures.reachState(connection, state);
@@ -2093,9 +2095,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     assertThat(page().people()).isEmpty();
                     var target = repositoryToMonitorRepository
                             .findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-                                    workspace.getId(),
-                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
-                                    monitored.getNameWithOwner())
+                                    workspace.getId(), connection.getId(), monitored.getNameWithOwner())
                             .orElseThrow();
                     confirm(
                             observations,
@@ -2273,6 +2273,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             retireScmSources();
             var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, config));
             ConnectionFixtures.connect(connectionLifecycle, connection);
+            monitored.setProviderId(Objects.requireNonNull(provider.getId()));
+            monitored.setHtmlUrl(provider.getServerUrl() + "/" + monitored.getNameWithOwner());
+            repositoryRepository.saveAndFlush(monitored);
             var monitor = repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                     workspace, connection.getId(), monitored.getNameWithOwner(), monitored.getNativeId()));
             assertThat(monitor.getProviderId()).isEqualTo(provider.getId());
@@ -4566,6 +4569,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             hidden))
                     .isOne();
 
+            everyMemberReads();
             var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
             var summary = peopleService.people(workspace.getId(), range, null, Set.of());
             assertThat(summary.actionSeries().days())
@@ -4615,6 +4619,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldListNothingWhenTheRangeHoldsMoreThanTheLimit() {
+            webTestClient = webTestClient
+                    .mutate()
+                    .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(2 * 1024 * 1024))
+                    .build();
             for (int i = 1; i <= ActivityWorkListDTO.LIMIT; i++) {
                 record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
             }

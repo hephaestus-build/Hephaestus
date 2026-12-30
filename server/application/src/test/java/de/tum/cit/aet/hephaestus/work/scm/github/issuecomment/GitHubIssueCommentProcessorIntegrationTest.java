@@ -75,7 +75,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
@@ -884,31 +883,32 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        @Transactional
         void shouldSyncBidirectionalRelationshipWhenDeleting() {
-            // Create comment with bidirectional relationship set up
-            IssueComment existing = new IssueComment();
-            existing.setNativeId(TEST_COMMENT_ID);
-            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
-            existing.setBody("Comment to test bidirectional sync");
-            existing.setHtmlUrl("https://github.com/test");
-            existing.setCreatedAt(Instant.now());
-            existing.setIssue(testIssue);
-            commentRepository.save(existing);
+            transactionTemplate.executeWithoutResult(status -> {
+                // Create comment with bidirectional relationship set up
+                IssueComment existing = new IssueComment();
+                existing.setNativeId(TEST_COMMENT_ID);
+                existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+                existing.setBody("Comment to test bidirectional sync");
+                existing.setHtmlUrl("https://github.com/test");
+                existing.setCreatedAt(Instant.now());
+                existing.setIssue(testIssue);
+                commentRepository.save(existing);
 
-            // Load the issue and initialize its comments collection (simulates
-            // real-world scenario where parent is in persistence context)
-            Issue loadedIssue = issueRepository.findById(testIssue.getId()).orElseThrow();
-            Hibernate.initialize(loadedIssue.getComments());
+                // Load the issue and initialize its comments collection (simulates
+                // real-world scenario where parent is in persistence context)
+                Issue loadedIssue = issueRepository.findById(testIssue.getId()).orElseThrow();
+                Hibernate.initialize(loadedIssue.getComments());
 
-            // Delete should work without TransientObjectException
-            // because the processor syncs bidirectional relationship
-            assertThatCode(() -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()))
-                    .doesNotThrowAnyException();
+                // Delete should work without TransientObjectException
+                // because the processor syncs bidirectional relationship
+                assertThatCode(() -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()))
+                        .doesNotThrowAnyException();
 
-            // Verify comment is deleted
-            assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
-                    .isEmpty();
+                // Verify comment is deleted
+                assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
+                        .isEmpty();
+            });
         }
 
         @ParameterizedTest

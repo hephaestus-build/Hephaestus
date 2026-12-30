@@ -759,7 +759,14 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             DatabaseFactory.getInstance()
                                     .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
                 var log = liquibase.getDatabaseChangeLog();
-                for (var change : log.getChangeSets()) change.execute(log, liquibase.getDatabase());
+                // This change set runs before the ledger key gains its connection column.
+                schemaOwner.execute(
+                        "CREATE UNIQUE INDEX replay_activity_key ON activity_event(workspace_id,event_key)");
+                try {
+                    for (var change : log.getChangeSets()) change.execute(log, liquibase.getDatabase());
+                } finally {
+                    schemaOwner.execute("DROP INDEX replay_activity_key");
+                }
             }
         }
     }
