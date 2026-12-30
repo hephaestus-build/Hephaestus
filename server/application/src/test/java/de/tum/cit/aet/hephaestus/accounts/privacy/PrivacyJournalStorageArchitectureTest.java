@@ -16,10 +16,13 @@ class PrivacyJournalStorageArchitectureTest extends HephaestusArchitectureTest {
             .areInterfaces()
             .or()
             .areNotAssignableTo(PrivacyJournalObjectStore.class)
+            // The pinned evidence has a bucket and credentials of its own, and this class is its only store.
+            .and()
+            .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.evidence.pin.S3EvidenceObjects")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("software.amazon.awssdk..")
-            .because("only the privacy journal store owns the S3 client and credentials");
+            .because("each object store owns its S3 client and credentials");
 
     @Test
     void onlyTheJournalStoreMayDependOnTheAwsSdk() {

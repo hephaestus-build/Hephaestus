@@ -29,7 +29,11 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             // Numbers the reviews that recorded a result about a developer, and a trial records none.
             "ResultQueriesImpl#placesOnWork",
             // The board reviews that one member asked for on one captured version, and a trial is never one.
-            "ReviewRepository#countRetriableOfBoard");
+            "ReviewRepository#countRetriableOfBoard",
+            // The progress of exactly the reviews that the caller read and may see. A trial shows its own progress too.
+            "ReviewItemRepository#progress",
+            // Asks whether a test of one saved case judged a person, and only a trial names a saved case.
+            "ReviewRunRepository#tested");
 
     private static final Pattern AGGREGATE =
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");

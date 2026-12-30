@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -30,7 +31,12 @@ public class RuntimeControls {
     private final ApplicationEventPublisher events;
 
     public record Command(
-            long workspaceId, UUID reviewId, UUID runId, String audience, long generation, boolean erase) {}
+            long workspaceId,
+            UUID reviewId,
+            UUID runId,
+            @ContentFree String audience,
+            long generation,
+            boolean erase) {}
 
     public void request(Review review, boolean erase) {
         for (var run : runs.findByWorkspaceIdAndReviewId(review.getWorkspaceId(), review.getId()))

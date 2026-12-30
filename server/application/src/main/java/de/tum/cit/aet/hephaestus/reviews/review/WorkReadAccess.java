@@ -38,6 +38,7 @@ public class WorkReadAccess {
     private final CopiedItems copied;
 
     /** The review whose evidence a reader opens, or no review where only the work is named. */
+    @NamedInterface(name = "review", propagate = false)
     public record Reviewed(@Nullable UUID reviewId, long itemId) {
         public static Reviewed of(Review review) {
             return new Reviewed(review.getId(), review.getItemId());
