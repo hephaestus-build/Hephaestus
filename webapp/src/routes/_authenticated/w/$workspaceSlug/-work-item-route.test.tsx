@@ -293,8 +293,8 @@ it("opens the detail of a chart in the list level and keeps its period in the le
 	const { router } = renderRouteAtWithRouter(`${timeline}&detail=list:chart=measures`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
 	// The detail starts with the period of the page, and the page keeps its own.
-	const week = await level.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
-	expect(level.getByRole("radio", { name: "3 months" }).getAttribute("aria-checked")).toBe("true");
+	const week = await level.findByRole("radio", { name: "7 days" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("radio", { name: "90 days" }).getAttribute("aria-checked")).toBe("true");
 	const entry = router.history.location.state.__TSR_index;
 
 	const user = userEvent.setup();
@@ -306,7 +306,7 @@ it("opens the detail of a chart in the list level and keeps its period in the le
 	// The page keeps its own period: the address names none, which is the default.
 	expect(router.state.location.search.range).toBeUndefined();
 	expect(router.state.location.search.from).toBeUndefined();
-	const changed = await screen.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	const changed = await screen.findByRole("radio", { name: "7 days" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(changed.getAttribute("aria-checked")).toBe("true"));
 });
 

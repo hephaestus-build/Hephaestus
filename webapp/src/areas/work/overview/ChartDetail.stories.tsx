@@ -186,7 +186,7 @@ const meta = preview.meta({
 export const Activity = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" />,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radio", { name: "Month" })).toBeChecked();
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
 		await expect(canvas.getAllByText("Last 30 days").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByRole("button", { name: "Issues closed" }).length).toBeGreaterThan(
 			0,
@@ -202,7 +202,7 @@ export const Activity = meta.story({
 export const Periods = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" />,
 	play: async ({ canvas, args, userEvent }) => {
-		await userEvent.click(canvas.getByRole("radio", { name: "3 months" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith("quarter");
 		await expect(canvas.getAllByText("Last 90 days").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Previous 90 days").length).toBeGreaterThan(0);
@@ -321,7 +321,7 @@ export const Phone = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radio", { name: "Month" })).toBeChecked();
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
 	},
 });
 
