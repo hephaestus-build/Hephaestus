@@ -1638,7 +1638,8 @@ SELECT p.id, p.workspace_id, p.result_id, r.item_id, r.practice_id, r.about_acco
     row_number() OVER (PARTITION BY p.result_id, p.identity ORDER BY p.position, p.id) AS repeat
 FROM public.problem p JOIN public.result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id;
 CREATE UNIQUE INDEX ON public.conversion_problem (id);
-UPDATE public.conversion_problem SET identity = NULL WHERE repeat > 1;
+-- A blank one names nothing.
+UPDATE public.conversion_problem SET identity = NULL WHERE repeat > 1 OR btrim(identity) = '';
 UPDATE public.conversion_problem o SET subject = f.first FROM (
     SELECT id, first_value(id) OVER (PARTITION BY workspace_id, item_id, practice_id, about_account_id, about_role, identity
         ORDER BY recorded_at, result_id, position, id) AS first
@@ -2142,19 +2143,7 @@ CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app
     WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.problem, public.sighting, public.evidence TO hephaestus_app;
 
--- 9. The review. Its first result says when it sealed. An observed item without an event starts no review any more.
-CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF (NEW.audience = 'BOARD' AND NEW.workspace_id IS DISTINCT FROM OLD.workspace_id)
-        OR NEW.audience IS DISTINCT FROM OLD.audience OR NEW.version_kind IS DISTINCT FROM OLD.version_kind THEN
-        RAISE EXCEPTION 'a review keeps its audience and its kind of version' USING ERRCODE = '23514';
-    END IF;
-    RETURN NULL;
-END $$;
-DROP TRIGGER review_audience_fixed ON public.review;
-ALTER TABLE public.review DROP COLUMN sealed_at;
-CREATE TRIGGER review_audience_fixed AFTER UPDATE OF audience, version_kind, workspace_id ON public.review
-    FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+-- 9. An observed item without an event starts no review any more.
 -- Such a wake only ended stale results in storage. Now a read computes that, so an open wake loses nothing.
 DELETE FROM public.review_occasion WHERE state = 'OBSERVED';
 

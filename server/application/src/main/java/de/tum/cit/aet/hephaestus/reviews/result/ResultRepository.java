@@ -355,22 +355,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
      */
     String REPLACED_AT = "LEAST(r.replaced_at, (SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + "))";
 
-    /** When review {@code v} recorded its first result. Nothing stores it. */
-    String FIRST_RESULT_AT = "(SELECT min(first.recorded_at) FROM result first"
-            + " WHERE first.workspace_id = v.workspace_id AND first.review_id = v.id)";
-
-    /**
-     * When the board review recorded its first result; empty when it recorded none, or when the mentor writes no
-     * feedback for it.
-     */
-    @Query(value = "SELECT " + FIRST_RESULT_AT + """
-         FROM review v
-        WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND v.id = :reviewId
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
-          AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = v.workspace_id AND r.review_id = v.id)
+    /** Writes when the review recorded its first result, once. */
+    @Modifying
+    @Query(value = """
+        UPDATE review SET sealed_at = :at
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
         """, nativeQuery = true)
-    Optional<Instant> findBoardReviewSeal(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
+    int recordFirstSeal(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
 
     /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
     @Query(

@@ -2,6 +2,7 @@
 -- the second. Feedback cites the later row. Trial 13 keeps its answer in its report. Review 14 no longer saw the first
 -- problem and saw the second one again. The work changed after it. Result 19 is from before the evidence rules and lost its
 -- words to an erasure. Result 20 could not decide. An erasure deleted the result that replaced result 24 of other work.
+-- Review 16 has no result left: it still says when it recorded its first one. Problem 34 has a blank identity.
 -- A release that has the change set stores problems by item. It has nothing to convert, so it gets no rows.
 CREATE FUNCTION pg_temp.put(target text, record jsonb) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -51,13 +52,14 @@ BEGIN
         "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}
     }'::jsonb)) AS practice(d);
 
-    FOR n IN 9..15 LOOP
+    FOR n IN 9..16 LOOP
         reviewed := work || jsonb_build_object('item_id', CASE n WHEN 15 THEN 981707 ELSE 981706 END);
         revision := CASE n WHEN 11 THEN 'v1' WHEN 15 THEN 'v1' WHEN 14 THEN 'v3' ELSE CASE WHEN n < 11 THEN 'v0' ELSE 'v2' END END;
         PERFORM pg_temp.put('review', reviewed || jsonb_build_object('id', pg_temp.key(n), 'item_version', revision,
             'kind', CASE WHEN n = 13 AND trials THEN 'TRIAL' ELSE 'ITEM' END, 'origin', CASE n WHEN 13 THEN 'TRIAL' ELSE 'REQUEST' END,
             'audience', CASE n WHEN 13 THEN 'OPERATIONAL' ELSE 'PERSONAL' END, 'version_kind', 'ITEM_REVISION',
             'status', 'COMPLETE', 'ordered_at', now() + make_interval(secs => n), 'completed_at', now(),
+            'sealed_at', CASE WHEN n <> 13 THEN now() - interval '2 hours' END,
             'report', CASE n WHEN 13 THEN '{"candidates": [{"practiceId": 981704, "itemVersion": "v2",
                 "developerId": 981703, "outcome": "MET"}]}'::jsonb END));
         PERFORM pg_temp.put('review_practice', base || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
@@ -73,7 +75,7 @@ BEGIN
         'ended_at', now(), 'end_reason', 'REPLACED'));
     PERFORM set_config('session_replication_role', 'origin', true);
     PERFORM pg_temp.put('problem', found || jsonb_build_object('id', pg_temp.key(34), 'result_id', pg_temp.key(19), 'position', 0,
-        'severity', 'MINOR', 'summary', 'Erased text', 'explanation', '', 'basis', NULL,
+        'severity', 'MINOR', 'summary', 'Erased text', 'explanation', '', 'basis', NULL, 'identity', ' ',
         'citations', '[{"sourcePath": "description.md", "quote": "old words", "sourceReference": {"kind": "OLD"}}]'::jsonb));
     PERFORM pg_temp.put('result', judged || jsonb_build_object('id', pg_temp.key(20), 'review_id', pg_temp.key(10),
         'item_version', 'v0', 'summary', 'Not clear', 'outcome', 'COULD_NOT_DETERMINE', 'ended_at', now(), 'end_reason', 'REPLACED',
