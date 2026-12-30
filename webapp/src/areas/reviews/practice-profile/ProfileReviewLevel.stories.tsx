@@ -54,10 +54,12 @@ async function settledReviewPanel() {
 }
 
 /** Always stacked on the reviews list, so every story mounts it as a drawer's second level. */
+const withReviewPage: typeof withPageBehind = (Story, context) =>
+	context.name === "Standalone" ? <Story /> : withPageBehind(Story, context);
 const meta = preview.meta({
 	component: ProfileReviewLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind],
+	decorators: [withReviewPage],
 	args: {
 		path: {
 			behind: [
@@ -100,7 +102,7 @@ const meta = preview.meta({
 					<>
 						<DetailDrawerHeader
 							nested={level.nested}
-							path={{ behind: args.path.behind.slice(0, 1), onClose: level.closeTo }}
+							path={{ behind: args.path?.behind.slice(0, 1) ?? [], onClose: level.closeTo }}
 							current="Reviews of your work"
 						>
 							<DrawerTitle>Reviews of your work</DrawerTitle>
@@ -422,4 +424,16 @@ export const NoLinkedAuthor = meta.story({
 
 export const PersonNotEligible = meta.story({
 	args: withFeedback({ work: "NO_FEEDBACK", personal: "PERSON_NOT_ELIGIBLE" }),
+});
+
+export const Standalone = meta.story({
+	render: (args) => (
+		<div className="mx-auto max-w-3xl">
+			<ProfileReviewLevel {...args} path={undefined} observationLink={undefined} />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("dialog")).toBeNull();
+		await expect(canvas.getByRole("table")).toBeVisible();
+	},
 });

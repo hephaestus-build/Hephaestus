@@ -148,7 +148,12 @@ function ReviewHead({ detail, positionOnWork, totalOnWork, inline }: ReviewHeadP
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
 			{inline ? (
-				<div className="text-lg font-semibold">{title}</div>
+				<h2
+					className="text-lg font-semibold"
+					aria-label={item && refText(item.reference, "placed")}
+				>
+					{title}
+				</h2>
 			) : (
 				<DrawerTitle size="lg" aria-label={item && refText(item.reference, "placed")}>
 					{title}

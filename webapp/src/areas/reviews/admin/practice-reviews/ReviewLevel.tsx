@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, type ReactNode, Suspense } from "react";
+import { Fragment, use, type ReactNode, Suspense } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
@@ -29,9 +29,9 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackAnchors } from "@/components/patterns/details/drawer/DetailStackAnchors";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -74,6 +74,7 @@ import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
@@ -216,7 +217,7 @@ export function ReviewLevel({
 	const header =
 		path === undefined ? (
 			<div className="grid min-w-0 gap-2">
-				<div className="text-lg font-semibold">{title}</div>
+				<h2 className="text-lg font-semibold">{title}</h2>
 				{chips}
 			</div>
 		) : (
@@ -254,7 +255,7 @@ export function ReviewLevel({
 	}
 	const cancellable = isActiveReview(review.status);
 	return (
-		<>
+		<ReviewPageWorkspace value={path === undefined ? workspaceSlug : undefined}>
 			{header}
 			<Body className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
@@ -356,7 +357,7 @@ export function ReviewLevel({
 					)}
 				</Footer>
 			)}
-		</>
+		</ReviewPageWorkspace>
 	);
 }
 
@@ -559,7 +560,7 @@ function ReviewWhat({
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
 			{review.kind !== "SCAN" && (
 				<DescriptionListRow label="Reviewed work">
-					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
+					<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
 						See every review of this work
 					</InlineLink>
 				</DescriptionListRow>
@@ -947,6 +948,8 @@ export const loadFileCoverageTree = fileCoverageTree.preload;
 /** Folds while it has files to show; a saved fold never hides a failed read or its retry. */
 function ReviewFiles({ state }: { state: FileCoverageState }) {
 	const FileCoverageTree = useLazyComponent(fileCoverageTree);
+	const workspaceSlug = use(ReviewPageWorkspace);
+	const router = useRouter();
 	return (
 		<Section
 			level={3}
@@ -957,14 +960,27 @@ function ReviewFiles({ state }: { state: FileCoverageState }) {
 			className="min-w-0"
 		>
 			<Suspense fallback={<LevelBodySkeleton />}>
-				<DetailStackAnchors>
-					{(href) => (
-						<FileCoverageTree
-							state={state}
-							observationHref={(resultId) => href(resultLevel(resultId))}
-						/>
-					)}
-				</DetailStackAnchors>
+				{workspaceSlug === undefined ? (
+					<DetailStackAnchors>
+						{(href) => (
+							<FileCoverageTree
+								state={state}
+								observationHref={(resultId) => href(resultLevel(resultId))}
+							/>
+						)}
+					</DetailStackAnchors>
+				) : (
+					<FileCoverageTree
+						state={state}
+						observationHref={(resultId) =>
+							router.buildLocation({
+								to: "/w/$workspaceSlug/admin/practices/reviews/results",
+								params: { workspaceSlug },
+								search: detailSearch(resultLevel(resultId)),
+							}).publicHref
+						}
+					/>
+				)}
 			</Suspense>
 		</Section>
 	);
