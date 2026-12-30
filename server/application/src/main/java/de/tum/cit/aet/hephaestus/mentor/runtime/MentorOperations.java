@@ -117,10 +117,13 @@ public class MentorOperations {
 
     private JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
         check(workspace, account, op.equals("event"));
-        var response =
-                runtime.post(op, workspace, owner(workspace, account), "account:" + account, 1, "PERSONAL", key, body);
+        var response = send(workspace, account, op, key, body);
         check(workspace, account, false);
         return value(response);
+    }
+
+    private JsonNode send(long workspace, long account, String op, String key, JsonNode body) {
+        return runtime.post(op, workspace, owner(workspace, account), "account:" + account, 1, "PERSONAL", key, body);
     }
 
     static JsonNode value(JsonNode response) {
@@ -155,14 +158,29 @@ public class MentorOperations {
                 throw new ConversationRefusedException(refusal);
             });
         }
-        return json.treeToValue(
-                request(
-                        workspace,
-                        account,
-                        "event",
-                        key,
-                        envelope(address(workspace, account), "person", Long.toString(account), key, at, input)),
-                MentorPositionDTO.class);
+        var body = envelope(address(workspace, account), "person", Long.toString(account), key, at, input);
+        boolean withdraws = input.required("kind").asString().equals("edited")
+                && input.required("text").isNull();
+        var value =
+                withdraws ? withdraw(workspace, account, key, body) : request(workspace, account, "event", key, body);
+        return json.treeToValue(value, MentorPositionDTO.class);
+    }
+
+    /**
+     * The person deleted a message in a tool. That reaches their session also after they left the workspace, because
+     * their words are still there. It makes no session, and without one the position is 0.
+     */
+    private JsonNode withdraw(long workspace, long account, String key, JsonNode body) {
+        boolean stored = Boolean.TRUE.equals(transactions.execute(status -> {
+            absorption.check(workspace, account);
+            owners.ofWorkspaceJob(workspace);
+            return sessions.existsById(address(workspace, account));
+        }));
+        var nothing = json.createObjectNode().put("position", 0);
+        if (!stored) return nothing;
+        var response = send(workspace, account, "event", key, body);
+        // The session is erased, and the message with it.
+        return response.path("reason").asString("").equals("gone") ? nothing : value(response);
     }
 
     /** What the person writes. {@code id} names the message in the place where they wrote it. */
