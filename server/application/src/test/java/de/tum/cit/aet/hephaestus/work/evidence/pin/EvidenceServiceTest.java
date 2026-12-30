@@ -49,7 +49,16 @@ class EvidenceServiceTest {
 
     private JsonNode capture() {
         var entry = new SourceOperations.Entry(
-                "s", "a", "record", "old", null, null, null, List.of(), new SourceKind("scm.record"), null);
+                "s",
+                "a",
+                "item/description.md",
+                "old",
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("scm.record"),
+                null);
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -100,6 +109,48 @@ class EvidenceServiceTest {
         bytes.get()[0]++;
         assertThatThrownBy(() -> evidence.read(reader, review, run, body(pin)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldVerifyTheSerializedResultOnlyForTheRunThatReadItsEvidence() {
+        var pin = capture();
+        var response = evidence.read(reader, review, run, body(pin));
+        assertThat(response.at("/pages/0/path").asString()).isEqualTo("item/description.md");
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("target", "description")
+                .put("kind", "result");
+        closure.putObject("version").put("id", "v1").put("workflow", "describe").put("digest", "a".repeat(64));
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "inspect");
+        step.putArray("receipts").add(response.path("receipt"));
+        step.putArray("omitted");
+        var span = JSON.createObjectNode()
+                .put("source", "s")
+                .put("revision", "a")
+                .put("from", 1)
+                .put("to", 1);
+        step.putArray("read").add(span.deepCopy());
+        step.putArray("presented").add(span.deepCopy());
+        var judgment =
+                closure.putObject("judgment").put("outcome", "MET").put("summary", "The item has a description.");
+        var claim = judgment.putArray("evidence")
+                .addObject()
+                .put("kind", "observed")
+                .put("statement", "The description says old.");
+        claim.putArray("quotes").add(span.put("quote", "old"));
+        var result = JSON.readTree(JSON.writeValueAsBytes(closure));
+        var entries = evidence.verified(reader, review, run, result).orElseThrow();
+        assertThat(entries).containsOnlyKeys("s");
+        assertThat(entries.values()).extracting(PinnedSources.Entry::text).containsExactly("old");
+        UUID other = UUID.randomUUID();
+        var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
+        assertThat(evidence.verify(peer, review, other, closure.put("run", other.toString())))
+                .isFalse();
+        span.put("quote", "new");
+        assertThat(evidence.verify(reader, review, run, closure.put("run", run.toString())))
+                .isFalse();
     }
 
     @Test
