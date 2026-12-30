@@ -45,7 +45,7 @@ export const PullRequestPreview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Open")).toBeVisible();
 		await expect(canvas.getByText("Failure")).toBeVisible();
-		await expect(canvas.queryByText("Some checks were not successful")).toBeNull();
+		await expect(canvas.queryByText("Checks failing")).toBeNull();
 		await expect(canvas.queryByText("Review required")).toBeNull();
 	},
 });

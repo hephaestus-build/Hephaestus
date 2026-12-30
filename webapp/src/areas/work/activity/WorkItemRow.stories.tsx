@@ -50,7 +50,7 @@ export const Default = meta.story({
 		await expect(previewPanel.closest("p")).toBeNull();
 		await userEvent.unhover(author);
 		await userEvent.keyboard("{Escape}");
-		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
+		await expect(await canvas.findByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Pull request.*Open/u })).toBeVisible();
 		await expect(
 			canvas.getByRole("img", { name: /Ada Lovelace.*review requested/u }),

@@ -91,12 +91,7 @@ export function WorkSummary({ item, reference, hidePlace, link, aside, size }: N
 								<bdi>{title}</bdi>
 							</b>
 						</InlineLink>
-						{check && (
-							<State
-								register="compact"
-								state={item.checks === "FAILURE" ? { ...check, label: "Checks failing" } : check}
-							/>
-						)}
+						{check && <State register="compact" state={check} />}
 					</div>
 					<small className={cn(s.muted, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
 						{(repository !== undefined || (number !== undefined && number !== title)) && (

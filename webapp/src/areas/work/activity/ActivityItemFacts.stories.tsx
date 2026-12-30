@@ -105,7 +105,7 @@ export const MergeRequest = meta.story({
 export const PullRequest = meta.story({
 	args: { item: { ...base, reference: pull, pipelineStatus: "FAILURE", approvalCount: 2 } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
+		await expect(await canvas.findByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("2 approvals")).toBeVisible();
 	},
 });
