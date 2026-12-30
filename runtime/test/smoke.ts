@@ -907,6 +907,27 @@ function assertCalls() {
 
 // A stopping engine cancels a provider request after half of its stop time. The mock answers after six seconds.
 const cut = fault === "stop" && Number(env.WORKERD_CLUSTER_STOP_TIMEOUT_MS ?? 8000) < 12_000;
+function assertFinishedSteps() {
+	inspectDetails();
+	for (const operation of ["read", "agent"]) {
+		const entry = records.find(
+			(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
+		);
+		assert.ok(entry !== undefined, `missing finished ${operation}`);
+		const { body } = parseRequest(entry);
+		assert.ok("progress" in body && body.progress !== null && typeof body.progress === "object");
+		assert.ok("detail" in body.progress);
+		if (operation === "agent") {
+			assert.ok("calls" in body.progress);
+			assert.deepEqual(body.progress.calls, [...reservations]);
+		}
+		assert.ok(!entry.includes("One."));
+	}
+	assert.deepEqual(queries, [
+		{ op: "source", scope: "record" },
+		{ op: "source", scope: "record", cursor: "other" },
+	]);
+}
 function assertModelCalls() {
 	if (
 		fault !== undefined &&
@@ -930,25 +951,7 @@ function assertModelCalls() {
 		);
 	}
 	if (fault === undefined) {
-		inspectDetails();
-		for (const operation of ["read", "agent"]) {
-			const entry = records.find(
-				(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
-			);
-			assert.ok(entry !== undefined, `missing finished ${operation}`);
-			const { body } = parseRequest(entry);
-			assert.ok("progress" in body && body.progress !== null && typeof body.progress === "object");
-			assert.ok("detail" in body.progress);
-			if (operation === "agent") {
-				assert.ok("calls" in body.progress);
-				assert.deepEqual(body.progress.calls, [...reservations]);
-			}
-			assert.ok(!entry.includes("One."));
-		}
-		assert.deepEqual(queries, [
-			{ op: "source", scope: "record" },
-			{ op: "source", scope: "record", cursor: "other" },
-		]);
+		assertFinishedSteps();
 	}
 	assert.deepEqual(calls, [
 		"b=WORKFLOW_FAILED",
