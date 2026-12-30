@@ -64,6 +64,7 @@ class EvidenceAdapter implements Evidence {
     public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
                 .map(found -> new Place(
+                        Objects.requireNonNull(found.item().connectionId()),
                         found.manifest().kind().name(),
                         found.serverUrl(),
                         found.subject(),
@@ -80,6 +81,7 @@ class EvidenceAdapter implements Evidence {
             var item = found.item();
             var author = found.work().getAuthor();
             return new Work(
+                    Objects.requireNonNull(item.connectionId()),
                     found.target(),
                     found.serverUrl(),
                     found.repository().getNameWithOwner(),

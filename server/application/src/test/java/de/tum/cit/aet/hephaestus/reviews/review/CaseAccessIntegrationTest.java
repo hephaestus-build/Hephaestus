@@ -3,9 +3,15 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
@@ -20,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -120,11 +127,17 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRequireTheOriginalConnectionButNoMirrorForARepositoryCase() {
+    void shouldRequireTheOriginalConnectionButNoMirrorForARepositoryCase(@Autowired ConnectionRepository connections) {
+        var peer = new Connection(
+                item.workspaceId(),
+                IntegrationKind.GITHUB,
+                new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
+        ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
+        connections.saveAndFlush(peer);
         var repository = items.require(item.workspaceId(), Objects.requireNonNull(item.parentId()));
         long connection = Objects.requireNonNull(capture.dependencies().connection());
         assertThat(repositoryAccess(repository, connection)).isEqualTo(Access.AVAILABLE);
-        assertThat(repositoryAccess(repository, connection + 1)).isEqualTo(Access.ENDED);
+        assertThat(repositoryAccess(repository, peer.getId())).isEqualTo(Access.ENDED);
     }
 
     private Access repositoryAccess(ItemRef repository, long connection) {

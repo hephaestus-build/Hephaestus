@@ -66,8 +66,11 @@ class GitHubFeedbackCopyReaderTest {
         var limited = new GraphQlTransportException(
                 "limited", new ProviderReply.ThrottleException(reset), mock(GraphQlRequest.class));
         var subjects = mock(GitHubPrNodeIdResolver.class);
-        when(subjects.resolveSubject(1, "group/repo#3")).thenThrow(limited);
-        var reader = new GitHubFeedbackCopyReader(mock(GitHubCalls.class), subjects, ScmFeedbackFixtures.resolver());
+        var gitHub = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
+        when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
+        when(subjects.resolveSubject(access, "group/repo#3")).thenThrow(limited);
+        var reader = new GitHubFeedbackCopyReader(gitHub, subjects, ScmFeedbackFixtures.resolver());
 
         assertThatThrownBy(() -> reader.read(target(), List.of(request(true)))).isSameAs(limited);
     }
@@ -76,7 +79,7 @@ class GitHubFeedbackCopyReaderTest {
     void shouldSayUntilWhenAnEditWaitsForGitHub() {
         var reset = Instant.parse("2026-01-01T10:00:00Z");
         var gitHub = mock(GitHubCalls.class);
-        when(gitHub.limitOf(1L))
+        when(gitHub.limitOf(1L, 1L))
                 .thenReturn(Optional.of(new RateLimitSnapshot(5000, 3, reset, Instant.EPOCH, null)))
                 .thenReturn(Optional.of(new RateLimitSnapshot(5000, 4, reset, Instant.EPOCH, null)))
                 .thenReturn(Optional.of(new RateLimitSnapshot(5000, null, null, Instant.EPOCH, null)))
@@ -202,11 +205,11 @@ class GitHubFeedbackCopyReaderTest {
     private static GitHubFeedbackCopyReader reader(ObjectNode data) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(FeedbackReadbackFixtures.client("github", data));
         var subjects = mock(GitHubPrNodeIdResolver.class);
-        when(subjects.resolveSubject(1, "group/repo#3")).thenReturn("PR_3");
-        when(subjects.resolveSubject(1, "group/repo/issues/3")).thenReturn("I_3");
+        when(subjects.resolveSubject(access, "group/repo#3")).thenReturn("PR_3");
+        when(subjects.resolveSubject(access, "group/repo/issues/3")).thenReturn("I_3");
         return new GitHubFeedbackCopyReader(gitHub, subjects, ScmFeedbackFixtures.resolver());
     }
 

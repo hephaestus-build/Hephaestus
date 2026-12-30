@@ -35,6 +35,7 @@ public interface Evidence {
      * @param head the commit that was reviewed; null when the version names none
      */
     record Place(
+            long connectionId,
             String provider,
             String serverUrl,
             String subject,
@@ -51,6 +52,7 @@ public interface Evidence {
      * @param path the path of the repository now
      */
     record Work(
+            long connectionId,
             String target,
             String serverUrl,
             String path,

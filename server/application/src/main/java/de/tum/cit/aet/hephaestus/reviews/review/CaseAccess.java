@@ -88,7 +88,7 @@ class CaseAccess {
                 || people.anyRefuses(deps)) return Access.ENDED;
         var item = items.find(ws, capture.item()).orElse(null);
         if (item == null || !deps.kind().equals(item.kind().value()) || item.sourceId() == null) return Access.ENDED;
-        if (item.kind().isDocument()
+        if ((item.kind().isDocument() || item.kind().isRepositoryWork())
                 && (item.connectionId() == null || !item.connectionId().equals(deps.connection()))) return Access.ENDED;
         var state = source.check(item, item.sourceId(), deps);
         if (state != Access.AVAILABLE) return state;
@@ -109,10 +109,8 @@ class CaseAccess {
             version = new ItemVersion(capture.version(), null);
         } else if (items.isScanScope(item.kind())) {
             // The source authorized the repository. CaseEvidence fetches and verifies the saved tree on the worker.
-            return connections
-                            .findActive(ws)
-                            .filter(active -> Objects.equals(active.connectionId(), deps.connection()))
-                            .isPresent()
+            return item.connectionId() != null
+                            && connections.findActive(ws, item.connectionId()).isPresent()
                     ? Access.AVAILABLE
                     : Access.ENDED;
         }

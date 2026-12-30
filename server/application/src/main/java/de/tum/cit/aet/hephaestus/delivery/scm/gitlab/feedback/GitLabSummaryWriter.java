@@ -83,7 +83,7 @@ public class GitLabSummaryWriter implements SummaryCommentWriter {
         GitLabCalls.Access access;
         ClientGraphQlResponse response;
         try {
-            access = gitlab.ofWorkspace(scopeId);
+            access = gitlab.ofWorkspace(scopeId, target.integration().connectionId());
             String body = formatter.footer(target.item()).summary(content);
             egressGuard.requireDeliveryAllowed("gitlab.update-summary");
             var write = new GraphQlWrite(egressGuard);

@@ -5776,7 +5776,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 noteId,
                 at,
                 reason.equals("time") ? null : at,
-                new CommentRead(head, !reason.equals("visibility")));
+                new CommentRead(
+                        head,
+                        !reason.equals("visibility"),
+                        Objects.requireNonNull(prepared.item().connectionId())));
         assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(commandReplies(prepared)).isZero();
@@ -5837,7 +5840,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 thread, pull, author, pull.getProviderId(), null, null, workspaceId, true, author.getNativeId());
 
         assertThat(gitLabDiffComments.findOrCreateComment(
-                        note, comment, new CommentRead(pull.getHeadRefOid(), visible)))
+                        note,
+                        comment,
+                        new CommentRead(
+                                pull.getHeadRefOid(),
+                                visible,
+                                Objects.requireNonNull(prepared.item().connectionId()))))
                 .isNotNull();
         if (!visible) {
             assertThat(commandEvents(prepared, noteId)).isEmpty();
@@ -5849,7 +5857,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .singleElement()
                 .satisfies(review ->
                         assertThat(review.command().orElseThrow().commentId()).isEqualTo(noteId));
-        assertThat(gitLabDiffComments.findOrCreateComment(note, comment, new CommentRead(pull.getHeadRefOid(), true)))
+        assertThat(gitLabDiffComments.findOrCreateComment(
+                        note,
+                        comment,
+                        new CommentRead(
+                                pull.getHeadRefOid(),
+                                true,
+                                Objects.requireNonNull(prepared.item().connectionId()))))
                 .isNotNull();
         assertThat(commandEvents(prepared, noteId)).hasSize(1);
     }
@@ -5904,8 +5918,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(status -> handleIn(
-                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> TestEventAttempt.handleIn(
+                    prepared.item().workspaceId(),
+                    prepared.item().connectionId(),
+                    context.getBean(GitHubIssueCommentEventHandler.class),
+                    event,
+                    TestEventAttempt.receivedAt(Instant.now())));
         }
 
         payload.putObject("project")
@@ -5943,8 +5961,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 workspace,
                 repository,
                 event,
-                () -> transactions.executeWithoutResult(
-                        status -> TestEventAttempt.handle(context.getBean(GitLabNoteEventHandler.class), event)));
+                () -> transactions.executeWithoutResult(status -> TestEventAttempt.handleIn(
+                        prepared.item().workspaceId(),
+                        prepared.item().connectionId(),
+                        context.getBean(GitLabNoteEventHandler.class),
+                        event,
+                        TestEventAttempt.receivedAt(Instant.now()))));
     }
 
     private void syncCommand(
@@ -5963,7 +5985,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 noteId,
                 createdAt,
                 updatedAt,
-                new CommentRead(pull.getHeadRefOid(), true));
+                new CommentRead(
+                        pull.getHeadRefOid(),
+                        true,
+                        Objects.requireNonNull(prepared.item().connectionId())));
     }
 
     private void syncCommand(

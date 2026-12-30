@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleTooLate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -356,8 +355,9 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             pullRequest.setNumber(2);
             when(issueCommentProcessor.resolveParent(any(), any())).thenReturn(pullRequest);
             lenient()
-                    .when(pullRequestItems.find(1L, 77L))
-                    .thenReturn(Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, null)));
+                    .when(pullRequestItems.find(1L, 8L, 77L))
+                    .thenReturn(Optional.of(
+                            new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, null, 8L, "GITLAB")));
         }
 
         @Test
@@ -365,7 +365,12 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody("/hephaestus review");
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            handle(handler, createMergeRequestNote(" /Hephaestus Review \n"));
+            TestEventAttempt.handleIn(
+                    1L,
+                    8L,
+                    handler,
+                    createMergeRequestNote(" /Hephaestus Review \n"),
+                    TestEventAttempt.receivedAt(Instant.now()));
 
             var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
             verify(eventPublisher).publishEvent(published.capture());
@@ -385,7 +390,12 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody("/hephaestus review");
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            handleTooLate(handler, createMergeRequestNote("/hephaestus review"));
+            TestEventAttempt.handleIn(
+                    1L,
+                    8L,
+                    handler,
+                    createMergeRequestNote("/hephaestus review"),
+                    new TestEventAttempt(Instant.now(), new PassThroughTransactionTemplate(), true));
 
             verify(issueCommentProcessor).processNote(any(), any(), any());
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
@@ -399,7 +409,12 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
             when(userService.erased(1L, 90001L)).thenReturn(true);
 
-            handle(handler, createMergeRequestNote("/hephaestus review"));
+            TestEventAttempt.handleIn(
+                    1L,
+                    8L,
+                    handler,
+                    createMergeRequestNote("/hephaestus review"),
+                    TestEventAttempt.receivedAt(Instant.now()));
 
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
         }
@@ -410,7 +425,8 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody(body);
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            handle(handler, createMergeRequestNote(body));
+            TestEventAttempt.handleIn(
+                    1L, 8L, handler, createMergeRequestNote(body), TestEventAttempt.receivedAt(Instant.now()));
 
             verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
             verify(issueCommentProcessor).processNote(any(), any(), any());

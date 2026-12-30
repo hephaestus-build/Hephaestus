@@ -153,6 +153,18 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         assertThatThrownBy(() -> resolver.current(target).reachable()).isInstanceOf(FeedbackNotSentException.class);
     }
 
+    @Test
+    void shouldRefuseAPlaceFromAnotherConnectionOnTheSameHost() {
+        pinned(IntegrationKind.GITLAB);
+        placedAt("group/project!42", IntegrationKind.GITLAB);
+        var target = resolver.resolve(feedback);
+        when(evidence.place(1, 2, "v1", null))
+                .thenReturn(Optional.of(new Evidence.Place(
+                        2L, "GITLAB", "https://gitlab.com", "group/project!42", 42L, "base", "head")));
+
+        assertThatThrownBy(() -> resolver.current(target).reachable()).isInstanceOf(FeedbackNotSentException.class);
+    }
+
     private void stored(WorkItems.Stored... rows) {
         when(work.items(1L, Set.of(2L))).thenReturn(List.of(rows));
     }
@@ -160,7 +172,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     private void placedAt(String subject, IntegrationKind provider) {
         when(evidence.place(1, 2, "v1", null))
                 .thenReturn(Optional.of(
-                        new Evidence.Place(provider.name(), "https://gitlab.com", subject, 42L, "base", "head")));
+                        new Evidence.Place(1L, provider.name(), "https://gitlab.com", subject, 42L, "base", "head")));
     }
 
     private void command(long itemId, String kind) {

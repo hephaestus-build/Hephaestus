@@ -130,12 +130,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     /** The work that Work names for the item; null when the workspace cannot reach it. */
     protected void workIs(long workItemId, @Nullable String target) {
-        workIs(workItemId, target, "https://github.com", "feedback-org/feedback");
+        workIs(workItemId, 11L, target, "https://github.com", "feedback-org/feedback");
     }
 
-    protected void workIs(long workItemId, @Nullable String target, String serverUrl, String path) {
+    protected void workIs(long workItemId, long connectionId, @Nullable String target, String serverUrl, String path) {
         doReturn(Optional.ofNullable(target)
-                        .map(name -> new Evidence.Work(name, serverUrl, path, workItemId, null, AT)))
+                        .map(name -> new Evidence.Work(connectionId, name, serverUrl, path, workItemId, null, AT)))
                 .when(workEvidence)
                 .work(workspace.getId(), workItemId);
     }

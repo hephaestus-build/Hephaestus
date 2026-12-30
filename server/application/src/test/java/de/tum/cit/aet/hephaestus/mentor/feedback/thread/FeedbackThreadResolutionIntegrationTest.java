@@ -267,6 +267,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var work = mock(Evidence.class);
         when(work.place(scenario.workspace().getId(), scenario.item().getId(), "v1", null))
                 .thenAnswer(call -> Optional.of(new Evidence.Place(
+                        target.integration().connectionId(),
                         target.integration().kind().name(),
                         NOW.serverUrl(),
                         NOW.subject(),
@@ -288,9 +289,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
-        when(sources.findActive(anyLong(), any()))
-                .thenAnswer(call -> Optional.of(
-                        connection(1L, NOW.serverUrl(), target.integration().providerAccountId())));
+        when(sources.findActive(anyLong(), anyLong()))
+                .thenAnswer(call -> Optional.of(ActiveConnectionFixtures.withProviderAccountId(
+                        ActiveConnectionFixtures.token(target.integration().kind(), 1L, NOW.serverUrl()),
+                        target.integration().providerAccountId())));
         adapter = new ThreadMessageAdapter(
                 messages,
                 new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, work),
@@ -528,7 +530,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             case "account" -> connection(1L, NOW.serverUrl(), "another account");
             default -> throw new AssertionError(mismatch);
         };
-        when(sources.findActive(anyLong(), any())).thenReturn(Optional.of(now));
+        when(sources.findActive(anyLong(), anyLong())).thenReturn(Optional.of(now));
         var pending = resolution(thread);
         assertThat(run(pending)).containsInstanceOf(ActionResult.Retry.class);
         assertThat(resolution(thread)).isEqualTo(pending);
@@ -540,7 +542,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        when(sources.findActive(anyLong(), any()))
+        when(sources.findActive(anyLong(), anyLong()))
                 .thenReturn(Optional.of(
                         connection(1L, NOW.serverUrl(), target.integration().providerAccountId())))
                 .thenReturn(Optional.of(

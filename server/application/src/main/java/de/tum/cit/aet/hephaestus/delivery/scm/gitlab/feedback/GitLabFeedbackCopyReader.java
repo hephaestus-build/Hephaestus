@@ -60,7 +60,8 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
 
     @Override
     public void checkEditLimit(CommentTarget target) {
-        var access = gitlab.ofWorkspace(target.item().workspaceId());
+        var access = gitlab.ofWorkspace(
+                target.item().workspaceId(), target.integration().connectionId());
         var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
         GitLabNotesApi.account(access).checkLimit(HttpMethod.GET);
         var note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE);
@@ -83,7 +84,7 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
             var requested = copies.stream()
                     .map(copy -> GitLabCalls.extractNumericId(copy.externalRef()))
                     .toList();
-            var access = gitlab.ofWorkspace(workspace);
+            var access = gitlab.ofWorkspace(workspace, target.integration().connectionId());
             var client = access.graphQl(GRAPHQL_TIMEOUT);
             String cursor = null;
             boolean complete = false;

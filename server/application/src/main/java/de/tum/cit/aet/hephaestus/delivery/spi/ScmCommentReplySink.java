@@ -17,7 +17,13 @@ public interface ScmCommentReplySink {
      * @param purpose {@link ConnectionPurpose#STARTED_WRITE} for the readback of an answer that may have left already
      * @throws ForeignAnswerException if only another account wrote the answer
      */
-    Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker);
+    Target read(
+            long workspaceId,
+            long connectionId,
+            ConnectionPurpose purpose,
+            String address,
+            String command,
+            String marker);
 
     /** The immutable provider destination and, if already posted, the id of our answer. */
     record Target(
@@ -43,5 +49,5 @@ public interface ScmCommentReplySink {
      * Post the body, which ends with the marker, to the target that was read and return the provider's id. A missing
      * receipt is an unknown outcome.
      */
-    String reply(long workspaceId, Target target, String body);
+    String reply(long workspaceId, long connectionId, Target target, String body);
 }

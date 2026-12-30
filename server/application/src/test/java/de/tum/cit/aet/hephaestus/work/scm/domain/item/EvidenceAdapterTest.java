@@ -69,9 +69,9 @@ class EvidenceAdapterTest extends BaseUnitTest {
         provider(type);
         stored(pullRequest);
 
-        assertThat(place(VERSION)).contains(new Evidence.Place(type.name(), SERVER, subject, 8720, BASE, HEAD));
+        assertThat(place(VERSION)).contains(new Evidence.Place(5L, type.name(), SERVER, subject, 8720, BASE, HEAD));
         assertThat(evidence.work(WORKSPACE, ITEM))
-                .contains(new Evidence.Work(target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
+                .contains(new Evidence.Work(5L, target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
     }
 
     @Test

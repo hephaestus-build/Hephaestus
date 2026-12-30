@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +35,14 @@ class FeedbackThreadSteps {
     private final FeedbackThreadStateRepository threadStates;
     private final FeedbackThreadMeters meters;
     private final Clock clock;
+
+    @Transactional(readOnly = true)
+    public Optional<Long> connectionId(long workspaceId, UUID id) {
+        return resolutions
+                .location(workspaceId, id)
+                .flatMap(location -> items.find(workspaceId, location.getItemId()))
+                .map(ItemIndexService.IndexedItem::connectionId);
+    }
 
     record Plan(Feedback feedback, MessageOwner.Address address) {}
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -65,7 +66,12 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
 
     @Override
     public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
-        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+        long workspace = Objects.requireNonNull(workspaceId);
+        var ask = mapper.treeToValue(payload, ThreadMessages.Payload.class);
+        return owner.connectionId(workspace, ask.resolutionId())
+                .flatMap(id -> sources.findActive(workspace, id))
+                .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                .isPresent();
     }
 
     @Override
@@ -106,8 +112,9 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         });
         if (!begun) return refusal.get();
         var current = owner.current(place);
-        if (!(current instanceof MessageOwner.ThreadPlace now) || !connected(now, writer))
-            return new ActionResult.Reread(Duration.ofSeconds(30));
+        if (!(current instanceof MessageOwner.ThreadPlace now)
+                || now.connectionId() != place.connectionId()
+                || !connected(now, writer)) return new ActionResult.Reread(Duration.ofSeconds(30));
         // A withdrawal after the fence cannot stop the one provider call already in flight.
         var change = writer.resolveThread(now, now.address(), actor);
         return switch (change.outcome()) {
@@ -147,8 +154,9 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
     }
 
     private boolean connected(MessageOwner.ThreadPlace place, ThreadResolutionWriter writer) {
-        return sources.findActive(place.workspaceId(), writer.kind())
+        return sources.findActive(place.workspaceId(), place.connectionId())
                 .filter(c -> c.connectionId() == place.connectionId()
+                        && writer.kind().equals(c.kind())
                         && c.isAt(place.serverUrl())
                         && (place.providerAccountId() == null
                                 || place.providerAccountId().equals(c.providerAccountId())))

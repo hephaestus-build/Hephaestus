@@ -114,7 +114,8 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             String reviewed = target.reachable().reviewedHead();
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
             var reviewedRequest = "gid://gitlab/MergeRequest/" + targets.nativeId(target, kind());
-            var client = gitlab.ofWorkspace(workspace).graphQl(GRAPHQL_TIMEOUT);
+            var client = gitlab.ofWorkspace(workspace, target.integration().connectionId())
+                    .graphQl(GRAPHQL_TIMEOUT);
             var head = readLiveHead(client, mr, reviewedRequest, reviewed, false);
             if (head == LiveHead.REPLACED)
                 log.info(
@@ -208,13 +209,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             if (revision == null)
                 return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
-            GitLabCalls.Access access;
-            try {
-                access = gitlab.ofWorkspace(workspace);
-            } catch (IllegalStateException unavailable) {
-                return InlineCommentWriter.notSent(
-                        this, target, publication, CopyNotSentReason.TARGET_UNAVAILABLE, Level.WARN);
-            }
+            var access = gitlab.ofWorkspace(workspace, target.integration().connectionId());
             String project = GitLabNotesApi.projectUrl(access, mr);
             var scan = indexCopies(access, mr, publication.notes(), target);
             var found = packageReceipts(access, mr, publication, scan);
@@ -280,7 +275,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             staging.request("/bulk_publish").checkLimit(HttpMethod.POST);
             // Its drafts, and about six more that submit and read it. A whole limit below that never leaves enough.
             int calls = expected.size() + 6;
-            if (gitlab.limitOf(workspace)
+            if (gitlab.limitOf(workspace, target.integration().connectionId())
                     .filter(known -> known.limit() == null || known.limit() >= calls)
                     .map(RateLimitSnapshot::remaining)
                     .filter(left -> left < calls)
@@ -550,7 +545,10 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             return findPosted(
                     target,
                     publication,
-                    gitlab.ofWorkspace(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE));
+                    gitlab.ofWorkspace(
+                            target.item().workspaceId(),
+                            target.integration().connectionId(),
+                            ConnectionPurpose.STARTED_WRITE));
         } catch (RuntimeException unknown) {
             return null;
         }
@@ -788,7 +786,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
     @Override
     public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
         return own.rewrite(
-                target.item().workspaceId(),
+                target.integration(),
                 targets.subject(target, kind()),
                 copies,
                 (copy, access, type, original) -> ScmCommentFormatter.withdrawnCopyBody(original));
@@ -797,16 +795,17 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
     @Override
     public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
         var footer = formatter.footer(target.item());
+        String subject = targets.subject(target, kind());
         var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), note -> note));
         return own.rewrite(
-                target.item().workspaceId(),
-                targets.subject(target, kind()),
+                target.integration(),
+                subject,
                 notes.stream().map(OwnedEdit::copy).toList(),
                 (copy, access, type, original) -> {
                     var edit = Objects.requireNonNull(byCopy.get(copy.copyId()));
                     if (!edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
                     if ("DiffNote".equals(type)) return lineBody(footer, edit.note());
-                    var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
+                    var mr = GitLabMrResolver.parseSubjectExternalId(subject);
                     String revision = edit.note().anchor().side() == CommentAnchor.Side.OLD
                             ? target.reachable().base()
                             : target.reachable().reviewedHead();
@@ -823,6 +822,6 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
 
     @Override
     public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
-        return own.delete(target.item().workspaceId(), targets.subject(target, kind()), copies);
+        return own.delete(target.integration(), targets.subject(target, kind()), copies);
     }
 }
