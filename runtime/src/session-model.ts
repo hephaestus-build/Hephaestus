@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { grant, resolveModel } from "./models.ts";
+import { grant, providerFailure, resolveModel } from "./models.ts";
 import {
 	bounded,
 	boundedText,
@@ -177,7 +177,7 @@ async function complete(
 			}),
 		});
 		if (!response.ok) {
-			throw new Error("Provider refused");
+			return { receipt: providerFailure(response) };
 		}
 		const stream = await boundedText(response, 4_194_304);
 		const { usable, ...counts } = readReceipt(stream);

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -12,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
@@ -20,6 +23,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -89,11 +93,13 @@ class RuntimePaymentsTest {
     private final LlmUsageEventRepository ledger = mock(LlmUsageEventRepository.class);
     private final LlmUsageRecorder usage = mock(LlmUsageRecorder.class);
     private final RunModelAdmission models = mock(RunModelAdmission.class);
+    private final LlmCallPoolRepository pools = mock(LlmCallPoolRepository.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
             mock(LlmBudgetService.class),
-            mock(LlmCallPoolRepository.class),
+            pools,
+            new LlmCallPoolProperties(Duration.ofMinutes(1), Duration.ofMinutes(5)),
             models,
             mock(LlmModelResolver.class),
             mapper);
@@ -118,6 +124,74 @@ class RuntimePaymentsTest {
         when(ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(4, attempt.run(), "call", 1))
                 .thenReturn(Optional.of(row));
         return row;
+    }
+
+    @Test
+    void shouldPauseOnceWithoutReleasingTheUnmeasuredChargeOrLettingATenantPauseAnother() {
+        var row = grant();
+        row.setRuntimePoolId(8L);
+        row.setDispatchedAt(Instant.EPOCH);
+        var pool = mock(LlmCallPoolRepository.Admission.class);
+        when(pools.lockAdmission(8L)).thenReturn(Optional.of(pool));
+        when(pool.getLearnedLimit()).thenReturn(10);
+        when(pool.getMaxConcurrentCalls()).thenReturn(null);
+        when(pool.getThrottleMark()).thenReturn(null);
+        var refused = mapper.createObjectNode()
+                .put("lease", row.getId().toString())
+                .put("end", "uncertain")
+                .put("reason", "UNCERTAIN")
+                .put("cooldownMs", 900000);
+        payments.settle(attempt, refused, "refused");
+        payments.settle(attempt, refused, "refused");
+        verify(pools).throttled(8L, 7);
+        verify(pools).coolDown(8L, 300000L);
+        assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
+        var sibling = grant();
+        sibling.setRuntimePoolId(8L);
+        sibling.setDispatchedAt(Instant.EPOCH);
+        when(pool.getThrottleMark()).thenReturn(1L);
+        payments.settle(
+                attempt, refused.put("lease", sibling.getId().toString()).put("cooldownMs", 100), "sibling");
+        verify(pools).coolDown(8L, 100L);
+        var tenant = grant();
+        tenant.setRuntimePoolId(8L);
+        tenant.setDispatchedAt(Instant.EPOCH);
+        tenant.setFundingSource(UsageFundingSource.WORKSPACE);
+        payments.settle(attempt, refused.put("lease", tenant.getId().toString()), "tenant");
+        verify(pools, times(3)).lockAdmission(8L);
+        verifyNoMoreInteractions(pools);
+        verifyNoInteractions(usage);
+    }
+
+    @Test
+    void shouldLearnFromASaturatedGrantOnlyOnce() {
+        var row = grant();
+        row.setRuntimePoolId(8L);
+        row.setDispatchedAt(Instant.EPOCH);
+        row.setRuntimeAttempt(mapper.createObjectNode()
+                .put("maxInput", 50)
+                .put("maxOutput", 6)
+                .put("inputDigest", "digest")
+                .put("saturated", true)
+                .put("throttleMark", 17L));
+        var pool = mock(LlmCallPoolRepository.Admission.class);
+        when(pools.lockAdmission(8L)).thenReturn(Optional.of(pool));
+        when(pool.getThrottleMark()).thenReturn(17L);
+        when(pool.getMaxConcurrentCalls()).thenReturn(8);
+        when(pool.getLearnedLimit()).thenReturn(4);
+        when(pool.getProbing()).thenReturn(true);
+        var receipt =
+                mapper.createObjectNode().put("lease", row.getId().toString()).put("end", "usable");
+        receipt.putObject("response").put("id", "call").put("digest", "actual");
+        receipt.putObject("usage")
+                .put("input", 9)
+                .put("cached", 2)
+                .put("output", 3)
+                .put("elapsedMs", 16);
+        when(usage.complete(eq(row.getId()), eq(4L), any())).thenReturn(true);
+        payments.settle(attempt, receipt, "measured");
+        payments.settle(attempt, receipt, "measured");
+        verify(pools).learned(8L, 5, 0);
     }
 
     @Test

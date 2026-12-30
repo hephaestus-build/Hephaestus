@@ -45,8 +45,21 @@ const reply = z.union([
 		state: z.enum(["uncertain", "refused", "failed"]),
 		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "ANSWER_TOO_LONG", "MODEL_UNBOUND"]),
 		usage: measured.optional(),
+		cooldownMs: z.int().positive().optional(),
 	}),
 ]);
+
+// A provider can ask the pool to pause without proving whether it charged for this call.
+export function providerFailure(response: Response) {
+	const uncertain = { end: "uncertain", reason: "UNCERTAIN" } as const;
+	if (![429, 503, 529].includes(response.status)) {
+		return uncertain;
+	}
+	const retry = response.headers.get("retry-after")?.trim() ?? "";
+	const ms = /^\d+$/u.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+	const cooldownMs = Number.isNaN(ms) ? 5000 : Math.max(1, Math.min(ms, 2_147_483_647));
+	return { ...uncertain, cooldownMs };
+}
 
 export async function resolveModel(
 	bindings: string,
@@ -119,9 +132,9 @@ export async function purchase(
 				stream: false,
 			}),
 		});
-		// Once dispatched, an HTTP status alone cannot settle the charge.
 		if (!r.ok) {
-			throw new Error("Invalid response");
+			const { end, ...reason } = providerFailure(r);
+			return { state: end, ...reason };
 		}
 		return await providerResult(r, started, request !== undefined);
 	} catch {
@@ -196,7 +209,13 @@ export async function model(
 			await host.java(
 				"settle",
 				key,
-				{ ...info, end: result.state, reason: result.reason, usage: result.usage },
+				{
+					...info,
+					end: result.state,
+					reason: result.reason,
+					usage: result.usage,
+					cooldownMs: result.cooldownMs,
+				},
 				recorded,
 			);
 			if (number === 1 && result.state === "failed" && result.reason === "PROVIDER_FAILED") {

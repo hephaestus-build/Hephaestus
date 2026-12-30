@@ -125,7 +125,8 @@ export interface Java {
 	settle: Pair<
 		Attempt & { lease: string } & (
 				| { end: "usable"; usage: Usage; response: Ref }
-				| { end: "uncertain" | "refused" | "failed"; reason: string; usage?: Usage }
+				| { end: "uncertain"; reason: string; cooldownMs?: number }
+				| { end: "refused" | "failed"; reason: string; usage?: Usage }
 			),
 		{ recorded: true }
 	>;

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -19,13 +20,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("unit")
 class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
     private final SessionCallbacks mentor = mock(SessionCallbacks.class);
-    private final RuntimeController controller = new RuntimeController(operations, new SessionOperations(
-            List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)));
+    private final RuntimeController controller = new RuntimeController(
+            operations,
+            new SessionOperations(List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private MockHttpServletRequest request(String workspace, String owner, String generation) {
@@ -40,6 +43,25 @@ class RuntimeControllerTest {
             """.formatted(workspace, run);
         request.setContent(body.getBytes(StandardCharsets.UTF_8));
         return request;
+    }
+
+    @Test
+    void shouldOnlyAcceptBoundedPausesOnAnUncertainDispatchWithoutUsage() {
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("lease", "one")
+                .put("end", "uncertain")
+                .put("reason", "UNCERTAIN")
+                .put("cooldownMs", 5000);
+        RuntimeProtocol.settlement(body);
+        for (long invalid : new long[] {-1, 0, 2147483648L}) {
+            body.put("cooldownMs", invalid);
+            assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
+        }
+        body.put("cooldownMs", 5000).put("end", "failed");
+        assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
+        body.put("end", "uncertain").putObject("usage");
+        assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
     }
 
     @Test
@@ -88,7 +110,8 @@ class RuntimeControllerTest {
         board.addHeader("X-Runtime-Review", run.toString());
         var personal = session("PERSONAL", "account:4");
         personal.addHeader("X-Runtime-Result", result.toString());
-        for (var req : List.of(board, personal, session("PERSONAL", "account:3"), session("OPERATIONAL", "account:4"))) {
+        for (var req :
+                List.of(board, personal, session("PERSONAL", "account:3"), session("OPERATIONAL", "account:4"))) {
             assertThat(controller.invoke("context", req).path("ok").asBoolean()).isFalse();
         }
         verifyNoInteractions(mentor, operations);
@@ -106,7 +129,10 @@ class RuntimeControllerTest {
     void shouldKeepTheSameReceiptOnReplayAndSeparateDifferentBoardResults() {
         var first = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
         var second = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
-        var body = RuntimeProtocol.object().put("call", "a".repeat(64)).put("attempt", 1).put("inputDigest", "b".repeat(64));
+        var body = RuntimeProtocol.object()
+                .put("call", "a".repeat(64))
+                .put("attempt", 1)
+                .put("inputDigest", "b".repeat(64));
         var purchase = SessionOperations.attempt(first, body);
         assertThat(SessionOperations.attempt(first, body)).isEqualTo(purchase);
         assertThat(SessionOperations.attempt(second, body).run()).isNotEqualTo(purchase.run());

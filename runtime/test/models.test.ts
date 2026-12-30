@@ -103,7 +103,7 @@ void test("uncertain dispatch, reconcile and a cut response never produce a seco
 	assert.equal(sends, 1);
 });
 void test("a provider status without a usage receipt leaves the purchase uncertain", async () => {
-	for (const status of [400, 401, 408, 429, 503]) {
+	for (const status of [400, 401, 408, 500]) {
 		const result = await purchase(
 			config,
 			"17",
@@ -113,6 +113,24 @@ void test("a provider status without a usage receipt leaves the purchase uncerta
 			async () => new Response(null, { status }),
 		);
 		assert.deepEqual(result, { state: "uncertain", reason: "UNCERTAIN" });
+	}
+});
+void test("provider overload pauses the pool but leaves the charge uncertain", async () => {
+	for (const [status, delay, cooldownMs] of [
+		[429, "17", 17_000],
+		[503, "not a duration", 5000],
+		[529, "0", 1],
+		[429, "99999999999", 2_147_483_647],
+	] as const) {
+		const result = await purchase(
+			config,
+			"17",
+			grant,
+			messages,
+			dispatch,
+			async () => new Response(null, { status, headers: { "Retry-After": delay } }),
+		);
+		assert.deepEqual(result, { state: "uncertain", reason: "UNCERTAIN", cooldownMs });
 	}
 });
 void test("truncated output is charged but cannot reach the workflow", async () => {

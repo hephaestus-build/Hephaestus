@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallLimit;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
@@ -47,6 +48,7 @@ public class RuntimePayments {
     private final LlmUsageRecorder usage;
     private final LlmBudgetService budgets;
     private final LlmCallPoolRepository pools;
+    private final LlmCallPoolProperties poolSettings;
     private final RunModelAdmission models;
     private final LlmModelResolver resolver;
     private final JsonMapper json;
@@ -142,6 +144,11 @@ public class RuntimePayments {
             return waiting();
         }
         if (review) pools.leaveQueue(pool, attempt.workspace(), attempt.run());
+        var mark = limits.getThrottleMark();
+        if (mark != null) request.put("throttleMark", mark.longValue());
+        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
+        if (used.getBusy() + 1 == limit || (review && used.getReviews() + 1 == limit - LlmCallLimit.reserve(limit)))
+            request.put("saturated", true);
         var target = frozen.target();
         var scope = Objects.requireNonNull(target.scope());
         var id = usage.open(new LlmUsageRecorder.OpenCall(
@@ -255,6 +262,12 @@ public class RuntimePayments {
                     "conflict");
         // A provider error without a measurement cannot license a second purchase.
         boolean uncertain = end.equals("uncertain") || (dispatched && measured == null);
+        if (body.has("cooldownMs")) {
+            check(dispatched && end.equals("uncertain") && measured == null, "invalid");
+            learn(row, state, body.required("cooldownMs").intValue());
+        } else if (end.equals("usable") && state.path("saturated").asBoolean(false)) {
+            learn(row, state, 0);
+        }
         state.put("settlement", digest).put("end", uncertain ? "uncertain" : end);
         if (measured != null)
             state.put("elapsedMs", body.path("usage").path("elapsedMs").longValue());
@@ -265,6 +278,26 @@ public class RuntimePayments {
                             row.getId(), attempt.workspace(), dispatched ? measured : LlmUsageRecorder.CallUsage.NONE),
                     "conflict");
         return recorded;
+    }
+
+    private void learn(LlmUsageEvent row, JsonNode state, int cooldownMs) {
+        long id = Objects.requireNonNull(row.getRuntimePoolId());
+        var pool = pools.lockAdmission(id).orElse(null);
+        if (pool == null || (row.getFundingSource() != UsageFundingSource.INSTANCE && !pool.getDedicated())) return;
+        if (cooldownMs > 0)
+            pools.coolDown(id, Math.min(cooldownMs, poolSettings.maxCooldown().toMillis()));
+        // Several concurrent calls can encounter the same rejection. Reduce the limit once for that group.
+        Long mark = state.has("throttleMark") ? state.required("throttleMark").longValue() : null;
+        if (!Objects.equals(mark, pool.getThrottleMark())) return;
+        var maximum = pool.getMaxConcurrentCalls();
+        if (cooldownMs > 0) {
+            int limit = LlmCallLimit.effective(pool.getLearnedLimit(), maximum);
+            pools.throttled(id, new LlmCallLimit(limit, 0).afterThrottle().learned());
+        } else if (maximum == null || pool.getLearnedLimit() < maximum) {
+            var next =
+                    new LlmCallLimit(pool.getLearnedLimit(), pool.getLimitCredit()).afterServedCall(pool.getProbing());
+            pools.learned(id, next.learned(), next.credit());
+        }
     }
 
     /** A run can wait on several pools. Its open charges remain until settlement. */

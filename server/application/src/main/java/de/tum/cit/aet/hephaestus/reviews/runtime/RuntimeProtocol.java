@@ -84,9 +84,13 @@ final class RuntimeProtocol {
             text(ref, "id");
             text(ref, "digest");
         } else {
-            fields(body, "owner call attempt inputDigest lease end usage reason");
+            fields(body, "owner call attempt inputDigest lease end usage reason cooldownMs");
             require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
             text(body, "reason");
+            if (body.has("cooldownMs")) {
+                require(text(body, "end").equals("uncertain") && !body.has("usage"), "invalid");
+                positive(body, "cooldownMs");
+            }
         }
     }
 
