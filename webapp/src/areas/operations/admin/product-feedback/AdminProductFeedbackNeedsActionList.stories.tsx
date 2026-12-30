@@ -60,7 +60,9 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByText("Public issue in hephaestus-build/Hephaestus")).toBeVisible();
+		await expect(canvas.getByText(/Public issue in/u)).toHaveTextContent(
+			"Public issue in hephaestus-build/Hephaestus",
+		);
 		const [first] = canvas.getAllByRole("button", { name: "Retry" });
 		// Each Retry is described by its own row, so a screen reader can tell them apart.
 		await expect(first).toHaveAccessibleDescription(/GitHub refused it/u);
@@ -109,6 +111,14 @@ export const ErasedReports = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Confirm done" }));
 		await expect(args.onConfirmCleanup).toHaveBeenCalledWith(scrubbed);
 		await waitFor(async () => expect(body.queryByRole("alertdialog")).toBeNull());
+	},
+});
+
+export const NumberWithoutLink = meta.story({
+	args: { state: { status: "ready", items: [], cleanups: [{ ...scrubbed, issueUrl: undefined }] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("hephaestus-build/product-feedback#12")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 

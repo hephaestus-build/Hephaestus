@@ -12,8 +12,8 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GitHubReference } from "@/integrations/github/components/Reference";
 import { hasText } from "@/lib/text";
 
 import { FEEDBACK_KIND_DEFS } from "@/areas/operations/product-feedback/feedback-kind-defs";
@@ -127,7 +127,16 @@ function NeedsActionRow({
 				<p className="break-words">{item.reason}</p>
 				<p className="break-words text-muted-foreground">
 					{ROUTE_WORDS[item.route]}
-					{hasText(item.repository) ? ` in ${item.repository}` : ""}
+					{hasText(item.repository) && (
+						<>
+							{" "}
+							in{" "}
+							<GitHubReference
+								place={{ kind: "repository", name: item.repository }}
+								register="compact"
+							/>
+						</>
+					)}
 				</p>
 			</div>
 			<Button
@@ -154,27 +163,33 @@ function CleanupRow({
 	onConfirm: (cleanup: ProductFeedbackCleanupAction) => void;
 }) {
 	const id = useId();
-	const issue = hasText(cleanup.issueUrl) ? (
-		<InlineLink href={cleanup.issueUrl} external>
-			{cleanup.repository}#{cleanup.issueNumber}
-		</InlineLink>
-	) : undefined;
+	const repository = (
+		<GitHubReference place={{ kind: "repository", name: cleanup.repository }} register="compact" />
+	);
+	const issue =
+		cleanup.issueNumber === undefined ? undefined : (
+			<GitHubReference
+				place={{ kind: "number", repository: cleanup.repository, number: cleanup.issueNumber }}
+				href={cleanup.issueUrl}
+				register="compact"
+			/>
+		);
 	let task: ReactNode;
 	if (cleanup.step === "EDIT_HISTORY") {
 		task = (
 			<>
-				Delete the closed issue {issue ?? cleanup.repository}. Its edit history still shows the
-				erased text. Deleting individual revisions leaves the original title in the timeline.
+				Delete the closed issue {issue ?? repository}. Its edit history still shows the erased text.
+				Deleting individual revisions leaves the original title in the timeline.
 			</>
 		);
 	} else if (issue === undefined) {
 		task = (
 			<>
-				An issue in {cleanup.repository} may still show the erased text, but Hephaestus could not
-				find it. Look for an issue whose body contains{" "}
-				<code className="break-all">{cleanup.marker}</code>, or that has the same title as the
-				report’s other issues. Steps with the same erasure date can link to them, and the timeline
-				of an erased issue shows its earlier title. Remove the issue if it exists.
+				An issue in {repository} may still show the erased text, but Hephaestus could not find it.
+				Look for an issue whose body contains <code className="break-all">{cleanup.marker}</code>,
+				or that has the same title as the report’s other issues. Steps with the same erasure date
+				can link to them, and the timeline of an erased issue shows its earlier title. Remove the
+				issue if it exists.
 			</>
 		);
 	} else {

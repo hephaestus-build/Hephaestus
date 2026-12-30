@@ -24,6 +24,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Pagination } from "@/components/ui/pagination";
+import { GitHubReference } from "@/integrations/github/components/Reference";
 import { hasText } from "@/lib/text";
 
 import { FEEDBACK_KIND_DEFS } from "@/areas/operations/product-feedback/feedback-kind-defs";
@@ -171,7 +172,11 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 						hasText(item.issueUrl) &&
 						item.issueNumber !== undefined && (
 							<InlineLink href={item.issueUrl} external tone="prose">
-								Check issue #{item.issueNumber}
+								Check issue{" "}
+								<GitHubReference
+									place={{ kind: "number", number: item.issueNumber }}
+									register="compact"
+								/>
 							</InlineLink>
 						)}
 				</div>
