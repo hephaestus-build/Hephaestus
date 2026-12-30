@@ -1,17 +1,97 @@
 import { DurableObject } from "cloudflare:workers";
+import type { Pin } from "#src/contract/kit.ts";
 import { start, equal } from "./schema.ts";
+import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
 
 export const refused = (reason: string) => ({ ok: false, reason });
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
+	pin: Pin;
 	digest: string;
 	stopped: boolean;
 	started: boolean;
 	terminal?: string;
 }
 export class Run extends DurableObject<Env> {
+	async detail(id: string, text: string) {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			if (await this.stopped()) {
+				throw new Error("STOPPED");
+			}
+			const key = `detail:${id}`;
+			const previous = await this.ctx.storage.get<string>(key);
+			if (previous !== undefined && previous !== text) {
+				throw new Error("WORKFLOW_FAILED");
+			}
+			await this.ctx.storage.put(key, text);
+			return { id, digest: await sha(text) };
+		});
+	}
+	async watch(type: string, w: Subscription) {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			if (await this.stopped()) {
+				throw new Error("STOPPED");
+			}
+			const events = await this.ctx.storage.list<Signal>({ prefix: "event:" });
+			for (const s of events.values()) {
+				if (matches(s, w)) {
+					return s.event;
+				}
+			}
+			await this.ctx.storage.put(`watch:${type}`, w);
+			return null;
+		});
+	}
+	async unwatch(type: string) {
+		await this.ctx.storage.delete(`watch:${type}`);
+	}
+	async signal(instance: string, auth: Binding, s: Signal) {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const { storage } = this.ctx;
+			const saved = await storage.get<Registration>("registration");
+			if (!saved || !equal(saved.binding, auth) || saved.stopped) {
+				return refused("denied");
+			}
+			const { pin } = saved;
+			if (
+				s.event.pin.work !== pin.work ||
+				Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
+				Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
+				(s.event.kind === "revision") === (pin.revision === s.event.pin.revision)
+			) {
+				return refused("invalid");
+			}
+			const identity = `cause:${await sha(JSON.stringify([s.cause.source, s.cause.id]))}`;
+			const digest = await sha(JSON.stringify(s));
+			const prior = await storage.get<{ position: number; digest: string }>(identity);
+			if (prior && prior.digest !== digest) {
+				return refused("conflict");
+			}
+			const position = prior?.position ?? ((await storage.get<number>("sequence")) ?? 0) + 1;
+			if (!prior) {
+				if (saved.terminal !== undefined || position > 4096) {
+					return refused("gone");
+				}
+				await storage.put({
+					sequence: position,
+					[identity]: { position, digest },
+					[`event:${String(position).padStart(6, "0")}`]: s,
+				});
+			}
+			const watchers = await storage.list<Subscription>({ prefix: "watch:" });
+			for (const [key, w] of watchers) {
+				if (!matches(s, w) || Date.now() > w.until) {
+					continue;
+				}
+				const handle = await this.env.FLOW.get(instance);
+				await handle.sendEvent({ type: key.slice(6), payload: s.event });
+				await storage.delete(key);
+			}
+			return { ok: true, value: { position } };
+		});
+	}
 	async stopped() {
 		const saved = await this.ctx.storage.get<Registration>("registration");
 		return saved?.stopped ?? true;
@@ -74,19 +154,22 @@ export class Run extends DurableObject<Env> {
 				if (existing && (existing.started || existing.stopped)) {
 					return this.current(instance, existing);
 				}
+				const body = start.parse(JSON.parse(raw));
 				if (!existing) {
 					await storage.put("registration", {
 						binding: auth,
+						pin: body.pin,
 						digest,
 						stopped: false,
 						started: false,
 					});
 				}
-				const body = start.parse(JSON.parse(raw));
+
 				try {
 					await this.env.FLOW.create({ id: instance, params: { binding: auth, body } });
 					await storage.put("registration", {
 						binding: auth,
+						pin: body.pin,
 						digest,
 						stopped: false,
 						started: true,
@@ -106,8 +189,13 @@ export class Run extends DurableObject<Env> {
 					if (deleted.errors.some((e) => e.code !== 10_400)) {
 						throw new Error("Erase failed");
 					}
-					await storage.put("erased", true);
-					await storage.delete("registration");
+					await storage.transaction(async (tx) => {
+						const keys = await tx.list();
+						for (const key of keys.keys()) {
+							await tx.delete(key);
+						}
+						await tx.put("erased", true);
+					});
 					return status("absent");
 				}
 				return status("canceled");

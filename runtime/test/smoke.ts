@@ -11,7 +11,16 @@ const token = randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const run = randomUUID();
 const version = { id: "v", workflow: "w", digest: "" };
-const source = `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
+const fault = argv[2];
+const waiting = fault === "wait" || fault === "timeout";
+const source = waiting
+	? `export default async ({targets,each,waitFor,log})=>each("targets",targets,async target=>{
+ if(target.id==="b")throw new Error("branch")
+ log("log","sample detail")
+ const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 86_400_000}})
+ return {kind:"unchecked",reason:result.kind==="reply"?"INELIGIBLE":"WAIT_EXPIRED"}
+})`
+	: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  const page=await read("read",{op:"source",scope:"record"})
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page]})
@@ -48,7 +57,7 @@ const headers = {
 	"x-runtime-owner": `run:${run}`,
 	"x-runtime-audience": "PERSONAL",
 };
-const fault = argv[2];
+
 let interrupted = false;
 const writes = new Map<string, string>();
 async function interrupt(point: string) {
@@ -67,6 +76,7 @@ async function interrupt(point: string) {
 }
 const received: string[] = [];
 const calls: string[] = [];
+const records: string[] = [];
 
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
@@ -120,7 +130,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 					id: "v",
 					digest: version.digest,
 					source,
-					nodes: ["targets", "read", "judge"],
+					nodes: ["targets", "read", "judge", "reply", "log"],
 					roles: ["judge"],
 				},
 			});
@@ -158,6 +168,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			assert.ok("position" in body && "kind" in body && typeof body.kind === "string");
 			assert.equal(body.position, received.length + 1);
 			received.push(body.kind);
+			records.push(raw);
 
 			return ok({ position: body.position });
 		}
@@ -168,7 +179,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 }
 function checkCoverage(body: object & { target: string; reason: string }) {
 	assert.ok("coverage" in body && Array.isArray(body.coverage));
-	if (body.target === "a" && body.reason === "INELIGIBLE") {
+	if (!waiting && body.target === "a" && body.reason === "INELIGIBLE") {
 		const agent: unknown = body.coverage.at(-1);
 		assert.ok(
 			typeof agent === "object" && agent !== null && "read" in agent && "presented" in agent,
@@ -315,6 +326,37 @@ async function post(body: unknown, auth = headers) {
 	});
 	return r.json();
 }
+async function signal(id: string, author: string, thread: string) {
+	const event = {
+		op: "event",
+		workspace: "17",
+		key: id,
+		body: {
+			cause: { id, source: "work", at: "2026-02-01T00:00:00Z" },
+			to: { kind: "run", id: run },
+			event: { kind: "reply", pin: { ...pin, asOf: "2026-02-01T00:00:00Z" } },
+		},
+	};
+	const response = await fetch("http://127.0.0.1:18620/internal/runtime/event", {
+		method: "POST",
+		headers: { ...headers, "x-runtime-thread": thread, "x-runtime-author": author },
+		body: JSON.stringify(event),
+	});
+	return response.json();
+}
+async function wake() {
+	for (let n = 0; n < 40 && !records.some((r) => r.includes('"waiting"')); n += 1) {
+		await delay(50);
+	}
+	assert.ok(records.some((r) => r.includes('"waiting"')));
+	await interrupt("wait");
+	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 1 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e2", "author", "thread"), { ok: false, reason: "conflict" });
+	assert.ok(!received.includes("end"));
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
+}
 try {
 	await once(host, "spawn");
 	await delay(500);
@@ -328,6 +370,9 @@ try {
 		ok: false,
 		reason: "conflict",
 	});
+	if (fault === "wait") {
+		await wake();
+	}
 	for (let n = 0; n < 150 && !received.includes("end"); n += 1) {
 		if (failures.length > 0) {
 			break;
@@ -339,18 +384,27 @@ try {
 	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
-	if (fault !== undefined) {
-		assert.ok(interrupted);
+	if (waiting) {
+		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
+		assert.ok(!records.some((r) => r.includes("sample detail")));
+		assert.deepEqual(calls, [
+			"b=WORKFLOW_FAILED",
+			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
+		]);
+	} else {
+		if (fault !== undefined) {
+			assert.ok(interrupted);
+		}
+		const uncertain = fault === "provider" || fault === "after-dispatch";
+		assert.deepEqual(calls, [
+			"b=WORKFLOW_FAILED",
+			"reserve",
+			"dispatch",
+			...(fault === "after-dispatch" ? [] : ["model"]),
+			uncertain ? "uncertain" : "usable",
+			uncertain ? "a=UNCERTAIN" : "a=INELIGIBLE",
+		]);
 	}
-	const uncertain = fault === "provider" || fault === "after-dispatch";
-	assert.deepEqual(calls, [
-		"b=WORKFLOW_FAILED",
-		"reserve",
-		"dispatch",
-		...(fault === "after-dispatch" ? [] : ["model"]),
-		uncertain ? "uncertain" : "usable",
-		uncertain ? "a=UNCERTAIN" : "a=INELIGIBLE",
-	]);
 } finally {
 	host.kill();
 	executor.kill();

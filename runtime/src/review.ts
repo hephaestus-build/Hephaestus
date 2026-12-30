@@ -16,6 +16,7 @@ import {
 	equal,
 	type Start,
 } from "./schema.ts";
+import { wait, selector } from "./signals.ts";
 import { type Host, sha, policy } from "./transport.ts";
 
 const source = z.strictObject({
@@ -65,6 +66,7 @@ const command = z.discriminatedUnion("op", [
 	z.strictObject({ op: z.literal("begin"), path, role }),
 	z.strictObject({ op: z.literal("finish"), path }),
 	z.strictObject({ op: z.literal("fail"), path, reason }),
+	z.strictObject({ op: z.literal("wait"), path, event: selector }),
 	z.strictObject({ op: z.literal("log"), path, text: z.string().max(4096) }),
 	z.strictObject({ op: z.literal("child"), path, version, input: z.unknown() }),
 ]);
@@ -209,12 +211,10 @@ export async function runReview(host: Host, a: Start) {
 		} finally {
 			entries.push({
 				scope: owner,
-				reads: collected
-					.slice(evidence.length)
-					.map((r) => ({
-						...r,
-						pages: r.pages.filter((p) => trace.presented.has(JSON.stringify(span(p)))),
-					})),
+				reads: collected.slice(evidence.length).map((r) => ({
+					...r,
+					pages: r.pages.filter((p) => trace.presented.has(JSON.stringify(span(p)))),
+				})),
 				coverage: {
 					step: `agent:${JSON.stringify(group)}`,
 					receipts: collected.map((r) => r.receipt),
@@ -316,6 +316,19 @@ export async function runReview(host: Host, a: Start) {
 				}
 				try {
 					let value: unknown;
+					let detail;
+					if (c.op === "log") {
+						const key = await sha(JSON.stringify(where));
+						detail = await host.step.do(`log-${key}`, policy, async () =>
+							z.object({ id, digest: id }).parse(await host.registry.detail(key, c.text)),
+						);
+					}
+					if (c.op === "wait") {
+						value = await wait(host, where, c.event, async (until) =>
+							progress({ ...base, state: "waiting", why: "reply", until }),
+						);
+					}
+
 					if (c.op === "read") {
 						value = await collect(where, c.query, scope);
 					}
@@ -328,7 +341,7 @@ export async function runReview(host: Host, a: Start) {
 						}
 						value = await invoke(c.version, where, c.input);
 					}
-					await progress({ ...base, state: "finished", at: new Date().toISOString() });
+					await progress({ ...base, detail, state: "finished", at: new Date().toISOString() });
 					return value;
 				} catch (error) {
 					await progress({

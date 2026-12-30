@@ -3,6 +3,7 @@ import { z } from "zod";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
+import { event as runEvent } from "./signals.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
 const runOwner = z.strictObject({ kind: z.literal("run"), id });
@@ -14,7 +15,7 @@ const control = z.strictObject({
 const message = z.strictObject({
 	workspace: id,
 	key: id,
-	op: z.enum(["start", "control"]),
+	op: z.enum(["start", "control", "event"]),
 	body: z.unknown(),
 });
 const identity = z.strictObject({
@@ -24,6 +25,40 @@ const identity = z.strictObject({
 	run: id,
 	audience: z.enum(["PERSONAL", "BOARD", "OPERATIONAL"]),
 });
+function parse(op: string, body: unknown) {
+	if (op === "event") {
+		return runEvent.safeParse(body);
+	}
+	return op === "start" ? start.safeParse(body) : control.safeParse(body);
+}
+function authenticate(
+	headers: Headers,
+	data: z.infer<typeof runEvent | typeof control | typeof start>,
+	workspace: string,
+) {
+	let run: string;
+	if ("run" in data) {
+		run = data.run;
+	} else {
+		run = "to" in data ? data.to.id : data.owner.id;
+	}
+	const auth = identity.safeParse({
+		workspace: headers.get("x-runtime-workspace"),
+		run,
+		principal: headers.get("x-runtime-principal"),
+		generation: Number(headers.get("x-runtime-generation")),
+		audience: headers.get("x-runtime-audience"),
+	});
+	if (
+		!auth.success ||
+		workspace !== auth.data.workspace ||
+		headers.get("x-runtime-owner") !== `run:${run}` ||
+		("generation" in data && data.generation !== auth.data.generation)
+	) {
+		return;
+	}
+	return auth.data;
+}
 const api = {
 	async fetch(r: Request, env: Env) {
 		if (
@@ -42,41 +77,48 @@ const api = {
 		}
 		const { workspace, key, body, op } = m.data;
 		const { headers } = r;
-		const parsed = op === "start" ? start.safeParse(body) : control.safeParse(body);
+		const parsed = parse(op, body);
 		if (!parsed.success) {
 			return Response.json(refused("invalid"));
 		}
 		const { data } = parsed;
-		const run = "run" in data ? data.run : data.owner.id;
-		const auth = identity.safeParse({
-			workspace: headers.get("x-runtime-workspace"),
-			run,
-			principal: headers.get("x-runtime-principal"),
-			generation: Number(headers.get("x-runtime-generation")),
-			audience: headers.get("x-runtime-audience"),
-		});
-		if (
-			!auth.success ||
-			workspace !== auth.data.workspace ||
-			headers.get("x-runtime-owner") !== `run:${run}` ||
-			("generation" in data && data.generation !== auth.data.generation)
-		) {
+		const auth = authenticate(headers, data, workspace);
+		if (!auth) {
 			return Response.json(refused("denied"));
 		}
+		const { run } = auth;
 		if (op === "start" && key !== run) {
 			return Response.json(refused("invalid"));
 		}
-		const instance = await ownerKey(auth.data);
+		const instance = await ownerKey(auth);
 		try {
+			if ("to" in data) {
+				if (data.cause.id !== key) {
+					return Response.json(refused("invalid"));
+				}
+				const binding =
+					data.event.kind === "reply"
+						? {
+								thread: id.parse(headers.get("x-runtime-thread")),
+								author: id.parse(headers.get("x-runtime-author")),
+							}
+						: {};
+				return Response.json(
+					await env.RUN.getByName(instance).signal(instance, auth, { ...data, ...binding }),
+				);
+			}
 			return Response.json(
 				await env.RUN.getByName(instance).accept(
 					instance,
-					auth.data,
+					auth,
 					"op" in data ? data.op : "start",
 					JSON.stringify(data),
 				),
 			);
-		} catch {
+		} catch (error) {
+			if (error instanceof z.ZodError) {
+				return Response.json(refused("invalid"));
+			}
 			return new Response(null, { status: 503 });
 		}
 	},
