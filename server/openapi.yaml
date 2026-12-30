@@ -18317,6 +18317,14 @@ paths:
           type: string
           maxLength: 2048
           minLength: 0
+      - description: Repository source key from this workspace
+        in: query
+        name: source
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 1
       responses:
         "200":
           content:
@@ -44662,6 +44670,12 @@ components:
         kind:
           type: string
           description: Integration kind backing this workspace (GITHUB or GITLAB)
+        ownActivitySources:
+          type: array
+          description: Activity source keys for which this member has one verified
+            identity
+          items:
+            type: string
         practiceReviewEventEnabled:
           type: boolean
           description: Whether automatic practice reviews triggered by PR events are
@@ -44706,6 +44720,7 @@ components:
       - hasRoster
       - hasScmIdentity
       - id
+      - ownActivitySources
       - practiceReviewEventEnabled
       - practiceReviewRequestEnabled
       - practicesEnabled

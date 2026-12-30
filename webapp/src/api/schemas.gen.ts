@@ -25683,6 +25683,13 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Integration kind backing this workspace (GITHUB or GITLAB)",
 		},
+		ownActivitySources: {
+			type: "array",
+			description: "Activity source keys for which this member has one verified identity",
+			items: {
+				type: "string",
+			},
+		},
 		practiceReviewEventEnabled: {
 			type: "boolean",
 			description: "Whether automatic practice reviews triggered by PR events are enabled",
@@ -25734,6 +25741,7 @@ export const WorkspaceSchema = {
 		"hasRoster",
 		"hasScmIdentity",
 		"id",
+		"ownActivitySources",
 		"practiceReviewEventEnabled",
 		"practiceReviewRequestEnabled",
 		"practicesEnabled",

@@ -11705,6 +11705,10 @@ export type Workspace = {
 	 */
 	kind?: string;
 	/**
+	 * Activity source keys for which this member has one verified identity
+	 */
+	ownActivitySources: Array<string>;
+	/**
 	 * Whether automatic practice reviews triggered by PR events are enabled
 	 */
 	practiceReviewEventEnabled: boolean;
@@ -27631,6 +27635,10 @@ export type ResolveReviewContextData = {
 		 * The provider page's address, as the browser shows it
 		 */
 		url: string;
+		/**
+		 * Repository source key from this workspace
+		 */
+		source?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/review-context";
 };

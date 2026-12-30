@@ -9573,6 +9573,7 @@ export const zWorkspace = z.object({
 	hasScmIdentity: z.boolean(),
 	id: z.int(),
 	kind: z.string().optional(),
+	ownActivitySources: z.array(z.string()),
 	practiceReviewEventEnabled: z.boolean(),
 	practiceReviewRequestEnabled: z.boolean(),
 	practicesEnabled: z.boolean(),
