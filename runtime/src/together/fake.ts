@@ -123,6 +123,8 @@ export class Database {
 	readonly comments: { item: Id; key: string; kind: protocol.Intent["kind"]; action: unknown }[] =
 		[];
 	wakes: Wake[] = [];
+	/** What the tool does with the next texts: it takes them, refuses them, or nobody learns it. */
+	tool: "takes" | "refuses" | "silent" = "takes";
 	/** `false` leaves saved intents with the sender until `flush()`. */
 	sendsAtOnce = true;
 
@@ -174,6 +176,7 @@ export class Database {
 			spoken: (r) => this.spoken(r),
 			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason),
 			say: (r) => this.say(r),
+			settle: (r) => this.settleIntent(r),
 		};
 		return run[op](request);
 	}
@@ -361,6 +364,14 @@ export class Database {
 		for (const [id, item] of this.items) {
 			for (const intent of Object.values(item.intents)) {
 				if (intent.state === "saved" && protocol.attempt(item, intent.key).go) {
+					if (this.tool === "refuses") {
+						this.news(id, protocol.failed(item, intent.key, "403, the app may not write here"));
+						continue;
+					}
+					if (this.tool === "silent") {
+						this.news(id, protocol.uncertain(item, intent.key));
+						continue;
+					}
 					const saved = this.actions.get(intent.key);
 					this.comments.push({
 						item: id,
@@ -1125,6 +1136,17 @@ export class Database {
 			this.flush();
 		}
 		return { ok: true, n: item.n, intent: answer.intent };
+	}
+
+	private settleIntent({ item: id, key, person, sent }: Request<"settle">): Response<"settle"> {
+		const item = this.item(id);
+		if (!this.people({ item: id }).includes(person)) {
+			return { ok: false, reason: "notYours", n: item.n, news: [] };
+		}
+		const before = item.n;
+		const n = protocol.settle(item, key, sent);
+		this.news(id, before + 1);
+		return { ok: true, n };
 	}
 
 	private wake(session: Address, urgency: Urgency, why: string) {

@@ -316,6 +316,7 @@ await test("a Mentor learns how its person answered, and has one open question a
 	);
 	assert.doesNotMatch(wake(db, mayas).text, /How the person answered/u);
 	db.call("release", { person: "maya", proposal: "proposal-2", answer: "work" });
+	assert.equal(isEmpty(db.call("inbox", { session: mayas })), false);
 	const told = wake(db, mayas);
 	assert.match(told.text, /Released for this work: "Only the question, nothing else\."/u);
 	told.done();

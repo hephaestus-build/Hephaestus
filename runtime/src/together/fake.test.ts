@@ -4,6 +4,7 @@ import test from "node:test";
 import type { Draft } from "./contract.ts";
 import { Database, type Facts } from "./fake.ts";
 import type { Address, Ref, Source } from "./forms.ts";
+import { pictureText } from "./render.ts";
 
 // Invented people. Maya wrote pull request 7. Jonas reviews it. Lea reads the repository.
 // Ada administers the workspace. Tom is in the workspace and cannot open the repository.
@@ -781,4 +782,47 @@ await test("a tool account without a person gets an entry on the work and none i
 		"P1|maya|private",
 	]);
 	assert.ok(db.items.get("pr-7")?.problems.P2);
+});
+
+await test("a comment that the tool refused, or that nobody can prove, is shown and does not wait unseen", () => {
+	const db = new Database(facts());
+	review(db);
+	const say = (key: string) =>
+		db.call("say", {
+			item: "pr-7",
+			key,
+			by: work7,
+			kind: "tell",
+			covers: ["P1|maya|work"],
+			dependsOn: [],
+			seen: db.items.get("pr-7")?.n ?? 0,
+			action: { name: "comment", input: { text: "The retry has no test." } },
+		});
+	const entry = () => db.items.get("pr-7")?.entries["P1|maya|work"];
+	const picture = () => pictureText(db.call("look", { session: work7, matter: pr7 }));
+	db.tool = "refuses";
+	db.takeWakes();
+	assert.equal(say("w1").ok, true);
+	assert.partialDeepStrictEqual(entry(), {
+		state: "planned",
+		reason: "403, the app may not write here",
+	});
+	assert.equal(db.items.get("pr-7")?.intents.w1?.state, "failed");
+	assert.ok(db.takeWakes().some((wake) => wake.session === work7 && wake.urgency === "next"));
+	assert.match(picture(), /P1\|maya\|work: for maya on the work, planned \(403/u);
+
+	db.tool = "silent";
+	assert.equal(say("w2").ok, true);
+	assert.match(picture(), /nobody could prove that it was sent/u);
+	assert.partialDeepStrictEqual(say("w3"), { ok: false, reason: "held" });
+	const settle = (person: string) =>
+		db.call("settle", { item: "pr-7", key: "w2", person, sent: false });
+	assert.partialDeepStrictEqual(settle("tom"), { ok: false, reason: "notYours" });
+	assert.equal(settle("maya").ok, true);
+	db.tool = "takes";
+	assert.equal(say("w4").ok, true);
+	db.call("settle", { item: "pr-7", key: "w4", person: "maya", sent: false });
+	assert.equal(entry()?.state, "said");
+	assert.equal(db.items.get("pr-7")?.intents.w4?.state, "confirmed");
+	assert.equal(db.comments.length, 1);
 });

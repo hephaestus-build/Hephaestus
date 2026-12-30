@@ -29,6 +29,16 @@ const holds: Record<string, Scenario> = {
 		quiet: true,
 		budget: { crashWork: 1, again: 1, reply: 1 },
 	},
+	"a tool that refuses a comment, a withdrawal and a reply": {
+		problems: 1,
+		quiet: true,
+		budget: { refuse: 1, withdraw: 1, reply: 1 },
+	},
+	"a comment that nobody can prove, lost or not, and a withdrawal": {
+		problems: 1,
+		quiet: true,
+		budget: { unproven: 1, lose: 1, withdraw: 1 },
+	},
 	"a changed briefing, a reply and a crash": {
 		problems: 1,
 		quiet: true,
@@ -74,6 +84,7 @@ const faults: [Fault, Scenario["budget"], RegExp][] = [
 	["no check before a repeat", { push: 1, lose: 1 }, /sent on an outdated state/u],
 	["no claim", { crashWork: 1 }, /said twice on the work/u],
 	["no marker", { timeout: 1 }, /said twice on the work/u],
+	["an unproven text is free again", { unproven: 1 }, /said twice on the work/u],
 	["no reminder", { advise: 1 }, /waits forever/u],
 	["no take-back", { withdraw: 1 }, /never corrected/u],
 	["no release needed", { advise: 1 }, /did not release/u],

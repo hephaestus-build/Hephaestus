@@ -37,6 +37,9 @@ export interface Entry {
 	/** The result changed after it was told here: the writer of this place owes the correction in words. */
 	owes?: true;
 	tookBack?: true;
+	/** Nobody could prove whether the comment was sent. It stays held until a person says it. */
+	unsure?: true;
+	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
 }
 export interface Intent {
@@ -46,7 +49,9 @@ export interface Intent {
 	covers: string[];
 	dependsOn: Touch[];
 	seen: number;
-	state: "saved" | "attempting" | "confirmed" | "notAttempted";
+	/** `failed`: the tool refused it and wrote nothing. `uncertain`: nobody could prove what the try did. */
+	state: "saved" | "attempting" | "confirmed" | "notAttempted" | "failed" | "uncertain";
+	reason?: string;
 	receipt?: string;
 }
 export interface Advice {
@@ -190,6 +195,7 @@ function release(item: Item, intent: Intent) {
 			continue;
 		}
 		delete entry.held;
+		delete entry.unsure;
 		const state = item.problems[entry.problem]?.state;
 		if (intent.kind === "takeBack") {
 			entry.state = "said";
@@ -425,6 +431,7 @@ export function send(
 		if (entry) {
 			entry.state = "saying";
 			entry.held = request.key;
+			delete entry.reason;
 		}
 	}
 	arrive(item, {
@@ -452,7 +459,7 @@ export function attempt(
 	tried?: { absent: "so far" | "for sure"; marker: boolean },
 ): { go: boolean; intent?: Intent } {
 	const intent = item.intents[key];
-	if (intent === undefined || intent.state === "confirmed" || intent.state === "notAttempted") {
+	if (intent === undefined || (intent.state !== "saved" && intent.state !== "attempting")) {
 		return { go: false, intent };
 	}
 	const news = unseen(
@@ -475,13 +482,77 @@ export function attempt(
 	return { go: true, intent };
 }
 
+/** The tool refused the comment and wrote nothing. Its entries are free again, with the reason. */
+export function failed(item: Item, key: string, reason: string) {
+	const intent = item.intents[key];
+	if (intent === undefined || (intent.state !== "saved" && intent.state !== "attempting")) {
+		return item.n;
+	}
+	release(item, intent);
+	intent.state = "failed";
+	intent.reason = reason;
+	for (const entryId of intent.covers) {
+		const entry = item.entries[entryId];
+		if (entry?.state === "planned") {
+			entry.reason = reason;
+		}
+	}
+	return arrive(item, {
+		id: `failed:${key}`,
+		what: `the tool refused the text: ${reason}`,
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+
+/**
+ * The sender stopped looking and nobody could prove what the try did. The entries stay held,
+ * because a second comment is worse than a late one. A person who looks decides with `settle`;
+ * a receipt that still arrives decides it too.
+ */
+export function uncertain(item: Item, key: string) {
+	const intent = item.intents[key];
+	if (intent?.state !== "attempting") {
+		return item.n;
+	}
+	intent.state = "uncertain";
+	for (const entryId of intent.covers) {
+		const entry = item.entries[entryId];
+		if (entry?.held === key) {
+			entry.unsure = true;
+		}
+	}
+	return arrive(item, {
+		id: `uncertain:${key}`,
+		what: "not proven that the text was sent",
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+export function settle(item: Item, key: string, sent: boolean) {
+	const intent = item.intents[key];
+	if (intent?.state !== "uncertain") {
+		return item.n;
+	}
+	if (sent) {
+		return receipt(item, key, "seen by a person");
+	}
+	release(item, intent);
+	return arrive(item, {
+		id: `settled:${key}`,
+		what: "a person saw that the text was not sent",
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+
 /** The tool confirmed the comment. A result that changed meanwhile leaves the correction owed. */
 export function receipt(item: Item, key: string, native: string) {
 	const intent = item.intents[key];
 	if (intent === undefined || intent.state === "confirmed") {
 		return item.n;
 	}
-	const unexpected = intent.state === "notAttempted";
+	const unexpected = intent.state === "notAttempted" || intent.state === "failed";
 	intent.state = "confirmed";
 	intent.receipt = native;
 	if (unexpected) {
@@ -500,6 +571,7 @@ export function receipt(item: Item, key: string, native: string) {
 			continue;
 		}
 		delete entry.held;
+		delete entry.unsure;
 		entry.state = "said";
 		tell(item, entry, intent.kind, native, intent.seen);
 	}

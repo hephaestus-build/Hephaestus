@@ -68,6 +68,10 @@ export interface Budget {
 	lose: number;
 	again: number;
 	timeout: number;
+	/** The tool refuses a comment and writes nothing. */
+	refuse: number;
+	/** The sender stops looking and nobody can prove what the try did. */
+	unproven: number;
 }
 /** A deliberately broken protocol. The exploration must find each one. */
 export type Fault =
@@ -79,6 +83,7 @@ export type Fault =
 	| "no take-back"
 	| "no release needed"
 	| "no marker"
+	| "an unproven text is free again"
 	| "every news stops always";
 export interface Scenario {
 	problems: number;
@@ -125,6 +130,8 @@ const none: Budget = {
 	lose: 0,
 	again: 0,
 	timeout: 0,
+	refuse: 0,
+	unproven: 0,
 };
 
 function start(scenario: Scenario): World {
@@ -282,6 +289,10 @@ function inFlight(world: World, fault: Fault | undefined, add: Add, spend: Spend
 				}
 				next.net.push({ to: "database", what: "receipt", key: message.key });
 			});
+			spend("refuse", `the tool refuses the comment ${message.key}`, (next) => {
+				take(next);
+				protocol.failed(next.db, message.key, "403");
+			});
 		} else {
 			add(`the receipt of ${message.key} arrives`, true, (next) => {
 				take(next);
@@ -320,15 +331,30 @@ function sender(world: World, fault: Fault | undefined, add: Add, spend: Spend) 
 				tryIt(next, absent);
 			}
 		};
+		const inTheAir = world.net.some(
+			(message) => message.what !== "reply" && message.key === intent.key,
+		);
+		if (intent.state === "attempting") {
+			spend("unproven", `the sender stops looking for ${intent.key}`, (next) => {
+				protocol.uncertain(next.db, intent.key);
+				if (fault === "an unproven text is free again") {
+					protocol.settle(next.db, intent.key, false);
+				}
+			});
+		}
+		if (intent.state === "uncertain" && !inTheAir) {
+			add(`a person looks for ${intent.key} in the tool`, true, (next) => {
+				const sent = next.tool.some((comment) => comment.key === intent.key);
+				protocol.settle(next.db, intent.key, sent);
+			});
+		}
 		if (intent.state === "saved") {
 			add(`the sender tries ${intent.key}`, true, (next) => {
 				tryIt(next);
 			});
 		} else if (intent.state !== "attempting") {
 			continue;
-		} else if (
-			world.net.some((message) => message.what !== "reply" && message.key === intent.key)
-		) {
+		} else if (inTheAir) {
 			spend(
 				"timeout",
 				`the sender gives up waiting for ${intent.key} and looks it up`,

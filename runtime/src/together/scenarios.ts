@@ -1,5 +1,5 @@
 // The situations that sessions must handle together, as data. A runner gives each turn to a
-// session: `scenarios.test.ts` runs them over the tools alone, and the session class runs the
+// session: `scenario-runner.ts` runs them over the tools alone, and the session class runs the
 // same list in its own test. The model is scripted; everything else is real.
 
 import assert from "node:assert/strict";
@@ -64,18 +64,20 @@ export async function play(scenario: Scenario, turn: RunTurn) {
 
 const pr7: Ref = { kind: "item", id: "pr-7" };
 const work7: Address = "work:pr-7";
-const mayas: Address = "mentor:team/maya";
-const jonas: Address = "mentor:team/jonas";
+// The wire takes only numbers for a workspace and a person: Maya is 7, Jonas is 8, Lea is 9.
+const team: Address = "workspace:17";
+const mayas: Address = "mentor:17/7";
+const jonas: Address = "mentor:17/8";
 const facts: Facts = {
-	workspace: "team",
-	members: ["maya", "jonas", "lea"],
-	admins: ["lea"],
-	places: { repo: { readers: ["maya", "jonas", "lea"] } },
+	workspace: "17",
+	members: ["7", "8", "9"],
+	admins: ["9"],
+	places: { repo: { readers: ["7", "8", "9"] } },
 	items: {
 		"pr-7": {
 			place: "repo",
-			readers: ["maya", "jonas", "lea"],
-			people: ["maya", "jonas"],
+			readers: ["7", "8", "9"],
+			people: ["7", "8"],
 			revision: "A",
 		},
 	},
@@ -83,8 +85,8 @@ const facts: Facts = {
 };
 const review = (db: Database) => {
 	db.reviewCompleted("pr-7", "review-1", "A", [
-		{ problem: "P1", people: ["maya"], state: "open", text: "The retry has no test" },
-		{ problem: "P2", people: ["jonas"], state: "open", text: "The queue has no limit" },
+		{ problem: "P1", people: ["7"], state: "open", text: "The retry has no test" },
+		{ problem: "P2", people: ["8"], state: "open", text: "The queue has no limit" },
 	]);
 };
 const item = (db: Database) => db.call("look", { session: work7, matter: pr7 }).item;
@@ -111,7 +113,7 @@ export const scenarios: Scenario[] = [
 							text: "Does the author know why a retry needs a limit?",
 							expects: "answer",
 						},
-						answers: /mentor:team\/maya: delivered mentor:team\/jonas: delivered/u,
+						answers: /mentor:17\/7: delivered mentor:17\/8: delivered/u,
 					},
 				],
 			},
@@ -159,7 +161,7 @@ export const scenarios: Scenario[] = [
 		facts,
 		steps: [
 			{
-				turn: "workspace:team",
+				turn: team,
 				acts: [
 					{
 						tool: "send",
@@ -179,7 +181,7 @@ export const scenarios: Scenario[] = [
 					{
 						tool: "send",
 						args: {
-							to: ["workspace:team"],
+							to: [team],
 							about: ["item:pr-7"],
 							text: "Which retry: queue or client?",
 							expects: "answer",
@@ -188,7 +190,7 @@ export const scenarios: Scenario[] = [
 				],
 			},
 			{
-				turn: "workspace:team",
+				turn: team,
 				shows: [/"Which retry: queue or client\?"/u],
 				acts: [
 					{
@@ -217,13 +219,13 @@ export const scenarios: Scenario[] = [
 					},
 				],
 			},
-			{ turn: "workspace:team", shows: [/It answers your message-1/u], acts: [] },
+			{ turn: team, shows: [/It answers your message-1/u], acts: [] },
 			{ turn: work7, acts: [] },
 			{
 				check: (db) => {
 					assert.equal(db.call("look", { session: work7, matter: pr7 }).open.length, 0);
 					nothingUnread(db, work7);
-					nothingUnread(db, "workspace:team");
+					nothingUnread(db, team);
 				},
 			},
 		],
@@ -251,13 +253,13 @@ export const scenarios: Scenario[] = [
 				acts: [
 					{
 						meanwhile: (db) => {
-							db.call("release", { person: "maya", proposal: "proposal-1", answer: "work" });
+							db.call("release", { person: "7", proposal: "proposal-1", answer: "work" });
 						},
 					},
 					// Decided before the release: Jonas's text goes out, Maya's is stopped once.
-					{ say: "The queue has no limit.", covers: ["P2|jonas|work"], thread: "t2" },
-					{ say: "The retry has no test.", covers: ["P1|maya|work"], thread: "t1", stopped: true },
-					{ say: "What happens if it fails?", covers: ["P1|maya|work"], thread: "t1" },
+					{ say: "The queue has no limit.", covers: ["P2|8|work"], thread: "t2" },
+					{ say: "The retry has no test.", covers: ["P1|7|work"], thread: "t1", stopped: true },
+					{ say: "What happens if it fails?", covers: ["P1|7|work"], thread: "t1" },
 				],
 			},
 			{
@@ -283,8 +285,8 @@ export const scenarios: Scenario[] = [
 			{
 				turn: work7,
 				acts: [
-					{ say: "The retry has no test.", covers: ["P1|maya|work"], thread: "t1" },
-					{ say: "The queue has no limit.", covers: ["P2|jonas|work"], thread: "t2" },
+					{ say: "The retry has no test.", covers: ["P1|7|work"], thread: "t1" },
+					{ say: "The queue has no limit.", covers: ["P2|8|work"], thread: "t2" },
 				],
 			},
 			{
@@ -294,8 +296,8 @@ export const scenarios: Scenario[] = [
 			},
 			{
 				check: (db) => {
-					assert.equal(entry(db, "P1|maya|work")?.owes, true);
-					assert.equal(entry(db, "P2|jonas|work")?.owes, undefined);
+					assert.equal(entry(db, "P1|7|work")?.owes, true);
+					assert.equal(entry(db, "P2|8|work")?.owes, undefined);
 				},
 			},
 			{ turn: work7, shows: [/result withdrawn/u], acts: [] },

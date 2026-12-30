@@ -201,6 +201,7 @@ export interface Together {
 	say: Pair<
 		{
 			item: Id;
+			/** 1 to 200 characters of `A-Z a-z 0-9 . _ : -`. It is also the key of the action. */
 			key: string;
 			by: Address;
 			/** A person in whose name a Mentor asked for it. The work session still decides and sends. */
@@ -209,9 +210,15 @@ export interface Together {
 			covers: string[];
 			dependsOn: Touch[];
 			seen: number;
-			action: { name: string; input: unknown };
+			/** The inputs by the names that the integration declares. */
+			action: { name: string; input: Record<string, string> };
 		},
 		{ ok: true; n: number; intent: Intent } | Refusal
+	>;
+	/** Nobody could prove whether a text was sent. A person who looked at the work says it. */
+	settle: Pair<
+		{ item: Id; key: string; person: Id; sent: boolean },
+		{ ok: true; n: number } | Refusal
 	>;
 }
 export type Operation = keyof Together;

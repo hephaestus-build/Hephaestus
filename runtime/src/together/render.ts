@@ -108,7 +108,8 @@ export const isEmpty = (inbox: Inbox) =>
 		inbox.ends.length +
 		inbox.tasks.length +
 		inbox.news.length +
-		inbox.briefings.length ===
+		inbox.briefings.length +
+		inbox.proposals.length ===
 	0;
 
 /** One input from everything that a session has not read. */
@@ -181,6 +182,9 @@ export function pictureText(picture: Picture, session?: Address) {
 							? `the result is ${problem.state}`
 							: "",
 						entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
+						entry.unsure === true
+							? "nobody could prove that it was sent: do not write it again, a person decides"
+							: "",
 						entry.reason ?? "",
 					].filter((note) => note !== "");
 					return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
