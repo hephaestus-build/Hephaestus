@@ -11844,20 +11844,47 @@ export type WorkCountBefore = {
 
 export type WorkCountGroup = {
 	/**
+	 * The latest activity of the group, in the period before if the asked one has none. For stored work: the latest recorded change. The groups of activity are in this order, latest first. The groups of people begin with the reader and are never in the order of their number
+	 */
+	at?: string;
+	/**
+	 * True if the person of the group is an automated account; otherwise absent
+	 */
+	automated?: boolean;
+	/**
+	 * The same group in the period of equal length before
+	 */
+	before?: WorkCountBefore;
+	/**
 	 * The value of each key in `by`. A key is absent where the item has no value for it
 	 */
 	by: {
 		[key: string]: string;
 	};
-	count: WorkCount;
 	/**
-	 * When the latest item of the group was opened
+	 * Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full
 	 */
-	latest?: string;
+	count?: number;
 	/**
-	 * When the oldest item of the group was opened
+	 * At most three items, latest first
+	 */
+	latest: Array<WorkLatest>;
+	/**
+	 * When the oldest item of the group was opened; absent for activity and for a person
 	 */
 	oldest?: string;
+	/**
+	 * Pass unchanged to the list of work items to get the items of this group
+	 */
+	query: string;
+	/**
+	 * True if you are the person of the group; otherwise absent
+	 */
+	viewer?: boolean;
+	/**
+	 * For activity: the items of each week of the period, from Monday, the first week first. The first and the last week can be shorter. An item that was active in two weeks is in both, so the sum can be more than `count`. Absent where `count` is absent and in groups by day or week
+	 */
+	weeks?: Array<number>;
 };
 
 /**
@@ -11877,11 +11904,23 @@ export type WorkCounts = {
 	 */
 	groups: Array<WorkCountGroup>;
 	/**
+	 * How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known
+	 */
+	groupsLeftOut?: number;
+	/**
+	 * Keys of the connections that did not answer in full, so work of them can be missing here
+	 */
+	incomplete: Array<string>;
+	/**
+	 * True if there are more groups than the 500 given: a missing group is then not zero
+	 */
+	moreGroups: boolean;
+	/**
 	 * The UTC day after the last day of the period
 	 */
 	to?: string;
 	/**
-	 * Absent if you can read no project with this kind of work, which is not the same as zero
+	 * Absent if the query names not exactly one type, if you can read no place with this work, or if its tool did not answer in full. That is not zero
 	 */
 	total?: WorkCount;
 };
@@ -12074,18 +12113,10 @@ export type WorkItemRow = {
 	 * Absent if the tool did not report a count
 	 */
 	commentCount?: number;
-	/**
-	 * Absent for an issue
-	 */
-	draft?: boolean;
 	id: string;
-	/**
-	 * The stored kind of the item
-	 */
-	kind: string;
 	labels: Array<WorkLabel>;
 	/**
-	 * When the tool last recorded a change of the item
+	 * When the tool last recorded a change. For activity, when the latest event of the query was
 	 */
 	lastEventAt?: string;
 	/**
@@ -12105,22 +12136,22 @@ export type WorkItemRow = {
 	/**
 	 * Key of the place that holds the item, as the list of places gives it
 	 */
-	place?: string;
+	placeKey?: string;
 	reference: VisibleReference;
 	/**
-	 * The earliest open review request with a stored time; absent if none is open or no time is stored
+	 * When the reader's own review was requested; absent if it is not, or if no time is stored. The time of a request to somebody else is only in the item
 	 */
 	reviewRequestedAt?: string;
 	sourceBranch?: string;
 	/**
-	 * The tool's own state code in lower case; absent for a thread, document or board
+	 * The one status of the item, as its tool lists it; absent if its type has none
 	 */
-	state?: string;
+	status?: string;
 	targetBranch?: string;
 	/**
-	 * The tool that holds the item
+	 * The type of the work: its tool and the tool's name, such as `github.pull_request`
 	 */
-	tool: string;
+	type: string;
 };
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
@@ -12128,6 +12159,20 @@ export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 export type WorkLabel = {
 	color?: string;
 	name: string;
+};
+
+export type WorkLatest = {
+	at: string;
+	/**
+	 * The tool's activity code, for activity
+	 */
+	event?: string;
+	id: string;
+	reference: VisibleReference;
+	/**
+	 * The type of the work, such as `github.pull_request`
+	 */
+	type: string;
 };
 
 export type WorkMessage = {
@@ -32323,13 +32368,34 @@ export type GetWorkCountsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
 		 */
-		place?: string;
+		of?: "items" | "activity";
 		/**
-		 * Key of a person, or `me`
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		person?: string;
+		tool?: Array<string>;
+		/**
+		 * Types of work: the tool and its name, such as `github.pull_request`
+		 */
+		type?: Array<string>;
+		/**
+		 * Each item has exactly one. `open` is open work that waits for nothing known
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of places; each includes the places inside it
+		 */
+		place?: Array<string>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 */
 		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
@@ -32339,42 +32405,13 @@ export type GetWorkCountsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
-		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
 		/**
 		 * Only items that have this step
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of person, place, tool, kind, state, stage, lane, day, week
+		 * One or two of type, status, place, person, stage, day, week. Activity has no status and no stage
 		 */
 		by?: Array<string>;
 	};
@@ -32413,13 +32450,34 @@ export type GetWorkDurationsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
 		 */
-		place?: string;
+		of?: "items" | "activity";
 		/**
-		 * Key of a person, or `me`
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		person?: string;
+		tool?: Array<string>;
+		/**
+		 * Types of work: the tool and its name, such as `github.pull_request`
+		 */
+		type?: Array<string>;
+		/**
+		 * Each item has exactly one. `open` is open work that waits for nothing known
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of places; each includes the places inside it
+		 */
+		place?: Array<string>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 */
 		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
@@ -32429,42 +32487,13 @@ export type GetWorkDurationsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
-		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
 		/**
 		 * Only items that have this step
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of place, tool, kind
+		 * One or two of type, place
 		 */
 		by?: Array<string>;
 	};
@@ -32503,13 +32532,34 @@ export type ListWorkItemsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
 		 */
-		place?: string;
+		of?: "items" | "activity";
 		/**
-		 * Key of a person, or `me`
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		person?: string;
+		tool?: Array<string>;
+		/**
+		 * Types of work: the tool and its name, such as `github.pull_request`
+		 */
+		type?: Array<string>;
+		/**
+		 * Each item has exactly one. `open` is open work that waits for nothing known
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of places; each includes the places inside it
+		 */
+		place?: Array<string>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 */
 		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
@@ -32519,36 +32569,7 @@ export type ListWorkItemsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
-		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
 		/**
 		 * Only items that have this step
 		 */

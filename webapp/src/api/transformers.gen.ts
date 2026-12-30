@@ -6586,10 +6586,17 @@ export const getSourceActivitySummaryResponseTransformer = async (
 	return data;
 };
 
+const workLatestSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	return data;
+};
+
 const workCountGroupSchemaResponseTransformer = (data: any) => {
-	if (data.latest) {
-		data.latest = new Date(data.latest);
+	if (data.at) {
+		data.at = new Date(data.at);
 	}
+	data.latest = data.latest.map((item: any) => workLatestSchemaResponseTransformer(item));
 	if (data.oldest) {
 		data.oldest = new Date(data.oldest);
 	}

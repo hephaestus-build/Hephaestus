@@ -323,6 +323,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
             Map.entry(W + "/places", "Places visible to the reader in each tool."),
+            Map.entry(W + "/places/{placeKey}", "WorkPlaceDTO: one of those places."),
+            Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
@@ -836,6 +838,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             var param = parameter.getParameterAnnotation(RequestParam.class);
             if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
                 continue;
+            // A map takes every parameter of the request and names none.
+            if (Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
             if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
             names.add(name);
@@ -937,6 +941,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             sample.put("itemId", "1");
             sample.put("accountId", "1");
             sample.put("personKey", "member.1");
+            sample.put("placeKey", "github.repository.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -1102,6 +1107,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
         shared.put("personKey", "member." + member);
+        shared.put(
+                "placeKey",
+                "github.repository."
+                        + jdbc.queryForObject(
+                                "SELECT native_id FROM repository_to_monitor WHERE connection_id=? LIMIT 1",
+                                Long.class,
+                                standing.connectionId()));
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("resultId", review.resultId().toString());

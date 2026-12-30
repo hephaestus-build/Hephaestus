@@ -52,7 +52,6 @@ const KIND: Readonly<Record<string, string>> = {
 	turnId: "turn",
 	url: "address",
 	userId: "user",
-	waitsFor: "personKey",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -151,8 +150,9 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"state",
 		"status",
 		"tool",
+		"type",
 	],
-	"A place in a list or a period.": ["cursor", "month", "from", "to", "olderThan"],
+	"A place in a list or a period.": ["cursor", "month", "from", "to"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
 	"The version of the thing that the request names.": [
 		"If-Match",
