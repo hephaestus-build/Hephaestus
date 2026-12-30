@@ -118,11 +118,7 @@ class Together implements TogetherCalls {
         if (person == null) {
             return List.of();
         }
-        List<SessionItemReadRepository.Followed> items = reads.unreadOfPerson(workspaceId, session, person);
-        Set<Long> hidden = readers.hiddenFromContributions(
-                workspaceId,
-                items.stream().map(SessionItemReadRepository.Followed::itemId).toList());
-        return items.stream().filter(one -> !hidden.contains(one.itemId())).toList();
+        return reads.unreadOfPerson(workspaceId, session, person);
     }
 
     private ObjectNode read(long workspaceId, String session, JsonNode request) {
@@ -144,7 +140,6 @@ class Together implements TogetherCalls {
         }
         long itemId = item(matter.required("id"));
         requireOn(workspaceId, session, itemId);
-        requireShown(workspaceId, session, itemId);
         Picture plan = plans.picture(workspaceId, itemId);
         ObjectNode item = picture.putObject("item");
         item.put("n", plan.n());
@@ -267,7 +262,6 @@ class Together implements TogetherCalls {
     private ObjectNode advise(long workspaceId, String mentor, JsonNode request) {
         long itemId = item(request.required("item"));
         requireOn(workspaceId, mentor, itemId);
-        requireShown(workspaceId, mentor, itemId);
         // Allowances have no rows yet, so only the conversation itself can release the words.
         boolean released = opens(
                 workspaceId,
@@ -288,7 +282,6 @@ class Together implements TogetherCalls {
 
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {
         long itemId = item(request.required("item"));
-        requireShown(workspaceId, mentor, itemId);
         List<EntryKey> keys = new ArrayList<>();
         request.required("entries").forEach(entry -> keys.add(EntryKey.parse(entry.asString())));
         Answer<ItemPlans.Taken> taken = plans.take(
@@ -325,7 +318,6 @@ class Together implements TogetherCalls {
 
     private ObjectNode leave(long workspaceId, String by, JsonNode request) {
         long itemId = item(request.required("item"));
-        requireShown(workspaceId, by, itemId);
         return answer(plans.leave(
                 workspaceId,
                 itemId,
@@ -447,17 +439,6 @@ class Together implements TogetherCalls {
                 && plans.picture(workspaceId, itemId).entries().stream()
                         .anyMatch(entry -> entry.key().person().equals(name));
         if (!on) {
-            throw new SecurityException("denied");
-        }
-    }
-
-    /**
-     * A Mentor learns nothing about an item in a repository that a team hides. It may still end what it began there:
-     * {@code spoken} and {@code read} do not ask this.
-     */
-    private void requireShown(long workspaceId, String session, long itemId) {
-        if (!Sessions.work(itemId).equals(session)
-                && readers.hiddenFromContributions(workspaceId, List.of(itemId)).contains(itemId)) {
             throw new SecurityException("denied");
         }
     }
