@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.EmbeddedCommentsDTO;
@@ -163,7 +164,9 @@ public class GitHubIssueSyncService {
                 grant = reads.next(grant);
                 Instant observedAt = Instant.now();
                 var result = reads.read(
-                        grant, QUERY_DOCUMENT, arguments, Waiter.SYNC, "repository.issues", GHIssueConnection.class);
+                        grant,
+                        new Query<>(QUERY_DOCUMENT, Waiter.SYNC, "repository.issues", GHIssueConnection.class),
+                        arguments);
                 if (result.failure() != null) {
                     if (retry(result.failure(), retryAttempt++, safeNameWithOwner)) continue;
                     abortReason = stopped(result.failure());
@@ -301,11 +304,8 @@ public class GitHubIssueSyncService {
         try {
             var count = reads.read(
                     grant,
-                    "GetRepositoryIssueCount",
-                    new Arguments(Map.copyOf(variables), Map.of(), null),
-                    Waiter.SYNC,
-                    "repository.issues.totalCount",
-                    Integer.class);
+                    new Query<>("GetRepositoryIssueCount", Waiter.SYNC, "repository.issues.totalCount", Integer.class),
+                    new Arguments(Map.copyOf(variables), Map.of(), null));
             return Integer.valueOf(0).equals(count.value());
         } catch (JacksonException invalid) {
             log.warn("Unreadable issue count. Reading issue pages.");

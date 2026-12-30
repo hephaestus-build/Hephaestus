@@ -68,17 +68,13 @@ public class GitHubReads {
         return new SourceGrant(grant.connection().workspaceId(), ConnectionFencingToken.from(grant));
     }
 
+    public record Query<T>(String document, Waiter waiter, String field, Class<T> type) {}
+
     public record Read<T>(@Nullable T value, @Nullable ClassificationResult failure, boolean missingItem) {}
 
-    public <T> Read<T> read(
-            Grant grant,
-            String document,
-            Arguments args,
-            Waiter waiter,
-            String field,
-            Class<T> type,
-            String... completeLists) {
-        var answer = content.read(grant, document, args, waiter);
+    public <T> Read<T> read(Grant grant, Query<T> query, Arguments args, String... completeLists) {
+        var field = query.field();
+        var answer = content.read(grant, query.document(), args, query.waiter());
         long workspace = grant.connection().workspaceId();
         if (answer instanceof GitHubContent.Failed failed)
             return new Read<>(null, classify(workspace, failed.reason()), false);
@@ -102,7 +98,7 @@ public class GitHubReads {
                 return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID), false);
         }
         var node = root.at("/" + field.replace('.', '/'));
-        T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, type);
+        T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, query.type());
         return new Read<>(value, null, missingItem);
     }
 
@@ -134,11 +130,8 @@ public class GitHubReads {
         var args = new Arguments(Map.of("owner", path.owner(), "name", path.name()), Map.of(), size);
         var result = collect(
                 begin(workspaceId),
-                document,
+                new Query<>(document, Waiter.SYNC, "repository." + field, type),
                 args,
-                Waiter.SYNC,
-                "repository." + field,
-                type,
                 Coverage.REQUIRE_COMPLETE,
                 repository.getNativeId());
         if (result.missingItem()) invalid("repository." + field, workspaceId);
@@ -151,27 +144,18 @@ public class GitHubReads {
 
     /** Fetch the list outside the write transaction. The caller chooses whether it can store a prefix. */
     public <T> Listing<T> collect(
-            Grant grant,
-            String document,
-            Arguments args,
-            Waiter waiter,
-            String field,
-            Class<T> type,
-            Coverage coverage,
-            @Nullable Long repositoryNativeId) {
-        return collect(grant, document, args, waiter, field, type, coverage, repositoryNativeId, (node, head) -> node);
+            Grant grant, Query<T> query, Arguments args, Coverage coverage, @Nullable Long repositoryNativeId) {
+        return collect(grant, query, args, coverage, repositoryNativeId, (node, head) -> node);
     }
 
     public <T, R> Listing<R> collect(
             Grant grant,
-            String document,
+            Query<T> query,
             Arguments args,
-            Waiter waiter,
-            String field,
-            Class<T> type,
             Coverage coverage,
             @Nullable Long repositoryNativeId,
             BiFunction<T, @Nullable String, R> withHead) {
+        var field = query.field();
         Refused refusal = null;
         boolean strict = coverage == Coverage.REQUIRE_COMPLETE;
         var variables = new HashMap<>(args.text());
@@ -192,7 +176,7 @@ public class GitHubReads {
         for (int requestNumber = 1; requestNumber <= maxRequests; requestNumber++) {
             if (Thread.currentThread().isInterrupted()) break;
             var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
-            var answer = content.read(grant, document, request, waiter);
+            var answer = content.read(grant, query.document(), request, query.waiter());
             if (answer instanceof GitHubContent.Failed failed) {
                 if (!strict && failed.reason() instanceof Refused refused) {
                     refusal = refused;
@@ -262,7 +246,7 @@ public class GitHubReads {
                         continue;
                     }
                     if (!item.isObject()) break;
-                    decoded.add(withHead.apply(model.mapper().treeToValue(item, type), sha));
+                    decoded.add(withHead.apply(model.mapper().treeToValue(item, query.type()), sha));
                 }
                 if (decoded.size() + skipped != items.size()) {
                     failedRequest = invalid(field, workspace);
@@ -286,7 +270,8 @@ public class GitHubReads {
                 break;
             }
         }
-        if (total >= 0) GraphQlConnectionOverflowDetector.checkPaginated(field, received, total, !complete, document);
+        if (total >= 0)
+            GraphQlConnectionOverflowDetector.checkPaginated(field, received, total, !complete, query.document());
         if (!complete) log.warn("Incomplete GitHub list: field={}, workspaceId={}", field, workspace);
         return new Listing<>(
                 writeGrant(grant),

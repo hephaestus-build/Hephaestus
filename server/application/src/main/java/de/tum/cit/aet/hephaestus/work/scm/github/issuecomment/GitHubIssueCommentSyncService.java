@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Coverage;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -116,11 +117,8 @@ public class GitHubIssueCommentSyncService {
                 new Page(DEFAULT_PAGE_SIZE, true));
         var result = reads.collect(
                 grant,
-                document,
+                new Query<>(document, Waiter.SYNC, parent + ".comments", GHIssueComment.class),
                 args,
-                Waiter.SYNC,
-                parent + ".comments",
-                GHIssueComment.class,
                 Coverage.KEEP_PARTIAL,
                 null,
                 (node, head) -> new FetchedComment(

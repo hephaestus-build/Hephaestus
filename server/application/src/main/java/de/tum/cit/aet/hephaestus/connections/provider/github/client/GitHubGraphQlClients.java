@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -17,6 +18,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.convert.DurationUnit;
+import org.springframework.context.annotation.Bean;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
@@ -121,21 +125,24 @@ class GitHubGraphQlClients {
         });
     }
 
-    /**
-     * @param guard asked before each mutation leaves, or null for a client that only reads
-     * @param given gets what the transport sees of each answer for a caller that decides about a limit itself, or null
-     */
-    HttpGraphQlClient client(
-            Duration longest,
-            Function<Duration, GitHubCredential> credential,
-            @Nullable ProviderWriteGuard guard,
-            @Nullable Consumer<ProviderReply.Exchange> given) {
-        return bound(longest, credential, guard, given).client();
+    @Bean
+    GrantedGitHubContent grantedGitHubContent(
+            GitHubGraphQlModel model,
+            @Value("${hephaestus.integration.github.sync.graphql-timeout:30s}") @DurationUnit(ChronoUnit.SECONDS)
+                    Duration timeout,
+            @Value("${hephaestus.integration.github.sync.extended-graphql-timeout:60s}")
+                    @DurationUnit(ChronoUnit.SECONDS)
+                    Duration extended) {
+        return new GrantedGitHubContent(model, this, credentials, limits, timeout, extended);
     }
 
     /** The quota key stays in Connections. It belongs to the credential of this read. */
     record Bound(HttpGraphQlClient client, String limit) {}
 
+    /**
+     * @param guard asked before each mutation leaves, or null for a client that only reads
+     * @param given gets what the transport sees of each answer for a caller that decides about a limit itself, or null
+     */
     Bound bound(
             Duration longest,
             Function<Duration, GitHubCredential> credential,

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Coverage;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
@@ -163,7 +164,11 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         when(coordinator.handleGraphQlClassification(any())).thenReturn(true);
 
         var result = pages.collect(
-                grant, "Read", args, GitHubContent.Waiter.SYNC, "repository.labels", GHLabel.class, coverage, 1234L);
+                grant,
+                new Query<>("Read", GitHubContent.Waiter.SYNC, "repository.labels", GHLabel.class),
+                args,
+                coverage,
+                1234L);
 
         assertThat(result.complete()).isTrue();
         verify(content, times(2)).read(grant, "Read", args, GitHubContent.Waiter.SYNC);
@@ -184,7 +189,11 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         });
         var args = new GitHubContent.Arguments(Map.of("after", "first"), Map.of(), null);
         var result = pages.collect(
-                grant, "Read", args, GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class, coverage, null);
+                grant,
+                new Query<>("Read", GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class),
+                args,
+                coverage,
+                null);
 
         assertThat(requests).containsExactly("first", "second");
         assertThat(result.complete()).isFalse();
@@ -204,7 +213,11 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         });
         var args = new GitHubContent.Arguments(Map.of(), Map.of(), null);
         var result = pages.collect(
-                grant, "Read", args, GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class, coverage, null);
+                grant,
+                new Query<>("Read", GitHubContent.Waiter.SYNC, "owner.items", GHLabel.class),
+                args,
+                coverage,
+                null);
 
         assertThat(requests.get()).isOne();
         assertThat(result.complete()).isEqualTo(coverage == Coverage.KEEP_PARTIAL);
@@ -289,11 +302,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         var args = new GitHubContent.Arguments(Map.of("after", "embedded"), Map.of(), null);
         var result = reads.collect(
                 grant,
-                "Read",
+                new Query<>("Read", GitHubContent.Waiter.SYNC, field, GHLabel.class),
                 args,
-                GitHubContent.Waiter.SYNC,
-                field,
-                GHLabel.class,
                 comments ? Coverage.KEEP_PARTIAL : Coverage.REQUIRE_COMPLETE,
                 null);
 
@@ -313,11 +323,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
 
         var result = reads.collect(
                 grant,
-                "Read",
+                new Query<>("Read", GitHubContent.Waiter.SYNC, "repository.issue.comments", GHLabel.class),
                 args,
-                GitHubContent.Waiter.SYNC,
-                "repository.issue.comments",
-                GHLabel.class,
                 Coverage.REQUIRE_COMPLETE,
                 null);
 
@@ -333,11 +340,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         try {
             var result = reads.collect(
                     grant,
-                    "Read",
+                    new Query<>("Read", GitHubContent.Waiter.SYNC, "repository.labels", GHLabel.class),
                     new GitHubContent.Arguments(Map.of(), Map.of(), null),
-                    GitHubContent.Waiter.SYNC,
-                    "repository.labels",
-                    GHLabel.class,
                     Coverage.REQUIRE_COMPLETE,
                     1234L);
             assertThat(result.complete()).isFalse();

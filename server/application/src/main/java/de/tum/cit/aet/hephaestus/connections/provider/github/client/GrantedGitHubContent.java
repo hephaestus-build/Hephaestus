@@ -17,30 +17,21 @@ import graphql.parser.InvalidSyntaxException;
 import graphql.parser.Parser;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.convert.DurationUnit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.stereotype.Component;
 
-@Component
 record GrantedGitHubContent(
         GitHubGraphQlModel model,
         GitHubGraphQlClients clients,
         GitHubCredentials credentials,
         GitHubLimits limits,
-
-        @Value("${hephaestus.integration.github.sync.graphql-timeout:30s}") @DurationUnit(ChronoUnit.SECONDS)
         Duration timeout,
-
-        @Value("${hephaestus.integration.github.sync.extended-graphql-timeout:60s}") @DurationUnit(ChronoUnit.SECONDS)
         Duration extended)
         implements GitHubContent {
 

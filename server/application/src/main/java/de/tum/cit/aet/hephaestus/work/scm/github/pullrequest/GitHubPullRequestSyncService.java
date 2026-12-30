@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
@@ -663,11 +664,8 @@ public class GitHubPullRequestSyncService {
             Instant fetchedAt = Instant.now();
             var result = reads.read(
                     grant,
-                    SINGLE_PR_DOCUMENT,
+                    new Query<>(SINGLE_PR_DOCUMENT, waiter, "repository.pullRequest", GHPullRequest.class),
                     args,
-                    waiter,
-                    "repository.pullRequest",
-                    GHPullRequest.class,
                     "repository.pullRequest.closingIssuesReferences");
             if (result.failure() != null) {
                 log.warn(

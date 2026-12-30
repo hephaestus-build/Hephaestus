@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waite
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Coverage;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import java.util.ArrayList;
@@ -56,11 +57,8 @@ public class GitHubClosingIssueClient {
         var args = new Arguments(Map.of("id", pull.getId(), "after", cursor), Map.of(), null, Timeout.EXTENDED);
         var result = reads.collect(
                 source.get(),
-                "GetPullRequestClosingIssues",
+                new Query<>("GetPullRequestClosingIssues", waiter, FIELD, GHIssue.class),
                 args,
-                waiter,
-                FIELD,
-                GHIssue.class,
                 Coverage.REQUIRE_COMPLETE,
                 null);
         if (result.missingItem()) return;
