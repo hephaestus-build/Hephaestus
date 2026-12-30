@@ -137,6 +137,8 @@ await test("the generated Secret holds every key that the chart reads", () => {
 	]) {
 		assert.ok((first[key] ?? "").length > 0, key);
 	}
+	// Workerd refuses a shorter key and does not start.
+	assert.ok((first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY ?? "").length >= 32);
 });
 
 await test("a second run keeps every value of the Secret and adds only the keys it lacks", () => {
