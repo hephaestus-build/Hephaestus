@@ -182,8 +182,10 @@ A new connection to the same tool starts with no history.
 
 A session can repeat what it read in other work, and nothing says which of its sentences does.
 So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+
 The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
 It builds its transcripts again, and an open turn goes on.
+An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
 
 ## Live updates
 
@@ -246,7 +248,7 @@ Retention, export and erasure still read them.
 
 ## Check a change
 
-Run these from `runtime/`, after `vp run build`:
+Run these from `runtime/`, after `node build.ts`:
 
 | Command | What it proves |
 | --- | --- |

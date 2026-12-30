@@ -36,6 +36,10 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             + " ORDER BY s.address")
     List<String> findMentors(@Param("workspaceId") long workspaceId);
 
+    /** The addresses of all sessions, also of the people who left. */
+    @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId ORDER BY s.address")
+    List<String> findAddresses(@Param("workspaceId") long workspaceId);
+
     /** Removes the rows of a workspace that is purged, and names each store that they stood for. */
     @Query(
             value = "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', :workspaceId, CAST(NULL AS bigint))"
