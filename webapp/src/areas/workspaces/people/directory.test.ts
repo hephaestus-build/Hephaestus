@@ -34,6 +34,7 @@ describe("People directory", () => {
 	it("keeps a member and a visible account in Everything when no roster is visible", () => {
 		const data = directoryData({ tools: [], places: [] }, [
 			{ key: "member/12", name: " ", member: { id: "12" }, accounts: [] },
+			{ key: "bot", name: "Build bot", accounts: [{ ...account, automated: true }] },
 			{
 				key: "unlinked",
 				name: "Selected name",

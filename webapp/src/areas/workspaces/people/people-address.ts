@@ -14,17 +14,3 @@ export function peopleStack(search: unknown) {
 		(entry) => entry.id.length <= 512,
 	);
 }
-
-export function workAddress(
-	workspaceSlug: string,
-	{ place, person }: { place?: string; person?: string },
-) {
-	const params = new URLSearchParams({ view: "people" });
-	if (place !== undefined) {
-		params.set("place", place);
-	}
-	if (person !== undefined) {
-		params.set("person", person);
-	}
-	return `/w/${encodeURIComponent(workspaceSlug)}/work?${params}`;
-}

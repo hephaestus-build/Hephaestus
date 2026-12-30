@@ -215,3 +215,28 @@ export const Boards = meta.story({ args: { state: ready([board]) } });
 export const LoadingMore = meta.story({
 	args: { state: ready([thread], undefined, "older"), onMore, loadingMore: true },
 });
+
+const yours = ready([openPull, thread, notes]);
+const reasons = new Map([
+	[openPull.id, "Review requested from you"],
+	[thread.id, "2 replies in your thread"],
+]);
+for (const item of yours.page.content) {
+	item.reason = reasons.get(item.reference.id);
+}
+export const Yours = meta.story({
+	args: { state: yours },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Review requested from you")).toBeVisible();
+		await expect(await canvas.findByText("2 replies in your thread")).toBeVisible();
+	},
+});
+export const YoursFiltered = meta.story({
+	args: {
+		state: { status: "ready", page: { content: yours.page.content.slice(0, 1) } },
+		typeFilter: pullFilter,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review requested from you")).toBeVisible();
+	},
+});

@@ -1,8 +1,18 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { VisibleReference } from "@/api/types.gen";
 import { openPull, apiPull, sam } from "@/integrations/items/token-examples";
-import { ada, AUTOMATION, PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
+import { workType } from "@/integrations/registry";
+import {
+	ada,
+	AUTOMATION,
+	LARGE_PEOPLE,
+	PEOPLE,
+	peopleOf,
+	readyPeople,
+} from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { thread, notes, merge, issue, board } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { workspacePeopleState } from "./activity/workspace-people";
@@ -10,7 +20,9 @@ import { peopleWorkTableState, type WorkTableGroup } from "./work-table";
 import { WorkTable, type WorkTableProps } from "./WorkTable";
 
 const people = peopleWorkTableState(
-	workspacePeopleState(readyPeople(peopleOf(PEOPLE, { automation: AUTOMATION }))),
+	workspacePeopleState(
+		readyPeople(peopleOf([...PEOPLE, ...LARGE_PEOPLE.slice(0, 7)], { automation: AUTOMATION })),
+	),
 	{
 		viewerId: ada.id,
 		personLink: (row) => <a href={`#person-${row.account.person.id}`} />,
@@ -19,7 +31,7 @@ const people = peopleWorkTableState(
 );
 const options = [
 	{ key: "person", label: "Person", link: <a href="?by=person" /> },
-	{ key: "kind", label: "Type", link: <a href="?by=kind" /> },
+	{ key: "type", label: "Type", link: <a href="?by=type" /> },
 	{ key: "place", label: "Repository", link: <a href="?by=place" /> },
 ] satisfies WorkTableProps["options"];
 const typeFilter = { tool: openPull.origin.provider, kind: openPull.kind };
@@ -46,7 +58,7 @@ const count = {
 	...typeFilter,
 	label: "Pull requests",
 	count: 2,
-	link: <a href="?by=kind&state=open" />,
+	link: <a href="?type=github.pull_request" />,
 };
 const pulls = {
 	key: "pulls",
@@ -54,7 +66,7 @@ const pulls = {
 
 	rows,
 	counts: [count],
-	showAllLink: <a href="?kind=pull" />,
+	showAllLink: <a href="?type=github.pull_request" />,
 } satisfies WorkTableGroup;
 const onRetry = fn();
 const meta = preview.meta({
@@ -85,7 +97,7 @@ export const ByPerson = meta.story({
 });
 export const ByType = meta.story({
 	args: {
-		groupBy: "kind",
+		groupBy: "type",
 		options: options.slice(1),
 		state: {
 			status: "ready",
@@ -110,7 +122,7 @@ export const ByType = meta.story({
 	},
 });
 export const OneType = meta.story({
-	args: { groupBy: "kind", filtered: { state: rows, typeFilter } },
+	args: { groupBy: "type", filtered: { state: rows, typeFilter } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Reviewers" })).toBeVisible();
 	},
@@ -132,7 +144,126 @@ export const Phone = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /Group by/u }));
 		await expect(await screen.findByRole("link", { name: "Type" })).toHaveAttribute(
 			"href",
-			"?by=kind",
+			"?by=type",
+		);
+	},
+});
+
+function workspace(...references: VisibleReference[]): WorkTableProps["state"] {
+	if (people.status !== "ready") {
+		return people;
+	}
+	return {
+		status: "ready",
+		groups: people.groups.map((group, index) => {
+			const selected = [
+				...references.slice(index % references.length),
+				...references.slice(0, index % references.length),
+			].slice(0, 1 + (index % references.length));
+			const counts = selected.map(({ origin, kind }, i) => {
+				const type = workType(origin.provider, kind);
+				if (!type) {
+					throw new Error(kind);
+				}
+				return {
+					tool: origin.provider,
+					kind,
+					label: `${origin.name} ${type.label}`,
+					count: 1 + ((index + i) % 7),
+					link: <a href={`?person=${index}&type=${type.key}`} />,
+				};
+			});
+			const content = selected.slice(0, 3).map((reference, i) => ({
+				reference,
+				id: reference.itemId ?? reference.id,
+				tool: reference.origin.provider,
+				kind: reference.kind,
+				lastEventAt: minutesBefore(5 + index * 40 + i * 18),
+				labels: [],
+				people: [],
+			}));
+			return {
+				...group,
+				link: <a href={`#person-${index}`} />,
+				showAllLink: <a href={`?person=${index}`} />,
+				latest: content[0]?.lastEventAt,
+				counts,
+				rows: { status: "ready", page: { content } },
+			};
+		}),
+	};
+}
+
+export const SlackAndOutline = meta.story({
+	args: { state: workspace(thread, notes), options: options.slice(0, 2) },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+			"Person",
+			"Working on",
+			"In the period",
+			"Activity",
+			"Last activity",
+		]);
+		await expect(canvas.getAllByRole("link", { name: /Threads 1$/u })[0]).toHaveAttribute(
+			"href",
+			"?person=0&type=slack.thread",
+		);
+		await expect(canvas.getAllByRole("link", { name: /Documents/u })[0]).toHaveAttribute(
+			"href",
+			"?person=1&type=outline.document",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Ada Lovelace" }));
+		const list = within(canvas.getByRole("list"));
+		await expect(
+			await list.findByRole("link", { name: /Where did the stops go/u }),
+		).toHaveAttribute("data-order", thread.itemId ?? thread.id);
+	},
+});
+export const GitHubOnly = meta.story({ args: { state: workspace(openPull, issue) } });
+export const GitLabOnly = meta.story({
+	args: {
+		state: workspace(merge),
+		options: [
+			...options.slice(0, 2),
+			{ key: "place", label: "Project", link: <a href="?by=place" /> },
+		],
+	},
+});
+export const AllFive = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("row")).toHaveLength(13);
+		await expectNoPageOverflow();
+	},
+	args: { state: workspace(openPull, merge, thread, notes, board), options: options.slice(0, 2) },
+});
+
+export const ByPlace = meta.story({
+	args: {
+		groupBy: "place",
+		state: {
+			status: "ready",
+			groups: [
+				{
+					...pulls,
+					key: "web",
+					counts: [{ ...count, link: <a href="?place=web&type=github.pull_request" /> }],
+					name: "atlas/web",
+					link: <a href="#place-web" />,
+					showAllLink: <a href="?place=web" />,
+					rows: { status: "ready", page: { content: rows.page.content.slice(0, 1) } },
+				},
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "atlas/web" })).toHaveAttribute(
+			"href",
+			"#place-web",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "atlas/web" }));
+		await expect(canvas.getByRole("link", { name: "Show all atlas/web" })).toHaveAttribute(
+			"href",
+			"?place=web",
 		);
 	},
 });

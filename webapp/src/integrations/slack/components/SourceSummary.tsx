@@ -57,7 +57,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 	const times = activity?.occurrences.map(({ occurredAt }) => occurredAt.getTime()) ?? [];
 	const last = listed?.lastEventAt ?? (times.length > 0 ? new Date(Math.max(...times)) : undefined);
 	return (
-		<div className={cn(s.root, size === "card" && "rounded-lg border p-1")}>
+		<div className={s.root}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
 				<span className="inline-flex pt-0.5">{mark}</span>
 				<div className="grid min-w-0 gap-1">

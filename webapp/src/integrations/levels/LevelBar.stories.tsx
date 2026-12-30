@@ -1,4 +1,3 @@
-import { CopyIcon, PanelRightOpenIcon } from "lucide-react";
 import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
@@ -15,7 +14,6 @@ import { LevelBar } from "./LevelBar";
 import { WorkLevelLink } from "./WorkLevelLink";
 
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
-const copyLink = fn();
 const PULL_REQUEST = itemLevel("1131");
 const TITLE = "fix(ingest): drop a reading that the batch already holds";
 
@@ -43,10 +41,7 @@ const meta = preview.meta({
 		actions: (
 			<LevelActions
 				tool={{ ...GITHUB, href: "https://github.example/tidewater-project/tidewater/pull/783" }}
-				actions={[
-					{ label: "Copy link", icon: CopyIcon, onSelect: copyLink },
-					{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-				]}
+				page={<a href="#page" />}
 			/>
 		),
 	},

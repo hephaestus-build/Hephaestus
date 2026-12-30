@@ -25,6 +25,7 @@ import { workType } from "@/integrations/registry";
 import { formatTime, formatShortDay, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { firstNonBlank } from "@/lib/text";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
@@ -35,6 +36,11 @@ export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink
 	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
 	loadingMore?: boolean;
+}
+
+function reasonFor(item: WorkItem) {
+	const reason = firstNonBlank(item.reason);
+	return reason === item.reference.state?.name ? undefined : reason;
 }
 
 function rowKey(item: WorkItem) {
@@ -143,6 +149,11 @@ function ListRows({
 											className={index === 0 ? "w-full min-w-56 whitespace-normal" : undefined}
 										>
 											<WorkCell column={column} item={item} itemLink={link} {...links} />
+											{column.key === "title" && reasonFor(item) !== undefined && (
+												<p className="text-xs wrap-anywhere text-muted-foreground">
+													{reasonFor(item)}
+												</p>
+											)}
 										</TableCell>
 									))}
 								</TableRow>
@@ -159,7 +170,7 @@ function ListRows({
 								key={rowKey(item)}
 								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
 							>
-								<WorkRow item={item} itemLink={link} hideTime {...links} />
+								<WorkRow item={item} itemLink={link} hideTime aside={reasonFor(item)} {...links} />
 								{item.lastEventAt && (
 									<time
 										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"

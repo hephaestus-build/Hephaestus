@@ -32,6 +32,7 @@ import {
 } from "@/components/patterns/results/data-table";
 import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,6 +58,7 @@ import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/componen
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
 import { formatDate } from "@/lib/dates";
+import type { LoadState } from "@/lib/panel-state";
 
 import { hasText } from "@/lib/text";
 import {
@@ -105,8 +107,6 @@ interface WorkspaceMembersTableProps {
 	 * owner's row is read-only and Owner is not offered.
 	 */
 	assignableRoles?: readonly WorkspaceRole[];
-	/** The member whose role change is in flight; only that member's role control waits. */
-	pendingRoleAccountId?: string;
 	/** Only a connected roster can set roles at the next sync. */
 	hasRoster?: boolean;
 	/**
@@ -122,8 +122,8 @@ interface WorkspaceMembersTableProps {
 	 * where focus returns after the confirmation.
 	 */
 	onRemove?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
-	/** The members whose removal is in flight; only their rows wait. */
-	removingAccountIds?: ReadonlySet<string>;
+	/** Members with a pending role change or removal. Only their rows wait. */
+	pendingAccountIds?: ReadonlySet<string>;
 	/** Adds back a member who left, with the role they had. Offered on the rows the reader manages. */
 	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
 	/** The reader's own account. Their own row offers no removal: leaving locks them out of this page. */
@@ -211,7 +211,85 @@ function RoleSourceNote({ member, onFollowProvider, pending }: RoleSourceNotePro
 	);
 }
 
+function roleOptions(roles: readonly WorkspaceRole[]) {
+	return roles.map((role) => ({ value: role, label: WORKSPACE_ROLE_LABELS[role] }));
+}
+
+type MemberRoleProps = Pick<
+	WorkspaceMembersTableProps,
+	"onRoleChange" | "hasRoster" | "onFollowProvider" | "pendingFollowAccountId"
+> & {
+	member: WorkspaceMemberRow;
+	assignableRoles: readonly WorkspaceRole[];
+};
+function MemberRole({
+	items,
+	member,
+	assignableRoles,
+	onRoleChange,
+	hasRoster,
+	onFollowProvider,
+	pendingFollowAccountId,
+}: MemberRoleProps & { items: MemberRoleSelectProps["items"] }) {
+	const { account, role } = member.membership;
+	const manages = onRoleChange !== undefined && assignableRoles.includes(role);
+	return (
+		<div className="space-y-1">
+			{manages ? (
+				<MemberRoleSelect member={member} items={items} onRoleChange={onRoleChange} />
+			) : (
+				WORKSPACE_ROLE_LABELS[role]
+			)}
+			{hasRoster === true && (
+				<RoleSourceNote
+					member={member}
+					onFollowProvider={manages ? onFollowProvider : undefined}
+					pending={pendingFollowAccountId === account.id}
+				/>
+			)}
+		</div>
+	);
+}
+
+export function WorkspaceMemberAccess({
+	state,
+	member,
+	pendingAccountIds,
+	...controls
+}: Omit<MemberRoleProps & MemberActionsProps, "member"> &
+	Pick<WorkspaceMembersTableProps, "pendingAccountIds"> & {
+		member?: WorkspaceMemberRow;
+		state: LoadState;
+	}) {
+	if (state.status === "ready" && !member) {
+		return null;
+	}
+	return (
+		<section aria-label="Workspace access" className="space-y-2" data-agent-hidden>
+			<h2 className="font-semibold">Workspace access</h2>
+			{state.status === "loading" && <p role="status">Loading workspace access…</p>}
+			{state.status === "error" && (
+				<QueryErrorAlert title="Couldn’t load workspace access" {...state} />
+			)}
+			{state.status === "ready" && member && (
+				<PendingMembers value={pendingAccountIds}>
+					<div className="flex items-center gap-2">
+						<MemberRole
+							member={member}
+							items={roleOptions(controls.assignableRoles)}
+							{...controls}
+						/>
+						<MemberActions member={member} {...controls} />
+					</div>
+				</PendingMembers>
+			)}
+		</section>
+	);
+}
+
 interface MemberActionsProps {
+	readerAccountId?: string;
+	assignableRoles: readonly WorkspaceRole[];
 	member: WorkspaceMemberRow;
 	onRemove?: WorkspaceMembersTableProps["onRemove"];
 	onAddBack?: WorkspaceMembersTableProps["onAddBack"];
@@ -222,12 +300,22 @@ interface MemberActionsProps {
  * pending button: it does not open, and it stays focusable, so the confirmation dialog can return
  * focus to it. A natively disabled button would drop focus to the page.
  */
-function MemberActions({ member, onRemove, onAddBack }: MemberActionsProps) {
+function MemberActions({
+	member,
+	onRemove,
+	onAddBack,
+	readerAccountId,
+	assignableRoles,
+}: MemberActionsProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
 	const pending = useMemberPending(member.membership.account.id);
 	const left = member.membership.leftAt !== null;
 	const act = left ? onAddBack : onRemove;
-	if (act === undefined) {
+	if (
+		act === undefined ||
+		!assignableRoles.includes(member.membership.role) ||
+		member.membership.account.id === readerAccountId
+	) {
 		return null;
 	}
 	return (
@@ -290,12 +378,11 @@ export function WorkspaceMembersTable({
 	onToggleHidden,
 	onRoleChange,
 	assignableRoles = ALL_ROLES,
-	pendingRoleAccountId,
 	hasRoster,
 	onFollowProvider,
 	pendingFollowAccountId,
 	onRemove,
-	removingAccountIds,
+	pendingAccountIds,
 	onAddBack,
 	readerAccountId,
 	view,
@@ -314,10 +401,7 @@ export function WorkspaceMembersTable({
 	// TanStack Table caches its column model — and every row model derived from it — against the
 	// identity of this array, so a fresh one each render rebuilds all of them.
 	const columns = useMemo(() => {
-		const roleItems = assignableRoles.map((role) => ({
-			value: role,
-			label: WORKSPACE_ROLE_LABELS[role],
-		}));
+		const roleItems = roleOptions(assignableRoles);
 		return columnHelper.columns([
 			columnHelper.accessor((row) => row.name, {
 				id: "name",
@@ -348,31 +432,17 @@ export function WorkspaceMembersTable({
 			columnHelper.display({
 				id: "role",
 				header: () => "Role",
-				cell: ({ row }) => {
-					const { account, role } = row.original.membership;
-					const manages = onRoleChange !== undefined && assignableRoles.includes(role);
-					return (
-						<div className="space-y-1">
-							{manages ? (
-								<MemberRoleSelect
-									member={row.original}
-									items={roleItems}
-									onRoleChange={onRoleChange}
-								/>
-							) : (
-								WORKSPACE_ROLE_LABELS[role]
-							)}
-							{hasRoster === true && (
-								<RoleSourceNote
-									member={row.original}
-
-									onFollowProvider={manages ? onFollowProvider : undefined}
-									pending={pendingFollowAccountId === account.id}
-								/>
-							)}
-						</div>
-					);
-				},
+				cell: ({ row }) => (
+					<MemberRole
+						items={roleItems}
+						member={row.original}
+						assignableRoles={assignableRoles}
+						onRoleChange={onRoleChange}
+						hasRoster={hasRoster}
+						onFollowProvider={onFollowProvider}
+						pendingFollowAccountId={pendingFollowAccountId}
+					/>
+				),
 			}),
 			columnHelper.display({
 				id: "joined",
@@ -432,15 +502,15 @@ export function WorkspaceMembersTable({
 							id: "actions",
 							enableHiding: false,
 							header: () => <span className="sr-only">Actions</span>,
-							cell: ({ row }) => {
-								const { account, role } = row.original.membership;
-								if (!assignableRoles.includes(role) || account.id === readerAccountId) {
-									return null;
-								}
-								return (
-									<MemberActions member={row.original} onRemove={onRemove} onAddBack={onAddBack} />
-								);
-							},
+							cell: ({ row }) => (
+								<MemberActions
+									member={row.original}
+									onRemove={onRemove}
+									onAddBack={onAddBack}
+									readerAccountId={readerAccountId}
+									assignableRoles={assignableRoles}
+								/>
+							),
 						}),
 					]
 				: []),
@@ -634,7 +704,7 @@ export function WorkspaceMembersTable({
 							rows={view.size}
 						/>
 					) : (
-						<PendingMembers value={{ role: pendingRoleAccountId, removing: removingAccountIds }}>
+						<PendingMembers value={pendingAccountIds}>
 							<TableBody>{body}</TableBody>
 						</PendingMembers>
 					)}

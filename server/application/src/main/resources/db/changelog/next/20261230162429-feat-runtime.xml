@@ -884,7 +884,7 @@ CREATE TABLE public.calibration_session (
     stopped boolean NOT NULL,
     CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
 );
-CREATE INDEX idx_calibration_session_owner ON public.calibration_session(workspace_id,account_id,case_id);
+CREATE INDEX idx_calibration_session_owner ON public.calibration_session(account_id,workspace_id,case_id);
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
  USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());

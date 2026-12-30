@@ -142,7 +142,7 @@ export interface ItemParts extends ItemLinks {
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem | WorkListItem;
 	reference: VisibleReference;
-	size: "reference" | "row" | "card";
+	size: "reference" | "row";
 	link?: ReactElement;
 	hidePlace?: boolean;
 	/** The list has a separate time column. */

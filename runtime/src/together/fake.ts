@@ -172,7 +172,7 @@ export class Database {
 			advise: (r) => this.advise(r),
 			take: (r) => this.take(r),
 			spoken: (r) => this.spoken(r),
-			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason),
+			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason, r.because),
 			say: (r) => this.say(r),
 			settle: (r) => this.settleIntent(r),
 		};
@@ -283,7 +283,15 @@ export class Database {
 			}
 		}
 		const before = this.item(item).n;
-		protocol.reviewCompleted(this.item(item), id, revision, results);
+		const placed = results.map((result) => {
+			const { where, names } = protocol.placeOf(result.text);
+			return {
+				...(where.length > 0 ? { where } : {}),
+				...(names.length > 0 ? { names } : {}),
+				...result,
+			};
+		});
+		protocol.reviewCompleted(this.item(item), id, revision, placed);
 		this.news(item, before + 1);
 	}
 	push(item: Id, id: string, revision: string) {

@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ExpandIcon } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { buttonVariants } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { personLevel } from "@/integrations/levels/level-kinds";
+import { LevelActions } from "@/integrations/levels/LevelActions";
 import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
@@ -16,13 +15,14 @@ import { PersonProfile, personIdentity, PersonState } from "./PersonPage";
 
 /** Opens a person's accounts and memberships over the list. Use the arrow keys to move between rows. */
 export function PersonDrawer({
+	access,
 	person,
 	path,
 	nested,
 	places,
 	selected,
 	state,
-	work,
+	workLink,
 	workspaceSlug,
 	query,
 	previous,
@@ -34,7 +34,8 @@ export function PersonDrawer({
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 	state?: LoadState;
-	work?: ReactNode;
+	access?: ReactNode;
+	workLink?: ReactElement;
 	workspaceSlug: string;
 	query?: string;
 	previous?: DirectoryEntry;
@@ -81,21 +82,20 @@ export function PersonDrawer({
 						: undefined
 				}
 				actions={
-					<>
-						{work}
-						<Link
-							to="/w/$workspaceSlug/people/$personId"
-							params={{ workspaceSlug, personId: person.id }}
-							search={{ place: selected?.key, q: query }}
-							aria-label="Open as page"
-							className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
-						>
-							<ExpandIcon aria-hidden />
-						</Link>
-					</>
+					<LevelActions
+						work={workLink}
+						page={
+							<Link
+								to="/w/$workspaceSlug/people/$personId"
+								params={{ workspaceSlug, personId: person.id }}
+								search={{ place: selected?.key, q: query }}
+							/>
+						}
+					/>
 				}
 			/>
-			<DrawerBody className="pt-2">
+			<DrawerBody className="space-y-4 pt-2">
+				{access}
 				<PersonProfile person={person} places={places} selected={selected} />
 			</DrawerBody>
 		</div>

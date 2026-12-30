@@ -105,7 +105,7 @@ export function WorkSummary(props: NativeWorkProps) {
 	);
 	const { author, decision, check, people } = reviewFacts(item, pull);
 	return (
-		<div className={cn(s.base, "@container/work-row", size === "card" && "rounded-lg border p-1")}>
+		<div className={cn(s.base, "@container/work-row")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5 @2xl/work-row:grid-cols-[auto_minmax(0,1fr)_auto]">
 				<span className="inline-flex pt-0.5">{mark}</span>
 				<div className="grid min-w-0 gap-1">
