@@ -2,6 +2,8 @@
 // sources, and runs the item protocol. It also plays what Java does without a session:
 // tool events, reviews, the sender of saved intents, and wakes.
 
+import type { Cause } from "#src/contract/review.ts";
+
 import type { Draft, Inbox, PersonPicture, Picture, Together } from "./contract.ts";
 import type {
 	Address,
@@ -54,6 +56,8 @@ const subjectOf = (address: Address) => address.slice(address.indexOf(":") + 1);
 /** The person of a Mentor's address, `mentor:<workspace>/<person>`. */
 const personOf = (address: Address) => address.slice(address.indexOf("/") + 1);
 const work = (item: Id): Address => `work:${item}`;
+/** The first cause of a chain. */
+const rootOf = ({ root, id }: Cause) => root ?? id;
 const digest = (points: Omit<Point, "id">[]) =>
 	JSON.stringify(points.map((point) => [point.about, point.when, point.text]));
 const done = (state: Delivery["state"]) => state !== "waiting" && state !== "read";
@@ -637,7 +641,7 @@ export class Database {
 		return [...this.messages.values()].some(
 			(earlier) =>
 				earlier.from === from &&
-				earlier.cause.root === message.cause.root &&
+				rootOf(earlier.cause) === rootOf(message.cause) &&
 				earlier.cause.id !== message.cause.id &&
 				earlier.expects === message.expects &&
 				message.expects !== "nothing" &&

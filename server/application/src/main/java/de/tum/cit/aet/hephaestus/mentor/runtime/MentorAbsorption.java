@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -18,25 +14,13 @@ import org.springframework.web.server.ResponseStatusException;
  * closes the gap between the database commit and the fences on the two Mentor objects.
  */
 @Component
-@Order(30)
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class MentorAbsorption implements AccountAbsorptionContributor {
+public class MentorAbsorption {
     private final MentorRuntime runtime;
-    private final WorkspaceMemberships memberships;
-    private final ApplicationEventPublisher events;
     private final EventPublicationStore publications;
 
     public record Transfer(long workspace, long source, long target) {}
-
-    @Override
-    public void absorb(long claimedAccountId, long unclaimedAccountId) {
-        // Runtime configuration can change across restarts. Its absence cannot prove an empty history.
-        // The membership contributor removes the old rows in finish. Include former memberships for erasure.
-        for (long workspace : memberships.workspaceIds(unclaimedAccountId)) {
-            events.publishEvent(new Transfer(workspace, unclaimedAccountId, claimedAccountId));
-        }
-    }
 
     public void check(long workspace, long account) {
         if (publications.hasOpenTransfer(Transfer.class, workspace, account))

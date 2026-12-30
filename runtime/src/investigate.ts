@@ -137,7 +137,7 @@ export function selectPages(
 	return { receipt: full.receipt, pages };
 }
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.
-function numbered(read: Read) {
+export function numbered(read: Read) {
 	return {
 		receipt: read.receipt,
 		pages: read.pages.map(({ text, plain, ...page }) => ({

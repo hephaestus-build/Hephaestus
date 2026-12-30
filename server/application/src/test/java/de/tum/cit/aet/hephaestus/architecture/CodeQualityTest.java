@@ -477,6 +477,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
+                    "MentorCallbacks", // Slack replies are optional on the server.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself

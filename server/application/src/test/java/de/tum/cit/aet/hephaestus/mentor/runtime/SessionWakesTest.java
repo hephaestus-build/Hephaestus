@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -15,9 +16,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -34,13 +39,26 @@ class SessionWakesTest {
     private final RuntimeClient runtime = mock(RuntimeClient.class);
     private final MentorAbsorption absorption = mock(MentorAbsorption.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
+    private final Members members = mock(Members.class);
+    private final Removals removals = mock(Removals.class);
+    private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final SessionWakes wakes = new SessionWakes(
             runtime,
             absorption,
+            members,
+            workspaces,
+            removals,
             sessions,
             mock(OwnerScope.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             Clock.systemUTC());
+
+    @BeforeEach
+    void open() {
+        when(workspaces.holdActive(11)).thenReturn(true);
+        when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(true);
+        when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.ACTIVE);
+    }
 
     private void answer(String answer) {
         when(runtime.post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any()))
@@ -54,7 +72,7 @@ class SessionWakesTest {
         wakes.wake(woken);
         var body = ArgumentCaptor.forClass(JsonNode.class);
         var order = inOrder(sessions, runtime);
-        order.verify(sessions).record("mentor:11/7", 11, 7L);
+        order.verify(sessions).record(eq("mentor:11/7"), eq(11L), eq(7L), any());
         order.verify(runtime)
                 .post(
                         eq("event"),
@@ -70,7 +88,20 @@ class SessionWakesTest {
         assertThat(body.getValue().at("/cause/source").asString()).isEqualTo("event");
 
         wakes.wake(new SessionWoken(11, "work:5"));
-        verify(sessions).record("work:5", 11, null);
+        verify(sessions).record(eq("work:5"), eq(11L), isNull(), any());
+    }
+
+    @Test
+    void shouldMakeNoStoreForAnErasedPersonAFormerMemberOrAClosedWorkspace() {
+        when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(false, true);
+        when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.INACTIVE, WorkspaceLocks.Hold.BUSY);
+        when(workspaces.holdActive(11)).thenReturn(false);
+        wakes.wake(new SessionWoken(11, "mentor:11/7"));
+        wakes.wake(new SessionWoken(11, "mentor:11/7"));
+        wakes.wake(new SessionWoken(11, "work:5"));
+        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "mentor:11/7")))
+                .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(runtime, sessions);
     }
 
     @Test

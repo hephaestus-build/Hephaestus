@@ -415,7 +415,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - A settlement locks the usage row and updates the budget in the same transaction.
   After a settlement, the transaction must not lock another run or usage row.
   An account claim moves protected rows under the account locks in `AccountRowAbsorption`.
-  After commit, `MentorAbsorption` transfers the conversation history in each workspace.
+  In the same transaction, `SessionAbsorptionContributor` takes the `session` rows of the absorbed account and stores a transfer for each.
+  After commit, it transfers the conversation history that each row named.
   The server blocks access for both accounts until the transfer finishes.
   To delete conversation history, cancel all affected runs in turn lock order.
   Then settle their open calls in one statement.

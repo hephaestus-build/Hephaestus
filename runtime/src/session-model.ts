@@ -1,13 +1,6 @@
 import { z } from "zod";
 import { grant, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
-import {
-	bounded,
-	boundedText,
-	javaRequest,
-	sha,
-	type Env,
-	type SessionBinding,
-} from "./transport.ts";
+import { boundedText, javaRequest, sha, type Env, type SessionBinding } from "./transport.ts";
 
 const positive = z.int().positive();
 const chunk = z.object({
@@ -68,6 +61,8 @@ export function readReceipt(stream: string) {
 	};
 }
 
+// The bytes of one request. Java admits no larger one.
+export const wire = 512_000;
 const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.literal(true) });
 const recorded = z.strictObject({ recorded: z.literal(true) });
 const authorized = z.strictObject({ state: z.literal("send") });
@@ -109,11 +104,12 @@ export function metered(
 			await settle(prior);
 			throw new Error("Completion unavailable");
 		}
-		const input = prompt.parse(await bounded(request, 512_000));
+		const input = prompt.parse(await request.json());
 		const content = JSON.stringify(input);
 		const maxInput = new TextEncoder().encode(content).length + 256;
-		if (maxInput > 512_000) {
-			throw new Error("Input too long");
+		if (maxInput > wire) {
+			// Pi knows this answer: it sums up the older part of the conversation and asks again.
+			return Response.json({ error: { message: "Prompt is too long" } }, { status: 413 });
 		}
 		const session = binding.owner.startsWith("session:") ? binding.owner.slice(8) : undefined;
 		const owner =
