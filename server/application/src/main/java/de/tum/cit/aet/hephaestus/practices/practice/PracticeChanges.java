@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException.Reason;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeConflictDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO.WorkflowBaseDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication;
@@ -25,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.Publication;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -44,6 +47,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The three steps of a change of practices: save, publish, use. Each takes several practices and changes all of them or
@@ -60,6 +64,7 @@ public class PracticeChanges {
     private final PracticeService practices;
     private final PracticeVersionService versions;
     private final WorkflowVersionService packages;
+    private final WorkflowDrafts workflows;
     private final PracticePublications publications;
     private final PracticeTrials trials;
     private final AuditLog audit;
@@ -109,6 +114,34 @@ public class PracticeChanges {
      */
     @Transactional
     public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts) {
+        return save(ctx, drafts, null);
+    }
+
+    record Compiled(long account, @Nullable WorkflowBaseDTO base, JsonNode content) {}
+
+    private long workflow(long ws, FolderWorkflow folder, Compiled compiled) {
+        var state = workflows.read(ws, compiled.account(), folder.key(), null, true);
+        if (state.draft() != null && state.files().equals(folder.files()))
+            return Long.parseLong(Objects.requireNonNull(state.draft()));
+        var base = compiled.base();
+        if (!workflows.edit(
+                ws,
+                compiled.account(),
+                folder.key(),
+                base == null ? null : base.expectedVersion(),
+                base == null ? 0 : base.draftRevision(),
+                base == null ? Map.of() : base.practices(),
+                folder.files(),
+                compiled.content()))
+            throw ProblemType.PRACTICE_VERSION_CHANGED.conflict(
+                    "The workflow changed. Open the draft again before you save.", null);
+        return Long.parseLong(Objects.requireNonNull(workflows
+                .read(ws, compiled.account(), folder.key(), null, false)
+                .draft()));
+    }
+
+    @Transactional
+    public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts, @Nullable Compiled compiled) {
         requireDistinct(drafts.stream().map(Draft::practiceSlug).toList());
         if (drafts.stream().anyMatch(draft -> draft.check() instanceof Check.Packaged)) catalog.acquire();
         lock(ctx);
@@ -119,7 +152,9 @@ public class PracticeChanges {
                 case Check.Stored stored -> pins.put(draft.practiceSlug(), stored.pin());
                 case Check.Packaged packaged -> {
                     var folder = packaged.folder();
-                    long saved = packages.save(ctx.id(), folder.key(), folder.files(), null);
+                    long saved = compiled == null
+                            ? packages.save(ctx.id(), folder.key(), folder.files(), null)
+                            : workflow(ctx.id(), folder, compiled);
                     pins.put(draft.practiceSlug(), new WorkflowPin(saved, folder.practice()));
                 }
             }

@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -382,7 +382,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> drafts.save(
                         ctx,
                         slug,
-                        new SavePracticeDraftRequestDTO(Long.toString(stopped), null, null, edited, null, null, null)))
+                        new SavePracticeDraftRequestDTO(
+                                Long.toString(stopped), null, null, edited, null, null, null, null)))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageStartingWith("Practice scripts are now workflows.");
         assertThatThrownBy(() -> service.updatePractice(
@@ -394,7 +395,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                         ctx,
                         slug,
                         new SavePracticeDraftRequestDTO(
-                                Long.toString(stopped), null, null, null, "Name the issue.", null, null))
+                                Long.toString(stopped), null, null, null, "Name the issue.", null, null, null))
                 .getFirst()
                 .versionId());
         assertThat(versionRows.findByIdAndWorkspaceId(corrected, workspace))

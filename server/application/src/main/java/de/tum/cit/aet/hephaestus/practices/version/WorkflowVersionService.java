@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The only writer of workflow packages. The caller has decided that the workspace may save one. */
+/** Stores the workflow packages that a practice catalog supplies. The caller has decided that the workspace may save one. */
 @Service
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
