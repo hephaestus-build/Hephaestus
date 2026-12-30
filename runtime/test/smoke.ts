@@ -33,10 +33,13 @@ const requested =
 		["overlap", 70],
 		["parts", 6],
 	]).get(fault ?? "") ?? 23;
+const retryDelay = fault === "parts" ? -500 : 50;
 const firstBatch = Math.min(requested, 32);
 const waitingForPool = new Set<string>();
 const active = new Set<string>();
 let peak = 0;
+let callbacks = 0;
+let peakCallbacks = 0;
 const firstWave = Promise.withResolvers<null>();
 const failFirstCall = fault === "known" || fault === "limit" || fault === "truncated";
 const waiting = fault === "wait" || fault === "timeout";
@@ -202,7 +205,7 @@ function finishReason() {
 }
 async function awaitFirstWave() {
 	if (wide) {
-		await Promise.race([firstWave.promise, delay(2000, undefined, { ref: false })]);
+		await Promise.race([firstWave.promise, delay(8000, undefined, { ref: false })]);
 		assert.ok(reservations.size >= firstBatch, "A waiting branch must not block a later one");
 	}
 }
@@ -344,7 +347,14 @@ function accepted(body: object, prior: string | undefined) {
 	}
 	return result ? { ...body, id: "immutable-result" } : body;
 }
-function admit(body: object) {
+async function admit(body: object) {
+	if (fault === "overlap") {
+		callbacks += 1;
+		peakCallbacks = Math.max(peakCallbacks, callbacks);
+		await delay(5);
+		callbacks -= 1;
+	}
+
 	verifyRole(body);
 	assert.ok("call" in body && typeof body.call === "string");
 	reservations.add(body.call);
@@ -370,8 +380,11 @@ async function payment(
 ) {
 	switch (op) {
 		case "reserve": {
-			if (!admit(body)) {
-				return ok({ state: "waiting", retryAt: new Date(Date.now() + 50).toISOString() });
+			if (!(await admit(body))) {
+				return ok({
+					state: "waiting",
+					retryAt: new Date(Date.now() + retryDelay).toISOString(),
+				});
 			}
 			if (prior === undefined) {
 				calls.push(op);
@@ -711,6 +724,9 @@ async function exercise() {
 
 function assertCalls() {
 	if (wide) {
+		if (fault === "overlap") {
+			assert.equal(peakCallbacks, 1, "Reserves for one review take the same database lock");
+		}
 		assert.equal(peak, room);
 		assert.ok(waitingForPool.size >= firstBatch - room);
 		assert.equal(reservations.size, requested);

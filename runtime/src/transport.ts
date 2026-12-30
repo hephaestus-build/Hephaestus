@@ -122,6 +122,9 @@ export async function javaRequest(
 	return response;
 }
 export class Host {
+	// Reserves lock the same review. Queue here so waiting branches do not hold
+	// database connections. The provider requests run outside this queue.
+	#previous = Promise.resolve(null);
 	env: Env;
 	step: WorkflowStep;
 	binding: Binding;
@@ -142,13 +145,20 @@ export class Host {
 		}
 	}
 	async request<K extends keyof Java>(op: K, key: string, body: Java[K]["request"]) {
-		return javaRequest(
-			this.env,
-			{ ...this.binding, owner: `run:${this.binding.run}` },
-			op,
-			key,
-			body,
-		);
+		const send = async () =>
+			javaRequest(this.env, { ...this.binding, owner: `run:${this.binding.run}` }, op, key, body);
+		if (op !== "reserve") {
+			return send();
+		}
+		const previous = this.#previous;
+		const { promise, resolve } = Promise.withResolvers<null>();
+		this.#previous = promise;
+		await previous;
+		try {
+			return await send();
+		} finally {
+			resolve(null);
+		}
 	}
 	async java<K extends keyof Java, T>(
 		op: K,

@@ -183,7 +183,9 @@ export async function model(
 			grant,
 		);
 		if (res.state === "waiting") {
-			await host.step.sleepUntil(`capacity-${call}-${i}`, new Date(res.retryAt));
+			// The reservation can wait on a lock longer than the requested delay.
+			const remaining = Date.parse(res.retryAt) - Date.now();
+			await host.step.sleep(`capacity-${call}-${i}`, Math.max(1, remaining));
 			continue;
 		}
 		const { lease } = res;
