@@ -37,6 +37,8 @@ export interface Problem {
 	version: number;
 	revision: string;
 }
+/** Why a serious finding is left out on the work. What a person prefers is none of these. */
+export type Because = "fixed" | "saidThere" | "wrong";
 export interface Entry {
 	problem: string;
 	person: string;
@@ -54,6 +56,8 @@ export interface Entry {
 	unsure?: true;
 	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
+	/** The kind of the reason, for a serious finding that the work session left out. */
+	because?: Because;
 }
 export interface Intent {
 	key: string;
@@ -462,7 +466,13 @@ export function advise(
 }
 
 /** The writer of a place decides that a problem is not told there, and says why, also for a serious one. The problem stays in the person's record. */
-export function leave(item: Item, by: string, key: string, reason: string): Ok<object> | Refusal {
+export function leave(
+	item: Item,
+	by: string,
+	key: string,
+	reason: string,
+	because?: Because,
+): Ok<object> | Refusal {
 	const entry = item.entries[key];
 	if (entry === undefined) {
 		return refuse(item, "unknown");
@@ -473,11 +483,14 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	if (entry.state !== "planned") {
 		return refuse(item, "held");
 	}
-	if (reason.trim() === "") {
+	if (reason.trim() === "" || (staysOnTheWork(item, entry) && because === undefined)) {
 		return refuse(item, "noReason");
 	}
 	entry.state = "closed";
 	entry.reason = reason;
+	if (because !== undefined) {
+		entry.because = because;
+	}
 	arrive(item, {
 		id: `leave:${key}:${item.n}`,
 		what: "plan",
