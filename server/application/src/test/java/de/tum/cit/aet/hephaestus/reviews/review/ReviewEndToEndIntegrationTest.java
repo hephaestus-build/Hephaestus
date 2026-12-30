@@ -2877,7 +2877,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         WorkspacePortFixtures.reviewWorkspace(
                                 workspaces.findById(workspace).orElseThrow()),
                         work.item().itemId(),
-                        accountId(work.developer())))
+                        accountId(work.developer()),
+                        false))
                 .as("a review that practices off ended starts no cooldown")
                 .isEmpty();
         UUID again = next == Asked.BY_EVENT

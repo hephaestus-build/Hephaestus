@@ -1,4 +1,5 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import { openPull, apiPull, sam } from "@/integrations/items/token-examples";
@@ -112,6 +113,7 @@ export const ByType = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Type", current: "page" })).toBeVisible();
 		await expect(canvas.getAllByRole("row")[1]).toHaveTextContent("Needs your attention");
 		await expect(canvas.getByRole("link", { name: /Review requested/u })).toHaveAttribute(
 			"href",
@@ -139,13 +141,15 @@ export const ErrorState = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
-	play: async ({ canvas, userEvent }) => {
-		await expectNoPageOverflow();
-		await userEvent.click(canvas.getByRole("button", { name: /Group by/u }));
-		await expect(await screen.findByRole("link", { name: "Type" })).toHaveAttribute(
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("navigation", { name: "Group by" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Person", current: "page" })).toHaveAttribute(
 			"href",
-			"?by=type",
+			"?by=person",
 		);
+		await expect(canvas.getByRole("link", { name: "Type" })).toHaveAttribute("href", "?by=type");
+		await expect(canvas.getByRole("link", { name: "Repository" })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 
@@ -265,5 +269,131 @@ export const ByPlace = meta.story({
 			"href",
 			"?place=web",
 		);
+	},
+});
+
+const secondOrigin = { ...openPull.origin, sourceKey: "waypoint" };
+const places = [
+	openPull,
+	{
+		...apiPull,
+		origin: secondOrigin,
+		place: {
+			...openPull.place,
+			id: "waypoint-web",
+			origin: secondOrigin,
+			nativeLabel: "waypoint/web",
+		},
+		url: "https://git.example.org/waypoint/web/pull/18",
+	},
+	{
+		...merge,
+		id: "routes-web-18",
+		place: { ...merge.place, nativeLabel: "routes/web" },
+		url: "https://code.example.org/routes/web/-/merge_requests/18",
+	},
+].map((reference, index) => ({
+	reference,
+	id: reference.id,
+	tool: reference.origin.provider,
+	kind: reference.kind,
+	people: [],
+	labels: [],
+	lastEventAt: minutesBefore(5 + index * 15),
+}));
+
+const byPlace = places.map((item) => {
+	const parent = item.reference.origin.sourceKey;
+	const type = workType(item.tool, item.kind);
+	if (!type) {
+		throw new Error(item.kind);
+	}
+	return {
+		key: parent,
+		name: "web",
+		detail: parent,
+		link: <a href={`#place-${parent}`} />,
+		counts: [
+			{
+				tool: item.tool,
+				kind: item.kind,
+				label: type.label,
+				count: 1,
+				link: <a href={`?place=${parent}&type=${type.key}`} />,
+			},
+		],
+		rows: { status: "ready", page: { content: [item] } },
+	};
+}) satisfies WorkTableGroup[];
+
+const acrossPlaces: WorkTableGroup = {
+	key: "ada",
+	name: "Ada Lovelace",
+	person: { login: "ada", isYou: true },
+	link: <a href="#ada" />,
+	counts: [
+		{
+			...count,
+			label: "GitHub pull requests",
+			link: <a href="?person=ada&type=github.pull_request" />,
+		},
+		{
+			tool: merge.origin.provider,
+			kind: merge.kind,
+			label: "GitLab merge requests",
+			count: 1,
+			link: <a href="?person=ada&type=gitlab.merge_request" />,
+		},
+	],
+	rows: { status: "ready", page: { content: places } },
+};
+
+function OrganizationTable(args: WorkTableProps) {
+	const [groupBy, setGroupBy] = useState<"person" | "place">("place");
+	const choice = (key: typeof groupBy, label: string) => ({
+		key,
+		label,
+		link: (
+			<a
+				href={`?by=${key}`}
+				onClick={(event) => {
+					event.preventDefault();
+					setGroupBy(key);
+				}}
+			/>
+		),
+	});
+	return (
+		<WorkTable
+			{...args}
+			groupBy={groupBy}
+			options={[choice("person", "Person"), choice("place", "Place")]}
+			state={{ status: "ready", groups: groupBy === "place" ? byPlace : [acrossPlaces] }}
+		/>
+	);
+}
+
+export const TwoOrganizationsAndOneGroup = meta.story({
+	render: (args) => <OrganizationTable {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		for (const parent of ["atlas", "waypoint", "routes"]) {
+			await expect(canvas.getByRole("link", { name: `${parent} / web` })).toHaveAttribute(
+				"href",
+				`#place-${parent}`,
+			);
+		}
+		await userEvent.click(canvas.getByRole("link", { name: "Person" }));
+		await expect(canvas.getByRole("link", { name: "GitHub pull requests 2" })).toHaveAttribute(
+			"href",
+			"?person=ada&type=github.pull_request",
+		);
+		await expect(canvas.getByRole("link", { name: "GitLab merge requests 1" })).toHaveAttribute(
+			"href",
+			"?person=ada&type=gitlab.merge_request",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Ada Lovelace" }));
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
+		await userEvent.click(canvas.getByRole("link", { name: "Place" }));
+		await expect(canvas.getByRole("link", { name: "Place", current: "page" })).toBeVisible();
 	},
 });

@@ -232,13 +232,16 @@ class ReviewPlanner {
             if (plan.roles().isEmpty()) developers.add(null);
             else developers.addAll(plan.roles());
         }
-        Long requester = ref.kind().isCapturedWork() ? Objects.requireNonNull(request.requestedById()) : null;
+        // A board and a question are the requester's own words, so their full AI choice decides who may read them.
+        Long requester = ref.kind().isCapturedWork() || request.question() != null
+                ? Objects.requireNonNull(request.requestedById())
+                : null;
         if (requester != null)
             bindings.requesterRefusal(request.workspaceId(), requester).ifPresent(refused -> {
                 throw requesterRefusal(refused);
             });
         var models = requester != null
-                ? bindings.modelsForRequester(request.workspaceId(), requester)
+                ? bindings.modelsForRequester(request.workspaceId(), requester, developers)
                 : bindings.models(request.workspaceId(), developers);
         if (models.size() != 1 || !models.getFirst().slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))
             throw new ReviewRequestRejected(
@@ -300,7 +303,7 @@ class ReviewPlanner {
         return refusal;
     }
 
-    /** Only the person who chose asks for a board review, so each cause has its own words. */
+    /** Only the person who chose reads this refusal, so each cause has its own words. */
     private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
         return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,

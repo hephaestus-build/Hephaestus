@@ -151,7 +151,11 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		}
 		case "flows": {
 			return (
-				<Section size="md" level={3} title="Time to merge">
+				<Section
+					size="md"
+					level={3}
+					title={<Title block="flows" title="Time to merge" links={links} />}
+				>
 					<OverviewFlows
 						flows={overview.flows ?? []}
 						previous={overview.period.previous}
@@ -162,7 +166,11 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		}
 		case "measures": {
 			return (
-				<Section size="md" level={3} title="Activity">
+				<Section
+					size="md"
+					level={3}
+					title={<Title block="measures" title="Activity" links={links} />}
+				>
 					<OverviewMeasures
 						measures={overview.measures ?? []}
 						period={overview.period.label}
@@ -193,7 +201,12 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 				<Section
 					size="md"
 					level={3}
-					title={<Counted title="New contributors" count={rows.length} />}
+					title={
+						<Counted
+							title={<Title block="newcomers" title="New contributors" links={links} />}
+							count={rows.length}
+						/>
+					}
 				>
 					<OverviewNewcomers rows={rows} total={total} {...links} />
 				</Section>
@@ -220,7 +233,11 @@ function OpenRequests({
 	links: OverviewLinks;
 }) {
 	return (
-		<Section size="md" level={3} title="Open work">
+		<Section
+			size="md"
+			level={3}
+			title={<Title block="openRequests" title="Open work" links={links} />}
+		>
 			<div className="space-y-6">
 				{open.map((entry) => (
 					<Lanes
@@ -346,7 +363,7 @@ function Lanes({ title, lanes, axis, query, listLink, itemLink }: LanesProps) {
 }
 
 /** A tool by its name and mark, over what is counted within it. */
-function Tool({ provider }: { provider: string }) {
+export function Tool({ provider }: { provider: string }) {
 	const Icon = useWorkGlyph("tool", provider);
 	return (
 		<p className="flex items-center gap-1.5 text-sm font-medium">
@@ -356,12 +373,29 @@ function Tool({ provider }: { provider: string }) {
 	);
 }
 
+/** The heading of a chart. It opens the detail of the chart where the page has one. */
+function Title({
+	block,
+	title,
+	links,
+}: {
+	block: OverviewBlock;
+	title: string;
+	links: OverviewLinks;
+}) {
+	return (
+		<InlineLink tone="inherit" render={links.chartLink?.(block)}>
+			{title}
+		</InlineLink>
+	);
+}
+
 function Counted({
 	title,
 	count,
 	unit,
 }: {
-	title: string;
+	title: ReactNode;
 	count: number;
 	unit?: string;
 }): ReactNode {
