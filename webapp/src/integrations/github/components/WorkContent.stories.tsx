@@ -261,6 +261,7 @@ export const FilesChanged = meta.story({
 	args: {
 		detail: {
 			...detail,
+			deletions: 1,
 			changes: {
 				baseSha: "26f5611c31",
 				headSha: detail.headSha,
@@ -283,6 +284,18 @@ export const FilesChanged = meta.story({
 						],
 					},
 					{ path: "assets/route.svg", status: "added", partial: true, lines: [] },
+					{
+						path: "src/legacy.ts",
+						status: "removed",
+						partial: false,
+						lines: [
+							{
+								oldLine: 6,
+								text: "save(previous);",
+								url: "https://git.example.org/atlas/web/pull/18/files#legacyL6",
+							},
+						],
+					},
 				],
 			},
 		},
@@ -290,6 +303,12 @@ export const FilesChanged = meta.story({
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Files changed" });
 		await expect(section).toHaveTextContent("save(stops);");
+		await expect(
+			section.querySelector('a[href="https://git.example.org/atlas/web/pull/18/files#routeR24"]'),
+		).toHaveTextContent("24");
+		await expect(
+			section.querySelector('a[href="https://git.example.org/atlas/web/pull/18/files#legacyL6"]'),
+		).toHaveTextContent("6");
 		await expect(
 			canvas.getByRole("link", { name: /src\/route-editor\/route.ts/u }),
 		).toHaveAttribute("href", "https://git.example.org/atlas/web/pull/18/files#route");

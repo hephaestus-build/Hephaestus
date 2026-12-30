@@ -266,6 +266,11 @@ export const Changes = meta.story({
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Files changed" });
 		await expect(section).toHaveTextContent("-return route;");
+		await expect(
+			section.querySelector(
+				'a[href="https://code.example.org/atlas/web/-/merge_requests/18/diffs#map_0_17"]',
+			),
+		).toHaveTextContent("17");
 		await expect(section).toHaveTextContent("+return reload(route);");
 		await expect(canvas.getByRole("link", { name: /src\/map\/load-route.ts/u })).toHaveAttribute(
 			"href",

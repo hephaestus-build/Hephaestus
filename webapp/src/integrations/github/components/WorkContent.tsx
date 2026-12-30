@@ -157,7 +157,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 				</ProviderLink>
 			)}
 			renderBranch={(name) => <GitHubBranch name={name} />}
-			renderDiff={({ lines }) => <GitHubDiff diff={{ text: "", lines }} register="native" />}
+			renderDiff={(diff) => <GitHubDiff diff={diff} register="native" />}
 			renderDiffStat={({ additions, deletions }) => (
 				<ChangedFiles additions={additions} deletions={deletions} />
 			)}

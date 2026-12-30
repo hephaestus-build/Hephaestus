@@ -37,7 +37,11 @@ interface ScmContentProps {
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
-	renderDiff?: (file: WorkFile) => ReactNode;
+	renderDiff?: (diff: {
+		text: string;
+		lines: WorkFile["lines"];
+		linkSide: "OLD" | "NEW";
+	}) => ReactNode;
 	renderDiffStat?: (file: WorkFile) => ReactNode;
 	checks?: ReactElement;
 	review?: ReactElement;
@@ -192,7 +196,12 @@ export function ScmContent({
 									{file.partial && (
 										<p className="text-xs text-muted-foreground">Some lines are unavailable.</p>
 									)}
-									{file.lines.length > 0 && renderDiff?.(file)}
+									{file.lines.length > 0 &&
+										renderDiff?.({
+											text: "",
+											lines: file.lines,
+											linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
+										})}
 								</li>
 							))}
 						</ul>
