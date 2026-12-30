@@ -1208,6 +1208,23 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReserveTheRemainingBudgetForNormalSyncAndResumeTheRepairLater() {
+        seedCompletedHistory();
+        when(clients.getRateLimitRemaining(workspaceId)).thenReturn(1);
+        runScheduledBatch(0);
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        stubTheConversation(conversationPage(base + 200, false));
+        runScheduledBatch();
+        assertRepaired();
+        runScheduledBatch(0);
+        assertThat(storedPull().getDiscussionReadWhole()).isTrue();
+    }
+
+    @Test
     void shouldKeepTheCheckpointWhenTheDiscussionHitsARateLimit() {
         seedCompletedHistory();
         var response = reviewPage();

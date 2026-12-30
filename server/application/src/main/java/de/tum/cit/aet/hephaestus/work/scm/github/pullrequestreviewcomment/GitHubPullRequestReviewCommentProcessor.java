@@ -194,6 +194,8 @@ public class GitHubPullRequestReviewCommentProcessor {
         PullRequestReviewThread thread = syncedThread != null ? syncedThread : resolveThread(dto, pr);
         PullRequestReviewComment comment = createComment(dto, pr, thread);
 
+        // An early webhook has no stored review to link. Backfill reads reviews before it reads the threads.
+        if (syncedThread == null && comment.getReview() == null) prRepository.recordDiscussionRead(pr.getId(), false);
         PullRequestReviewComment saved = commentRepository.save(comment);
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentCreated(
                 ScmEventPayload.ReviewCommentData.from(saved), pr.getId(), EventContext.from(context)));
