@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWrite
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;

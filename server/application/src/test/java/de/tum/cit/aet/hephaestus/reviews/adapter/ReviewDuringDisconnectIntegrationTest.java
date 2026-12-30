@@ -27,9 +27,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;

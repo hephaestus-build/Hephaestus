@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;

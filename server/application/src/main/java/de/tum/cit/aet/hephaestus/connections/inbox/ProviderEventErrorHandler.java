@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;

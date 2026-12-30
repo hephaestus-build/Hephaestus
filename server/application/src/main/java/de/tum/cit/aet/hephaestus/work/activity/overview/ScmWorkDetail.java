@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
-import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;

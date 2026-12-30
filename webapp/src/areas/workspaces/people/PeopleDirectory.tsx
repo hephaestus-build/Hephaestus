@@ -1,15 +1,15 @@
 import { lazyRouteComponent, useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
-
+import { ChevronLeftIcon, XIcon } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
-import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
-import { DrawerBody } from "@/components/ui/drawer";
+import { Button } from "@/components/ui/button";
+import { DrawerBody, DrawerClose, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import {
@@ -28,7 +28,7 @@ import { PersonRow } from "@/integrations/levels/PersonRow";
 import { PlaceRow } from "@/integrations/levels/PlaceRow";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { WorkLevelStack, type WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
+import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
@@ -41,14 +41,16 @@ const PersonDrawer = lazyRouteComponent(async () => import("./PersonDrawer"), "P
 const PersonPage = lazyRouteComponent(async () => import("./PersonPage"), "PersonPage");
 const PlaceDrawer = lazyRouteComponent(async () => import("./PlaceDrawer"), "PlaceDrawer");
 
-function LoadingDrawer({
-	path,
-	nested,
-	title,
-}: Pick<WorkLevelAt, "path" | "nested"> & { title: string }) {
+function LoadingDrawer({ nested, title }: { nested: boolean; title: string }) {
 	return (
 		<>
-			<LevelHeader path={path} nested={nested} current={title} />
+			<DrawerHeader className="flex-row items-center gap-2">
+				<DrawerClose render={<Button variant="ghost" size="icon-sm" />}>
+					{nested ? <ChevronLeftIcon className="rtl:rotate-180" /> : <XIcon />}
+					<span className="sr-only">{nested ? "Back" : "Close"}</span>
+				</DrawerClose>
+				<DrawerTitle>{title}</DrawerTitle>
+			</DrawerHeader>
 			<DrawerBody>
 				<LevelLoading label="Loading details…" />
 			</DrawerBody>
@@ -226,7 +228,7 @@ export function PeopleDirectory({
 				place: (entry, at) => {
 					const place = placeByKey.get(entry.id);
 					return (
-						<Suspense fallback={<LoadingDrawer {...at} title="Membership" />}>
+						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Membership" />}>
 							<PlaceDrawer
 								setup={
 									place?.tool.people?.places.get(place.kind)?.teamSetup === true &&
@@ -247,7 +249,7 @@ export function PeopleDirectory({
 					const context = parent === undefined ? undefined : placeByKey.get(parent);
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
-						<Suspense fallback={<LoadingDrawer {...at} title="Person" />}>
+						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Person" />}>
 							<PersonDrawer
 								access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
 								{...at}

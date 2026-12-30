@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;

@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Instant;
@@ -212,12 +212,13 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                 4,
                 "a");
         String step = "b".repeat(64);
-        evidence.keepDetail(
-                new PinnedSources.Access(workspace, person, "run", run.toString(), 1, "PERSONAL"),
-                review,
-                run,
-                pin,
-                new PinnedEvidence.DetailPart(step, step, 1, 1, "text"));
+        new StepDetailService(evidence, records, fence, Clock.systemUTC())
+                .keepDetail(
+                        new PinnedSources.Access(workspace, person, "run", run.toString(), 1, "PERSONAL"),
+                        review,
+                        run,
+                        pin,
+                        new StepDetails.DetailPart(step, step, 1, 1, "text"));
         var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
         Long account = linkedLater ? positiveId() : null;
         var scope = new PersonScope(account, List.of(writer), List.of());

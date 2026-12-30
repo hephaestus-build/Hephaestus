@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;

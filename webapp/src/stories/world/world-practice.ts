@@ -212,6 +212,7 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 			: undefined,
 		outcome: {
 			reviewId: uuid(random),
+			aboutYou: [],
 			resultIds: results.map((result) => result.resultId),
 			counts,
 			recordedAt: new Date(

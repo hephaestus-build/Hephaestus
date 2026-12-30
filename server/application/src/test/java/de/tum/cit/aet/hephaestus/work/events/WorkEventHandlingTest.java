@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
+import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedJson;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;

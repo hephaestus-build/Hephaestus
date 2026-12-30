@@ -20,6 +20,7 @@ const structured = {
 };
 const citation = {
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: null,
 	path: first.path,
 	startLine: first.startLine,
@@ -109,6 +110,7 @@ export const Message = meta.story({
 			{
 				...citation,
 				sourceKind: "slack.conversation.thread",
+				hidden: null,
 				path: null,
 				side: null,
 				quote: messages.turns[1]?.text ?? null,
@@ -129,6 +131,7 @@ export const Document = meta.story({
 			{
 				...citation,
 				sourceKind: "docs.document.core",
+				hidden: null,
 				path: null,
 				side: null,
 				quote: passage.quote,
@@ -153,6 +156,7 @@ export const BoardSelection = meta.story({
 			{
 				...citation,
 				sourceKind: "design.board",
+				hidden: null,
 				path: null,
 				startLine: null,
 				endLine: null,
@@ -200,6 +204,7 @@ export const LongMessage = meta.story({
 			{
 				...citation,
 				sourceKind: "slack.conversation.thread",
+				hidden: null,
 				side: null,
 				commit: null,
 				path: null,

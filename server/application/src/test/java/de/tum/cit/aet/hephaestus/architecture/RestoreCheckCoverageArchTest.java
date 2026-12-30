@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScopeRule;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreTreatment;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 

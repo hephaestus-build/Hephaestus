@@ -30,8 +30,8 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         var modules = TargetModules.read();
         var found = new HashSet<Use>();
         for (var edge : ModuleBordersArchTest.uses(classes.stream())) {
-            if (!edge.used().startsWith(BASE_PACKAGE + ".delivery.")
-                    || edge.used().startsWith(BASE_PACKAGE + ".delivery.contract.")
+            if (!edge.used().startsWith(BASE_PACKAGE + ".actions.")
+                    || edge.used().startsWith(BASE_PACKAGE + ".actions.contract.")
                     || !modules.moduleOf(edge.used()).orElseThrow().equals("Delivery")) continue;
             modules.moduleOf(edge.user())
                     .filter(module -> !module.equals("Delivery"))
@@ -45,7 +45,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         }
         compare(found, listed);
         var rows = Files.readAllLines(PAGE).stream()
-                .filter(line -> line.startsWith("| `delivery."))
+                .filter(line -> line.startsWith("| `actions."))
                 .map(line -> line.substring(0, line.lastIndexOf('|', line.length() - 2) + 1))
                 .toList();
         assertThat(rows)
@@ -61,7 +61,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldRefuseANewUseAndAStaleEntry() {
-        var use = Set.of(new Use("Work", "delivery.action.ActionExecutor"));
+        var use = Set.of(new Use("Work", "actions.action.ActionExecutor"));
         assertThatThrownBy(() -> compare(use, Set.of())).isInstanceOf(AssertionError.class);
         assertThatThrownBy(() -> compare(Set.of(), use)).isInstanceOf(AssertionError.class);
     }

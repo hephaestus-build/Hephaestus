@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryPreview;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryPreview;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

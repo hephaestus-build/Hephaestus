@@ -425,8 +425,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         work.setUpdatedAt(Instant.parse(opened).plusSeconds(86_400));
         facts.accept(work);
         var stored = pulls.saveAndFlush(work);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId()));
         return Long.toString(item.itemId());
     }
 

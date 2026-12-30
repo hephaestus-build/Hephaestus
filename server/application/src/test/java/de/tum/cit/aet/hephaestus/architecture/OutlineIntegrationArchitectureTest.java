@@ -61,7 +61,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void outlineRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.work.outline.domain..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.work.integrations.outline.domain..")
                 .and()
                 .areInterfaces()
                 .and()

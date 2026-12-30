@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CalibrationTrials {
     private final CaseHold hold;
-    private final PinnedEvidence evidence;
+    private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
     private final AvailableCases cases;
     private final CaseRows rows;

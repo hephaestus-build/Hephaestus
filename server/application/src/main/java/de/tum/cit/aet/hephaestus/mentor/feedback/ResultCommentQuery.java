@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryPreview;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryPreview;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultComment;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;

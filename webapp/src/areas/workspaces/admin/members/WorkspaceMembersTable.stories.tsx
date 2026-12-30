@@ -16,7 +16,7 @@ import {
 } from "./fixtures";
 
 import { workspaceMemberRows } from "./workspace-members";
-import { WorkspaceMemberAccess, WorkspaceMembersTable } from "./WorkspaceMembersTable";
+import { WorkspaceMembersTable } from "./WorkspaceMembersTable";
 
 const members = workspaceMemberRows(mockMemberships);
 
@@ -316,25 +316,6 @@ export const Loading = meta.story({
 		loading: true,
 		members: [],
 		rowCount: 0,
-	},
-});
-
-const retryAccess = fn();
-export const AccessError = meta.story({
-	render: () => (
-		<WorkspaceMemberAccess
-			assignableRoles={[]}
-			state={{
-				status: "error",
-				error: new Error("offline"),
-				pending: false,
-				onRetry: retryAccess,
-			}}
-		/>
-	),
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		await expect(retryAccess).toHaveBeenCalledOnce();
 	},
 });
 

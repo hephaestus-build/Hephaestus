@@ -296,25 +296,11 @@ function personalHandlers() {
 		),
 	];
 }
-it("follows a private activity run and searches across conversation pages to the matching thread", async () => {
+it("searches across conversation pages to the matching thread", async () => {
 	const searchRequests: (string | null)[] = [];
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () =>
-			HttpResponse.json({
-				content: [
-					{
-						position: 1,
-						kind: "task",
-						state: "finished",
-						conversation: room.id,
-						review: review.id,
-						run,
-						cause: { source: "user", id: "message", at: start },
-					},
-				],
-			}),
-		),
+		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/conversations", () => HttpResponse.json([room])),
 		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
 			const params = new URL(request.url).searchParams;
@@ -324,9 +310,9 @@ it("follows a private activity run and searches across conversation pages to the
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/mentor");
-	const link = await screen.findByRole("link", { name: "Open run" }, ROUTE_RENDER_WAIT);
-	expect(link.getAttribute("href")).toBe(`/w/acme/my-reviews/${review.id}/runs/${run}`);
-	await userEvent.click(screen.getByRole("tab", { name: "Conversations" }));
+	await userEvent.click(
+		await screen.findByRole("tab", { name: "Conversations" }, ROUTE_RENDER_WAIT),
+	);
 	await userEvent.type(
 		await screen.findByRole("textbox", { name: "Search messages" }),
 		"planning{Enter}",
@@ -746,85 +732,26 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 	screen.getByText(/Example model · Response received/u);
 });
 
-it("waits for the latest activity page to stop the current task generation", async () => {
-	const cause = { at: start, id: "message", source: "user" };
-	const task = {
-		task: "t1",
-		state: "running",
-		generation: 1,
-		source: "42",
-		revision: "one",
-		cause,
-		conversation: room.id,
-		latestInstruction: { message: "1", text: "Look at the test." },
-	};
-	const entry = { position: 1, conversation: room.id, kind: "task", state: "running", cause, task };
-	const changes: unknown[] = [];
+it("loads the later activity of the Mentor on request", async () => {
 	const cursors: (string | null)[] = [];
+	const row = { position: 1, at: start, source: "person", kind: "said", conversation: room.id };
+	const pages = new Map([
+		[null, { content: [row], nextCursor: "1" }],
+		["1", { content: [{ ...row, position: 2, kind: "quiet", reason: "quiet" }] }],
+	]);
 	server.use(
 		...personalHandlers(),
 		http.get("*/workspaces/acme/mentor/activity", ({ request }) => {
-			const params = new URL(request.url).searchParams;
-			expect(params.has("after")).toBe(false);
-			const cursor = params.get("cursor");
+			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
-			const pages = new Map([
-				[null, { content: [entry], nextCursor: "1" }],
-				["1", { content: [{ ...entry, position: 2, task: { ...task, generation: 2 } }] }],
-			]);
 			return HttpResponse.json(pages.get(cursor));
 		}),
-		http.patch("*/workspaces/acme/mentor/tasks/t1", async ({ request }) => {
-			changes.push(await request.json());
-			return HttpResponse.json({});
-		}),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/mentor");
-	const more = await screen.findByRole(
-		"button",
-		{ name: "More recent activity" },
-		ROUTE_RENDER_WAIT,
-	);
-	expect(screen.queryByRole("button", { name: "Stop task" })).toBeNull();
-	await userEvent.click(more);
-	await userEvent.click(await screen.findByRole("button", { name: "Stop task" }));
-	await waitFor(() =>
-		expect(changes).toMatchObject([{ generation: 2, conversation: room.id, cancel: true }]),
-	);
+	await screen.findByText("Message", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("No message sent")).toBeNull();
+	await userEvent.click(await screen.findByRole("button", { name: "More recent activity" }));
+	await screen.findByText("No message sent");
 	expect(cursors.slice(0, 2)).toStrictEqual([null, "1"]);
-});
-it("pauses and resumes an automation using successive versions", async () => {
-	const automation = {
-		id: run,
-		version: 1,
-		conversation: "main",
-		state: "enabled",
-		trigger: { event: "checks", work: "42" },
-		stop: { kind: "untilCanceled" },
-		instruction: "Let me know when checks pass.",
-	};
-	const changes: unknown[] = [];
-	const rules = [
-		automation,
-		{ ...automation, state: "paused", version: 2 },
-		{ ...automation, version: 3 },
-	];
-	server.use(
-		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/mentor/automations", () =>
-			HttpResponse.json([rules[changes.length]]),
-		),
-		http.put("*/workspaces/acme/mentor/automations/:id", async ({ request }) => {
-			changes.push(await request.json());
-			return HttpResponse.json({});
-		}),
-		...reviewHandlers(),
-	);
-	renderRouteAtWithRouter("/w/acme/mentor");
-	await userEvent.click(await screen.findByRole("tab", { name: "Automations" }, ROUTE_RENDER_WAIT));
-	await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
-	await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
-	await waitFor(() => expect(changes).toStrictEqual(rules.slice(1)));
 });

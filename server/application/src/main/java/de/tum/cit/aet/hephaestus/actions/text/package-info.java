@@ -1,0 +1,7 @@
+/** The rules for the words that Hephaestus shows or sends, shared by the writers and the declared actions. */
+@NamedInterface("text")
+@NullMarked
+package de.tum.cit.aet.hephaestus.actions.text;
+
+import org.jspecify.annotations.NullMarked;
+import org.springframework.modulith.NamedInterface;

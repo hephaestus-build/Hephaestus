@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ActivationCheck;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActivationCheck;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.modulith.events.ApplicationModuleListener;

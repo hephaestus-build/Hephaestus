@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;

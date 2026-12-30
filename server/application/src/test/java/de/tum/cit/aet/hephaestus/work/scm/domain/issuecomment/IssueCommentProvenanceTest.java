@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.provider.github.GitHubCommentReferences;
-import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabCommentReferences;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubCommentReferences;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabCommentReferences;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import java.util.List;
 import java.util.Set;

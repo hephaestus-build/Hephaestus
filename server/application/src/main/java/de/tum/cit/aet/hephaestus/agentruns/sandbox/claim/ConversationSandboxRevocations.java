@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -18,15 +17,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @NamedInterface(name = "sandbox", propagate = false)
 public class ConversationSandboxRevocations {
     private final AgentSandboxRepository sandboxes;
-    private final ConversationContextShare context;
     private final TransactionTemplate transactions;
 
-    public ConversationSandboxRevocations(
-            AgentSandboxRepository sandboxes,
-            ConversationContextShare context,
-            PlatformTransactionManager transactions) {
+    public ConversationSandboxRevocations(AgentSandboxRepository sandboxes, PlatformTransactionManager transactions) {
         this.sandboxes = sandboxes;
-        this.context = context;
         this.transactions = new TransactionTemplate(transactions);
     }
 

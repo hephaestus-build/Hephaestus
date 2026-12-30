@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -93,12 +94,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageRepricer repricer;
-
-    @Autowired
-    private LlmUsageService llmUsageService;
-
-    @Autowired
-    private LlmUsageAdminService llmUsageAdminService;
 
     @Autowired
     private LlmModelService models;
@@ -195,7 +190,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void record(Long workspaceId, Sample sample) {
         UUID call = Objects.requireNonNull(transactionTemplate.execute(status -> {
             var run = agentRuns.enqueue(
-                    workspaceId, AgentRunKind.REVIEW, AgentRunBand.BATCH, "ledger:" + UUID.randomUUID(), null);
+                    workspaceId,
+                    AgentRunKind.REVIEW,
+                    AgentRunBand.BATCH,
+                    "ledger:" + UUID.randomUUID(),
+                    Duration.ofMinutes(1));
             return recorder.open(new LlmUsageRecorder.OpenCall(
                     workspaceId,
                     run.id(),
@@ -524,7 +523,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         transactionTemplate.executeWithoutResult(status -> {
             var run = agentRuns.enqueue(
-                    workspace.getId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, "ledger:" + UUID.randomUUID(), null);
+                    workspace.getId(),
+                    AgentRunKind.REVIEW,
+                    AgentRunBand.BATCH,
+                    "ledger:" + UUID.randomUUID(),
+                    Duration.ofMinutes(1));
             recorder.open(new LlmUsageRecorder.OpenCall(
                     workspace.getId(),
                     run.id(),
@@ -1018,6 +1021,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new BigDecimal("4.44")));
             LlmUsageEvent after = reload(original.getId());
             var spent = budgets.read(workspace.getId()).instance().spent();
+            var decision = budgetService.decide(workspace.getId());
 
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(worklist).extracting(UnpricedLedgerRow::id).doesNotContain(original.getId());
@@ -1041,10 +1045,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 softly.assertThat(after.getFundingSource()).isEqualTo(UsageFundingSource.INSTANCE);
                 softly.assertThat(after.getOccurredAt()).isEqualTo(original.getOccurredAt());
                 softly.assertThat(spent).isEqualByComparingTo(priced ? "3.00" : "0");
-                softly.assertThat(headroom.instanceHasUnpricedSpend()).isEqualTo(!priced);
-                softly.assertThat(headroom.decide().instanceFunded())
+                softly.assertThat(decision.instanceFunded())
                         .isEqualTo(priced ? LlmBudgetBlockReason.NONE : LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
-                softly.assertThat(headroom.decide().workspaceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
+                softly.assertThat(decision.workspaceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
             });
         }
 
