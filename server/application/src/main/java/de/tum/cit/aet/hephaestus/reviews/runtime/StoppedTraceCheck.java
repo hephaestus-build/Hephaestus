@@ -103,14 +103,14 @@ final class StoppedTraceCheck {
         return digest;
     }
 
-    StoppedReviewHistory.Details verify(ArchivedEvidence archive) {
+    StoppedReviewHistory.Details counts(@Nullable ArchivedEvidence archive) {
         long steps = 0, outputs = 0, captures = 0, expired = 0, missing = unowned, mismatches = 0;
         var now = Instant.now();
         for (var entry : copies.entrySet()) {
             var key = entry.getKey();
             var expected = entry.getValue();
             UUID copy = key.copy();
-            var trace = copy == null
+            var trace = copy == null || archive == null
                     ? Optional.<ArchivedEvidence.Trace>empty()
                     : archive.trace(workspace, key.review(), key.job(), copy);
             if (!key.expiry().isAfter(now) || expected.size() == 0) {
@@ -118,9 +118,10 @@ final class StoppedTraceCheck {
                 if (trace.isPresent()) mismatches++;
                 continue;
             }
-            if (trace.isEmpty()) {
+            if (copy == null || (archive != null && trace.isEmpty())) {
                 missing += expected.size();
-            } else if (!key.expiry().equals(trace.get().expiresAt()) || !expected.matches(trace.get())) {
+            } else if (trace.isPresent()
+                    && (!key.expiry().equals(trace.get().expiresAt()) || !expected.matches(trace.get()))) {
                 mismatches++;
             } else {
                 steps += expected.steps.size();

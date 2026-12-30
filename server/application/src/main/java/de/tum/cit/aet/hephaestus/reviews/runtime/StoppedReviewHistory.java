@@ -85,9 +85,10 @@ public final class StoppedReviewHistory {
         return stopped(() -> ledger("workspace_id IS NULL"));
     }
 
-    public Ledger inspectLedger(long workspace) throws SQLException {
+    /** Inventory the source before the first object is written. Transfer verifies the archive against this report. */
+    public Report inspectOriginals(long workspace) throws SQLException {
         requireWorkspace(workspace);
-        return stopped(() -> ledger("workspace_id=?", workspace));
+        return stopped(() -> inspectSource(workspace, new StoppedTraceCheck(jdbc, workspace, retention).counts(null)));
     }
 
     public Report inspect(long workspace) throws SQLException {
@@ -98,7 +99,7 @@ public final class StoppedReviewHistory {
 
     private Details checkedDetails(long workspace) throws SQLException {
         var traces = stopped(() -> new StoppedTraceCheck(jdbc, workspace, retention));
-        return traces.verify(evidence);
+        return traces.counts(evidence);
     }
 
     public Report transfer(long workspace, Report inspected) throws SQLException {

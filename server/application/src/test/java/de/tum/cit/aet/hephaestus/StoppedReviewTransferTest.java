@@ -31,32 +31,30 @@ class StoppedReviewTransferTest {
         return new StoppedReviewHistory.Ledger(1, 2, 1, 0, open, BigDecimal.ONE, BigDecimal.ZERO, digest);
     }
 
-    private StoppedReviewHistory.Report report(long steps) {
+    private StoppedReviewHistory.Report report(long steps, String digest) {
         var details = new StoppedReviewHistory.Details(steps, 1, 0, 0, 0, 0, "details");
-        return new StoppedReviewHistory.Report(5, 1, 1, 3, details, 0, 0, 0, receipts, "history");
+        return new StoppedReviewHistory.Report(5, 1, 1, 3, details, 0, 0, 0, receipts, digest);
     }
 
-    private StoppedReviewTransfer.Inventory inspect() throws SQLException {
+    private StoppedReviewTransfer.Inventory inspect(StoppedReviewHistory.Report report) throws SQLException {
         when(history.inspectDetached()).thenReturn(receipts);
-        when(history.inspectLedger(5)).thenReturn(receipts);
+        when(history.inspectOriginals(5)).thenReturn(report);
         when(evidence.inspect(5)).thenReturn(copies);
         return StoppedReviewTransfer.inspect(List.of(5L), evidence, history);
     }
 
     @Test
     void shouldRequireTheSameReceiptsAndVerifyTheArchiveBeforeSavingHistory() throws SQLException {
-        var inventory = inspect();
-        var report = report(3);
+        var report = report(3, "history");
+        var inventory = inspect(report);
         when(evidence.transfer(5, copies)).thenReturn(copies);
-        when(history.inspect(5)).thenReturn(report);
         StoppedReviewTransfer.transfer(inventory, evidence, history);
 
         var order = inOrder(evidence, history);
         order.verify(evidence).transfer(5, copies);
-        order.verify(history).inspect(5);
         order.verify(history).transfer(5, report);
         order.verify(history).inspectDetached();
-        when(history.inspectLedger(5)).thenReturn(ledger(0, "different"));
+        when(history.inspectOriginals(5)).thenReturn(report(3, "changed step status"));
         assertThat(StoppedReviewTransfer.inspect(List.of(5L), evidence, history).digest())
                 .isNotEqualTo(inventory.digest());
     }
@@ -71,11 +69,10 @@ class StoppedReviewTransferTest {
 
     @Test
     void shouldRefuseMissingStepsEvenWhenEachModuleAcceptsItsOwnCount() throws SQLException {
-        var inventory = inspect();
-        when(evidence.transfer(5, copies)).thenReturn(copies);
-        when(history.inspect(5)).thenReturn(report(2));
+        var inventory = inspect(report(2, "history"));
         assertThatThrownBy(() -> StoppedReviewTransfer.transfer(inventory, evidence, history))
                 .isInstanceOf(IllegalStateException.class);
+        verify(evidence, never()).transfer(eq(5L), any());
         verify(history, never()).transfer(eq(5L), any());
     }
 }

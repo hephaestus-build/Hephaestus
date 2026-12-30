@@ -97,7 +97,7 @@ class StoppedReviewHistoryTest {
             assertThat(history.transfer(7, report)).isEqualTo(report);
             assertThat(history.transfer(7, report)).isEqualTo(report);
             assertThat(history.inspectDetached()).isEqualTo(detached);
-            assertThat(history.inspectLedger(7)).isEqualTo(report.ledger());
+            assertThat(history.inspectOriginals(7)).isEqualTo(report);
             assertThat(jdbc.queryForList("""
                 SELECT run_id FROM review_assignment WHERE workspace_id=7 AND job_id=?
                   AND ended_at IS NOT NULL AND start_ack_at IS NULL

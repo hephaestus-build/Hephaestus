@@ -55,7 +55,7 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
         }
     }
 
-    record Workspace(StoppedEvidenceImport.Report evidence, StoppedReviewHistory.Ledger ledger) {}
+    record Workspace(StoppedEvidenceImport.Report evidence, StoppedReviewHistory.Report history) {}
 
     record Inventory(List<Workspace> workspaces, StoppedReviewHistory.Ledger detached, String digest) {}
 
@@ -67,11 +67,18 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
         var digest = new CanonicalDigest().add(json.writeValueAsString(detached));
         var entries = new ArrayList<Workspace>();
         for (long workspace : workspaces) {
-            var entry = new Workspace(evidence.inspect(workspace), history.inspectLedger(workspace));
-            if (entry.ledger().open() != 0) throw new IllegalStateException("Resolve the open model calls");
+            var entry = new Workspace(evidence.inspect(workspace), history.inspectOriginals(workspace));
+            if (entry.history().ledger().open() != 0) throw new IllegalStateException("Resolve the open model calls");
             entries.add(entry);
             digest.add(json.writeValueAsString(entry));
             var report = entry.evidence();
+            log.info(
+                    "Workspace {} has {} review jobs, {} runs, {} steps and {} model calls.",
+                    workspace,
+                    entry.history().jobs(),
+                    entry.history().runs(),
+                    entry.history().steps(),
+                    entry.history().ledger().calls());
             log.info(
                     "Workspace {} has {} evidence copies, {} expired, {} erased and {} records that cannot transfer.",
                     workspace,
@@ -86,18 +93,20 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
     static void transfer(Inventory inventory, StoppedEvidenceImport evidence, StoppedReviewHistory history)
             throws SQLException {
         for (var entry : inventory.workspaces()) {
-            long workspace = entry.evidence().workspace();
-            var copied = evidence.transfer(workspace, entry.evidence());
-            var report = history.inspect(workspace);
+            var report = entry.history();
+            var copies = entry.evidence();
             var details = report.details();
             if (!report.ready()
-                    || !report.ledger().equals(entry.ledger())
-                    || copied.retainedSteps() != details.retainedSteps()
-                    || copied.retainedOutputs() != details.retainedOutputs()
-                    || copied.retainedCaptures() != details.retainedCaptures()) {
+                    || copies.retainedSteps() != details.retainedSteps()
+                    || copies.retainedOutputs() != details.retainedOutputs()
+                    || copies.retainedCaptures() != details.retainedCaptures()) {
                 throw new IllegalStateException("The retained review history does not match the evidence and usage");
             }
-            history.transfer(workspace, report);
+        }
+        for (var entry : inventory.workspaces()) {
+            long workspace = entry.evidence().workspace();
+            evidence.transfer(workspace, entry.evidence());
+            history.transfer(workspace, entry.history());
         }
         if (!inventory.detached().equals(history.inspectDetached()))
             throw new IllegalStateException("Usage without a workspace changed during transfer");
