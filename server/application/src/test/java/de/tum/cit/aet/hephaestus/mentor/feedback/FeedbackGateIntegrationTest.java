@@ -644,6 +644,26 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
+    void shouldWithholdTheWorkCopyWhenTheReviewCanReadTheItemButHasNoDeliveryTarget() {
+        supportOnWorkFeedback();
+        var onWork = Objects.requireNonNull(supportedFeedback);
+        summary(onWork, FeedbackCopyState.PLANNED);
+        workIs(itemId, null);
+
+        prepare(onWork);
+
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:ITEM_NOT_VISIBLE");
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), onWork.getId()))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        assertThat(sendsOf(onWork)).isEmpty();
+    }
+
+    @Test
     void shouldPostNoFeedbackOnMergedWork() {
         var result = result();
         supportOnWorkFeedback(result);

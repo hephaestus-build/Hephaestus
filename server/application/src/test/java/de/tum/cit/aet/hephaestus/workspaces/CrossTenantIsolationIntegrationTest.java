@@ -694,8 +694,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void listIsScopedToWorkspaceProvider() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
-            seedTeam("own-team", 900_200L, own);
-            seedTeam("foreign-team", 900_201L, foreign);
+            Team ownTeam = seedTeam("own-team", 900_200L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_201L, foreign);
 
             webTestClient
                     .get()
@@ -705,9 +705,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.name=='own-team')]")
+                    .jsonPath("$[?(@.id == %d && @.reference.title=='own-team')]".formatted(ownTeam.getId()))
                     .exists()
-                    .jsonPath("$[?(@.name=='foreign-team')]")
+                    .jsonPath("$[?(@.id == %d || @.reference.title=='foreign-team')]".formatted(foreignTeam.getId()))
                     .doesNotExist();
         }
 
@@ -729,9 +729,11 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.name=='own-team')]")
+                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.id == %d && @.reference.title=='own-team')]"
+                            .formatted(ownTeam.getId()))
                     .exists()
-                    .jsonPath("$..teams[?(@.name=='foreign-team')]")
+                    .jsonPath("$..teams[?(@.id == %d || @.reference.title=='foreign-team')]"
+                            .formatted(foreignTeam.getId()))
                     .doesNotExist();
         }
 

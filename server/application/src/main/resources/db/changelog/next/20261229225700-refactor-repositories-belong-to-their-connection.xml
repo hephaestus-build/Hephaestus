@@ -1172,4 +1172,45 @@ CREATE OR REPLACE TRIGGER repository_proof_generation_changed
             <sql>ALTER TABLE public.issue DROP CONSTRAINT ck_issue_head_pipeline_details</sql>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-8" author="hephaestus">
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.issue_authored_text_erasure(target public.issue) RETURNS public.issue
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.title := 'Erased work';
+    target.body := NULL;
+    target.html_url := NULL;
+    target.head_pipeline_details := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, head_pipeline_details, authored_text_erased ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_keeps_authored_text_erased();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_erased;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.issue_authored_text_erasure(target public.issue) RETURNS public.issue
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.title := 'Erased work';
+    target.body := NULL;
+    target.html_url := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_keeps_authored_text_erased();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_erased;
+            ]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

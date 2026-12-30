@@ -25,6 +25,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +125,8 @@ public class ScmWorkDetail {
             @Nullable String headSha,
             @Nullable String commitUrl,
             @Nullable String pipelineUrl,
+            @Nullable WorkTestReportDTO testReport,
+            WorkDiscussionsDTO discussions,
             @Nullable WorkChangesDTO changes) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -216,6 +221,7 @@ public class ScmWorkDetail {
                 })
                 .toList();
         int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
+        String pipelineUrl = pipeline(row, reference);
         return Optional.of(new Read(
                 work,
                 row.body(),
@@ -230,10 +236,47 @@ public class ScmWorkDetail {
                 row.deletions(),
                 row.sha(),
                 links.commit(reference, row.sha()),
-                pipeline(row, reference),
+                pipelineUrl,
+                pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
+                pull
+                        ? ReviewDiscussions.read(
+                                rows.replies(item.workspaceId(), connection, source, row.providerId(), LIMIT + 1),
+                                page,
+                                row.providerId(),
+                                links,
+                                reference,
+                                LIMIT)
+                        : new WorkDiscussionsDTO(false, List.of()),
                 pull && revision != null && revision.equals(row.sha())
                         ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
                         : null));
+    }
+
+    private static @Nullable WorkTestReportDTO report(ScmWorkDetailRepository.Work row) {
+        var pipeline = row.pipeline();
+        if (pipeline == null || pipeline.testReport() == null) return null;
+        var report = pipeline.testReport();
+        var counts = report.counts();
+        return new WorkTestReportDTO(
+                pipeline.sha(),
+                counts.total(),
+                counts.passed(),
+                counts.failed(),
+                counts.skipped(),
+                counts.errors(),
+                report.partial(),
+                report.suites().stream()
+                        .map(suite -> {
+                            var values = suite.counts();
+                            return new WorkTestSuiteDTO(
+                                    plain(suite.name()),
+                                    values.total(),
+                                    values.passed(),
+                                    values.failed(),
+                                    values.skipped(),
+                                    values.errors());
+                        })
+                        .toList());
     }
 
     private @Nullable String pipeline(ScmWorkDetailRepository.Work row, Visible reference) {

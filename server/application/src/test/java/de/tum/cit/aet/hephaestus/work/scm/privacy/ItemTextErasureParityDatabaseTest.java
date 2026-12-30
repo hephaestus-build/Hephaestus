@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
@@ -18,6 +19,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -125,6 +127,10 @@ class ItemTextErasureParityDatabaseTest {
                             "title",
                             "Another author's title"));
             jdbc.update("UPDATE issue SET author_id = ? WHERE id = 997701", AUTHOR);
+            jdbc.update("""
+                    UPDATE issue SET head_pipeline_details = '{"testReport":{"suites":[{"name":"unit"}]}}'::jsonb
+                    WHERE id = 997701
+                    """);
             rows.insert(
                     "milestone",
                     Map.of(
@@ -209,6 +215,25 @@ class ItemTextErasureParityDatabaseTest {
                             "diff_hunk",
                             "@@ -1 +1 @@"));
         }
+    }
+
+    @Test
+    void shouldExportThePipelineAndKeepItErasedWhenAnOlderReadArrives() throws Exception {
+        rolledBack(jdbc -> {
+            var scope = new PersonScope(null, List.of(), List.of(AUTHOR));
+            var store = (PersonDataCatalog.Store) itemStore(jdbc, "issue");
+            var selection = store.select(scope);
+            assertThat(store.export(selection, scope))
+                    .anySatisfy(row -> assertThat(row.at("/head_pipeline_details/testReport/suites/0/name")
+                                    .asString())
+                            .isEqualTo("unit"));
+            assertThat(store.erase(selection, scope)).isPositive();
+            jdbc.update("UPDATE issue SET head_pipeline_details = '{}'::jsonb WHERE id = 997701");
+            assertThat(jdbc.queryForObject(
+                            "SELECT head_pipeline_details IS NULL FROM issue WHERE id = 997701", Boolean.class))
+                    .isTrue();
+            return storedText(jdbc, "issue", 997701);
+        });
     }
 
     @ParameterizedTest(name = "{0} {2}")

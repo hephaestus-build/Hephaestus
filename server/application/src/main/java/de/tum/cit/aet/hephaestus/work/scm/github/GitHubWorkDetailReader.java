@@ -38,6 +38,7 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                                 read.deletions(),
                                 read.headSha(),
                                 read.commitUrl(),
+                                read.discussions(),
                                 read.changes()),
                         null,
                         null,

@@ -136,6 +136,66 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDropOnlyTheReportWhenItsPipelineChangedOrItsReadFailed() {
+        var mr = mergeRequest();
+        String path = "/group/project/-/pipelines/20";
+        mr.put("headPipeline", Map.of("sha", HEAD, "status", "SUCCESS", "path", path));
+        mr.put(
+                "workPipeline",
+                Map.of(
+                        "sha",
+                        HEAD,
+                        "status",
+                        "SUCCESS",
+                        "path",
+                        path,
+                        "jobs",
+                        Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false))));
+        var tests = new HashMap<String, Object>();
+        tests.put("sha", HEAD);
+        tests.put("status", "SUCCESS");
+        tests.put("path", path);
+        tests.put(
+                "testReportSummary",
+                Map.of(
+                        "total", Map.of("count", 2, "success", 2, "failed", 0, "skipped", 0, "error", 0),
+                        "testSuites",
+                                Map.of(
+                                        "pageInfo",
+                                        Map.of("hasNextPage", false),
+                                        "nodes",
+                                        List.of(Map.of(
+                                                "name",
+                                                "unit",
+                                                "total_count",
+                                                2,
+                                                "success_count",
+                                                2,
+                                                "failed_count",
+                                                0,
+                                                "skipped_count",
+                                                0,
+                                                "error_count",
+                                                0)))));
+        mr.put("testPipeline", tests);
+        var selected =
+                Objects.requireNonNull(decode(mr, List.of()).headPipeline().details());
+        assertThat(Objects.requireNonNull(selected.testReport()).partial()).isFalse();
+        var failed =
+                decode(mr, List.of(error("testPipeline", "testReportSummary"))).headPipeline();
+        assertThat(Objects.requireNonNull(failed.details()).testReport()).isNull();
+        tests.put("path", "/group/project/-/pipelines/21");
+        assertThat(Objects.requireNonNull(decode(mr, List.of()).headPipeline().details())
+                        .testReport())
+                .isNull();
+        tests.put("path", path);
+        mr.put("diffHeadSha", "b".repeat(40));
+        assertThat(Objects.requireNonNull(decode(mr, List.of()).headPipeline().details())
+                        .testReport())
+                .isNull();
+    }
+
+    @Test
     void shouldTellNoPipelineFromASkippedOne() {
         Map<String, @Nullable Object> none = mergeRequest();
         none.put("headPipeline", null);

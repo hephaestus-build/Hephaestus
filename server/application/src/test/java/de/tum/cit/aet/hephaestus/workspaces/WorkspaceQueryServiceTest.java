@@ -49,9 +49,6 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private ConnectedProvider provider;
 
     @Mock
-    private GitProviderRegistry actors;
-
-    @Mock
     private PublicActivityPolicy publicActivityPolicy;
 
     @Mock
@@ -69,7 +66,6 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 new ModelLinkHosts(provider, "http://localhost:4200"),
                 publicActivityPolicy,
                 slug -> "http://localhost:4200/w/" + slug,
-                actors,
                 identities,
                 providers);
     }
@@ -82,7 +78,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         try {
             WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(mine, Set.of(), null));
             assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isFalse();
-            CurrentScmIdentityHolder.set(17L, Set.of(17L));
+            CurrentScmIdentityHolder.set(
+                    17L,
+                    List.of(new GitProviderRegistry.ActorProfile(
+                            17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true)));
             assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isTrue();
             assertThat(service.toWorkspaceDTO(other).hasScmIdentity()).isFalse();
         } finally {
@@ -95,24 +94,19 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     void shouldMatchPersonalActivityToOneIdentityOnEachServerEvenWhenNoActorIsSelected() {
         var mine = workspace(220L, "mine", "My workspace", false);
         var service = newService();
-        var ids = Set.of(17L, 18L);
         when(provider.activeSources(220L))
                 .thenReturn(List.of(
                         new ConnectedProvider.Provider(21L, IntegrationKind.GITHUB, "https://github.com"),
                         new ConnectedProvider.Provider(22L, IntegrationKind.GITLAB, "https://lab.example"),
                         new ConnectedProvider.Provider(23L, IntegrationKind.GITLAB, "https://other.example"),
                         new ConnectedProvider.Provider(24L, IntegrationKind.GITLAB, "https://lab.example")));
-        when(actors.actors(ids))
-                .thenReturn(Map.of(
-                        17L,
-                                new GitProviderRegistry.ActorProfile(
-                                        17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true),
-                        18L,
-                                new GitProviderRegistry.ActorProfile(
-                                        18L, 2L, "GITLAB", "https://lab.example", "8", "sam", "Sam", true)));
+        var profiles = List.of(
+                new GitProviderRegistry.ActorProfile(17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true),
+                new GitProviderRegistry.ActorProfile(
+                        18L, 2L, "GITLAB", "https://lab.example", "8", "sam", "Sam", true));
         try {
             WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(mine, Set.of(), null));
-            CurrentScmIdentityHolder.set(null, ids);
+            CurrentScmIdentityHolder.set(null, profiles);
             var result = service.toWorkspaceDTO(mine);
             assertThat(result.hasScmIdentity()).isFalse();
             assertThat(result.ownActivitySources()).containsExactly("21", "22", "24");

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -21,4 +22,5 @@ public record PullRequestDetailDTO(
         @Nullable Integer deletions,
         @Nullable String headSha,
         @Nullable String commitUrl,
+        @NonNull WorkDiscussionsDTO discussions,
         @Nullable WorkChangesDTO changes) {}

@@ -156,4 +156,50 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         """)
     List<Event> history(
             long workspaceId, long connectionId, long sourceId, long providerId, Set<String> kinds, int maximum);
+
+    record Reply(
+            long threadId,
+            @Nullable Boolean resolved,
+            @Nullable Boolean outdated,
+            long id,
+            Instant at,
+            String body,
+            @Nullable String url,
+            long authorId,
+            String login,
+            @Nullable String name,
+            @Nullable String avatar,
+            @Nullable String profile,
+            boolean root,
+            @Nullable String path,
+            @Nullable String side,
+            @Nullable String startSide,
+            @Nullable String sha,
+            int line,
+            @Nullable Integer startLine,
+            @Nullable String originalSha,
+            int originalLine,
+            @Nullable Integer originalStartLine) {}
+
+    // Limit conversations separately from the activity feed. Each comment needs its own event on this import.
+    @NativeQuery("""
+        SELECT t.id, CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
+               c.id, COALESCE(c.created_at,e.occurred_at), c.body, c.html_url,
+               a.id,a.login,a.name,a.avatar_url,a.html_url,
+               CASE WHEN t.root_comment_id IS NULL THEN c.in_reply_to_id IS NULL ELSE t.root_comment_id=c.id END,
+               c.path,c.side,c.start_side,c.commit_id,c.line,c.start_line,c.original_commit_id,c.original_line,c.original_start_line
+        FROM activity_event e
+        JOIN issue w ON w.id=:sourceId AND w.provider_id=:providerId AND w.repository_id=e.repository_id
+        JOIN pull_request_review_comment c ON c.pull_request_id=w.id AND c.provider_id=w.provider_id
+            AND c.id=e.target_id AND c.author_id=e.actor_id AND NOT c.authored_text_erased
+        JOIN pull_request_review_thread t ON t.id=c.thread_id AND t.pull_request_id=w.id AND t.provider_id=w.provider_id
+        JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id
+        WHERE e.workspace_id=:workspaceId AND e.connection_id=:connectionId
+          AND e.target_type='review_comment' AND e.event_type='REVIEW_COMMENT_CREATED'
+          AND c.body IS NOT NULL AND a.login IS NOT NULL
+          AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+          AND NOT EXISTS (SELECT 1 FROM pull_request_review r WHERE r.id=c.review_id AND r.state='PENDING')
+        ORDER BY COALESCE(c.created_at,e.occurred_at) DESC,c.id DESC LIMIT :maximum
+        """)
+    List<Reply> replies(long workspaceId, long connectionId, long sourceId, long providerId, int maximum);
 }

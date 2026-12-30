@@ -62,7 +62,8 @@ public record GitLabHeadPipeline(
                                         job.finishedAt(),
                                         prefix + "jobs/" + job.id()))
                                 .toList(),
-                        !jobs.get().truncated());
+                        !jobs.get().truncated(),
+                        GitLabTestReport.read(access, pipeline));
             }
         } catch (WebClientResponseException hidden) {
             // Access to the merge request does not guarantee access to CI jobs.
@@ -89,7 +90,9 @@ public record GitLabHeadPipeline(
      * @return whether anything changed
      */
     public boolean observeOn(PullRequest pr, Instant requestedAt) {
-        if (kind == Kind.NOT_CAPTURED || (kind == Kind.NO_PIPELINE && pr.getHeadRefOid() == null)) return false;
+        if (pr.isAuthoredTextErased()
+                || kind == Kind.NOT_CAPTURED
+                || (kind == Kind.NO_PIPELINE && pr.getHeadRefOid() == null)) return false;
         Instant latest = pr.getHeadCheckObservedAt();
         if (latest != null && requestedAt.truncatedTo(ChronoUnit.MICROS).isBefore(latest)) return false;
         boolean changed = switch (kind) {
@@ -105,8 +108,9 @@ public record GitLabHeadPipeline(
             }
             case NOT_CAPTURED -> false;
         };
-        if (Objects.equals(pr.getHeadPipelineDetails(), details)) return changed;
-        pr.setHeadPipelineDetails(details);
+        var current = details != null && details.sha().equals(pr.getHeadRefOid()) ? details : null;
+        if (Objects.equals(pr.getHeadPipelineDetails(), current)) return changed;
+        pr.setHeadPipelineDetails(current);
         return true;
     }
 

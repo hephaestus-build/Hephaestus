@@ -42,6 +42,8 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                                 read.headSha(),
                                 read.commitUrl(),
                                 read.pipelineUrl(),
+                                read.testReport(),
+                                read.discussions(),
                                 read.changes()),
                         null,
                         null));
