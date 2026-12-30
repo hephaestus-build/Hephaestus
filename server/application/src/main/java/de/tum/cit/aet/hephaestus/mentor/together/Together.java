@@ -42,6 +42,7 @@ class Together implements TogetherCalls {
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
     private final Removals removals;
+    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
     private final ApplicationEventPublisher events;
 
@@ -84,14 +85,21 @@ class Together implements TogetherCalls {
     @Override
     @Transactional
     public void appears(long workspaceId, String session, List<String> subjects) {
-        List<Long> accounts = subjects.stream().map(People::anyAccount).toList();
-        removals.holdAccountsBeforeAdmission(accounts);
-        Set<Long> removed = removals.removedAccounts(accounts);
+        List<Long> ids = subjects.stream().map(People::anyAccount).toList();
+        removals.holdAccountsBeforeAdmission(ids);
+        Set<Long> removed = removals.removedAccounts(ids);
+        var known = accounts.findAll(ids);
         List<String> kept = new ArrayList<>();
         for (String subject : subjects) {
-            if (removed.contains(People.anyAccount(subject))) {
-                // The erasure of this person has listed its sessions already, so tell this one here.
+            long id = People.anyAccount(subject);
+            var account = known.get(id);
+            if (account == null || removed.contains(id)) {
+                // The removal, or the claim that joined this account to another, has listed its sessions already.
                 events.publishEvent(SessionSubject.erased(workspaceId, session, subject));
+            } else if (account.active() && !subject.equals(People.person(id))) {
+                // The person signed in before this session noted them.
+                events.publishEvent(SessionSubject.claimed(workspaceId, session, subject, People.person(id)));
+                kept.add(People.person(id));
             } else {
                 kept.add(subject);
             }

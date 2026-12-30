@@ -127,7 +127,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.ended(ws, item, mentor);
         jdbc.update("INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
         jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
-        together.appears(ws, work, List.of(People.person(maya), People.toolAccount(maya), People.person(jonas)));
+        together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
+        jdbc.update(
+                "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
+                ws,
+                work,
+                People.toolAccount(maya));
         together.appears(ws, mentor, List.of(People.person(jonas)));
         var person = new PersonScope(maya, List.of(), List.of());
 
@@ -163,6 +168,52 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
         assertThat(jdbc.queryForList("SELECT intent_key FROM send_intent WHERE item_id = ?", String.class, item))
                 .containsExactly("w1");
+    }
+
+    @Test
+    void shouldGiveTheEntriesOfAnAccountToItsPersonAtTheFirstSignIn() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        String person = People.person(unclaimed);
+        review(found(P1, before));
+        together.appears(ws, work, List.of(before));
+
+        assertThat(people.claim(identity)).isEqualTo(unclaimed);
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(entry -> entry.key().person())
+                .containsOnly(person);
+        assertThat(jdbc.queryForList("SELECT account_id FROM feedback_plan WHERE item_id = ?", Long.class, item))
+                .containsOnly(unclaimed);
+        assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
+        assertThat(subjectsOf(work)).containsExactly(person);
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(before, person));
+    }
+
+    @Test
+    void shouldCorrectASessionThatNotesAnAccountUnderItsFormerName() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long joined = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        people.absorbUnclaimed(verifiedClaim(maya, joined, identity));
+
+        together.appears(ws, work, List.of(People.toolAccount(jonas), People.toolAccount(joined)));
+
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        // Nothing says any more who took over the joined account, so the session forgets that note.
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactlyInAnyOrder(
+                        tuple(People.toolAccount(jonas), People.person(jonas)),
+                        tuple(People.toolAccount(joined), null));
     }
 
     @Test

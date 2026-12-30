@@ -21,8 +21,16 @@ class PlanAccountAbsorptionContributor implements AccountAbsorptionContributor {
 
     @Override
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
-        String before = People.toolAccount(unclaimedAccountId);
-        String person = People.person(claimedAccountId);
+        give(People.toolAccount(unclaimedAccountId), claimedAccountId);
+    }
+
+    @Override
+    public void claimedInPlace(long accountId) {
+        give(People.toolAccount(accountId), accountId);
+    }
+
+    private void give(String before, long accountId) {
+        String person = People.person(accountId);
         for (var one : plans.takeAppearances(before)) {
             appearances.add(one.workspaceId(), one.session(), new String[] {person});
             events.publishEvent(SessionSubject.claimed(one.workspaceId(), one.session(), before, person));
@@ -33,6 +41,6 @@ class PlanAccountAbsorptionContributor implements AccountAbsorptionContributor {
         plans.renameInSends(before, person);
         plans.renameInNews(before, person);
         plans.dropDoubleEntries(before, person);
-        plans.giveEntries(before, person, claimedAccountId);
+        plans.giveEntries(before, person, accountId);
     }
 }
