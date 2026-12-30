@@ -2,16 +2,30 @@ package de.tum.cit.aet.hephaestus.work.slack.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for Slack. */
 @Component
-public class SlackManifest implements IntegrationManifest {
+public class SlackManifest implements SourceOperationManifest {
+    private final ObjectProvider<ThreadDiscussion> discussions;
+
+    public SlackManifest(ObjectProvider<ThreadDiscussion> discussions) {
+        this.discussions = discussions;
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        return ThreadEvents.THREAD.equals(kind) ? Optional.ofNullable(discussions.getIfAvailable()) : Optional.empty();
+    }
 
     @Override
     public IntegrationKind kind() {

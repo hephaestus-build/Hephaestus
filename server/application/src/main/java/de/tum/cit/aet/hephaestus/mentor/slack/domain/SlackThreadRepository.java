@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -138,6 +140,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         SELECT t.workspaceId AS workspaceId,
                t.id AS threadId,
                c.connectionId AS connectionId,
+               c.consentAnnouncementId AS consentId,
+               c.ingestAfter AS ingestAfter,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -166,6 +170,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         SELECT t.workspaceId AS workspaceId,
                t.id AS threadId,
                c.connectionId AS connectionId,
+               c.consentAnnouncementId AS consentId,
+               c.ingestAfter AS ingestAfter,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -195,6 +201,12 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         long getWorkspaceId();
 
         long getThreadId();
+
+        @Nullable
+        UUID getConsentId();
+
+        @Nullable
+        Instant getIngestAfter();
 
         @Nullable
         Long getConnectionId();

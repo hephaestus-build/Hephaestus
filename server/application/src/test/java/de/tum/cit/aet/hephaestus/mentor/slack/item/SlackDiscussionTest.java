@@ -1,0 +1,128 @@
+package de.tum.cit.aet.hephaestus.mentor.slack.item;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.ObjectMapper;
+
+class SlackDiscussionTest extends BaseUnitTest {
+    private static final String ROOT = "1790000000.000001";
+    private static final String REPLY = "1790000000.000002";
+    private final ChannelReaders live = mock();
+    private final MessageTeams teams = mock();
+    private final SlackThreadRepository threads = mock();
+    private final SlackThreadRepository.SettledCandidateRow thread = mock();
+    private final SlackMessageRepository messages = mock();
+    private final SlackThreadProjector projector = mock();
+    private final ThreadItemSource source = mock();
+    private final ObjectMapper json = new ObjectMapper();
+    private final SlackDiscussion discussion = new SlackDiscussion(
+            live,
+            teams,
+            threads,
+            messages,
+            source,
+            projector,
+            json,
+            Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC),
+            TransactionOperations.withoutTransaction());
+    private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
+    private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 19L, null, null, 21L, "SLACK");
+    private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "mentor", "1", 1, "PERSONAL");
+
+    private void allow() {
+        when(source.supports(item)).thenReturn(true);
+        when(live.check(7, 55, 19)).thenReturn(Optional.of((account, team, channel) -> channel.equals("C1")));
+        when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
+        when(threads.findConsentedCandidateRow(7, 19)).thenReturn(Optional.of(thread));
+        when(thread.getSlackTeamId()).thenReturn("T1");
+        when(thread.getSlackChannelId()).thenReturn("C1");
+        when(thread.getSlackThreadTs()).thenReturn(ROOT);
+        when(thread.getConnectionId()).thenReturn(21L);
+        when(thread.getConsentId()).thenReturn(UUID.randomUUID());
+        when(thread.getIngestAfter()).thenReturn(Instant.EPOCH);
+        when(source.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
+        when(threads.references(7, 21, 55, "T1", List.of(19L))).thenReturn(List.of(19L));
+    }
+
+    @Test
+    void shouldRequirePersonalAuthorityBeforeCallingSlack() {
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 55, "review", "1", 1, "OPERATIONAL"), item, "v"))
+                .isEmpty();
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
+                .isEmpty();
+        verifyNoInteractions(live, messages, projector);
+    }
+
+    @Test
+    void shouldChangeProofAfterResumeAndRefuseAReaderWhoLeft() {
+        allow();
+        when(thread.getParticipantAccountIds()).thenReturn(new long[] {55, 56});
+        var first = discussion.authorize(access, item, "v").orElseThrow();
+        assertThat(first.accounts()).containsExactly(55L, 56L);
+        when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
+        assertThat(discussion.authorize(access, item, "v").orElseThrow().dependencies())
+                .isNotEqualTo(first.dependencies());
+        when(live.check(7, 55, 19)).thenReturn(Optional.empty());
+        assertThat(discussion.authorize(access, item, "v")).isEmpty();
+        verifyNoInteractions(projector);
+    }
+
+    @Test
+    void shouldKeepExactReplyAndOmitAHiddenRootOnlyAtThePinnedVersion() {
+        allow();
+        when(thread.getLastTs()).thenReturn(REPLY);
+        var payload = json.createObjectNode().put("truncated", false);
+        var turns = payload.putArray("messages");
+        turns.addObject().put("text", "omitted");
+        var reply = turns.addObject()
+                .put("ts", REPLY)
+                .put("author", "U1")
+                .put("text", "  yes\n")
+                .put("edited", true);
+        when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
+        var pinned = ItemFixtures.snapshot(item, Map.of())
+                .integration(connection)
+                .version(ThreadEvents.version(json.writeValueAsBytes(payload), REPLY))
+                .build();
+        var message = discussion.open(access, pinned).orElseThrow().messages().getFirst();
+        assertThat(message.reply()).isTrue();
+        assertThat(message.edited()).isTrue();
+        assertThat(message.sentAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
+        var section = discussion.read(access, pinned).getFirst();
+        assertThat(section.status()).isEqualTo("partial");
+        assertThat(section.omissions()).isNotEmpty();
+        assertThat(section.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.text()).isEqualTo("  yes\n");
+            assertThat(entry.author()).isEqualTo("U1");
+            assertThat(entry.path()).isEqualTo("item/messages/" + REPLY + ".txt");
+        });
+        reply.put("text", "changed");
+        assertThat(discussion.read(access, pinned)).isEmpty();
+    }
+}

@@ -18,9 +18,11 @@ import de.tum.cit.aet.hephaestus.mentor.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -51,7 +53,12 @@ class SlackChannelReaders implements ChannelReaders {
             .expireAfterWrite(Duration.ofMinutes(2))
             .build();
 
-    private record Reader(MessageTeam team, String channel, IdentityView identity) {}
+    private record Reader(
+            MessageTeam team,
+            String channel,
+            IdentityView identity,
+            @Nullable UUID consentId,
+            @Nullable Instant ingestAfter) {}
 
     @Override
     public Optional<Proof> check(long workspaceId, long reader, long threadId) {
@@ -78,7 +85,7 @@ class SlackChannelReaders implements ChannelReaders {
         return Optional.of((account, current, place) -> reader == account
                 && team.equals(current)
                 && channel.equals(place)
-                && candidate.identity().equals(link(account, current)));
+                && candidate.equals(candidate(workspaceId, account, threadId)));
     }
 
     private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
@@ -96,7 +103,10 @@ class SlackChannelReaders implements ChannelReaders {
                 || thread.getSlackChannelId().isBlank()
                 || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) return null;
         var identity = link(account, team);
-        return identity == null ? null : new Reader(team, thread.getSlackChannelId(), identity);
+        return identity == null
+                ? null
+                : new Reader(
+                        team, thread.getSlackChannelId(), identity, thread.getConsentId(), thread.getIngestAfter());
     }
 
     private @Nullable IdentityView link(long account, MessageTeam team) {

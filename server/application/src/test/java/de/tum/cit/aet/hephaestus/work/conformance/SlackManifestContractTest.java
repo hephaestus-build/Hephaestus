@@ -34,7 +34,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     public IntegrationManifest manifest() {
-        return new SlackManifest();
+        return new SlackManifest(mock());
     }
 
     @Override
