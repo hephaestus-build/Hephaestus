@@ -1,28 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { ACTIVITY_ORDER, activityRows, OVERVIEW_ORDER, SHARES_A_ROW } from "./overview-order";
+import { OVERVIEW_ORDER, overviewRows, SHARES_A_ROW } from "./overview-order";
 
-describe("activityRows", () => {
-	it("puts narrow parts that follow each other in one row and every other part alone", () => {
-		expect(activityRows(["measures", "reviewing", "newcomers", "flows", "years"])).toStrictEqual([
-			["measures", "reviewing", "newcomers"],
+describe("overviewRows", () => {
+	it("puts narrow blocks that follow each other in one row and every other block alone", () => {
+		expect(overviewRows(["flows", "years", "reviewing", "newcomers", "trends"])).toStrictEqual([
 			["flows"],
 			["years"],
+			["reviewing", "newcomers"],
+			["trends"],
 		]);
 	});
 
-	it("starts a new row when a wide part stands between two narrow ones", () => {
-		expect(activityRows(["reviewing", "flows", "measures"])).toStrictEqual([
+	it("starts a new row when a wide block stands between two narrow ones", () => {
+		expect(overviewRows(["reviewing", "flows", "newcomers"])).toStrictEqual([
 			["reviewing"],
 			["flows"],
-			["measures"],
+			["newcomers"],
 		]);
 	});
 
-	it("names each section once in every view, and each part of Activity once", () => {
-		for (const order of [...Object.values(OVERVIEW_ORDER), ACTIVITY_ORDER]) {
-			expect(new Set(order).size).toBe(order.length);
-		}
-		expect([...SHARES_A_ROW].every((part) => ACTIVITY_ORDER.includes(part))).toBe(true);
+	it("names each block once, and only blocks of the order share a row", () => {
+		expect(new Set(OVERVIEW_ORDER).size).toBe(OVERVIEW_ORDER.length);
+		expect([...SHARES_A_ROW].every((block) => OVERVIEW_ORDER.includes(block))).toBe(true);
 	});
 });

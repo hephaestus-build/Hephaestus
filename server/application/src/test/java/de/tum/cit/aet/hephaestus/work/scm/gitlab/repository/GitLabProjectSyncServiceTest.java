@@ -210,14 +210,15 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         else verify(observations).restrictPublicAccess(TEST_PROVIDER_ID, 11L, Instant.EPOCH);
     }
 
-    /** Only GitLab's own word opens a feature. Every other answer makes the level unknown, also a level stored before. */
+    /** Only GitLab's own word opens a feature. A failed request leaves the previous observation to expire. */
     @ParameterizedTest
     @CsvSource({
         "OK, 42, enabled, private, disabled, ENABLED, PRIVATE, DISABLED",
         "OK, 42, disabled, enabled, private, DISABLED, ENABLED, PRIVATE",
         "OK, 42, public, , , , ,",
         "OK, 43, enabled, enabled, enabled, , ,",
-        "NOT_FOUND, 42, enabled, enabled, enabled, , ,"
+        "NOT_FOUND, 42, enabled, enabled, enabled, , ,",
+        "SERVICE_UNAVAILABLE, 42, enabled, enabled, enabled, , ,"
     })
     void shouldStoreOnlyTheFeatureAccessThatGitLabNames(
             HttpStatus status,
@@ -248,7 +249,11 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
         newService(gitlab).syncFeatureAccess(1L, read);
 
-        verify(observations).featureAccess(11L, storedIssues, storedMergeRequests, storedFiles, Instant.EPOCH);
+        if (status != HttpStatus.OK || id != 42) {
+            verify(projectAdmission, never()).runWrite(eq(read), any());
+        } else {
+            verify(observations).featureAccess(11L, storedIssues, storedMergeRequests, storedFiles, Instant.EPOCH);
+        }
     }
 
     private static String json(@Nullable String value) {

@@ -6,7 +6,8 @@ function place(key: string, kind: string, provider = "GITHUB") {
 	return {
 		key,
 		kind,
-		peopleVisible: true,
+		membersVisible: true,
+		tool: provider,
 		reference: exampleReference({ provider, kind, id: key, title: key }),
 	};
 }
@@ -25,18 +26,30 @@ const account = {
 };
 const member = {
 	key: "member/1",
-	member: { id: "12", displayName: "Sam Park" },
+	name: "Sam Park",
+	member: { id: "12" },
 	accounts: [account],
 };
 describe("People directory", () => {
 	it("keeps a member and a visible account in Everything when no roster is visible", () => {
 		const data = directoryData({ tools: [], places: [] }, [
-			{ key: "member/12", member: { id: "12", displayName: null }, accounts: [] },
-			{ key: "unlinked", accounts: [account] },
+			{ key: "member/12", name: " ", member: { id: "12" }, accounts: [] },
+			{ key: "bot", name: "Build bot", accounts: [{ ...account, automated: true }] },
+			{
+				key: "unlinked",
+				name: "Selected name",
+				avatarUrl: "https://example.org/a.png",
+				accounts: [account],
+			},
 		]);
 		expect(data.people).toMatchObject([
 			{ id: "member/12", accountId: "12", name: "Unnamed member", accounts: [] },
-			{ id: "unlinked", accounts: [{ key: account.key, places: [] }] },
+			{
+				id: "unlinked",
+				name: "Selected name",
+				avatarUrl: "https://example.org/a.png",
+				accounts: [{ key: account.key, places: [] }],
+			},
 		]);
 		expect(data.places).toStrictEqual([]);
 	});
@@ -46,7 +59,7 @@ describe("People directory", () => {
 			{
 				tools: [
 					{
-						provider: "GITHUB",
+						key: "GITHUB",
 						placeKinds: [{ code: "ORGANIZATION", roles: [{ code: "ADMIN", name: "Owner" }] }],
 					},
 				],
@@ -56,6 +69,7 @@ describe("People directory", () => {
 				member,
 				{
 					key: "other",
+					name: "Sam Park",
 					accounts: [
 						{
 							...account,
@@ -92,7 +106,7 @@ describe("People directory", () => {
 		const data = directoryData({ tools: [], places }, [
 			{
 				key: "account:42",
-				member: null,
+				name: "Sam Park",
 				accounts: [
 					{
 						...account,
@@ -123,6 +137,7 @@ describe("People directory", () => {
 		const child = { ...place("nested", "SUBGROUP", "GITLAB"), parentKey: "parent" };
 		const row = {
 			key: "other",
+			name: "Sam Park",
 			accounts: [
 				{
 					...account,
@@ -150,7 +165,7 @@ describe("People directory", () => {
 			expiresAt: "30 June 2027",
 		});
 		const limited = directoryData(
-			{ tools: [], places: [child, { ...group, peopleVisible: false }] },
+			{ tools: [], places: [child, { ...group, membersVisible: false }] },
 			[row],
 		);
 		expect(limited.places.map((root) => root.name)).toStrictEqual(["nested"]);
@@ -163,12 +178,13 @@ describe("People directory", () => {
 				tools: [],
 				places: [
 					place("alpha", "REPOSITORY"),
-					{ ...place("hidden-kind", "TEAM"), kind: null, parentKey: null },
+					{ ...place("mismatch", "TEAM"), tool: "GITLAB", kind: "GROUP" },
+					{ ...place("hidden-kind", "TEAM"), kind: undefined, parentKey: undefined },
 					place("beta", "GROUP", "GITLAB"),
-					{ ...place("gamma", "TEAM"), peopleVisible: false },
+					{ ...place("gamma", "TEAM"), membersVisible: false },
 				],
 			},
-			[member, { key: "removed", accounts: [removed] }],
+			[member, { key: "removed", name: "Sam Park", accounts: [removed] }],
 		);
 		expect(data.people.map((row) => row.id)).toStrictEqual(["member/1"]);
 		expect(data.places.map((root) => root.key)).toStrictEqual(["beta"]);

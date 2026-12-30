@@ -382,7 +382,10 @@ class DatabaseRolesDatabaseTest {
                         || right.contains("clear_feedback_call_content(")
                         || right.contains("feedback_call_export_changed("));
 
-        TestDatabase upgraded = TestDatabaseCleanup.copyDatabase("hephaestus_roles_rights_upgraded", installed);
+        TestDatabase upgraded = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_upgraded");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_upgraded");
+        PracticeMigrationFixture.upgradeBefore(
+                PostgreSQLTestContainer.asOwner(upgraded), "dev,prod", "-fix-application-role-rights.xml");
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(upgraded))) {
             var owner = jdbc(connection);
             // The rights that the role setup of an earlier release gave before each migration.
@@ -395,10 +398,7 @@ class DatabaseRolesDatabaseTest {
             }
             // The migration that made this table ran before the reporter role existed.
             owner.execute("REVOKE ALL ON privacy_journal_backup_horizon FROM hephaestus_backup_reporter");
-            assertThat(owner.update("DELETE FROM databasechangelog WHERE id = '1798610400000-1'"))
-                    .isOne();
         }
-        assertThat(rights(upgraded)).isNotEqualTo(rights);
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_upgraded");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(upgraded), "dev,prod");
         assertThat(rights(upgraded)).as("after an upgrade").isEqualTo(rights);

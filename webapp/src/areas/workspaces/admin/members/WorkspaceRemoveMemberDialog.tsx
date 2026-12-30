@@ -14,9 +14,8 @@ export interface WorkspaceRemoveMemberDialogProps {
 }
 
 /**
- * Asks before a member leaves the workspace. Removal keeps the membership as a left one, so the
- * row stays and offers Add back. This dialog closes on confirm, and the row reports the outcome
- * (ADR 0027).
+ * Members lists the person as a former member and offers Add back.
+ * The dialog closes on confirm. A toast reports the outcome (ADR 0027).
  */
 export function WorkspaceRemoveMemberDialog({
 	member,
@@ -32,7 +31,7 @@ export function WorkspaceRemoveMemberDialog({
 			description={({ name }) =>
 				[
 					`${name} loses access to this workspace, and Hephaestus stops sending them practice feedback here.`,
-					"Their history stays recorded, and you can add them back on this page.",
+					"Their history stays recorded. You can add them back in Members.",
 					"Any current invitation link stops working for everyone.",
 					hasRoster === false
 						? null

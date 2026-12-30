@@ -11,9 +11,17 @@ const accounts = [
 	{ key: "two", automated: false, places: [], reference: { ...sam, origin: pull.origin } },
 ];
 const people: Person[] = [
-	{ key: "member.17", accounts },
-	{ key: "other", accounts: [{ key: "three", reference: sam, automated: false, places: [] }] },
-	{ key: "bot", accounts: [{ key: "bot", reference: sam, automated: true, places: [] }] },
+	{ key: "member.17", name: "Sam", accounts },
+	{
+		key: "other",
+		name: "Sam",
+		accounts: [{ key: "three", reference: sam, automated: false, places: [] }],
+	},
+	{
+		key: "bot",
+		name: "Sam",
+		accounts: [{ key: "bot", reference: sam, automated: true, places: [] }],
+	},
 ];
 function read(tool: string, keys: string[]): WorkCounts {
 	return {

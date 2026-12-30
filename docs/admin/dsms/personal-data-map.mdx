@@ -454,12 +454,11 @@ Erasure also removes grants that belong to the account when the step runs. It re
 | `mentoring_plan_person_milestone` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/MentoringPlanPersonDataCatalog.java` (what the person changed about the milestones of a plan, `LiveJdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/MentoringPlanPersonDataCatalog.java` (`erase` policy: delete the person's rows, also those written after the preview, `LiveJdbcPersonDataStore.erase`) |
 
 A `HIDE_PUBLIC` row in `identity_restriction` retains only the provider id and provider user key.
-It honors a public-page objection, or the absence of an answer, after identity unlink or account purge.
-An account that never chose to show is hidden by default, so an unlink also writes this row for an account that has not answered.
-It is included in the person export and retained on erasure, like a suppression key. It does not stop internal processing.
-
-No public page reads the row, because Hephaestus has no public activity page.
-Hephaestus keeps this row so that a future public activity page cannot show this person again.
+An earlier release wrote it when a person who was hidden on the public activity pages disconnected an identity.
+It also wrote it when any person with a GitHub or GitLab identity was erased.
+Now a disconnect or an erasure writes no such row, and no page reads the stored rows.
+If the same provider is registered under another address, Hephaestus copies the stored rows to that address.
+The person export includes a stored row, and erasure does not delete it.
 
 An `ERASED_ADDRESS` row in `identity_restriction` retains the provider ID and a keyed hash of an email of an erased person.
 It never holds the email, a person or a time.

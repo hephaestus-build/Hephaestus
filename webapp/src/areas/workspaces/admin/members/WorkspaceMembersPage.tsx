@@ -38,12 +38,11 @@ interface WorkspaceMembersPageProps {
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
-	pendingRoleAccountId?: string;
 	hasRoster?: boolean;
 	onFollowProvider?: (member: WorkspaceMemberRow) => void;
 	pendingFollowAccountId?: string;
 	onRemove?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
-	removingAccountIds?: ReadonlySet<string>;
+	pendingAccountIds?: ReadonlySet<string>;
 	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
 	readerAccountId?: string;
 	view: WorkspaceMembersTableView;
@@ -63,12 +62,11 @@ export function WorkspaceMembersPage({
 	onToggleHidden,
 	onRoleChange,
 	assignableRoles,
-	pendingRoleAccountId,
 	hasRoster,
 	onFollowProvider,
 	pendingFollowAccountId,
 	onRemove,
-	removingAccountIds,
+	pendingAccountIds,
 	onAddBack,
 	readerAccountId,
 	view,
@@ -99,7 +97,11 @@ export function WorkspaceMembersPage({
 				}
 			/>
 			{invitation && (
-				<section className="space-y-2 rounded-lg border p-4" aria-label="Workspace invitation">
+				<section
+					id="invite"
+					className="space-y-2 rounded-lg border p-4"
+					aria-label="Workspace invitation"
+				>
 					<h2 className="font-medium">Invite people</h2>
 					{invitation.status === "loading" && <p role="status">Loading invitation…</p>}
 					{invitation.status === "error" && (
@@ -166,12 +168,11 @@ export function WorkspaceMembersPage({
 						onToggleHidden={onToggleHidden}
 						onRoleChange={onRoleChange}
 						assignableRoles={assignableRoles}
-						pendingRoleAccountId={pendingRoleAccountId}
 						hasRoster={hasRoster}
 						onFollowProvider={onFollowProvider}
 						pendingFollowAccountId={pendingFollowAccountId}
 						onRemove={onRemove}
-						removingAccountIds={removingAccountIds}
+						pendingAccountIds={pendingAccountIds}
 						onAddBack={onAddBack}
 						readerAccountId={readerAccountId}
 						view={view}

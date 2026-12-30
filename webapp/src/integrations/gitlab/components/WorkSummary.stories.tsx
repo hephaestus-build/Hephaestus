@@ -59,14 +59,6 @@ export const InProject = meta.story({
 	},
 });
 
-export const Card = meta.story({
-	args: { size: "card" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: merge.title })).toBeVisible();
-		await expect(canvas.getByText("Pipeline failed")).toBeVisible();
-	},
-});
-
 /** One line for a sentence or a navigation entry: the state, the title and the number. */
 export const Reference = meta.story({
 	args: { size: "reference" },
@@ -139,8 +131,9 @@ export const NamesOmitted = meta.story({
 		);
 		await expect(canvas.queryByText(/sam-l|kit|by/u)).toBeNull();
 		const reviewers = within(canvas.getByRole("group", { name: "Reviewers" }));
-		await expect(reviewers.getAllByRole("img")).toHaveLength(1);
-		await expect(reviewers.getByRole("img", { name: "Nia Vale" })).toBeVisible();
+		// Each face is named with its verdict. The reviewer whose account is unavailable has no face.
+		await expect(reviewers.getAllByRole("img", { name: /: /u })).toHaveLength(1);
+		await expect(reviewers.getByRole("img", { name: /^Nia Vale: /u })).toBeVisible();
 	},
 });
 

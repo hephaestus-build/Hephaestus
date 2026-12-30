@@ -6,10 +6,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -39,12 +42,40 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
      * The workspace's connected instance and the account's provider actors on it.
      *
      * @param userIds the account's actors on the instance; empty when it has no active link there
-     * @param confirmed the repositories that the account is confirmed to read; none without an actor
+     * @param grants the features the reader can use on each active import of this provider
      */
-    public record Actors(long providerId, @Nullable IntegrationKind kind, List<Long> userIds, Set<Long> confirmed) {
+    public record Actors(
+            long providerId, @Nullable IntegrationKind kind, List<Long> userIds, Map<Source, Set<Feature>> grants) {
         public Actors {
             userIds = List.copyOf(userIds);
-            confirmed = Set.copyOf(confirmed);
+            grants = Map.copyOf(grants);
+        }
+
+        public boolean gitLab() {
+            return IntegrationKind.GITLAB.equals(kind);
+        }
+
+        public Set<Long> issues() {
+            return repositories(Set.of(Feature.ISSUES));
+        }
+
+        public Set<Long> changes() {
+            return repositories(Set.of(Feature.CHANGES));
+        }
+
+        public Set<Long> files() {
+            return repositories(Set.of(Feature.FILES));
+        }
+
+        public Set<Long> codeChanges() {
+            return repositories(Set.of(Feature.CHANGES, Feature.FILES));
+        }
+
+        private Set<Long> repositories(Set<Feature> required) {
+            return grants.entrySet().stream()
+                    .filter(entry -> entry.getValue().containsAll(required))
+                    .map(entry -> entry.getKey().repositoryId())
+                    .collect(Collectors.toUnmodifiableSet());
         }
     }
 
@@ -59,8 +90,8 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         var byProvider = providers.accountActors(accountId).stream()
                 .filter(actor -> imports.containsValue(actor.providerId()))
                 .collect(Collectors.groupingBy(GitProviderRegistry.ActorProfile::providerId));
-        Map<Long, Set<Long>> allowed =
-                !withAccess || byProvider.isEmpty() ? Map.of() : access.confirmedByConnection(workspaceId, accountId);
+        Map<Source, Set<Feature>> allowed =
+                !withAccess || byProvider.isEmpty() ? Map.of() : access.features(workspaceId, accountId);
         return imports.values().stream()
                 .distinct()
                 .sorted()
@@ -70,11 +101,11 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                             .map(GitProviderRegistry.ActorProfile::providerType)
                             .distinct()
                             .toList();
-                    if (kinds.size() != 1) return new Actors(provider, null, List.of(), Set.of());
-                    var confirmed = imports.entrySet().stream()
-                            .filter(entry -> entry.getValue().equals(provider))
-                            .flatMap(entry -> allowed.getOrDefault(entry.getKey(), Set.of()).stream())
-                            .collect(Collectors.toSet());
+                    if (kinds.size() != 1) return new Actors(provider, null, List.of(), Map.of());
+                    var confirmed = allowed.entrySet().stream()
+                            .filter(entry ->
+                                    provider.equals(imports.get(entry.getKey().connectionId())))
+                            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
                     return new Actors(
                             provider,
                             IntegrationKind.fromName(kinds.getFirst()),
@@ -108,6 +139,15 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                 .toList();
     }
 
+    /** A merge readiness resource includes the revision, checks and changed files. */
+    static boolean canReadCode(List<Actors> actors, PullRequest pull) {
+        return actors.stream()
+                .anyMatch(scope -> scope.providerId() == pull.getProviderId()
+                        && (!scope.gitLab()
+                                || scope.codeChanges()
+                                        .contains(pull.requireRepository().getId())));
+    }
+
     public static @Nullable Instant lastUpdated(Issue issue) {
         return issue.getUpdatedAt() == null ? issue.getCreatedAt() : issue.getUpdatedAt();
     }
@@ -118,13 +158,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         var weeks = new ConversationContextQueryRepository.Weeks(twoWeeksAgo, weekAgo, now);
         return actors(workspaceId, accountId).stream()
                 .filter(scope -> !scope.userIds().isEmpty())
-                .map(scope -> queries.fetchUserCounts(
-                        workspaceId,
-                        scope.providerId(),
-                        IntegrationKind.GITLAB.equals(scope.kind()),
-                        scope.userIds(),
-                        scope.confirmed(),
-                        weeks))
+                .map(scope -> queries.fetchUserCounts(workspaceId, scope, scope.gitLab(), weeks))
                 .reduce((a, b) -> new ConversationUserCounts(
                         a.openPRs() + b.openPRs(),
                         a.mergedThisWeek() + b.mergedThisWeek(),
@@ -148,8 +182,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         return recent(
                         readable(workspaceId, accountId),
                         Integer.MAX_VALUE,
-                        scope -> queries.findAssignedOpenIssues(
-                                workspaceId, scope.providerId(), scope.userIds(), scope.confirmed()),
+                        scope -> queries.findAssignedOpenIssues(workspaceId, scope),
                         Issue::getCreatedAt)
                 .stream()
                 .map(ScmConversationWorkQuery::assigned)
@@ -161,12 +194,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
         return recent(
                 readable(workspaceId, accountId),
                 Integer.MAX_VALUE,
-                scope -> queries.findPendingReviewRequestPrs(
-                        workspaceId,
-                        scope.providerId(),
-                        IntegrationKind.GITLAB.equals(scope.kind()),
-                        scope.userIds(),
-                        scope.confirmed()),
+                scope -> queries.findPendingReviewRequestPrs(workspaceId, scope, scope.gitLab()),
                 RequestedReview::createdAt);
     }
 

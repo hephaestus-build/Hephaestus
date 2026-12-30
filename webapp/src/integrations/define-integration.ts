@@ -9,7 +9,7 @@ import type {
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
-import type { WorkListItem } from "./items/work-list-item";
+import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
 import type { PeopleAdapter } from "./places/people";
 
@@ -62,25 +62,25 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 }
 
 export interface WorkColumn {
-	key:
-		| "title"
-		| "author"
-		| "reviewer"
-		| "assignee"
-		| "comments"
-		| "milestone"
-		| "opened"
-		| "updated";
+	key: string;
 	label: string;
+	render: (cell: {
+		item: WorkListItem;
+		title: () => ReactElement | null;
+		people: (role: WorkPerson["role"]) => ReactElement | null;
+		time: (value: Date | undefined) => ReactElement | null;
+	}) => ReactElement | string | null;
 }
 
 export interface ActivityMeasure {
-	columns?: readonly WorkColumn[];
-	eventLabels?: Readonly<Record<string, string>>;
-	icon?: Glyph;
+	/** Native type key, for example gitlab.merge_request. */
+	key: string;
+	/** Kind on the API reference, for example scm.pull_request. */
 	kind: string;
 	label: string;
-	state?: string;
+	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */
+	states: readonly string[];
+	columns?: readonly WorkColumn[];
 }
 
 export interface LibraryAdapter {
@@ -142,7 +142,7 @@ export interface ItemParts extends ItemLinks {
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem | WorkListItem;
 	reference: VisibleReference;
-	size: "reference" | "row" | "card";
+	size: "reference" | "row";
 	link?: ReactElement;
 	hidePlace?: boolean;
 	/** The list has a separate time column. */

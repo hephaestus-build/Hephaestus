@@ -39,7 +39,7 @@ export const Confirming = meta.story({
 		});
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Bob Smith loses access to this workspace, and Hephaestus stops sending them practice feedback here. Their history stays recorded, and you can add them back on this page. Any current invitation link stops working for everyone.",
+			"Bob Smith loses access to this workspace, and Hephaestus stops sending them practice feedback here. Their history stays recorded. You can add them back in Members. Any current invitation link stops working for everyone.",
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},

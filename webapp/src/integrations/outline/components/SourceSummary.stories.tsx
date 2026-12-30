@@ -66,8 +66,8 @@ export const ReferenceOnly = meta.story({
 	},
 });
 
-export const Card = meta.story({
-	args: { size: "card" },
+/** A row in a narrow column, in the dark theme. */
+export const Narrow = meta.story({
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -80,8 +80,16 @@ export const Card = meta.story({
 /** In a sentence: the mark and the name on one line, cut when the line is short. */
 export const Reference = meta.story({
 	args: { size: "reference" },
+	render: (args) => (
+		<div className="max-w-48">
+			<SourceSummary {...args} />
+		</div>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("link")).toHaveLength(1);
+		const link = canvas.getByRole("link", { name: "Show a closed stop on a saved route" });
+		const title = canvas.getByText("Show a closed stop on a saved route");
+		await expect(link.clientHeight).toBeLessThanOrEqual(title.clientHeight + 1);
+		await expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
 		await expect(canvas.queryByText(/ago/u)).toBeNull();
 	},
 });

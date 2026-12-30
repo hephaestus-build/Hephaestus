@@ -131,6 +131,15 @@ Check the allocatable CPU and memory on each node.
 Reserve space for the operating system, DNS, the Gateway and the storage provisioner.
 Include monitoring if you use it.
 
+The [one-host platform](./k3s) requests this beside the release:
+
+| Workload | Requests | Source |
+| --- | --- | --- |
+| Traefik | 100m CPU, 128Mi | `deploy/platform/k3s-platform.yaml` |
+| CoreDNS | 100m CPU, 70Mi | k3s's `manifests/coredns.yaml` at the version that `k3s-platform.yaml` pins |
+
+cert-manager and the local-path provisioner set no requests.
+
 During a server update, allow room for a replacement server while the old Pod drains.
 Count the migration Job and the stanza Job when backups are on.
 A scheduled backup can also start during the update.

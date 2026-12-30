@@ -223,19 +223,20 @@ public class GitLabProjectSyncService {
             throw lost;
         } catch (RuntimeException e) {
             log.info(
-                    "Feature access of a project is unknown: projectId={}, error={}",
+                    "Could not refresh project feature access: projectId={}, error={}",
                     read.nativeId(),
                     e.getClass().getSimpleName());
-            levels = null;
+            return;
         }
-        var known = levels != null && Objects.equals(levels.id(), read.nativeId()) ? levels : null;
+        // Keep the last observation on a failed read without advancing its expiry.
+        if (levels == null || !Objects.equals(levels.id(), read.nativeId())) return;
         admission.runWrite(
                 read,
                 () -> observations.featureAccess(
                         read.repositoryId(),
-                        known == null ? null : level(known.issues()),
-                        known == null ? null : level(known.mergeRequests()),
-                        known == null ? null : level(known.files()),
+                        level(levels.issues()),
+                        level(levels.mergeRequests()),
+                        level(levels.files()),
                         askedAt));
     }
 

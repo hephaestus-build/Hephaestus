@@ -1,24 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
-import {
-	GITLAB_OPEN_WORK,
-	MANY_REVIEW_REQUESTS,
-	NOTHING_OPEN,
-	ONLY_WAITING,
-	OPEN_WORK,
-} from "@/stories/activity-story-data";
 import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
-import { groupOpenWork } from "@/areas/work/activity/open-work-groups";
-import {
-	attentionOf,
-	coverageOf,
-	measuresOf,
-	newcomersOf,
-	overviewFromReads,
-	yearsOf,
-} from "./overview-reads";
+import { coverageOf, measuresOf, newcomersOf, overviewFromReads, yearsOf } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const count = (
@@ -59,56 +44,6 @@ const label = (_provider: string, kind: string) =>
 		"message.posted": "Messages",
 		"document.updated": "Documents updated",
 	})[kind];
-
-const sections = (provider: string) =>
-	({
-		GITHUB: { requests: "Review requests", changes: "Changes requested", failed: "Failing checks" },
-		GITLAB: {
-			requests: "Review requests",
-			changes: "Changes requested",
-			failed: "Failed pipelines",
-		},
-	})[provider];
-
-describe("attentionOf", () => {
-	it("counts what the page's own grouping says needs the reader", () => {
-		const groups = groupOpenWork(OPEN_WORK);
-		const attention = attentionOf(OPEN_WORK, sections);
-		expect(attention.map(({ key, count: n }) => [key, n])).toStrictEqual([
-			["requests-GITHUB", groups["review-requested"].length],
-			["changes-GITHUB", 1],
-			["failed-GITHUB", 1],
-			["team-requests-GITHUB", OPEN_WORK.teamReviewRequests.content.length],
-		]);
-		expect(attention.map(({ team }) => team)).toStrictEqual([
-			undefined,
-			undefined,
-			undefined,
-			true,
-		]);
-		expect(groups["review-requested"].length).toBeLessThan(OPEN_WORK.reviewRequests.content.length);
-	});
-
-	it("has no entry when nothing asks anything of the reader", () => {
-		expect(attentionOf(NOTHING_OPEN, sections)).toStrictEqual([]);
-		expect(attentionOf(ONLY_WAITING, sections)).toStrictEqual([]);
-	});
-
-	it("says that there are more when the read gave only its first page", () => {
-		expect(attentionOf(MANY_REVIEW_REQUESTS, sections)).toMatchObject([
-			{ key: "requests-GITHUB", count: 8, more: true },
-		]);
-	});
-
-	it("gives each tool the title of its own section", () => {
-		expect(attentionOf(GITLAB_OPEN_WORK, sections).map(({ label: text }) => text)).toContain(
-			"Failed pipelines",
-		);
-		expect(attentionOf(GITLAB_OPEN_WORK, sections).map(({ label: text }) => text)).not.toContain(
-			"Failing checks",
-		);
-	});
-});
 
 describe("coverageOf and newcomersOf", () => {
 	const people = activityPeople(storyWorld());
@@ -170,7 +105,6 @@ describe("overviewFromReads", () => {
 			period: { label: "Last 30 days", previous: "Previous 30 days" },
 			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
 			activityLabel: label,
-			reviewSections: sections,
 		});
 		expect(overview).toStrictEqual({
 			period: {
@@ -179,7 +113,6 @@ describe("overviewFromReads", () => {
 				span: { from: day("2026-12-01"), to: day("2026-12-04") },
 			},
 			coverage: undefined,
-			attention: undefined,
 			newcomers: undefined,
 			measures: undefined,
 			years: undefined,
@@ -205,16 +138,5 @@ describe("yearsOf", () => {
 			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
 		};
 		expect(yearsOf(unnamed, label)).toStrictEqual([]);
-	});
-
-	it("keeps the reader's section, with nothing in it, when their open work is empty", () => {
-		const overview = overviewFromReads({
-			period: { label: "Last 30 days", previous: "Previous 30 days" },
-			openWork: NOTHING_OPEN,
-			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
-			activityLabel: label,
-			reviewSections: sections,
-		});
-		expect(overview.attention).toStrictEqual([]);
 	});
 });

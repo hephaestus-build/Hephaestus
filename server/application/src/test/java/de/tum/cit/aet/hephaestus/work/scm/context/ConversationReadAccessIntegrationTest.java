@@ -39,9 +39,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -173,12 +175,12 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldShowTheDevelopersOwnWorkInEveryMonitoredRepository(IdentityProviderType type) {
+    void shouldUseTheProjectFeaturesForTheDevelopersOwnGitLabWork(IdentityProviderType type) {
         connect(type);
         Map<String, Repository> all = everyProof();
         all.values().forEach(repository -> {
             PullRequest own = pullRequest(repository, developer);
-            reviewed(own, teammate);
+            if (type == IdentityProviderType.GITLAB) reviewed(own, teammate);
             PullRequest other = pullRequest(repository, teammate);
             Stream.of(own, other).forEach(work -> {
                 commented(work);
@@ -189,17 +191,18 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
             issues.save(issue);
         });
 
-        assertThat(ownWork()).allSatisfy(names -> assertThat(names).containsExactlyInAnyOrderElementsOf(all.keySet()));
+        var visible = type == IdentityProviderType.GITLAB ? Set.of("team/public", "team/listed") : all.keySet();
+        assertThat(ownWork()).allSatisfy(names -> assertThat(names).containsExactlyInAnyOrderElementsOf(visible));
         JsonNode counts = userContext.buildPayload(workspace.getId(), accountId(developer));
-        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isEqualTo(all.size());
-        assertThat(counts.at("/openWork/openAuthoredIssues").asInt()).isEqualTo(all.size());
-        assertThat(counts.at("/recentPeriod/reviewsOnYourPullRequests").asInt()).isEqualTo(all.size());
+        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isEqualTo(visible.size());
+        assertThat(counts.at("/openWork/openAuthoredIssues").asInt()).isEqualTo(visible.size());
+        assertThat(counts.at("/recentPeriod/reviewsOnYourPullRequests").asInt()).isEqualTo(visible.size());
         assertThat(named(workspaceContext
                         .buildPayload(workspace.getId(), accountId(developer))
                         .path("assignedIssues")))
                 .as("assigned issues that the developer wrote")
-                .containsExactlyInAnyOrderElementsOf(all.keySet());
-        List<String> commentedOn = new ArrayList<>(all.keySet());
+                .containsExactlyInAnyOrderElementsOf(visible);
+        List<String> commentedOn = new ArrayList<>(visible);
         commentedOn.addAll(List.of("team/public", "team/listed"));
         JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
         Map.of("comments", "on", "inlineComments", "pullRequest")
@@ -207,7 +210,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                                 .valueStream()
                                 .map(comment ->
                                         comment.path(work).path("repository").asString()))
-                        .as("%s on own work everywhere, on other people's work only where access is confirmed", list)
+                        .as("%s with access to the project feature", list)
                         .containsExactlyInAnyOrderElementsOf(commentedOn));
     }
 
@@ -230,6 +233,10 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                     .path(0);
 
             boolean confirmed = List.of("team/public", "team/listed").contains(name);
+            if (type == IdentityProviderType.GITLAB && !confirmed) {
+                assertThat(entry.isMissingNode()).as(name).isTrue();
+                return;
+            }
             assertThat(entry.path("closingIssues")
                             .valueStream()
                             .map(issue -> issue.path("number").asInt()))
@@ -273,7 +280,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                         .inspect(workspace.getId(), accountId(developer), issue.getId())
                         .path("issue");
 
-                boolean shown = confirmed || own;
+                boolean shown = confirmed || (own && type == IdentityProviderType.GITHUB);
                 String which = name + " by " + author.getLogin();
                 assertThat(detail.path("parentIssue").path("number").asInt())
                         .as("parent in %s", which)
@@ -354,6 +361,20 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         WorkspaceTestFixtures.completeListing(jdbc, repository.getId(), age, Map.of(reader.getId(), role));
     }
 
+    @Test
+    void shouldKeepMergeRequestsWhenIssuesAreDisabledAndOmitReadinessWithoutFiles() {
+        connect(IdentityProviderType.GITLAB);
+        var repo = in(everyProof(), "team/public");
+        pullRequest(repo, developer);
+        issue(repo, developer);
+        jdbc.update("UPDATE repository SET issues_access = 'DISABLED' WHERE id = ?", repo.getId());
+        var counts = userContext.buildPayload(workspace.getId(), accountId(developer));
+        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isOne();
+        assertThat(counts.at("/openWork/openAuthoredIssues").asInt(-1)).isZero();
+        jdbc.update("UPDATE repository SET repository_access = 'DISABLED' WHERE id = ?", repo.getId());
+        assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of());
+    }
+
     /** The repositories of the developer's own pull requests, in each document that lists them. */
     private List<List<String>> ownWork() {
         List<ObjectNode> documents = Objects.requireNonNull(transaction.execute(_ -> List.of(
@@ -390,7 +411,9 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         repository.setDefaultBranch("main");
         repository.setCreatedAt(yesterday);
         repository.setUpdatedAt(yesterday);
-        Repository saved = repositories.save(repository);
+        Repository saved = repositories.saveAndFlush(repository);
+        if (provider.getType() == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, saved.getId());
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, path, saved.getNativeId()));
         return saved;
     }
@@ -434,6 +457,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setPullRequest(pullRequest);
         comment.setThread(threads.save(thread));
+        if (provider.getType() == IdentityProviderType.GITHUB) comment.setReview(reviewed(pullRequest, developer));
         comment.setAuthor(developer);
         comment.setBody("An inline reply.");
         comment.setPath("src/Main.java");
@@ -469,7 +493,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         work.setUpdatedAt(yesterday);
     }
 
-    private void reviewed(PullRequest pullRequest, User reviewer) {
+    private PullRequestReview reviewed(PullRequest pullRequest, User reviewer) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
         review.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -479,6 +503,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         review.setBody("A comment.");
         review.setHtmlUrl(pullRequest.getHtmlUrl() + "#review");
         review.setSubmittedAt(yesterday);
-        reviews.save(review);
+        return reviews.save(review);
     }
 }

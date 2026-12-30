@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -55,23 +58,51 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldOmitBranchesAndCodeResourcesWhenOnlyTheMergeRequestIsReadable() {
+        when(work.actors(1L, 2L))
+                .thenReturn(List.of(new ScmConversationWorkQuery.Actors(
+                        5L,
+                        IntegrationKind.GITLAB,
+                        List.of(200L),
+                        Map.of(new Source(7, 42), Set.of(Feature.CHANGES)))));
+        var repo = new Repository();
+        repo.setId(42L);
+        var pull = new PullRequest();
+        pull.setProviderId(5L);
+        pull.setRepository(repo);
+        pull.setId(50L);
+        pull.setTitle("Fix login");
+        pull.setHeadRefName("changes");
+        pull.setReadWholeAt(Instant.EPOCH);
+        when(queryRepository.findRecentAuthoredPullRequests(eq(1L), any(), any()))
+                .thenReturn(List.of(pull));
+        var row = source.buildPayload(1L, 2L).path("pullRequests").path(0);
+        assertThat(row.path("title").asString()).isEqualTo("Fix login");
+        for (String field : List.of("branch", "additions", "deletions", "resource", "reviewsResource"))
+            assertThat(row.has(field)).as(field).isFalse();
+    }
+
+    @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
         when(work.actors(1L, 2L))
                 .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
         PullRequest merged = new PullRequest();
         merged.setId(4009553323L);
+        merged.setProviderId(5L);
         merged.setNumber(9);
         merged.setTitle("Add the simulator note");
         merged.setState(Issue.State.MERGED);
-        when(queryRepository.findRecentAuthoredPullRequests(eq(1L), eq(5L), eq(List.of(200L)), any(Pageable.class)))
+        when(queryRepository.findRecentAuthoredPullRequests(
+                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
                 .thenReturn(List.of(merged));
         Issue issue = new Issue();
         issue.setId(77L);
         issue.setNumber(14);
         issue.setTitle("Follow up on the runtime check");
         issue.setState(Issue.State.OPEN);
-        when(queryRepository.findRecentAuthoredIssues(eq(1L), eq(5L), eq(List.of(200L)), any(Pageable.class)))
+        when(queryRepository.findRecentAuthoredIssues(
+                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Pageable.class)))
                 .thenReturn(List.of(issue));
 
         JsonNode payload = source.buildPayload(1L, 2L);
@@ -104,7 +135,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
         when(work.actors(1L, 2L))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
+                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -112,7 +143,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.path("reason").asString()).contains("no linked identity");
         assertThat(payload.has("pullRequests")).isFalse();
         assertThat(payload.has("issues")).isFalse();
-        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), anyLong(), any(), any());
+        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), any(), any());
     }
 
     @Test
@@ -124,6 +155,6 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("pullRequests")).isEmpty();
         assertThat(payload.path("issues")).isEmpty();
-        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), anyLong(), any(), any());
+        verify(queryRepository, never()).findRecentAuthoredPullRequests(anyLong(), any(), any());
     }
 }

@@ -22,22 +22,16 @@ export function SourceSummary(props: SourceSummaryProps) {
 	const now = useNow();
 	const { place, state } = reference;
 	const title = describeRef(reference, "named", emptyScope).label;
-	const mark = <Document size={iconSize.metadata} aria-label={reference.noun.one} />;
-	const surface = cn(styles.surface, styles.plain);
+	const mark = <Document size={iconSize.metadata} className="shrink-0" />;
 	if (size === "reference") {
 		return (
 			<InlineLink
 				render={link}
 				tone="inherit"
-				className="inline-flex max-w-full min-w-0 align-middle"
+				className={cn(styles.ink, "inline-flex max-w-full min-w-0 items-center align-middle")}
 			>
-				<span
-					data-register="compact"
-					className={cn(surface, "inline-flex min-w-0 items-center gap-1.5")}
-				>
-					{mark}
-					<bdi className="truncate">{title}</bdi>
-				</span>
+				{mark}
+				<bdi className="ms-1 truncate">{title}</bdi>
 			</InlineLink>
 		);
 	}
@@ -49,10 +43,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 	const times = activity?.occurrences.map(({ occurredAt }) => occurredAt.getTime()) ?? [];
 	const last = listed?.lastEventAt ?? (times.length > 0 ? new Date(Math.max(...times)) : undefined);
 	return (
-		<div
-			data-register="compact"
-			className={cn(surface, size === "card" && "rounded-lg border p-1")}
-		>
+		<div data-register="compact" className={cn(styles.surface, styles.plain)}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
 				<span className="inline-flex pt-0.5">{mark}</span>
 				<div className="grid min-w-0 gap-1">

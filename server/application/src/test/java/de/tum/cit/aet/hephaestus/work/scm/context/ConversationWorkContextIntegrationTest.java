@@ -861,6 +861,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     /** The repository's last complete listing names {@code reader}, so only the other scope rules decide here. */
     private void listed(Repository repository, User reader) {
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
         WorkspaceTestFixtures.completeListing(
                 jdbc,
                 repository.getId(),
