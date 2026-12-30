@@ -10,7 +10,6 @@ import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
 import {
 	accountOf,
-	listedReaders,
 	openMergeRequest,
 	places,
 	savedCheckIn,

@@ -35,7 +35,6 @@ enum TableScope {
                         "commit_identity_resolution",
                         "commit_pull_request",
                         "consent_decision",
-                        "conversion_receipt",
                         "database_restore",
                         "databasechangelog",
                         "databasechangeloglock",

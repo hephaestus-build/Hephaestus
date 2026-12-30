@@ -1127,16 +1127,4 @@ END $$;
 ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798604671463-7" author="hephaestus">
-        <comment>What the conversion of the stored records moved: one row for each kind of record, with the count and the digest of the converted rows. A repeated conversion compares its result with this row.</comment>
-        <sql>
-            CREATE TABLE public.conversion_receipt (
-                kind text PRIMARY KEY,
-                records bigint NOT NULL CONSTRAINT ck_conversion_receipt_records CHECK (records >= 0),
-                digest text NOT NULL CONSTRAINT ck_conversion_receipt_digest CHECK (digest ~ '^[0-9a-f]{64}$'),
-                recorded_at timestamp with time zone NOT NULL DEFAULT now()
-            );
-        </sql>
-        <rollback><sql>DROP TABLE public.conversion_receipt</sql></rollback>
-    </changeSet>
 </databaseChangeLog>

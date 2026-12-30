@@ -68,8 +68,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
-            // The kinds of record that the conversion moved, each with a count and a digest. No row of a person.
-            "conversion_receipt",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
