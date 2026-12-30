@@ -172,7 +172,4 @@ work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynce
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
 work.scm.workspace.place.ScmPlaces#addTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
 work.scm.workspace.place.ScmPlaces#members -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
-work.scm.workspace.team.TeamService#root -> OrganizationMembershipRepository#roster | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithInheritedMembersByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
+work.scm.workspace.place.TeamVisibility#teamIds -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace

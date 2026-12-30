@@ -215,7 +215,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/feedback/on-work",
                     "A board has no provider address, and the database refuses feedback of a board review. The route"
                             + " returns no bodies."),
-            Map.entry(W + "/places/{placeKey}", "One place of a tool that the reader sees; no review content."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
@@ -323,14 +322,23 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
-            Map.entry(W + "/people/me", "The reader’s own accounts and visible memberships."),
-            Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
-            Map.entry(W + "/places", "Places visible to the reader in each tool."),
+            Map.entry(W + "/people/me", "The reader’s own accounts."),
+            Map.entry(W + "/people/{personKey}", "One person’s accounts."),
             Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
+            Map.entry(W + "/work/github/memberships", "Organizations and teams of people, as the reader sees them."),
+            Map.entry(W + "/work/github/organizations", "Organizations that the reader sees."),
+            Map.entry(W + "/work/github/organizations/{id}/members", "People in one organization, with their roles."),
+            Map.entry(W + "/work/github/repositories", "Repositories that the reader can open."),
+            Map.entry(W + "/work/github/teams", "Teams that the reader sees."),
+            Map.entry(W + "/work/github/teams/{id}/members", "People in one team, with their roles."),
+            Map.entry(W + "/work/gitlab/groups", "Groups that the reader sees."),
+            Map.entry(W + "/work/gitlab/groups/{id}/members", "People in one group, with their roles."),
+            Map.entry(W + "/work/gitlab/memberships", "Groups of people, as the reader sees them."),
+            Map.entry(W + "/work/gitlab/projects", "Projects that the reader can open."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
             Map.entry(
                     W + "/practice-profile/overview",
@@ -348,7 +356,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
-            Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
             Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
             Map.entry(
@@ -943,6 +950,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             sample.put("itemId", "1");
             sample.put("accountId", "1");
             sample.put("personKey", "member.1");
+            sample.put("person", "member.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -1108,6 +1116,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
         shared.put("personKey", "member." + member);
+        shared.put("person", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("resultId", review.resultId().toString());

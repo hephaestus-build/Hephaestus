@@ -213,7 +213,8 @@ Elevation does not make them a member either.
 Declare member-only features, such as Hephaestus, with `@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")`.
 
 The list of people admits an elevated instance admin, so that they can administer the members of the workspace.
-`WorkPlaces.seen` gives that admin no place, no roster and no work. The list of places stays member-only.
+`WorkPlaces.seen` gives that admin no team, no roster and no work.
+The addresses of each tool below `/work`, such as `/work/github/teams`, stay member-only.
 The list of tools gives that admin the words of every tool, and does not say which of them the workspace uses.
 
 Declare staff reads of review records about a person's work with `@RequireWorkspaceAdminMembership`.
@@ -527,7 +528,7 @@ void canListTeams() {
     addMembership(ws, user, WorkspaceRole.ADMIN);
 
     webTestClient.get()
-        .uri("/workspaces/{slug}/teams", ws.getWorkspaceSlug())
+        .uri("/workspaces/{slug}/work/github/teams", ws.getWorkspaceSlug())
         .headers(TestAuthUtils.withCurrentUser())
         .exchange()
         .expectStatus().isOk();
