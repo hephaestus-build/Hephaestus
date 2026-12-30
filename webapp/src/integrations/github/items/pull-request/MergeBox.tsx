@@ -8,6 +8,7 @@ import {
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { ReviewDecision, ReviewerState } from "@/api/types.gen";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { OutboundMark } from "@/components/ui/inline-link";
 import type { Register } from "@/integrations/define-integration";
 import {
@@ -26,6 +27,7 @@ import {
 	queue,
 	reviewers,
 	rollup,
+	unseen,
 } from "@/integrations/github/components/states";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -55,10 +57,10 @@ export function GitHubReviewers({
 			<b className={s.muted}>Reviewers</b>
 			{people.length === 0 && <span className={s.muted}>No reviews</span>}
 			{people.map(({ actor, state, requestReviewUrl, href }) => {
-				const status = reviewers[state];
+				const status = definitionFor(reviewers, state, unseen);
 				const url = state === "REQUESTED" ? undefined : address(requestReviewUrl);
 				return (
-					<div className={s.group} key={actor.login}>
+					<div className={s.group} key={actor.kind + actor.login}>
 						<ProviderLink href={href}>
 							<GitHubIdentity actor={actor} register={register} />
 						</ProviderLink>
@@ -95,15 +97,17 @@ export interface GitHubRun {
 	required?: boolean;
 }
 
+const runStates = { ...checks, ERROR: deployments.ERROR };
+
 export function GitHubCheckRun({
 	run,
 	register = "native",
 }: {
-	run: GitHubRun;
+	run: Omit<GitHubRun, "state"> & { state: string; group?: string; href?: string };
 	register?: Register;
 }) {
 	const compact = register === "compact";
-	const value = checks[run.state];
+	const value = definitionFor(runStates, run.state, unseen);
 	const Icon = value.icon;
 	const outcome = run.state === "FAILURE" ? "Failing" : value.label;
 	const result = run.state === "SUCCESS" ? "Successful in" : `${outcome} after`;
@@ -111,7 +115,14 @@ export function GitHubCheckRun({
 		<div className={cn(s.base, s.group, r.run, compact && s.compact)}>
 			<Icon aria-hidden className={value.ink} size={compact ? metrics.compact : metrics.icon} />
 			<div className={s.grow}>
-				<bdi>{run.name}</bdi>{" "}
+				{run.group !== undefined && (
+					<span className={s.muted}>
+						<bdi>{run.group}</bdi> /{" "}
+					</span>
+				)}
+				<ProviderLink href={run.href}>
+					<bdi>{run.name}</bdi>
+				</ProviderLink>{" "}
 				<small className={s.muted}>
 					{run.duration === undefined ? value.label : `${result} ${run.duration}`}
 				</small>

@@ -4,7 +4,7 @@ import { openPull } from "@/integrations/items/token-examples";
 import { issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore, hoursBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 import { WorkContent, type WorkContentProps } from "./WorkContent";
 
 const author = {
@@ -48,6 +48,18 @@ const detail = {
 		updatedAt: hoursBefore(3),
 		checks: "SUCCESS",
 		reviewDecision: "APPROVED",
+		commitUrl: "https://code.example.org/routes/commit/d8be241",
+		requestedTeams: [
+			{
+				id: 3,
+				reference: exampleReference({
+					...openPull.origin,
+					kind: "team",
+					id: "3",
+					title: "Transit",
+				}),
+			},
+		],
 		reviewers: [
 			{
 				state: "APPROVED",
@@ -70,6 +82,26 @@ const detail = {
 			},
 		],
 	},
+	changedFiles: 3,
+	additions: 14,
+	deletions: 0,
+	checkRuns: {
+		sha: "d8be241",
+		complete: true,
+		observedAt: minutesBefore(1),
+		runs: [
+			{
+				name: "Route tests",
+				group: "GitHub Actions",
+				state: "success",
+				finished: true,
+				startedAt: minutesBefore(9),
+				finishedAt: minutesBefore(7),
+				href: "https://code.example.org/routes/runs/312",
+			},
+			{ name: "Lint", state: "success", finished: true },
+		],
+	},
 	sourceBranch: "fix/save-last-stop",
 	targetBranch: "main",
 	labels,
@@ -89,12 +121,51 @@ export const PullRequest = meta.story({
 			"href",
 			"https://code.example.org/casey",
 		);
+		await expect(canvas.getByText("Transit")).toBeVisible();
+		await expect(canvas.getByText("3 files changed")).toBeVisible();
+		await expect(canvas.getByText("−0")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Route tests/u })).toHaveAttribute(
+			"href",
+			"https://code.example.org/routes/runs/312",
+		);
+		await expect(canvas.getByRole("link", { name: /d8be241/u })).toHaveAttribute(
+			"href",
+			detail.work.commitUrl,
+		);
+		await expect(canvas.getByText("Successful in 2 min")).toBeVisible();
 		await expect(canvas.getByTitle("Approved")).toBeVisible();
 		await expect(canvas.queryByText("private")).toBeNull();
 		await expect(canvas.getByText("Ari Rowan").closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(
 			await canvas.findByRole("heading", { name: "How to check", level: 3 }),
 		).toBeVisible();
+	},
+});
+export const PartialChecks = meta.story({
+	args: {
+		detail: {
+			...detail,
+			work: { ...detail.work, checks: undefined, commitUrl: undefined },
+			changedFiles: undefined,
+			additions: undefined,
+			checkRuns: {
+				...detail.checkRuns,
+				complete: false,
+				runs: [
+					{ name: "Lint", state: "in_progress", finished: false, href: "/relative/check" },
+					{ name: "Analysis", state: "unrecognized", finished: false },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Some checks may be missing.")).toBeVisible();
+		await expect(canvas.getByText("In progress")).toBeVisible();
+		await expect(canvas.getByText("State unknown")).toBeVisible();
+		await expect(canvas.getByText("Lint").closest("a")).toBeNull();
+		await expect(canvas.getByText("d8be241").closest("a")).toBeNull();
+		await expect(canvas.getByText("−0")).toBeVisible();
+		await expect(canvas.queryByText("+0")).toBeNull();
 	},
 });
 export const Issue = meta.story({
@@ -126,6 +197,17 @@ export const Reflow = meta.story({
 	args: {
 		detail: {
 			...detail,
+			checkRuns: {
+				...detail.checkRuns,
+				sha: "d8be241fd1b37e592f8b1b79782be0f2c4662879",
+				runs: [
+					{
+						name: "test-route-saves-on-a-slow-or-intermittent-connection",
+						state: "failure",
+						finished: true,
+					},
+				],
+			},
 			sourceBranch: "fix/keep-the-last-stop-when-reloading-a-saved-route-without-a-return-trip",
 			work: { ...detail.work, checks: "FAILURE", reviewDecision: "CHANGES_REQUESTED" },
 		},
