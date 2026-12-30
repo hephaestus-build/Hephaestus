@@ -84,6 +84,15 @@ A sync can restore a removed member if the provider still lists that person.
 
 The migration clears all repository reader lists and resets sync progress.
 Work stays hidden until the provider confirms access again.
+
+The upgrade does not import historical pipeline jobs.
+Hephaestus reads the jobs of the current GitLab pipeline when it syncs a merge request or processes a pipeline event.
+A GitLab token without access to the jobs can still receive the pipeline status.
+A file comparison needs both commits in the local repository mirror.
+
+A Slack connection gets its site address when you connect it or authorize it again.
+Earlier FigJam submissions keep the selection that the plugin sent.
+Submit a new selection with the updated plugin to include element positions.
 A disconnected source can keep its monitors without granting access.
 If several connections could own a selection, automatic discovery stays restricted.
 An exclusion with no clear owner still applies to each possible owner.
