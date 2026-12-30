@@ -29,6 +29,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.together.Entry;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.mentor.together.Where;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -212,6 +216,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultsNow now;
+
+    @Autowired
+    ItemPlans plans;
 
     @Autowired
     PracticeRepository practices;
@@ -859,6 +866,55 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .flatMap(admission -> admission.results().stream()))
                 .extracting(ResultsAdmitted.Admitted::resultId, ResultsAdmitted.Admitted::lapsed)
                 .containsExactly(tuple(newer, null), tuple(late, "NEWER_RESULT"));
+    }
+
+    @Test
+    void shouldPlanTheFeedbackOfAResultAndCloseItWhenALaterReviewFindsTheProblemGone() {
+        setFeedbackMode(FeedbackMode.AUTOMATIC);
+        admitted("v1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+
+        var plan = plans.picture(scenario.workspace().getId(), scenario.item().getId());
+        assertThat(plan.revision()).isEqualTo("v1");
+        assertThat(plan.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.serious()).isTrue();
+            assertThat(problem.where()).containsExactly(new Where("src/Main.java", 1, 1));
+        });
+        assertThat(plan.entries())
+                .extracting(entry -> entry.key().person(), entry -> entry.key().place(), Entry::state)
+                .containsExactlyInAnyOrder(
+                        tuple(Long.toString(scenarioAccountId), Place.WORK, Entry.State.PLANNED),
+                        tuple(Long.toString(scenarioAccountId), Place.PRIVATE, Entry.State.PLANNED));
+
+        setFeedbackMode(FeedbackMode.OFF);
+        admitted("v2", 10, ResultOutcome.MET, CapturedTextProbe.NONE);
+
+        assertThat(plans.picture(scenario.workspace().getId(), scenario.item().getId())
+                        .entries())
+                .hasSize(2)
+                .extracting(Entry::state)
+                .containsOnly(Entry.State.CLOSED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackMode.class,
+            names = {"OFF", "ON_REQUEST"})
+    void shouldPlanNothingWhenThePersonHasToAskForTheFeedback(FeedbackMode mode) {
+        setFeedbackMode(mode);
+
+        admitted("v1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+
+        assertThat(plans.picture(scenario.workspace().getId(), scenario.item().getId())
+                        .problems())
+                .isEmpty();
+    }
+
+    private void setFeedbackMode(FeedbackMode mode) {
+        jdbc.sql("UPDATE practice SET feedback_mode=:mode WHERE workspace_id=:ws AND id=:id")
+                .param("mode", mode.name())
+                .param("ws", scenario.workspace().getId())
+                .param("id", scenario.practice().getId())
+                .update();
     }
 
     @Test
@@ -1832,11 +1888,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             names = {"OFF", "AUTOMATIC"})
     void shouldRecordThePracticesEffectiveFeedbackModeWhenItsObservationIsAdmitted(FeedbackMode mode) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        jdbc.sql("UPDATE practice SET feedback_mode=:mode WHERE workspace_id=:ws AND id=:id")
-                .param("mode", mode.name())
-                .param("ws", scenario.workspace().getId())
-                .param("id", scenario.practice().getId())
-                .update();
+        setFeedbackMode(mode);
 
         admit(pending, ResultOutcome.NOT_MET);
 
