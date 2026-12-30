@@ -5,11 +5,13 @@ import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Ve
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -92,12 +94,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -205,7 +206,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private GitHubPullRequestSyncService sync;
     private GitHubPullRequestReviewCommentSyncService reviewComments;
     private GitHubHistoricalBackfillService backfill;
-    private final SyncTargetProvider targets = mock(SyncTargetProvider.class);
+    private SyncTargetProvider targets;
     private final AtomicBoolean critical = new AtomicBoolean();
     // Whether a transaction was open each time GitHub was asked for the rest of a list.
     private final List<Boolean> askedInTransaction = new ArrayList<>();
@@ -319,9 +320,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 settings.cooldownMinutes(),
                 new SyncSchedulerProperties.BackfillProperties(true, 2, 100, 60),
                 settings.filters());
+        targets = mock(SyncTargetProvider.class, delegatesTo(context.getBean(SyncTargetProvider.class)));
         backfill = new GitHubHistoricalBackfillService(
                 targets,
-                context.getBean(BackfillStateProvider.class),
                 scheduler,
                 properties,
                 clients,
@@ -1350,7 +1351,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 List.of(target),
                 new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()),
                 integration().connectionId());
-        when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
+        doReturn(List.of(session)).when(targets).getSyncSessions(IntegrationKind.GITHUB);
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 

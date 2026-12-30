@@ -66,9 +66,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -1100,9 +1100,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private void finishTeamSyncOnDay(int day) {
         var targets = context.getBean(SyncTargetProvider.class);
-        targets.updateTeamsSyncTimestamp(
+        targets.updateScopeSyncTimestamp(
                 workspaceId,
                 targets.beginListing(workspaceId, IntegrationKind.GITHUB),
+                WorkspaceSyncStates.Part.TEAMS,
                 Instant.now().plus(Duration.ofDays(day)));
     }
 
@@ -1763,7 +1764,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         int synced = issueTypes(organization).syncIssueTypesForScope(workspaceId);
         verify(issueTypeScopes)
                 .updateScopeSyncTimestamp(
-                        eq(workspaceId), eq(grant.connection()), eq(SyncTargetProvider.SyncType.ISSUE_TYPES), any());
+                        eq(workspaceId), eq(grant.connection()), eq(WorkspaceSyncStates.Part.ISSUE_TYPES), any());
 
         assertThat(synced).isEqualTo(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));

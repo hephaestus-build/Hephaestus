@@ -186,7 +186,7 @@ Only the answer that the token has ended starts the removal.
 
 A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REFUSED`) is not eligible for sync.
 A GitHub connection whose App is suspended (`PROVIDER_SUSPENDED`) is not eligible either.
-`WorkspaceSyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
+`SyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
 
@@ -1159,5 +1159,5 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `OutlineAnswerErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
-| Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
+| Monitor identity healing | `SyncTargetProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |
