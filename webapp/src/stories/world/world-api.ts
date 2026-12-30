@@ -19,8 +19,6 @@ import type {
 	OutlineDetail,
 	ProviderPlace,
 	ProviderReference,
-	PublicActivity,
-	PublicActivityWork,
 	RepositoryInfo,
 	Reviewer,
 	SourceActivity,
@@ -55,10 +53,11 @@ import {
 import { MONDAY_POINT, practiceReview, versionSha } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
 import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReply } from "./world-text";
+import { seenBy, viewersOf } from "./world-viewer";
 
 /**
  * The story world in the types of the API, and the selectors that a story starts from:
- * `selectWorkspace`, `selectPlace`, `selectPerson`, `selectItem` and `selectPublicPage`.
+ * `selectWorkspace`, `selectPlace`, `selectPerson` and `selectItem`. `seenBy` gives the world of another viewer.
  * A read that the API does not have yet comes back as a plain typed object.
  */
 
@@ -85,16 +84,21 @@ const UNAVAILABLE: ProviderReference = { availability: "UNAVAILABLE" };
 const DAY = 24 * 3_600_000;
 const WEEK = 7 * DAY;
 
-const worlds = new Map<WorldSize, World>();
+const worlds = new Map<string, World>();
 /** The world of one size with the fixed seed and clock, built once. */
-export function storyWorld(size: WorldSize = "normal"): World {
-	const known = worlds.get(size);
+export function storyWorld(
+	size: WorldSize = "normal",
+	viewer: "member" | "admin" | "visitor" = "member",
+): World {
+	const key = `${size}:${viewer}`;
+	const known = worlds.get(key);
 	if (known !== undefined) {
 		return known;
 	}
 	const built = buildWorld({ size });
-	worlds.set(size, built);
-	return built;
+	const seen = seenBy(built, viewersOf(built)[viewer]);
+	worlds.set(key, seen);
+	return seen;
 }
 
 function need<T>(value: T | undefined, what: string): T {
@@ -1357,14 +1361,18 @@ export function selectWorkspace(world: World) {
 		now: world.now,
 		calendar: world.calendar,
 		totals: totals(world, items),
+		// A tool without a place for this viewer is not named.
 		tools: TOOLS.map((tool) => ({
 			tool,
 			host: HOSTS[tool],
 			places: placeTree(world, tool),
 			itemCount: items.filter((item) => item.tool === tool).length,
-		})),
+		})).filter((tool) => tool.places.length > 0),
 		weeks: weeklyFlow(world),
+		viewer: world.viewer,
+		visits: world.visits,
 		releases: releasesIn(world),
+		goodFirstIssues: goodFirstIssues(world),
 		milestones: milestonesIn(world),
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
@@ -1403,6 +1411,7 @@ export function selectPlace(world: World, placeId: string) {
 		weekly: teamTotals(world, placeId),
 		weeks: weeklyFlow(world, { placeId }),
 		releases: releasesIn(world, { placeId }),
+		goodFirstIssues: goodFirstIssues(world, { placeId }),
 		milestones: milestonesIn(world, { placeId }),
 		waitingForReview: waitingForReview(world, { placeId }),
 		waitingForFirstAnswer: waitingForFirstAnswer(world, { placeId }),
@@ -1493,110 +1502,6 @@ export function selectItem(world: World, itemId: string) {
 		/** What Hephaestus said about it, with the place of each open point. */
 		practice: item.readable ? practiceReview(world, item) : undefined,
 		place: selectPlace(world, item.placeId).path,
-	};
-}
-
-const publicRepository = (place: WorldPlace) => ({
-	key: place.id,
-	reference: placeReference(place),
-});
-
-/** What any visitor sees: public repositories on GitHub and the people who work in them. */
-export function selectPublicPage(world: World): {
-	activity: PublicActivity;
-	work: PublicActivityWork[];
-	weeks: WorldWeek[];
-	calendar: WorldMoment[];
-	releases: ReturnType<typeof releasesIn>;
-	goodFirstIssues: WorldWorkItem[];
-} {
-	const publicPlaces = world.places.filter(
-		(place) =>
-			place.tool === "GITHUB" &&
-			place.kind === "scm.repository" &&
-			place.readable &&
-			!place.isPrivate,
-	);
-	const placeIds = new Set(publicPlaces.map((place) => place.id));
-	const items = world.items.filter((item) => placeIds.has(item.placeId));
-	const itemIds = new Set(items.map((item) => item.id));
-	const events = scmEventsIn(world, { tool: "GITHUB" }).filter((event) =>
-		itemIds.has(event.itemId),
-	);
-	const byPerson = new Map<number, WorldEvent[]>();
-	for (const event of events) {
-		if (event.actorId !== undefined) {
-			byPerson.set(event.actorId, [...(byPerson.get(event.actorId) ?? []), event]);
-		}
-	}
-	const people = world.people.filter(
-		(person) => person.kind === "PERSON" && byPerson.has(person.id),
-	);
-	return {
-		activity: {
-			workspaceName: world.workspace.displayName,
-			providerType: "GITHUB",
-			allowSearchEngines: true,
-			from: world.from,
-			to: world.now,
-			coverage: {
-				totalRepositories: publicPlaces.length,
-				completeRepositories: publicPlaces.length,
-				since: world.from,
-			},
-			repositories: publicPlaces.map(publicRepository),
-			highlights: {
-				firstContributors: people
-					.filter((person) => person.activeFrom > 0)
-					.map((person) => need(person.handles.GITHUB, "login")),
-			},
-			people: people.map((person) => {
-				const row = activityPerson(world, person, byPerson.get(person.id) ?? []);
-				const { comments: _comments, ...counts } = row.counts;
-				return {
-					login: need(person.handles.GITHUB, "login"),
-					reference: personReference(person, "GITHUB"),
-					counts,
-					firstContributionAt: row.firstContributionAt,
-					weeks: row.weeks,
-				};
-			}),
-		},
-		work: items
-			.filter((item) => item.kind.startsWith("scm."))
-			.map((item) => ({
-				id: item.id,
-				lastOccurredAt: item.updatedAt,
-				actions: toActions(tally(world, eventsOf(world, item.id)).actions),
-				work: {
-					isDraft: item.isDraft,
-					state: item.scmState ?? "OPEN",
-					type: item.kind === "scm.issue" ? "ISSUE" : "PULL_REQUEST",
-					reference: itemReference(world, item),
-					repository: publicRepository(findPlace(world, item.placeId)),
-				},
-			})),
-		weeks: weeklyFlow(world, { tool: "GITHUB", readableOnly: true }),
-		releases: world.releases
-			.filter((release) => {
-				const place = findPlace(world, release.placeId);
-				return place.readable && !place.isPrivate;
-			})
-			.map((release) => releaseNotes(world, release)),
-		goodFirstIssues: world.items
-			.filter(
-				(item) =>
-					item.state === "OPEN" &&
-					item.readable &&
-					item.tool === "GITHUB" &&
-					!findPlace(world, item.placeId).isPrivate &&
-					item.labels.includes("good first issue"),
-			)
-			.map((item) => workItem(world, item)),
-		calendar: world.calendar.filter(
-			(moment) =>
-				moment.kind === "release" || moment.kind === "holiday" || moment.kind === "newcomers",
-		),
 	};
 }
 
@@ -1762,4 +1667,11 @@ export function teamTotals(world: World, placeId: string, days = 7) {
 			before: items.filter((item) => within(item.createdAt, 2 * days, days)).length,
 		},
 	};
+}
+
+/** Open issues that a newcomer can take. */
+export function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWorkItem[] {
+	return itemsIn(world, { ...scope, readableOnly: true })
+		.filter((item) => item.state === "OPEN" && item.labels.includes("good first issue"))
+		.map((item) => workItem(world, item));
 }

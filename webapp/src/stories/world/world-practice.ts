@@ -193,8 +193,13 @@ function personalResult(world: World, item: WorldItem, readerId: number): WorkRe
 export function practiceReview(
 	world: World,
 	item: WorldItem,
-	readerId = world.cast.mondayReader,
+	reader?: number,
 ): WorldPracticeReview | undefined {
+	// A visitor reads no practice result.
+	if (world.viewer.kind === "VISITOR") {
+		return undefined;
+	}
+	const readerId = reader ?? world.viewer.personId;
 	const random = createRandom(world.seed).fork(`practice:${item.id}`);
 	if (!isReviewed(world, item, random)) {
 		return undefined;
