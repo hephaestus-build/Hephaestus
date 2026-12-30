@@ -144,6 +144,27 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(repository.entries().getFirst().text()).isEqualTo("  new\n");
         assertThat(repository.entries().getFirst().source())
                 .isNotEqualTo(patches.entries().getFirst().source());
+        var other = ScmVersion.pullRequest(target, "d".repeat(40), "Title", null);
+        var moved = new GitHubActivity.Snapshot(
+                current.origin(), other, pull, current.grant(), "epoch", Set.of(), Set.of(), true);
+        assertThat(GitHubChange.sections(moved, capture, mapper)).containsExactly(GitHubChange.UNAVAILABLE);
+        var incomplete = new CaptureContribution(
+                capture.files(),
+                Map.of(DIFF, SourceCompleteness.PARTIAL),
+                capture.immutableIdentities(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                null,
+                Map.of(DIFF, List.of("CHANGED_FILE_NOT_CAPTURED")),
+                List.of(),
+                List.of(),
+                capture.citableTexts());
+        var partial = GitHubChange.sections(current, incomplete, mapper).getFirst();
+        assertThat(partial.status()).isEqualTo("partial");
+        assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
         file[0] = 0;
         assertThat(reader.read(access, pinned).getLast()).isEqualTo(GitHubChange.UNAVAILABLE);
     }

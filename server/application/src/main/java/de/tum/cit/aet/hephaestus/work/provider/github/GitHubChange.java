@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.eclipse.jgit.diff.DiffEntry;
@@ -50,18 +52,24 @@ final class GitHubChange {
         Set<String> touched = new HashSet<>();
         List<Entry> patches = new ArrayList<>();
         List<Entry> files = new ArrayList<>();
-        boolean complete = capture.completeness().get(DIFF) == SourceCompleteness.COMPLETE
-                && capture.captureLimitations().getOrDefault(DIFF, List.of()).isEmpty();
+        var omissions = new LinkedHashSet<>(capture.captureLimitations().getOrDefault(DIFF, List.of()));
+        if (capture.completeness().get(DIFF) != SourceCompleteness.COMPLETE && omissions.isEmpty())
+            omissions.add("INCOMPLETE");
         for (var file : patch.getFiles()) {
             boolean deleted = file.getChangeType() == DiffEntry.ChangeType.DELETE;
             if (file.getChangeType() != DiffEntry.ChangeType.ADD) touched.add(file.getOldPath());
             if (!deleted) touched.add(file.getNewPath());
             if (file.getPatchType() != FileHeader.PatchType.UNIFIED) {
-                complete = false;
+                omissions.add("BINARY_PATCH");
                 continue;
             }
             String text = new String(
                     raw, file.getStartOffset(), file.getEndOffset() - file.getStartOffset(), StandardCharsets.UTF_8);
+            // The mirror decodes patches as UTF-8. A replacement character cannot prove the original bytes.
+            if (text.indexOf('\uFFFD') >= 0) {
+                omissions.add("UNVERIFIED_ENCODING");
+                continue;
+            }
             patches.add(entry(
                     current,
                     "change",
@@ -79,18 +87,16 @@ final class GitHubChange {
             if (!expected.contains(text.path())
                     || content == null
                     || !ScmVersion.contentHash(content).equals(text.sha256())) return List.of(UNAVAILABLE);
-            files.add(entry(
-                    current,
-                    "repository",
-                    text.path(),
-                    new String(content, StandardCharsets.UTF_8),
-                    head,
-                    base,
-                    CitationSide.NEW));
+            String original = new String(content, StandardCharsets.UTF_8);
+            if (!Arrays.equals(content, original.getBytes(StandardCharsets.UTF_8))) {
+                omissions.add("UNVERIFIED_ENCODING");
+                continue;
+            }
+            files.add(entry(current, "repository", text.path(), original, head, base, CitationSide.NEW));
         }
-        var section = complete
+        var section = omissions.isEmpty()
                 ? new Section("change", "complete", patches, List.of())
-                : new Section("change", "partial", patches, List.of("INCOMPLETE"));
+                : new Section("change", "partial", patches, List.copyOf(omissions));
         return List.of(section, new Section("repository", "partial", files, List.of("CHANGED_FILES_ONLY")));
     }
 
