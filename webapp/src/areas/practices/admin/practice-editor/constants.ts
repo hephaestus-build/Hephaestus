@@ -1,5 +1,5 @@
 import type { WorkOption } from "@/api/types.gen";
-import { ITEM_KIND, itemKindLabel, itemKindRank } from "@/lib/item-kinds";
+import { ITEM_KIND, workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
 	[ITEM_KIND.pullRequest]: "Reviews a proposed code change",
@@ -29,7 +29,7 @@ export function practiceKindFilters(
 		{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
 		...[...kinds]
 			.sort((a, b) => itemKindRank(a) - itemKindRank(b))
-			.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2, options) })),
+			.map((kind) => ({ value: kind, label: workKindFilterLabel(kind, options) })),
 	];
 }
 

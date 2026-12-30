@@ -10,7 +10,7 @@ import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilt
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { fromDateRange, toDateRange } from "@/lib/date-range-search";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { workKindFilterLabel } from "@/lib/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 
 import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";
@@ -355,7 +355,7 @@ function referenceScopePills(
 			key: "kind",
 			facet: "kind",
 			title: "Kind",
-			value: itemKindLabel(scope.itemKind, 2, options),
+			value: workKindFilterLabel(scope.itemKind, options),
 			onClear: () => onChange({ itemKind: undefined }),
 		});
 	}

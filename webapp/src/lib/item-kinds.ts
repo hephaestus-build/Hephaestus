@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { WorkNoun, WorkOption } from "@/api/types.gen";
 
-import { capitalise, hasText } from "@/lib/text";
+import { andList, capitalise, hasText } from "@/lib/text";
 
 // Item kinds form an open wire vocabulary; unknown domain kinds need a neutral presentation.
 export const ITEM_KIND = {
@@ -79,6 +79,17 @@ export function itemKindNoun(
 		return count === 1 ? "piece of work" : "pieces of work";
 	}
 	return count === 1 ? noun.one : noun.many;
+}
+
+/** A filter covers all its options. A count cannot say which of them contributed. */
+export function workKindFilterLabel(kind: string, options: readonly WorkOption[]) {
+	const names = new Set(
+		options
+			.filter((option) => option.kind === kind)
+			.map((option) => option.name.many)
+			.filter(hasText),
+	);
+	return names.size > 0 ? capitalise(andList.format(names)) : itemKindLabel(kind, 2);
 }
 
 export function itemKindLabel(

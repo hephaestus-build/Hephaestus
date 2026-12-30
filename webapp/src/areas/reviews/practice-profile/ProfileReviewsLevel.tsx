@@ -29,7 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { refText } from "@/integrations/items/sentence";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { workKindFilterLabel } from "@/lib/item-kinds";
 import { useWorkOptions } from "@/lib/work-options";
 
 import type { PanelState } from "@/lib/panel-state";
@@ -72,7 +72,7 @@ function kindOptions(
 		}),
 		...(chosen ?? []),
 	]);
-	return [...kinds].map((kind) => ({ value: kind, label: itemKindLabel(kind, 2, options) }));
+	return [...kinds].map((kind) => ({ value: kind, label: workKindFilterLabel(kind, options) }));
 }
 
 /**

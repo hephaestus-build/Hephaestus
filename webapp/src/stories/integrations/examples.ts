@@ -53,7 +53,7 @@ function option(
 		roles: ["AUTHOR"],
 	};
 }
-const kinds = [
+export const kinds = [
 	option(hub, "scm.pull_request", "pull request", "file", "Pull request opened", "opened"),
 	option(lab, "scm.pull_request", "merge request", "file", "Merge request opened", "opened"),
 	option(hub, "scm.issue", "issue", "comment", "Issue opened", "opened"),
