@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -8,10 +10,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ConversationLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,14 +38,17 @@ public class SlackChannelMetadataRefresher {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelMetadataRefresher.class);
 
+    private final SlackSyncWrites writes;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackMessageService slackMessageService;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelMetadataRefresher(
+            SlackSyncWrites writes,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackMessageService slackMessageService,
             SlackChannelConsentService consentService) {
+        this.writes = writes;
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.slackMessageService = slackMessageService;
         this.consentService = consentService;
@@ -59,12 +66,15 @@ public class SlackChannelMetadataRefresher {
      *
      * @return the number of channels actually checked (fewer than the workspace's total when cancelled)
      */
-    public int refreshWorkspace(long workspaceId, String teamId, BooleanSupplier cancelled) {
+    public int refreshWorkspace(WorkspaceConnectionRef ref, @Nullable Instant startedAt, BooleanSupplier cancelled) {
+        long workspaceId = ref.workspaceId();
         List<SlackMonitoredChannel> channels =
                 monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(workspaceId, ConsentState.REVOKED);
         int checked = 0;
         for (SlackMonitoredChannel channel : channels) {
-            if (!teamId.equals(channel.getSlackTeamId())) continue;
+            if (!channel.getSlackTeamId().equals(ref.providerAccountId())) continue;
+            Instant read = channel.getHistorySyncedAt();
+            if (startedAt != null && read != null && !read.isBefore(startedAt)) continue;
             if (cancelled.getAsBoolean()) {
                 log.info(
                         "slack.sync: metadata refresh cancelled for workspaceId={} after {} of {} channel(s)",
@@ -73,9 +83,14 @@ public class SlackChannelMetadataRefresher {
                         channels.size());
                 return checked;
             }
+            if (channel.getConsentState() == ConsentState.ACTIVE && !writes.stillActive(channel)) continue;
             checked++;
             try {
-                refreshChannel(workspaceId, channel, cancelled);
+                refreshChannel(ref, channel, cancelled);
+            } catch (ConnectionEndedException | SyncRunLostException stop) {
+                throw stop;
+            } catch (SlackSyncWrites.Changed changed) {
+                // The next read uses the new state.
             } catch (RuntimeException e) {
                 log.warn(
                         "slack.sync: metadata refresh failed for workspaceId={} channelId={}: {}",
@@ -87,20 +102,25 @@ public class SlackChannelMetadataRefresher {
         return checked;
     }
 
-    private void refreshChannel(long workspaceId, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
+    private void refreshChannel(WorkspaceConnectionRef ref, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
+        long workspaceId = ref.workspaceId();
         String channelId = channel.getSlackChannelId();
         // An admin can ask for the channel again while Slack answers, and the answer does not describe that later time.
         Instant askedAt = Instant.now();
         ConversationLookup lookup = slackMessageService.lookupConversationDetailed(workspaceId, channelId);
         if (cancelled.getAsBoolean()) return;
+        if (lookup instanceof ConversationLookup.Unavailable) return;
+        writes.write(channel, () -> apply(workspaceId, channel, askedAt, lookup));
+    }
+
+    private void apply(long workspaceId, SlackMonitoredChannel channel, Instant askedAt, ConversationLookup lookup) {
+        String channelId = channel.getSlackChannelId();
         switch (lookup) {
             case ConversationLookup.Found(var info) -> {
                 if (info.channelName() != null && !Objects.equals(info.channelName(), channel.getChannelName())) {
                     consentService.renameChannel(workspaceId, channelId, info.channelName(), EventSteps.untracked());
                 }
-                if (channel.getConsentState() != ConsentState.ACTIVE) {
-                    return;
-                }
+                if (channel.getConsentState() != ConsentState.ACTIVE) return;
                 if (info.archived()) {
                     consentService.pauseForPlatformEvent(
                             workspaceId,
@@ -118,21 +138,15 @@ public class SlackChannelMetadataRefresher {
                 }
             }
             case ConversationLookup.NotFound(var ignored) -> {
-                if (channel.getConsentState() == ConsentState.ACTIVE) {
-                    consentService.pauseForPlatformEvent(
-                            workspaceId,
-                            channelId,
-                            askedAt,
-                            "The sync found that the channel no longer exists.",
-                            EventSteps.untracked());
-                }
-            }
-            case ConversationLookup.Unavailable(var error) ->
-                log.debug(
-                        "slack.sync: metadata for workspaceId={} channelId={} unavailable ({}) — skipped",
+                if (channel.getConsentState() != ConsentState.ACTIVE) return;
+                consentService.pauseForPlatformEvent(
                         workspaceId,
                         channelId,
-                        error);
+                        askedAt,
+                        "The sync found that the channel no longer exists.",
+                        EventSteps.untracked());
+            }
+            case ConversationLookup.Unavailable ignored -> {}
         }
     }
 }

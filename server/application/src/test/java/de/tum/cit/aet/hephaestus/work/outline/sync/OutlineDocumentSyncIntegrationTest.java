@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -271,6 +272,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReplaceToken tokenReplacement;
+
+    private WorkspaceConnectionRef source() {
+        return new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, "team-1", connectionId);
+    }
 
     private Access grant() {
         return access.access(workspaceId).orElseThrow();
@@ -1854,7 +1859,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> {
                     if (added.compareAndSet(false, true)) {
                         registerSecondCollection();
-                        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+                        syncRuns.sourceAdded(source());
                     }
                     return new Text("[]");
                 });
@@ -1880,7 +1885,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         doReturn(new Text("[]")).when(outlineApiClient).text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any());
         registerSecondCollection();
-        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+        syncRuns.sourceAdded(source());
 
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
                 .hasSize(2)

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.adapter;
+package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

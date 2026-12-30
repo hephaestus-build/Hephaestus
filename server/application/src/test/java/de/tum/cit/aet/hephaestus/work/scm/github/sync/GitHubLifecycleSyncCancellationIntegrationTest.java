@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
@@ -669,7 +670,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         Run run = connect(app);
         stubIssueOutcome(first, SyncResult.abortedError(0));
 
-        run.runs().sourceAdded(workspace.getId(), run.connection().getId(), IntegrationKind.GITHUB);
+        run.runs().sourceAdded(run.connection().toRef());
 
         assertThat(processed).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertIssuesIncomplete(first);
@@ -995,15 +996,16 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);
-        jobs.run(
-                new SyncJobRequest(
-                        workspace.getId(),
-                        connection.getId(),
-                        IntegrationKind.GITHUB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        null),
-                handle -> {});
+        new StoredSyncJob(requests, jobs, transactions)
+                .run(
+                        new SyncJobRequest(
+                                workspace.getId(),
+                                connection.getId(),
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                null),
+                        handle -> {});
         Instant previousSuccessfulAt = Objects.requireNonNull(
                 status.getStatus(workspace.getId(), connection.getId()).lastSuccessfulSyncAt());
 
@@ -1084,7 +1086,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private record Run(
             Connection connection, SyncRuns runs, GitHubIntegrationSyncRunner runner, Instant previousSuccessfulAt) {
         void start(boolean waitingOnly) {
-            if (waitingOnly) runs.sourceAdded(connection.getWorkspaceId(), connection.getId(), IntegrationKind.GITHUB);
+            if (waitingOnly) runs.sourceAdded(connection.toRef());
             else initial();
         }
 

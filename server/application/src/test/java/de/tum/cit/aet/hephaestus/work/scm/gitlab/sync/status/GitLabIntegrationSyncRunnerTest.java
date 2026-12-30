@@ -64,7 +64,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void shouldScheduleTheConnectionAndReadWaitingProjectsSeparately() {
         when(schedule.cron()).thenReturn("0 0 3 * * *");
-        assertThat(runner.schedule()).contains("0 0 3 * * *");
+        assertThat(runner.schedule()).isEqualTo("0 0 3 * * *");
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         when(recentReads.waitingRepositories(WORKSPACE_ID, 1L, IntegrationKind.GITLAB, null))
                 .thenReturn(List.of(SyncTargetTestBuilder.syncTarget().id(77L).build()));
@@ -77,7 +77,8 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void shouldDiscoverProjectsBeforeTheFirstSync() {
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
-        runner.reconcile(ref, handle, SyncJobType.INITIAL);
+        when(handle.firstRead()).thenReturn(true);
+        runner.reconcile(ref, handle);
         verify(firstRead).syncNewConnection(WORKSPACE_ID, handle);
         verifyNoInteractions(scopeSync);
     }
@@ -89,7 +90,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         lenient().when(handle.isCancellationRequested()).thenReturn(true);
 
-        runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(ref, handle);
 
         verify(scopeSync).syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
         verify(handle, never()).reportCancelled();

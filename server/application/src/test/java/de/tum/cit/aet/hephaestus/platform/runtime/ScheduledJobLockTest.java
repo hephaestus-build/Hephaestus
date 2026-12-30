@@ -75,7 +75,6 @@ class ScheduledJobLockTest {
             Map.entry("CredentialReencryptionJob#rotateBatch", "ROW"),
             Map.entry("SyncJobService#refreshLeases", "LOCAL"),
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),
-            Map.entry("SyncJobZombieSweeper#hourlySweep", "ROW"),
             Map.entry("SyncRuns#tick", "ROW"),
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),

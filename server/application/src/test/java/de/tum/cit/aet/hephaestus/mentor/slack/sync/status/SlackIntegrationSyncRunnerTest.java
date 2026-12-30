@@ -1,21 +1,28 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
-import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelMetadataRefresher;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,7 +36,16 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
             new WorkspaceConnectionRef(IntegrationKind.SLACK, WS, "T999", 71L);
 
     @Mock
-    private SlackDataSyncScheduler dataSyncScheduler;
+    private SlackChannelHistorySyncService history;
+
+    @Mock
+    private SlackChannelMetadataRefresher metadata;
+
+    @Mock
+    private MessageTeams teams;
+
+    @Mock
+    private SlackMonitoredChannelRepository channels;
 
     @Mock
     private SyncJobHandle handle;
@@ -38,17 +54,23 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        runner = new SlackIntegrationSyncRunner(dataSyncScheduler);
+        runner = new SlackIntegrationSyncRunner(
+                history,
+                metadata,
+                teams,
+                channels,
+                new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
+        lenient().when(teams.findUse(WS)).thenReturn(messageUse(REF));
     }
 
     @Test
-    void reconcile_delegatesToSyncWorkspaceNowAndReportsProgressFromTheSummary() {
+    void shouldRefreshMetadataAndReportProgressFromTheSummary() {
         WorkspaceSyncSummary summary = new WorkspaceSyncSummary(3, 2, 1, 7L, 4, false, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(summary);
+        when(history.syncWorkspace(eq(REF), any(), any(), eq(false))).thenReturn(summary);
 
-        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle);
 
-        verify(dataSyncScheduler).syncWorkspaceNow(REF, handle);
+        verify(metadata).refreshWorkspace(eq(REF), any(), any());
         verify(handle).progress(eq(3), eq(3), any(SyncProgress.class));
         verify(handle, never()).reportWarnings();
     }
@@ -56,9 +78,9 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsWarningsWhenTheSummaryHasFailedChannels() {
         WorkspaceSyncSummary partial = new WorkspaceSyncSummary(4, 1, 2, 2L, 4, true, 1);
-        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(partial);
+        when(history.syncWorkspace(eq(REF), any(), any(), eq(false))).thenReturn(partial);
 
-        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle);
 
         verify(handle).progress(eq(3), eq(4), any(SyncProgress.class));
         verify(handle).reportWarnings();
@@ -67,9 +89,9 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsWarningsWhenTheRequestBudgetIsExhausted() {
         WorkspaceSyncSummary partial = new WorkspaceSyncSummary(3, 1, 2, 2L, 4, true, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(partial);
+        when(history.syncWorkspace(eq(REF), any(), any(), eq(false))).thenReturn(partial);
 
-        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle);
 
         verify(handle).reportWarnings();
     }
@@ -77,12 +99,32 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsCancellationObservedByTheSync() {
         WorkspaceSyncSummary summary = new WorkspaceSyncSummary(3, 1, 2, 1L, 1, false, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(summary);
+        when(history.syncWorkspace(eq(REF), any(), any(), eq(false))).thenReturn(summary);
         when(handle.isCancellationRequested()).thenReturn(true);
 
-        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle);
 
         verify(handle).reportCancelled();
+    }
+
+    @Test
+    void shouldStopBeforeHistoryWhenTheConnectionChangesDuringMetadataRefresh() {
+        when(teams.findUse(WS))
+                .thenReturn(messageUse(REF))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, WS, "T999", 72L)));
+        runner.reconcile(REF, handle);
+        verify(metadata).refreshWorkspace(eq(REF), any(), any());
+        verifyNoInteractions(history);
+        verify(handle).reportWarnings();
+    }
+
+    @Test
+    void shouldSkipMetadataWhenOnlyNewChannelsWait() {
+        when(history.syncWorkspace(eq(REF), any(), any(), eq(true)))
+                .thenReturn(new WorkspaceSyncSummary(1, 1, 0, 0L, 1, false, 0));
+        runner.readWaiting(REF, handle);
+        verifyNoInteractions(metadata);
+        verify(handle).progress(eq(1), eq(1), any());
     }
 
     @Test

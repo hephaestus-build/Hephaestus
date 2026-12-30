@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,8 +45,8 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public Optional<String> schedule() {
-        return Optional.of(cron);
+    public String schedule() {
+        return cron;
     }
 
     @Override
@@ -57,8 +56,15 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
 
     /** Only reconciliation can remove vanished documents. An initial run still builds the mirror. */
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        read(ref, handle, grant -> syncService.syncWorkspace(grant, handle, type, EventSteps.untracked()));
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        read(
+                ref,
+                handle,
+                grant -> syncService.syncWorkspace(
+                        grant,
+                        handle,
+                        handle.firstRead() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION,
+                        EventSteps.untracked()));
     }
 
     @Override

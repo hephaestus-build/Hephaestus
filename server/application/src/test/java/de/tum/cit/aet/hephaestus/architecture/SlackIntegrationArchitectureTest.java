@@ -126,7 +126,6 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
             // Instance-admin person scope spans workspaces but pins an exact provider/native key.
             "SlackThreadRepository.findPersonSourceIds",
             "SlackMessageRepository.findDistinctWorkspaceIds",
-            "SlackMonitoredChannelRepository.findDistinctWorkspaceIdsByConsentState",
             // The agent-owned ThreadCandidateSource SPI's settled-thread scan is an inherently cross-workspace
             // sweep (each returned candidate carries its own workspace_id); its caller chain
             // (SlackThreadCandidateSource.settledCandidates → agent's ConversationThreadTriggerScheduler) is
@@ -185,7 +184,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
      * {@code @Param}-annotated native/JPQL methods are covered by the parameter scan.
      */
     private static boolean nameCarriesWorkspaceParam(JavaMethod method) {
-        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like findDistinctWorkspaceIdsByConsentState
+        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like findDistinctWorkspaceIds
         // do NOT count as scoped — they must go through the explicit allowlist.
         if (method.getName().contains("ByWorkspaceId")) {
             return true;
@@ -213,8 +212,10 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .filter(m -> m.getName().equals("findByWorkspaceIdAndSlackChannelId"))
                 .findFirst()
                 .orElseThrow();
-        JavaMethod unscopedEnumerator = repo.getMethods().stream()
-                .filter(m -> m.getName().equals("findDistinctWorkspaceIdsByConsentState"))
+        JavaMethod unscopedEnumerator = classes.stream()
+                .filter(c -> c.getSimpleName().equals("SlackMessageRepository"))
+                .flatMap(c -> c.getMethods().stream())
+                .filter(m -> m.getName().equals("findDistinctWorkspaceIds"))
                 .findFirst()
                 .orElseThrow();
         assertThat(nameCarriesWorkspaceParam(scopedDerived)).isTrue();

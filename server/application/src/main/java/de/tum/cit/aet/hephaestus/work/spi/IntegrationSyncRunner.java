@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import java.util.Optional;
 
 /**
  * Per-kind sync execution body. Implementations should check
@@ -12,27 +11,11 @@ import java.util.Optional;
 public interface IntegrationSyncRunner {
     IntegrationKind kind();
 
-    /**
-     * The body for both {@code INITIAL} and {@code RECONCILIATION} jobs.
-     *
-     * <p>{@code type} is passed rather than inferred because the two passes are not the same work:
-     * {@code RECONCILIATION} additionally repairs drift that upserts cannot see (upstream deletions),
-     * which would be actively wrong on {@code INITIAL} — a mirror mid-population has nothing stale,
-     * and everything not yet fetched would read as deleted. Integrations with nothing type-specific
-     * to do ignore the parameter, and the shared body stays shared.
-     *
-     * @param type the job type being executed; never {@code BACKFILL} (that dispatches to
-     *             {@link #backfill})
-     */
-    void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type);
+    /** Reads the whole connection. */
+    void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle);
 
-    /**
-     * The cron of the full read. A tool that names one has stored jobs that any server takes and continues
-     * ({@code SyncRuns}). Empty means that a scheduler of the tool still starts and runs its jobs.
-     */
-    default Optional<String> schedule() {
-        return Optional.empty();
-    }
+    /** The cron of the full read, or "-" when scheduled reads are off. */
+    String schedule();
 
     /** Whether a source of the connection waits for a read and did not fail in the last one. */
     default boolean sourcesWait(long workspaceId, long connectionId) {

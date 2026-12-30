@@ -69,11 +69,6 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return syncExecutor;
     }
 
-    @Bean(name = "syncJobExecutor")
-    public AsyncTaskExecutor syncJobExecutor() {
-        return syncExecutor;
-    }
-
     @Bean(name = "syncRunExecutor")
     public AsyncTaskExecutor syncRunExecutor() {
         return syncExecutor;

@@ -26,8 +26,7 @@ class SyncJobOutcomes {
 
     /**
      * Outcomes that the database refused to record, such as while a migration held the table past the lock timeout.
-     * The heartbeat records them again, so a PENDING job that never ran frees its connection's slot within a minute,
-     * not at the abandonment threshold.
+     * The next heartbeat tries again.
      */
     private final Map<Long, Unsettled> unsettled = new ConcurrentHashMap<>();
 
@@ -79,12 +78,12 @@ class SyncJobOutcomes {
      * Writes {@code status} as the job's terminal outcome, compare-and-set against the ACTIVE statuses
      * so a late writer can never overwrite a row that already finished.
      *
-     * <p>Deliberately does <em>not</em> consult {@code cancel_requested}: per {@link SyncJobService#executeBody}'s one
+     * <p>Deliberately does <em>not</em> consult {@code cancel_requested}: per {@link SyncJobService#runClaimed}'s one
      * rule, the caller has already folded the runner's own {@link SyncJobHandle#reportCancelled()} into
      * {@code status}, and a cancel request that the runner never honored must not rewrite the outcome
      * it did report.
      */
-    void end(long jobId, SyncJobStatus status, @Nullable String errorSummary, SyncJobHandle handle) {
+    private void end(long jobId, SyncJobStatus status, @Nullable String errorSummary, SyncJobHandle handle) {
         transactions.executeWithoutResult(txStatus -> {
             int updated = jobs.completeActiveJob(
                     jobId,

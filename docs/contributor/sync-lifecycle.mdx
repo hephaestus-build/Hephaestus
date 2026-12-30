@@ -477,8 +477,7 @@ For each tool that the server can connect, startup requires at least one owner o
 
 ### A sync job continues after a restart
 
-A tool whose `IntegrationSyncRunner` names a `schedule()` gives the start of its jobs to `SyncRuns`. GitHub, GitLab and Outline use `SyncRuns`.
-The jobs of the other tools start in their own schedulers and in `SyncStatusService`, and a stopped server ends them.
+GitHub, GitLab, Slack and Outline give the start of their sync jobs to `SyncRuns`.
 
 A `PENDING` row of `sync_job` is a request. Every start only stores it: the schedule, **Sync now**, the first read of a connection, and a new or resumed source.
 For each tool, `SyncRuns` takes the oldest request that can run. It does so at once after a request, and each minute.
@@ -502,6 +501,19 @@ A continued GitLab job skips the project read if it saved the full project times
 
 An open window of recent issues or pull requests keeps its cursor. The next read starts at that cursor.
 A repository added while a job runs gets its first read after that job.
+
+**Slack channels.** A first read starts with consent to read the channel.
+Activation and resume clear the time and error of the last history sync.
+After the commit, `SlackChannelSyncRequest` asks for a job.
+If the request does not arrive, the timer finds active channels of the connected team that still wait.
+A job for these channels reads only their history and replies.
+
+A full sync continues from the channel watermarks and the day cursors of the deletion checks.
+It skips history windows and checks that it finished since the job started.
+It reads an incomplete window again because a partial list cannot prove a deletion.
+Each server starts its own request counts.
+The first request for history or replies can wait one full `history-request-interval`, also after a restart.
+This keeps the interval between requests when the previous server just sent one.
 
 **The fence.** Each transaction that stores a page of such a job calls `SyncRunFence.check()` after it shares the connection.
 The check reads the row with `FOR KEY SHARE`, so the heartbeat, the progress and a cancel pass it.
