@@ -10,6 +10,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import { directoryData } from "./directory";
+import { workAddress } from "./people-address";
 import { PeopleDirectory, type DirectoryView } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
@@ -88,16 +89,7 @@ const meta = preview.meta({
 		workspaceName: "Atlas Research",
 		workspaceSlug: "atlas",
 		onChange: fn(),
-		workHref: ({ where, person }) => {
-			const search = new URLSearchParams({ view: "workspace", list: "people" });
-			if (where !== undefined) {
-				search.set("where", where);
-			}
-			if (person !== undefined) {
-				search.set("who", person);
-			}
-			return `/w/atlas/work?${search}`;
-		},
+		workHref: (target) => workAddress("atlas", target),
 	},
 	render: (props) => <Example {...props} />,
 });

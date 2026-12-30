@@ -3,11 +3,6 @@ import { cn } from "cn";
 import { ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, ExpandIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import type { WorkspaceMembership } from "@/api/types.gen";
-import {
-	detailStackSchema,
-	parseDetailStack,
-	type DetailStackEntry,
-} from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -34,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import type { LibraryAdapter } from "@/integrations/define-integration";
+import { levelContextAt, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import { settingsLink } from "@/lib/commands/settings-pages";
@@ -41,6 +37,7 @@ import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+import { peopleStack } from "./people-address";
 
 export interface DirectoryEntry {
 	id: string;
@@ -69,6 +66,9 @@ export interface DirectoryView {
 	changesOnly?: boolean;
 }
 interface Props {
+	retryRef?: React.Ref<HTMLButtonElement>;
+	personStates?: ReadonlyMap<string, LoadState>;
+	placeRoster?: (placeKey: string, work: (entry: DirectoryEntry) => ReactNode) => ReactNode;
 	visiblePeople?: DirectoryEntry[];
 	state?: LoadState;
 	data: DirectoryData;
@@ -138,7 +138,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 					<InlineLink
 						key={place.key}
 						tone="action"
-						render={<DetailStackLink entry={{ kind: "place", id: place.key }} />}
+						render={<DetailStackLink entry={placeLevel(place.key)} />}
 
 						className={cn(
 							"min-w-0 flex-1 items-center",
@@ -169,7 +169,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 				<InlineLink
 					tone="muted"
 					size="xs"
-					render={<DetailStackLink entry={{ kind: "person", id: entry.id }} />}
+					render={<DetailStackLink entry={personLevel(entry.id)} />}
 					className={cn(
 						"shrink-0",
 						places.length === 2 && "@min-[18rem]/places:hidden",
@@ -246,10 +246,7 @@ function PersonPlace({
 		<section className={single ? "space-y-4 py-6" : "space-y-2 py-3"}>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<h2 className="flex min-w-0 items-center gap-2">
-					<InlineLink
-						tone="action"
-						render={<DetailStackLink entry={{ kind: "place", id: root.key }} />}
-					>
+					<InlineLink tone="action" render={<DetailStackLink entry={placeLevel(root.key)} />}>
 						<PlacePicture place={root} size={single ? "lg" : "default"} />
 						<span className="ms-1 font-semibold wrap-anywhere">
 							{root.name}
@@ -292,7 +289,7 @@ function PersonPlace({
 							<li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" key={place.key}>
 								<InlineLink
 									tone="action"
-									render={<DetailStackLink entry={{ kind: "place", id: place.key }} />}
+									render={<DetailStackLink entry={placeLevel(place.key)} />}
 								>
 									{place.name}
 								</InlineLink>
@@ -437,11 +434,10 @@ function PersonProfile({
 	);
 }
 
-const levelKinds = ["person", "place"] as const;
-export const peopleDetailSearch = detailStackSchema(levelKinds);
-type PeopleEntry = DetailStackEntry<(typeof levelKinds)[number]>;
+type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
 function PlaceContents({
+	placeRoster,
 	place,
 	people,
 	work,
@@ -449,6 +445,7 @@ function PlaceContents({
 	place: PeoplePlace;
 	people: DirectoryEntry[];
 	work: (entry: DirectoryEntry) => ReactNode;
+	placeRoster?: Props["placeRoster"];
 }) {
 	const definition = place.tool.people?.places.get(place.kind);
 	const members = new Set(place.members.map((member) => member.person));
@@ -464,7 +461,7 @@ function PlaceContents({
 								<InlineLink
 									className="inline-flex min-h-9 items-center"
 									tone="action"
-									render={<DetailStackLink entry={{ kind: "place", id: child.key }} />}
+									render={<DetailStackLink entry={placeLevel(child.key)} />}
 								>
 									<PlacePicture place={child} />
 									<bdi className="min-w-0 wrap-anywhere">{child.name}</bdi>
@@ -476,7 +473,9 @@ function PlaceContents({
 			)}
 			<section className="@container/people space-y-2">
 				<h3 className="font-semibold">People</h3>
-				<PeopleTable rows={rows} places={place.children} selected={place} work={work} />
+				{placeRoster?.(place.key, work) ?? (
+					<PeopleTable rows={rows} places={place.children} selected={place} work={work} />
+				)}
 			</section>
 		</div>
 	);
@@ -521,7 +520,7 @@ function PersonLevel({
 						{previous && (
 							<DetailStackLink
 								ref={up}
-								entry={{ kind: "person", id: previous.id }}
+								entry={personLevel(previous.id)}
 								swap
 								aria-label="Previous person"
 								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
@@ -532,7 +531,7 @@ function PersonLevel({
 						{next && (
 							<DetailStackLink
 								ref={down}
-								entry={{ kind: "person", id: next.id }}
+								entry={personLevel(next.id)}
 								swap
 								aria-label="Next person"
 								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
@@ -550,6 +549,9 @@ function PersonLevel({
 }
 
 export function PeopleDirectory({
+	retryRef,
+	personStates,
+	placeRoster,
 	visiblePeople,
 	state,
 	data,
@@ -618,14 +620,14 @@ export function PeopleDirectory({
 		search: { where: where ?? view.where },
 	});
 	const search = useSearch({ strict: false });
-	const stack = parseDetailStack(peopleDetailSearch.parse(search).detail, levelKinds);
+	const stack = peopleStack(search);
 	const controls = useDetailStack();
 	const current = stack[0]?.kind === "person" ? stack[0].id : undefined;
 	const peopleById = new Map(data.people.map((person) => [person.id, person]));
 	const placeByKey = new Map(places.map((place) => [place.key, place]));
 	const labelOf = (entry: PeopleEntry) =>
 		entry.kind === "person"
-			? (peopleById.get(entry.id)?.name ?? "Person unavailable")
+			? (peopleById.get(entry.id)?.name ?? "Person")
 			: (placeByKey.get(entry.id)?.name ?? "Place unavailable");
 	const pathAt = levelPathAt(stack, { pageLabel: subject?.name ?? "People", labelOf });
 	const levels = (
@@ -664,6 +666,7 @@ export function PeopleDirectory({
 							/>
 							<DrawerBody className="@container/drawer-body pt-2">
 								<PlaceContents
+									placeRoster={placeRoster}
 									people={data.people}
 									place={place}
 									work={(person) => work(person, place.key)}
@@ -674,17 +677,24 @@ export function PeopleDirectory({
 				}
 				const person = peopleById.get(entry.id);
 				if (!person) {
+					const read = personStates?.get(entry.id);
 					return (
 						<div className="contents" data-agent-hidden>
-							<LevelHeader {...at} current="Person unavailable" />
+							<LevelHeader
+								{...at}
+								current={read?.status === "loading" ? "Person" : "Person unavailable"}
+								loading={read?.status === "loading"}
+							/>
+							{read?.status === "error" && (
+								<DrawerBody>
+									<QueryErrorAlert title="We could not load this person" {...read} />
+								</DrawerBody>
+							)}
 						</div>
 					);
 				}
-				const parent = stack
-					.slice(0, level.depth)
-					.reverse()
-					.find((item) => item.kind === "place");
-				const context = parent && placeByKey.get(parent.id);
+				const parent = levelContextAt(stack, level.depth).place;
+				const context = parent === undefined ? undefined : placeByKey.get(parent);
 				const index = level.nested || subject ? -1 : rows.findIndex((row) => row.id === person.id);
 				return (
 					<PersonLevel
@@ -731,11 +741,17 @@ export function PeopleDirectory({
 		);
 	}
 	if (view.person !== undefined) {
+		const read = personStates?.get(view.person);
 		return (
-			<PageHeader
-				title="Person unavailable"
-				back={<PageBackLink onClick={back}>Back to People</PageBackLink>}
-			/>
+			<>
+				<PageHeader
+					title={read?.status === "loading" ? "Loading person" : "Person unavailable"}
+					back={<PageBackLink onClick={back}>Back to People</PageBackLink>}
+				/>
+				{read?.status === "error" && (
+					<QueryErrorAlert title="We could not load this person" {...read} />
+				)}
+			</>
 		);
 	}
 	return (
@@ -753,9 +769,7 @@ export function PeopleDirectory({
 							{selected && (
 								<div className="space-y-3">
 									{path && (
-										<InlineLink
-											render={<DetailStackLink entry={{ kind: "place", id: path.key }} />}
-										>
+										<InlineLink render={<DetailStackLink entry={placeLevel(path.key)} />}>
 											{path.name}
 										</InlineLink>
 									)}
@@ -765,7 +779,7 @@ export function PeopleDirectory({
 											<h2 className="text-lg font-semibold wrap-anywhere">
 												<InlineLink
 													tone="inherit"
-													render={<DetailStackLink entry={{ kind: "place", id: selected.key }} />}
+													render={<DetailStackLink entry={placeLevel(selected.key)} />}
 												>
 													{selected.name}
 												</InlineLink>
@@ -789,7 +803,7 @@ export function PeopleDirectory({
 											{selected.children.map((child) => (
 												<InlineLink
 													key={child.key}
-													render={<DetailStackLink entry={{ kind: "place", id: child.key }} />}
+													render={<DetailStackLink entry={placeLevel(child.key)} />}
 												>
 													{child.name}
 												</InlineLink>
@@ -822,6 +836,7 @@ export function PeopleDirectory({
 								</div>
 							)}
 							<PeopleTable
+								retryRef={retryRef}
 								state={state}
 								query={view.q}
 								rows={rows}
@@ -840,7 +855,8 @@ export function PeopleDirectory({
 	);
 }
 
-function PeopleTable({
+export function PeopleTable({
+	retryRef,
 	state,
 	query,
 	rows,
@@ -850,6 +866,7 @@ function PeopleTable({
 	work,
 	more,
 }: {
+	retryRef?: Props["retryRef"];
 	state?: LoadState;
 	query?: string;
 	rows: DirectoryEntry[];
@@ -863,6 +880,7 @@ function PeopleTable({
 		return (
 			<QueryErrorAlert
 				title="We could not load people"
+				retryRef={retryRef}
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}
@@ -904,11 +922,15 @@ function PeopleTable({
 			<Table aria-label="People" aria-busy={more?.isLoadingMore} className="table-fixed">
 				<TableHeader>
 					<TableRow>
-						<TableHead scope="col" className={cn("ps-0", membership && "@2xl/people:w-[30%]")}>
+						<TableHead scope="col" className={cn("ps-0", membership && "@2xl/people:w-[26%]")}>
 							Person<span className="hidden @md/people:inline"> and accounts</span>
 						</TableHead>
 						{columns.map((column) => (
-							<TableHead key={column.title} scope="col" className="hidden @2xl/people:table-cell">
+							<TableHead
+								key={column.title}
+								scope="col"
+								className="hidden px-1 @2xl/people:table-cell"
+							>
 								{column.title}
 							</TableHead>
 						))}
@@ -919,7 +941,7 @@ function PeopleTable({
 									"w-[38%] px-1 @md/people:w-[52%]",
 									!hasPlaces && "@2xl/people:hidden",
 									!membership && "@2xl/people:w-[60%] @4xl/people:w-[65%]",
-									membership && hasPlaces && "@2xl/people:w-[29%]",
+									membership && hasPlaces && "@2xl/people:w-[23%]",
 								)}
 							>
 								{hasPlaces ? (view?.children ?? "Places") : "Membership"}
@@ -958,7 +980,7 @@ function PeopleTable({
 										<InlineLink
 											className="block min-w-0"
 											tone="action"
-											render={<DetailStackLink entry={{ kind: "person", id: entry.id }} />}
+											render={<DetailStackLink entry={personLevel(entry.id)} />}
 										>
 											<bdi className="block truncate">{entry.name}</bdi>
 											<span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
@@ -981,7 +1003,7 @@ function PeopleTable({
 								{columns.map((column) => (
 									<TableCell
 										key={column.title}
-										className="hidden wrap-anywhere whitespace-normal @2xl/people:table-cell"
+										className="hidden px-1 wrap-anywhere whitespace-normal @2xl/people:table-cell"
 									>
 										{member && selected && column.text(member, selected)}
 									</TableCell>

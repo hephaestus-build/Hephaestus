@@ -4,8 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { getAllTeamsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { TeamInfo } from "@/api/types.gen";
+import type { CursorPageDtoPerson } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -18,55 +17,45 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
+import { peopleRead } from "./-people-read";
 
 beforeAll(
 	async () => loadRouteCode("/w/acme/people", "/w/globex/people"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-const FAILED = "We could not load teams";
-const NONE = /No teams yet/u;
+const FAILED = "We could not load people";
+const NONE = /No people to show/u;
 
-function team(id: number, name: string, memberName: string): TeamInfo {
+function directory(name: string): CursorPageDtoPerson {
 	return {
-		id,
-		description: "",
-		reference: exampleReference({
-			kind: "team",
-			provider: "GITHUB",
-			id: String(id),
-			title: name,
-			url: `https://github.com/orgs/example/teams/team-${id}`,
-		}),
-		organization: "example",
-		privacy: "SECRET",
-		membershipCount: 1,
-		repoPermissionCount: 0,
-		slug: `team-${id}`,
-		parentId: undefined,
-		repositories: [],
-		labels: [],
-		members: [
+		content: [
 			{
-				id,
-				login: `member-${id}`,
-				reference: exampleReference({
-					kind: "person",
-					provider: "GITHUB",
-					id: String(id),
-					nativeLabel: `member-${id}`,
-					title: memberName,
-					url: `https://github.com/member-${id}`,
-				}),
+				key: "account:17:7",
+				accounts: [
+					{
+						key: "17:7",
+						automated: false,
+						places: [],
+						reference: exampleReference({
+							provider: "GITHUB",
+							kind: "USER",
+							id: "7",
+							title: name,
+							nativeLabel: "actor",
+						}),
+					},
+				],
 			},
 		],
-		hidden: false,
 	};
 }
-
 /** A member of two workspaces, so the page can move from one to the other. */
 function member() {
 	server.use(
+		http.get("*/workspaces/:workspaceSlug/places", () =>
+			HttpResponse.json({ tools: [], places: [] }),
+		),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("globex", { id: 2 })]),
 		),
@@ -79,31 +68,31 @@ function member() {
 
 testReadRetry({
 	path: "/w/acme/people",
-	endpoint: "*/workspaces/acme/teams",
+	endpoint: "*/workspaces/acme/people",
 	heading: "People",
-	loaded: { role: "heading", name: /Frontend/u },
-	refusalTitle: "You do not have access to teams",
+	loaded: { role: "link", name: /^Jane Doe/u },
+	refusalTitle: "You do not have access to people",
 	prepare: member,
-	success: () => HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
+	success: () => HttpResponse.json(directory("Jane Doe")),
 });
 
-const REFRESH_FAILED = "We could not refresh teams";
+const REFRESH_FAILED = "We could not refresh people";
 
-/** Acme's teams, read once, then read again through their generated key with `answer`. */
+/** Acme's people, read once, then read again through their generated key with `answer`. */
 async function refreshWith(answer: () => Response) {
 	member();
 	let refreshing = false;
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/teams", () =>
-			refreshing ? answer() : HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
+		http.get("*/workspaces/:workspaceSlug/people", () =>
+			refreshing ? answer() : HttpResponse.json(directory("Jane Doe")),
 		),
 	);
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
 	refreshing = true;
 	await act(async () =>
 		queryClient.invalidateQueries({
-			queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } }),
+			queryKey: peopleRead("acme").queryKey,
 			exact: true,
 		}),
 	);
@@ -114,46 +103,46 @@ async function refreshWith(answer: () => Response) {
 	};
 }
 
-describe("a refresh of the teams page", () => {
-	it("keeps the teams on screen when it fails, until a retry reads them", async () => {
+describe("a refresh of the people page", () => {
+	it("keeps the people on screen when it fails, until a retry reads them", async () => {
 		const user = userEvent.setup();
 		const { succeed } = await refreshWith(() => new HttpResponse(null, { status: 503 }));
 
 		await screen.findByText(REFRESH_FAILED);
-		screen.getByRole("heading", { level: 2, name: /Frontend/u });
-		screen.getByText("Jane Doe");
+		screen.getByRole("link", { name: /^Jane Doe/u });
+
 		succeed();
 		const retryResponse = deferred<Response>();
-		server.use(http.get("*/workspaces/acme/teams", async () => retryResponse.promise));
+		server.use(http.get("*/workspaces/acme/people", async () => retryResponse.promise));
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		const retrying = await screen.findByRole("button", { name: "Retrying…" });
 		expect(retrying.getAttribute("aria-disabled")).toBe("true");
-		screen.getByRole("heading", { level: 2, name: /Frontend/u });
-		screen.getByText("Jane Doe");
-		retryResponse.resolve(HttpResponse.json([team(1, "Frontend", "Jane Doe")]));
+		screen.getByRole("link", { name: /^Jane Doe/u });
+
+		retryResponse.resolve(HttpResponse.json(directory("Jane Doe")));
 		await waitFor(() => expect(screen.queryByText(REFRESH_FAILED)).toBeNull());
-		screen.getByRole("heading", { level: 2, name: /Frontend/u });
+		screen.getByRole("link", { name: /^Jane Doe/u });
 	});
 
-	it("keeps the refusal without another request and never restores the teams on Back during an outage", async () => {
+	it("keeps the refusal without another request and never restores the people on Back during an outage", async () => {
 		member();
 		const read = vi
 			.fn<() => Response>()
-			.mockReturnValueOnce(HttpResponse.json([team(1, "Frontend", "Jane Doe")]))
+			.mockReturnValueOnce(HttpResponse.json(directory("Jane Doe")))
 			.mockReturnValueOnce(HttpResponse.json({ status: 403 }, { status: 403 }))
 			.mockReturnValueOnce(HttpResponse.json({ status: 503 }, { status: 503 }));
 		server.use(
-			http.get("*/workspaces/acme/teams", read),
-			http.get("*/workspaces/globex/teams", () => HttpResponse.json([])),
+			http.get("*/workspaces/acme/people", read),
+			http.get("*/workspaces/globex/people", () => HttpResponse.json({ content: [] })),
 		);
 		const { queryClient, router } = renderRouteAtWithRouter(
 			"/w/acme/people",
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
-		await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
-		const queryKey = getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } });
+		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+		const { queryKey } = peopleRead("acme");
 		await act(async () => queryClient.invalidateQueries({ queryKey, exact: true }));
-		await screen.findByText("You do not have access to teams");
+		await screen.findByText("You do not have access to people");
 		await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 		expect(queryClient.getQueryState(queryKey)).toMatchObject({
 			status: "error",
@@ -168,14 +157,14 @@ describe("a refresh of the teams page", () => {
 		await screen.findByText(FAILED);
 		expect(read).toHaveBeenCalledTimes(3);
 		expect(queryClient.getQueryData(queryKey)).toBeUndefined();
-		expect(screen.queryByRole("heading", { level: 2, name: /Frontend/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Jane Doe/u })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
 		expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
 		expect(screen.queryByText(NONE)).toBeNull();
 	});
 
 	it.each([401, 403, 404])(
-		"hides the teams when it is refused with %i, and offers no retry",
+		"hides the people when it is refused with %i, and offers no retry",
 		async (status) => {
 			await refreshWith(() =>
 				HttpResponse.json(
@@ -184,9 +173,7 @@ describe("a refresh of the teams page", () => {
 				),
 			);
 
-			await waitFor(() =>
-				expect(screen.queryByRole("heading", { level: 2, name: /Frontend/u })).toBeNull(),
-			);
+			await waitFor(() => expect(screen.queryByRole("link", { name: /^Jane Doe/u })).toBeNull());
 			expect(screen.queryByText("Jane Doe")).toBeNull();
 			expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
 			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -194,82 +181,84 @@ describe("a refresh of the teams page", () => {
 	);
 });
 
-describe("the teams page", () => {
-	it("offers a retry when the teams cannot be read, and never says there are none", async () => {
+describe("the people page", () => {
+	it("offers a retry when the people cannot be read, and never says there are none", async () => {
 		const user = userEvent.setup();
 		member();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () =>
-				HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
+			http.get("*/workspaces/:workspaceSlug/people", () =>
+				HttpResponse.json(directory("Jane Doe")),
 			),
 		);
 		// Added last, so it answers first: the first read fails once and then reads.
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => new HttpResponse(null, { status: 503 }), {
-				once: true,
-			}),
+			http.get(
+				"*/workspaces/:workspaceSlug/people",
+				() => new HttpResponse(null, { status: 503 }),
+				{
+					once: true,
+				},
+			),
 		);
 		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(NONE)).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { level: 2, name: /Frontend/u });
+		await screen.findByRole("link", { name: /^Jane Doe/u });
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 
-	it("says there are no teams when the workspace has none", async () => {
+	it("says there are no people when the workspace has none", async () => {
 		member();
-		server.use(http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])));
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/people", () => HttpResponse.json({ content: [] })),
+		);
 		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByText(NONE, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 
-	it("shows neither the last workspace's teams nor none when the next workspace's read fails", async () => {
+	it("shows neither the last workspace's people nor none when the next workspace's read fails", async () => {
 		const user = userEvent.setup();
 		member();
 		server.use(
-			http.get("*/workspaces/acme/teams", () =>
-				HttpResponse.json([team(1, "Frontend", "Jane Doe")]),
-			),
-			http.get("*/workspaces/globex/teams", () => new HttpResponse(null, { status: 503 }), {
+			http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))),
+			http.get("*/workspaces/globex/people", () => new HttpResponse(null, { status: 503 }), {
 				once: true,
 			}),
-			http.get("*/workspaces/globex/teams", () =>
-				HttpResponse.json([team(2, "Platform", "Bob Smith")]),
-			),
+			http.get("*/workspaces/globex/people", () => HttpResponse.json(directory("Bob Smith"))),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
 
 		await act(async () => router.history.push("/w/globex/people"));
 		await screen.findByText(FAILED, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("heading", { name: /Frontend/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Jane Doe/u })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
 		expect(screen.queryByText(NONE)).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { level: 2, name: /Platform/u });
+		await screen.findByRole("link", { name: /^Bob Smith/u });
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 });
 
-it("reads its teams when a link to it is pointed at, and opens on them", async () => {
+it("reads its people when a link to it is pointed at, and opens on them", async () => {
 	member();
 	const reads: string[] = [];
 	server.use(
-		http.get("*/workspaces/globex/teams", () => {
+		http.get("*/workspaces/globex/people", () => {
 			reads.push("globex");
-			return HttpResponse.json([]);
+			return HttpResponse.json({ content: [] });
 		}),
-		http.get("*/workspaces/acme/teams", () => {
+		http.get("*/workspaces/acme/people", () => {
 			reads.push("acme");
-			return HttpResponse.json([team(1, "Frontend", "Jane Doe")]);
+			return HttpResponse.json(directory("Jane Doe"));
 		}),
 	);
-	// The app's freshness: the page reuses the teams that the hover read instead of reading them again.
+	// The app's freshness: the page reuses the people that the hover read instead of reading them again.
 	const { router } = renderRouteAtWithRouter(
 		"/w/globex/people",
 		testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
@@ -289,6 +278,55 @@ it("reads its teams when a link to it is pointed at, and opens on them", async (
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } });
 	});
-	await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
 	expect(reads).toStrictEqual(["globex", "acme"]);
+});
+
+it("keeps the name and place while following the server cursor", async () => {
+	member();
+	const user = userEvent.setup();
+	const reads: URLSearchParams[] = [];
+	const { content } = directory("Jane Two");
+	server.use(
+		http.get("*/workspaces/acme/places", () =>
+			HttpResponse.json({
+				tools: [],
+				places: [
+					{
+						key: "org:one",
+						kind: "ORGANIZATION",
+						peopleVisible: true,
+						connections: [],
+						reference: exampleReference({
+							provider: "GITHUB",
+							kind: "ORGANIZATION",
+							id: "17",
+							title: "Atlas",
+						}),
+					},
+				],
+			}),
+		),
+		http.get("*/workspaces/acme/people", ({ request }) => {
+			const params = new URL(request.url).searchParams;
+			reads.push(params);
+			return HttpResponse.json(
+				params.has("cursor")
+					? { content: content.map((row) => ({ ...row, key: "other.9" })) }
+					: { ...directory("Jane Doe"), nextCursor: "a/b=3" },
+			);
+		}),
+	);
+	renderRouteAtWithRouter("/w/acme/people?where=org%3Aone&q=Jane");
+	await user.click(
+		await screen.findByRole("button", { name: "Show more people" }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByRole("link", { name: /^Jane Two/u });
+	screen.getByRole("link", { name: /^Jane Doe/u });
+	expect(
+		reads.map((params) => [params.get("q"), params.get("place"), params.get("cursor")]),
+	).toStrictEqual([
+		["Jane", "org:one", null],
+		["Jane", "org:one", "a/b=3"],
+	]);
 });
