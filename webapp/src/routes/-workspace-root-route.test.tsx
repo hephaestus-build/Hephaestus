@@ -232,10 +232,14 @@ function publish(page: Wire<PublicActivity> = publicActivity(), reads: URL[] = [
 const githubAlias = `public:${"a".repeat(64)}`;
 const gitlabAlias = `public:${"b".repeat(64)}`;
 
-function publishTools() {
+function publishTools(sharedHost = false) {
 	const reads: string[][] = [];
 	const tools = [
-		{ provider: "GITHUB", host: "github.com", sourceKey: githubAlias },
+		{
+			provider: sharedHost ? "GITLAB" : "GITHUB",
+			host: sharedHost ? "gitlab.test" : "github.com",
+			sourceKey: githubAlias,
+		},
 		{ provider: "GITLAB", host: "gitlab.test", sourceKey: gitlabAlias },
 	];
 	const repositories = tools.map((origin) => ({
@@ -375,6 +379,18 @@ describe("the address of a workspace", () => {
 		publishPerson(detailReads, workReads);
 		renderRouteAtWithRouter(`/w/acme?${search}`);
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(detailReads).toHaveLength(0);
+		expect(workReads).toHaveLength(0);
+	});
+
+	it("refuses a legacy public host link when two connections share that host", async () => {
+		const reads = publishTools(true);
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		renderRouteAtWithRouter("/w/acme?repo=source:public:GITLAB:gitlab.test&detail=person:ada");
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toStrictEqual([[]]);
 		expect(detailReads).toHaveLength(0);
 		expect(workReads).toHaveLength(0);
 	});

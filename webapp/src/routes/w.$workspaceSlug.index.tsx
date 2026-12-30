@@ -138,7 +138,6 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 						...location.search,
 						view: "workspace",
 						source: connection.origin.sourceKey,
-
 						repo: nonEmpty(search.repo?.filter((key) => !key.startsWith("source:")) ?? []),
 					},
 					replace: true,
@@ -293,14 +292,16 @@ function publicFilters(page: PublicActivity | undefined, repo?: string[]) {
 	const repositories = page?.repositories ?? [];
 	const choices = page ? publishedSources(page) : [];
 	const paths = repo?.filter((key) => !key.startsWith("source:")) ?? [];
+	const selector = repo?.find((key) => key.startsWith("source:"));
 	const selected =
 		choices.length === 1
 			? choices[0]
-			: (choices.find((item) => repo?.includes(`source:${item.sourceKey}`) === true) ??
+			: (choices.find((item) => selector === `source:${item.sourceKey}`) ??
 				(page && paths.length > 0 ? publishedSources(page, paths)[0] : undefined));
 	return {
 		choices,
 		paths,
+		selector,
 		selected,
 		repositories:
 			selected && choices.length > 1
@@ -336,9 +337,10 @@ function PublicActivityRoute() {
 	const setView = (view: Partial<PublicActivitySearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
 	};
-	const { choices, paths, selected, repositories } = publicFilters(page, search.repo);
+	const { choices, paths, selector, selected, repositories } = publicFilters(page, search.repo);
 	const groups = choices.length > 1 && selected === undefined ? choices : [];
-	const personOrigin = choices.find(({ sourceKey }) => sourceKey === search.personSource);
+	const personSource = search.detail === undefined ? undefined : search.personSource;
+	const personOrigin = choices.find(({ sourceKey }) => sourceKey === personSource);
 	const detailStack = parsePublicActivityStack(search.detail);
 	const stackControls = useDetailStack({
 		levelParams: detailStack.length === 1 ? ["personSource"] : [],
@@ -352,7 +354,7 @@ function PublicActivityRoute() {
 		workspaceSlug,
 		login,
 		period: periodFromSearch(search),
-		repo: personOrigin ? [`source:${personOrigin.sourceKey}`] : (search.repo ?? []),
+		repo: personSource === undefined ? (search.repo ?? []) : [`source:${personSource}`],
 		enabled:
 			page !== undefined &&
 			login !== undefined &&
@@ -401,7 +403,7 @@ function PublicActivityRoute() {
 		<ActivityProvider value={personOrigin?.provider ?? selected?.provider}>
 			<PublicActivityPage
 				groups={groups}
-				personSource={personOrigin?.sourceKey}
+				personSource={personSource}
 				toolFilter={
 					choices.length > 1 && (
 						<ActivityToolFilter
@@ -431,10 +433,7 @@ function PublicActivityRoute() {
 				repo={paths}
 				onRepoChange={(repo) =>
 					setView({
-						repo:
-							choices.length > 1 && selected
-								? [`source:${selected.sourceKey}`, ...repo]
-								: nonEmpty(repo),
+						repo: selector === undefined ? nonEmpty(repo) : [selector, ...repo],
 					})
 				}
 				repositories={repositories}
