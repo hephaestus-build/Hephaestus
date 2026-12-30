@@ -36,11 +36,40 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             nativeQuery = true)
     long countStoredByRepositoryId(@Param("repositoryId") long repositoryId);
 
-    /** Records whether a read from the provider reached the end of this work's threads, reviews and comments. */
+    /**
+     * An embedded page can discover a pull request after the request started. It cannot settle an earlier request for a
+     * new read. Write even a repeated false so an older reader can see that the row changed.
+     */
+    @WorkspaceAgnostic(
+            "Sync and webhooks record coverage on the shared pull request they resolved under a source grant")
     @Modifying
     @Transactional
-    @Query(value = "UPDATE issue SET discussion_read_whole = :whole WHERE id = :id", nativeQuery = true)
+    @Query(
+            value =
+                    "UPDATE issue SET discussion_read_whole = :whole WHERE id = :id AND (NOT :whole OR discussion_read_whole IS DISTINCT FROM FALSE)",
+            nativeQuery = true)
     void recordDiscussionRead(@Param("id") long id, @Param("whole") boolean whole);
+
+    /** A short-lived comparison within one provider read. An unrelated update can defer completion to the next pass. */
+    @WorkspaceAgnostic("Sync checks the version of a shared pull request after selecting its monitored repository")
+    @Query(value = "SELECT CAST(xmin AS text) FROM issue WHERE id = :id", nativeQuery = true)
+    Optional<String> discussionVersion(@Param("id") long id);
+
+    @Transactional
+    @WorkspaceAgnostic("Sync opens pages for a shared pull request under its source grant")
+    @Query(value = """
+        UPDATE issue SET discussion_read_whole = FALSE WHERE id = :id AND discussion_read_whole IS DISTINCT FROM FALSE
+        RETURNING CAST(xmin AS text)
+        """, nativeQuery = true)
+    Optional<String> startDiscussionPages(@Param("id") long id);
+
+    @WorkspaceAgnostic("Sync settles its shared pull request under the source grant and only on the version it read")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE issue SET discussion_read_whole = TRUE WHERE id = :id AND CAST(xmin AS text) = :seen
+        """, nativeQuery = true)
+    int completeDiscussionRead(@Param("id") long id, @Param("seen") String seen);
 
     @Modifying
     @Transactional

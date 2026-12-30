@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -52,6 +53,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ReviewJobRepository jobs;
 
     @Autowired
     private JsonMapper json;
@@ -207,6 +211,30 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         var person = readLive(path, first);
         assertThat(person.path("practices")).hasSize(1);
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void shouldBindTheCaptureInventoryToItsWorkspaceReviewAndWork() {
+        var job = data.job(
+                ws,
+                new ReviewAssignmentId(
+                        review.getId(), practiceOfFirst, scenario.item().getId()));
+        var ids = Set.of(review.getId());
+        var other = data.scenario().workspace().getId();
+        jdbc.update(
+                "UPDATE review_job SET capture=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
+                "{\"sourceSummary\":{\"itemKind\":\"proof\"}}",
+                ws,
+                job);
+        assertThat(jobs.findReviewSources(other, ids)).isEmpty();
+        var sources = jobs.findReviewSources(ws, ids);
+        assertThat(sources).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getReviewId()).isEqualTo(review.getId());
+            assertThat(row.getItemId()).isEqualTo(scenario.item().getId());
+        });
+        // The first job of the continuing review has no inventory. The later one cannot replace it.
+        assertThat(sources).anySatisfy(row -> assertThat(row.getSummary()).isNull());
+        assertThat(sources).anySatisfy(row -> assertThat(row.getSummary()).contains("proof"));
     }
 
     @Test

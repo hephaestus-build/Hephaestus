@@ -1,7 +1,9 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { lazyRouteComponent, useLocation } from "@tanstack/react-router";
+import { Suspense } from "react";
+
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkResult, VisibleReference } from "@/api/types.gen";
+import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
@@ -12,16 +14,24 @@ import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-cur
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { isOwnItem, useOpenedItem } from "./-opened-item";
 import { PersonalFeedback } from "./-PersonalFeedback";
-import { WorkReviewRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
+
+/** Only an admin can open the review history. */
+const WorkReviewRead = lazyRouteComponent(
+	async () => import("./admin/practices/reviews/-PracticeReviewDrawer"),
+	"WorkReviewRead",
+);
 
 const relationLabels = new Map([
 	["PARENT", "Part of"],
@@ -29,6 +39,15 @@ const relationLabels = new Map([
 	["CLOSES", "Closes"],
 	["CLOSED_BY", "Closed by"],
 ]);
+
+/** A tool with its own read brings its content. Another tool draws it from the shared answer. */
+function contentOf(
+	opened: GetWorkItemResponse | OwnItem,
+	artwork: Artwork | undefined,
+	level: 2 | 3,
+) {
+	return isOwnItem(opened) ? opened.detail(level) : artwork?.workDetail?.(opened, level);
+}
 
 export function WorkItem({
 	workspaceSlug,
@@ -52,10 +71,7 @@ export function WorkItem({
 	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
-	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
-	// Each visit checks access to the discussion and the reader’s own review again.
-	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const query = useOpenedItem(workspaceSlug, itemId);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	// A closing reference identifies the issue but may omit its state. Closing a
 	// request does not imply the issue was closed.
@@ -103,15 +119,15 @@ export function WorkItem({
 			: peer.reference;
 	}
 	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
-	const state = panelState(query, (detail): WorkItemState => {
+	const state = panelState(query, (opened): WorkItemState => {
 		// A timeline actor or linked issue can keep an earlier detail in the cache.
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, discussion, history, omitted, results } =
-			detail;
+		const { item, asOf, revision, relations, outcome, history, omitted, results } = opened;
+		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
 		const native = isAvailableReference(item.reference)
-			? artwork?.workDetail?.(detail, panel ? 3 : 2)
+			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
 		const ref = native?.work?.reference;
 		const matches =
@@ -148,7 +164,9 @@ export function WorkItem({
 							<CollapsibleSummary>Review history and requests</CollapsibleSummary>
 						</h2>
 						<CollapsibleContent>
-							<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+							<Suspense fallback={<LevelLoading label="Loading reviews…" />}>
+								<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+							</Suspense>
 						</CollapsibleContent>
 					</Collapsible>
 				) : undefined,

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
-import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import java.time.Instant;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;

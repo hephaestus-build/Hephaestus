@@ -56,10 +56,9 @@ public class TeamRepositoryPermission implements Persistable<TeamRepositoryPermi
     @MapsId("repositoryId")
     private Repository repository;
 
-    /** Null if the provider does not name it: GitLab lists the projects of a group without a permission. */
     @Enumerated(EnumType.STRING)
-    @Column(length = 32)
-    private @Nullable PermissionLevel permission;
+    @Column(nullable = false, length = 32)
+    private PermissionLevel permission;
 
     /**
      * Tracks whether this entity is new (not yet persisted).
@@ -68,7 +67,7 @@ public class TeamRepositoryPermission implements Persistable<TeamRepositoryPermi
     @Transient
     private boolean isNew = true;
 
-    public TeamRepositoryPermission(Team team, Repository repository, @Nullable PermissionLevel permission) {
+    public TeamRepositoryPermission(Team team, Repository repository, PermissionLevel permission) {
         this.team = team;
         this.repository = repository;
         this.permission = permission;

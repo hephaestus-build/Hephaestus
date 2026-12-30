@@ -7,10 +7,10 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.ConnectOutlineRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.ConnectGitHubRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ReconnectGitLabRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.ConnectOutlineRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.ConnectSlackRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.core.converter.AnnotatedType;

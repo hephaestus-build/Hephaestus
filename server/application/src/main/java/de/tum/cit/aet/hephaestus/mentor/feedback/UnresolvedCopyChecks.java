@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

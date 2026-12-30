@@ -20,9 +20,6 @@ const fields = z.union([
 		serverUrl: z.string(),
 		groupId: z.number().int().positive(),
 		details: z.object({
-			displayName: z.string(),
-			workspaceSlug: z.string(),
-			slugManuallyEdited: z.boolean(),
 			projectScope: z.enum(["ALL", "SELECTED"]),
 			selectedProjectIds: z.array(z.number().int().positive()),
 		}),

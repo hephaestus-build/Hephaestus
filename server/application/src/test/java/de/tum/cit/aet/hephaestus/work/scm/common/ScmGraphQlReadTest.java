@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestResponses;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

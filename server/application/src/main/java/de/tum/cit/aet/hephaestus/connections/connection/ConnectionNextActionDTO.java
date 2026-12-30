@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.ConnectInitiation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.time.Instant;

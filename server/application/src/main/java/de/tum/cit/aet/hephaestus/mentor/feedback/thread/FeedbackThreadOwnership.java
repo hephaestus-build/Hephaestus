@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;

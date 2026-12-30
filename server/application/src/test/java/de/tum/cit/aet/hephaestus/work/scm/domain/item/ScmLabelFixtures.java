@@ -4,8 +4,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.provider.github.GitHubManifest;
-import de.tum.cit.aet.hephaestus.work.provider.gitlab.GitLabManifest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;

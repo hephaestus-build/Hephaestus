@@ -55,7 +55,7 @@ const meta = preview.meta({
 export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("12 observations.");
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
@@ -66,7 +66,7 @@ export const FilteredCountReadsDifferently = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("2 observations match your filters.");
-		canvas.getByRole("button", { name: "Reset" });
+		canvas.getByRole("button", { name: "Clear" });
 	},
 });
 
@@ -107,7 +107,7 @@ export const SortIsNotAFilter = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: "Most actionable first" }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ order: "ACTIONABILITY" });
 
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(canvas.getByRole("combobox", { name: /Sort/u })).toHaveTextContent(
 			"Most actionable first",
 		);
@@ -159,8 +159,8 @@ export const UnassessedStatuses = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Outcome" })).toHaveTextContent(
 			/Does not apply\s*Could not determine/u,
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
@@ -203,13 +203,13 @@ export const OnlyResultsMarkedIncorrect = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("1 observation matches your filters.");
 		canvas.getByTitle("Marked incorrect: Only");
-		canvas.getByRole("button", { name: "Reset" });
+		canvas.getByRole("button", { name: "Clear" });
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Clear marked incorrect filter (Only)" }),
 		);
 		await expect(args.onPatch).toHaveBeenCalledWith({ markedIncorrect: undefined });
 		await expect(canvas.queryByTitle("Marked incorrect: Only")).not.toBeInTheDocument();
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
@@ -220,7 +220,7 @@ export const MarkOnAPhone = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Disagreement" })).toBeNull();
 		await canvas.findByTitle("Marked incorrect: Only");
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await expect(canvas.queryByTitle("Marked incorrect: Only")).not.toBeInTheDocument();
 	},
@@ -257,7 +257,7 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 			"1 Sep – 10 Sep 2026",
 		);
 
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await waitFor(async () => expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus());
 		await expect(within(scope).getByRole("button", { name: /Recorded/u })).toHaveTextContent(

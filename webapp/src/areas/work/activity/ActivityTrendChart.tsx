@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from "react";
-import { Bar, BarChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { PlotInView } from "@/components/patterns/metrics/PlotInView";
+import { seriesPlot } from "@/components/patterns/metrics/plots";
 import {
 	type DateSpan,
 	utcBucketLabel,
@@ -14,7 +15,6 @@ import { useActivityGrammar } from "./activity-grammar";
 import { cn } from "cn";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -30,7 +30,6 @@ import { formatUtcShortDay } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise, hasText } from "@/lib/text";
 
-import { BAR_RADIUS, BarTooltip, MAX_BAR_SIZE } from "@/components/patterns/metrics/bar-chart";
 import { averagePerBucket, busiestWeek, countedWeeksSummary } from "./activity-buckets";
 import type { ActivityCategoryChart, ActivityCategoryChartState } from "./activity-category-chart";
 import { activityCategory, activityKind, type ActivityCategoryDef } from "./activity-kind-defs";
@@ -191,7 +190,9 @@ export function TrendPlot({
 								/>
 							))}
 						</ul>
-						{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
+						{plottedKinds.length === 0 && (
+							<EmptyState variant="plain" title="None in this period" />
+						)}
 					</div>
 				</div>
 				<figcaption id={summaryId} className="sr-only">
@@ -325,7 +326,6 @@ export function SeriesRow({
 	strong = false,
 	dense = false,
 }: SeriesRowProps) {
-	const config = { count: { label: name, color: fill } } satisfies ChartConfig;
 	return (
 		<li
 			className={cn(
@@ -347,66 +347,27 @@ export function SeriesRow({
 				</span>
 			</p>
 			{plot && (
-				<ChartContainer
-					config={config}
-					className={cn(
-						"aspect-auto w-full",
-						ink,
-						HEIGHTS[dense ? "dense" : "roomy"][last ? 1 : 0],
-					)}
-					aria-hidden
-				>
-					<BarChart
-						data={[...rows]}
-						margin={{ top: 8, right: 28, bottom: 0, left: 0 }}
-						barCategoryGap="12%"
-						accessibilityLayer={false}
-					>
-						<YAxis hide domain={[0, Math.max(scaleMax, 1)]} />
-						<XAxis
-							dataKey="start"
-							hide={!last}
-							tickLine={false}
-							axisLine={false}
-							tickMargin={6}
-							minTickGap={24}
-							tickFormatter={(start: number, index: number) =>
-								// The first tick carries the year when it is not this one, so a year of months
-								// never reads "Sep" … "Sep".
-								index === 0
-									? utcStartLabel(new Date(start), interval, nowMs)
-									: formatUtcShortDay(new Date(start))
-							}
-						/>
-						<ReferenceLine y={0} stroke="var(--color-border)" />
-						{scaleMax > 0 && total > 0 && (
-							<ReferenceLine
-								y={scaleMax}
-								stroke="var(--color-border)"
-								label={
-									scaleLabel
-										? {
-												value: formatNumber(scaleMax),
-												position: "right",
-												className: "fill-muted-foreground text-xs tabular-nums",
-											}
-										: undefined
-								}
-							/>
-						)}
-						<ChartTooltip
-							cursor={{ fill: "var(--color-muted)" }}
-							content={<BarTooltip name={name} bucketLabel={label} />}
-						/>
-						<Bar
-							dataKey="count"
-							fill={fill}
-							radius={BAR_RADIUS}
-							maxBarSize={MAX_BAR_SIZE}
-							isAnimationActive={false}
-						/>
-					</BarChart>
-				</ChartContainer>
+				<PlotInView
+					plot={seriesPlot}
+					className={cn(ink, HEIGHTS[dense ? "dense" : "roomy"][last ? 1 : 0])}
+					plotProps={{
+						rows,
+						name,
+						fill,
+						scaleMax,
+						scaleLine: scaleMax > 0 && total > 0,
+						scaleLabel,
+						bucketLabel: label,
+						// The first tick carries the year when it is not this one, so a year of months
+						// never reads "Sep" … "Sep".
+						dateTick: last
+							? (start, index) =>
+									index === 0
+										? utcStartLabel(new Date(start), interval, nowMs)
+										: formatUtcShortDay(new Date(start))
+							: undefined,
+					}}
+				/>
 			)}
 		</li>
 	);

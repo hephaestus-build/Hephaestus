@@ -672,7 +672,7 @@ erDiagram
     }
 
     TeamRepositoryPermission {
-        VARCHAR(32) permission
+        VARCHAR(32) permission "NOT NULL"
         BIGINT repository_id PK,FK
         BIGINT team_id PK,FK
     }

@@ -138,6 +138,28 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """, nativeQuery = true)
     List<SourceSummary> findSourceSummaries(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
+    /** A later attempt can keep a decision from a different capture. Its own inventory cannot speak for that copy. */
+    @Query(value = """
+        SELECT v.id AS "reviewId", v.item_id AS "itemId",
+               CASE WHEN NOT EXISTS (
+                   SELECT 1 FROM review_item i WHERE i.workspace_id=j.workspace_id AND i.review_id=j.review_id
+                     AND i.job_id=j.id AND i.evidence_copy_id IS NOT NULL
+                     AND i.evidence_copy_id IS DISTINCT FROM j.evidence_copy_id
+               ) THEN CAST(j.capture->'sourceSummary' AS text) END AS summary
+        FROM review v JOIN review_job j ON j.workspace_id=v.workspace_id AND j.review_id=v.id
+        WHERE v.workspace_id=:workspaceId AND v.id IN (:ids)
+        """, nativeQuery = true)
+    List<ReviewSources> findReviewSources(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    interface ReviewSources {
+        UUID getReviewId();
+
+        long getItemId();
+
+        @Nullable
+        String getSummary();
+    }
+
     interface SourceSummary {
         UUID getId();
 

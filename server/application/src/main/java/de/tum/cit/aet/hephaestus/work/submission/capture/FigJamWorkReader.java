@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
@@ -160,7 +160,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                     var events = history.stream()
                             .map(row -> submitted(row.capturedAt(), actor.get()))
                             .toList();
-                    return new Detail(events, 0, null, null, null, detail);
+                    return new Detail(events, 0, null, null, detail);
                 });
     }
 

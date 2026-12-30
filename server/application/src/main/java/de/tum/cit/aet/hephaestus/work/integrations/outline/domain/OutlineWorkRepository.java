@@ -1,0 +1,249 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
+
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
+    String IMPORTED = """
+        FROM outline_document d JOIN item i ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id
+          AND i.source_id=d.id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
+          AND i.parent_id IS NULL AND i.removed_at IS NULL
+        """;
+
+    String SELECTED = """
+        WHERE d.workspace_id=:workspaceId AND (:item=0 OR i.id=:item)
+          AND d.published_at<=:#{#reader.now()}
+        """ + OutlineDocumentRepository.SELECTED;
+
+    String WRITERS = """
+        SELECT d.connection_id, d.created_by_subject AS subject
+        UNION ALL SELECT d.connection_id, d.updated_by_subject
+        UNION ALL SELECT d.connection_id, jsonb_array_elements_text(d.collaborator_subjects)
+        """;
+
+    String REVISIONS = """
+        FROM jsonb_each(d.outline_revisions->'entries') e
+        WHERE d.outline_revisions->>'registration'=d.reader_registration::text
+          AND d.outline_revisions->>'generation'=d.reader_generation::text
+          AND d.outline_revisions->>'revision'=d.outline_revision::text
+          AND e.value->>'createdAt' IS NOT NULL AND e.value->>'author' IS NOT NULL
+        """;
+
+    String CURRENT_COMMENT = """
+          AND d.outline_comments->>'registration'=d.reader_registration::text
+          AND d.outline_comments->>'generation'=d.reader_generation::text
+          AND d.outline_comments->>'revision'=d.outline_revision::text
+          AND btrim(e.value->>'author')<>'' AND e.value->>'body' IS NOT NULL
+          AND CAST(e.value->>'createdAt' AS timestamptz)<=CAST(e.value->>'updatedAt' AS timestamptz)
+          AND CAST(e.value->>'updatedAt' AS timestamptz)<=:#{#reader.now()}
+        """;
+
+    /** Ask for the writers once. The second read refuses any new subject until it too has permission. */
+    @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS
+            + " UNION ALL SELECT d.connection_id, e.value->>'author' " + REVISIONS + ") w " + SELECTED
+            + " AND btrim(w.subject)<>''")
+    List<String> subjects(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    record Occurrence(
+            long itemId,
+            long documentId,
+            long version,
+            long registration,
+            long revision,
+            Instant published,
+            @Nullable String creator,
+            @Nullable String creatorName,
+            Instant occurred,
+            String kind,
+            @Nullable String actor,
+            @Nullable String actorName,
+            String eventId) {}
+
+    record Window(
+            @Nullable Instant startAt,
+            @Nullable Instant endAt,
+            boolean own,
+            @Nullable Instant beforeAt,
+            long beforeId,
+            int pageSize,
+            List<String> teamSubjects) {
+        public boolean grouped() {
+            return !teamSubjects.isEmpty();
+        }
+
+        public String[] selected() {
+            return teamSubjects.toArray(String[]::new);
+        }
+    }
+
+    /** A publication belongs to the document author. Outline does not identify who clicked Publish. */
+    @NativeQuery("""
+        WITH events AS (
+          SELECT i.id AS item_id,d.id AS document_id,d.version,d.reader_registration,d.outline_revision,d.published_at,
+                 d.created_by_subject,d.created_by_name,f.occurred,f.kind,f.actor,
+                 CASE WHEN f.actor=d.created_by_subject THEN d.created_by_name
+                      WHEN f.actor=d.updated_by_subject THEN d.updated_by_name END AS actor_name,f.event_id
+        """ + IMPORTED + """
+          CROSS JOIN LATERAL (
+            SELECT d.published_at AS occurred,'PUBLISHED' AS kind,NULL::text AS actor,'' AS event_id
+            UNION ALL
+            SELECT CAST(e.value->>'createdAt' AS timestamptz),'REVISED',e.value->>'author',e.key
+        """ + REVISIONS + """
+              AND e.value->>'author'=ANY(CAST(:allowed AS text[]))
+          ) f
+        """ + SELECTED + """
+          AND NOT EXISTS (SELECT 1 FROM (
+        """ + WRITERS + """
+          ) w WHERE w.connection_id=d.connection_id AND btrim(w.subject)<>''
+            AND NOT w.subject=ANY(CAST(:allowed AS text[])))
+          AND f.occurred<=:#{#reader.now()}
+          AND f.occurred>=COALESCE(CAST(:#{#window.startAt()} AS timestamptz),'-infinity')
+          AND f.occurred<COALESCE(CAST(:#{#window.endAt()} AS timestamptz),'infinity')
+          AND (NOT :#{#window.grouped()} OR COALESCE(f.actor,d.created_by_subject)=ANY(CAST(:#{#window.selected()} AS text[])))
+          AND (NOT :#{#window.own()} OR COALESCE(f.actor,d.created_by_subject) IN (:#{#reader.subjects()}))
+        ), page AS (
+          SELECT item_id,max(occurred) AS latest FROM events GROUP BY item_id
+          HAVING (max(occurred),item_id)<(COALESCE(CAST(:#{#window.beforeAt()} AS timestamptz),'infinity'),:#{#window.beforeId()})
+          ORDER BY latest DESC,item_id DESC LIMIT :#{#window.pageSize()}
+        )
+        SELECT e.item_id,e.document_id,e.version,e.reader_registration,e.outline_revision,e.published_at,
+               e.created_by_subject,e.created_by_name,e.occurred,e.kind,e.actor,e.actor_name,e.event_id
+        FROM page p JOIN events e ON p.item_id=e.item_id
+        ORDER BY p.latest DESC,e.item_id DESC,e.occurred DESC,e.event_id
+        """)
+    List<Occurrence> occurrences(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item,
+            @Param("allowed") String[] allowed,
+            @Param("window") Window window);
+
+    /** What a list of documents needs beside their occurrences. {@code updated} counts every edit, also an unnamed one. */
+    record Listed(
+            long itemId,
+            String nativeId,
+            @Nullable String parent,
+            @Nullable String title,
+            long registration,
+            @Nullable Instant updated) {}
+
+    @NativeQuery("SELECT i.id,d.document_id,d.parent_document_id,d.title,d.reader_registration,d.outline_updated_at "
+            + IMPORTED + SELECTED)
+    List<Listed> listed(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    record OpenComment(long itemId, String author, Instant created) {}
+
+    /** The comments that start a discussion which nobody resolved, on the revision that is shown. */
+    @NativeQuery("SELECT i.id,e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz) " + IMPORTED + """
+        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+        """
+            + SELECTED + CURRENT_COMMENT + " AND e.value->>'parent' IS NULL AND e.value->>'resolvedAt' IS NULL")
+    List<OpenComment> openComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    record Content(
+            long id,
+            @Nullable String body,
+            @Nullable String icon,
+            @Nullable String color,
+            String nativeId,
+            String subject) {}
+
+    @NativeQuery(
+            "SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color, d.document_id, place.reader_subject "
+                    + IMPORTED + """
+ JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+ """ + SELECTED
+                    + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
+                    + " AND d.outline_revision=:#{#snapshot.revision()}")
+    Optional<Content> content(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item,
+            @Param("snapshot") Occurrence snapshot);
+
+    record Comment(
+            String id,
+            @Nullable String parent,
+            String author,
+            Instant created,
+            Instant updated,
+            String body,
+            @Nullable String anchor,
+            @Nullable Instant resolved,
+            @Nullable String resolver) {}
+
+    @NativeQuery("""
+        SELECT e.key,e.value->>'parent',e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz),
+               CAST(e.value->>'updatedAt' AS timestamptz),e.value->>'body',e.value->>'anchor',
+               CAST(e.value->>'resolvedAt' AS timestamptz),e.value->>'resolver'
+        """ + IMPORTED + """
+        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+        """ + SELECTED + """
+          AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}
+        """ + CURRENT_COMMENT + """
+          AND (e.value->>'resolvedAt' IS NULL OR (btrim(e.value->>'resolver')<>''
+               AND CAST(e.value->>'resolvedAt' AS timestamptz)<=:#{#reader.now()}))
+        ORDER BY CAST(e.value->>'createdAt' AS timestamptz),e.key
+        """)
+    List<Comment> comments(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item,
+            @Param("snapshot") Occurrence snapshot);
+
+    record Relative(
+            long rootItem,
+            long rootDocument,
+            long connection,
+            long rootVersion,
+            long revision,
+            long targetItem,
+            long targetDocument,
+            long targetVersion,
+            boolean parent) {}
+
+    /** A separate candidate bound for each root, with the parent first. Both versions must survive admission. */
+    @NativeQuery("""
+        SELECT root.id AS root_item,r.id AS root_doc,r.connection_id,r.version AS root_version,r.outline_revision,
+               link.item_id,link.document_id,link.version,link.parent
+        FROM item root JOIN outline_document r ON r.workspace_id=root.workspace_id
+          AND r.id=root.source_id AND r.connection_id=root.connection_id
+        CROSS JOIN LATERAL (
+          SELECT i.id AS item_id,d.id AS document_id,d.version,
+                 (d.document_id IS NOT DISTINCT FROM r.parent_document_id) AS parent
+        """ + IMPORTED + """
+          WHERE d.workspace_id=r.workspace_id AND d.connection_id=r.connection_id AND d.id<>r.id
+            AND d.collection_id=r.collection_id AND d.reader_registration=r.reader_registration
+            AND d.reader_generation=r.reader_generation AND d.deleted_at IS NULL
+            AND (d.document_id=r.parent_document_id OR d.parent_document_id=r.document_id)
+          ORDER BY parent DESC,d.id LIMIT 100
+        ) link
+        WHERE root.workspace_id=:workspaceId AND root.id IN (:roots) AND root.removed_at IS NULL
+          AND root.source_tool='OUTLINE' AND root.kind='docs.document' AND root.parent_id IS NULL
+          AND r.outline_revision IS NOT NULL AND r.deleted_at IS NULL
+        ORDER BY root.id,link.parent DESC,link.document_id
+        """)
+    List<Relative> relatives(@Param("workspaceId") long workspaceId, @Param("roots") List<Long> roots);
+}

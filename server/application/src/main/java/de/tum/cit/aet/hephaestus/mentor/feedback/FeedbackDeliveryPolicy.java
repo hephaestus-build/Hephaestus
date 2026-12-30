@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;

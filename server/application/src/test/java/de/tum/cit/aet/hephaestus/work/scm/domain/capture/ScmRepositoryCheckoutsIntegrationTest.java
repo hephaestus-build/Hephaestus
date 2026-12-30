@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -444,7 +444,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        var saved = repositories.save(repository);
+        var saved = repositories.saveAndFlush(repository);
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, saved.getId());
         // The reader may read every repository here, so only the workspace decides what a load can name.
         listed(saved, RepositoryCollaborator.Permission.WRITE);
         return saved;

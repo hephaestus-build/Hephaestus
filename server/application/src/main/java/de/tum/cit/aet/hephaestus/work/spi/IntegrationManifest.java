@@ -35,6 +35,11 @@ public interface IntegrationManifest {
         return List.of();
     }
 
+    /** Each kind of work that {@link #reviewContribution()} observes or a member submits, as this tool has it. */
+    default List<WorkType> workTypes() {
+        return List.of();
+    }
+
     /** Every kind of activity that the tool's reads send, in the tool's words. */
     default List<ActivityWord> activityWords() {
         return List.of();

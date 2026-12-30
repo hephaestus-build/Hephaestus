@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;

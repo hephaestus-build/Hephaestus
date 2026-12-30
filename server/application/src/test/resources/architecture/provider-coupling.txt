@@ -22,11 +22,9 @@ de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackMessages.java SLA
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackReplies.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationTurn.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/adapter/ConversationSlackReplyLocators.java SLACK
-de/tum/cit/aet/hephaestus/delivery/action/DeliveryKeys.java SLACK
+de/tum/cit/aet/hephaestus/actions/action/DeliveryKeys.java SLACK | The module got its new name; the line is as old as the class.
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java OUTLINE
-de/tum/cit/aet/hephaestus/accounts/auth/domain/AccountRepository.java GITHUB
-de/tum/cit/aet/hephaestus/accounts/auth/domain/AccountRepository.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProvider.java FIGMA | Read the new login type and keep registration disabled until linking is supported.
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProvider.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProvider.java GITLAB
@@ -77,7 +75,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Nam
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK
 de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE
-de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB | moved from ReviewCommandListener: the provider's own word for the work and its name
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITLAB
 de/tum/cit/aet/hephaestus/mentor/feedback/delivery/FeedbackSendService.java scm.pull_request

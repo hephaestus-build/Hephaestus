@@ -12,6 +12,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
+import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -59,7 +60,7 @@ export const Default = meta.story({
 			"Changes requested3",
 			"Commented4",
 		]);
-		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(3);
+		await expect(await drawnCharts(canvasElement)).toHaveLength(3);
 	},
 });
 
@@ -75,13 +76,14 @@ export const AsTable = meta.story({
 			"Merged3",
 			"Closed0",
 		]);
-		await expect(canvas.queryAllByText("None in this range")).toHaveLength(0);
+		await expect(canvas.queryAllByText("None in this period")).toHaveLength(0);
 		const [openedRow, mergedRow, closedRow] = kindRows;
 		if (!openedRow || !mergedRow || !closedRow) {
 			throw new Error("All pull request kinds remain in the chart");
 		}
 		await expect(openedRow.getBoundingClientRect().height).toBeLessThan(48);
 		await expect(closedRow.getBoundingClientRect().height).toBeLessThan(48);
+		await drawnCharts(mergedRow);
 		await expect(within(mergedRow).getAllByText(/^\d+ \p{L}+(?: \d{4})?$/u).length).toBeGreaterThan(
 			0,
 		);
@@ -195,6 +197,7 @@ export const TwelveMonths = meta.story({
 		await expect(figure(canvasElement, "Average per week")).toMatch(/^\d+\.\d$/u);
 		// The first tick carries its year unless that is this year, so September never reads twice. In
 		// late December the chart can drop the ticks of last year, and its first tick is in January.
+		await drawnCharts(canvasElement);
 		const [firstTick] = canvasElement.querySelectorAll(".recharts-xAxis-tick-labels text");
 		const startLabels = YEAR_OVERVIEW.weeks.map(({ start }) =>
 			utcStartLabel(start, "WEEK", STORY_NOW),
@@ -210,7 +213,7 @@ export const Empty = meta.story({
 		const chart = canvas.getByRole("figure");
 		await expect(chart).toHaveAccessibleName("0 pieces of work reviewed");
 		await expect(figure(canvasElement, "Busiest week")).toBeUndefined();
-		await expect(within(chart).getAllByText("None in this range")).toHaveLength(1);
+		await expect(within(chart).getAllByText("None in this period")).toHaveLength(1);
 		await expect(
 			within(chart)
 				.getAllByRole("listitem")

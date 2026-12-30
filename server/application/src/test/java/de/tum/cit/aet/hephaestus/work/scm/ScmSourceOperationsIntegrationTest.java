@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -79,6 +81,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     private PullRequestReviewThreadRepository threads;
 
     @Autowired
+    private PullRequestReviewRepository reviews;
+
+    @Autowired
     private PullRequestReviewCommentRepository comments;
 
     @ParameterizedTest
@@ -98,6 +103,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long space = workspace.getId();
         long connection = WorkspaceTestFixtures.sourceId(space);
         var repository = repository(provider);
+        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         list(monitor, Set.of(author.getNativeId()));
@@ -214,6 +220,14 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         comment.setBody("An unknown route opens the default map.");
         comment.setCreatedAt(Instant.parse("2026-06-08T11:05:00Z"));
         comment.setHtmlUrl(pull.getHtmlUrl() + "#discussion_r872006");
+        var submitted = new PullRequestReview();
+        submitted.setProviderId(pull.getProviderId());
+        submitted.setNativeId(872007L);
+        submitted.setPullRequest(pull);
+        submitted.setAuthor(author);
+        submitted.setState(PullRequestReview.State.COMMENTED);
+        submitted.setSubmittedAt(comment.getCreatedAt());
+        comment.setReview(reviews.saveAndFlush(submitted));
         comments.saveAndFlush(comment);
     }
 }

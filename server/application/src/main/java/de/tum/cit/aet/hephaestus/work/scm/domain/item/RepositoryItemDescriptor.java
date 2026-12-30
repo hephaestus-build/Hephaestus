@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -49,6 +50,11 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     public Set<ItemKind> memberKinds() {
         return Set.of(
                 ScmItemEvents.FILE, ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.ISSUE);
+    }
+
+    @Override
+    public Set<Feature> repositoryFeatures() {
+        return Set.of(Feature.FILES);
     }
 
     @Override

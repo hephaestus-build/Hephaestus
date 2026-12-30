@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
 import { isVisibleReference } from "@/lib/item-reference";
 
-import type { ItemRef, ProfileReview, WorkOption } from "@/api/types.gen";
+import type { ItemRef, ProfileReview } from "@/api/types.gen";
 import {
 	ReviewSelectionBar,
 	type ReviewSelectionName,
@@ -31,7 +31,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { refText } from "@/integrations/items/sentence";
 import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { workKindFilterLabel } from "@/lib/item-kinds";
-import { useWorkOptions } from "@/lib/work-options";
+import { type WorkOption, useWorkOptions } from "@/lib/work-options";
 
 import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";
@@ -245,7 +245,7 @@ export function ProfileReviewsLevel({
 				{/* The filters follow the admin Reviews tab, with the timeframe control from Workspace practices. */}
 				<div role="group" aria-label="Filters" className="space-y-2">
 					{/* The first row holds only what is always there: the facets and the sort on the left,
-					    the timeframe on the right. What a filter adds (the tracked work, Reset) and the count
+					    the timeframe on the right. What a filter adds (the tracked work, Clear) and the count
 					    sit in the row below, so the timeframe never moves. */}
 					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -287,7 +287,7 @@ export function ProfileReviewsLevel({
 									onTrack?.(undefined);
 								}}
 							>
-								Reset
+								Clear
 								<XIcon aria-hidden data-icon="inline-end" />
 							</Button>
 						)}

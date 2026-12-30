@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.delivery.contract.Message;
-import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.actions.contract.Message;
+import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -13,10 +12,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -45,6 +47,8 @@ public class CommandAnswers {
     private final FeedbackRepository feedback;
     private final Messages messages;
     private final Evidence evidence;
+    private final ItemOrigins origins;
+    private final ItemOrigins.References words;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
 
@@ -75,7 +79,7 @@ public class CommandAnswers {
                         .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
                         .toList();
         if (canFollow(onWork)) return;
-        reply(workspace, ended.itemId(), ended.command(), text(ended));
+        reply(workspace, ended.itemId(), ended.command(), work -> text(ended.did(), work));
     }
 
     /** Whether feedback is posted, can still be posted, or gave its place to newer feedback on the same work. */
@@ -85,9 +89,8 @@ public class CommandAnswers {
                         row -> row.getState() != FeedbackState.WITHHELD || LIFTED_LATER.contains(row.getStopReason()));
     }
 
-    private static String text(FeedbackReviews.CommentedReview ended) {
-        String work = work(ended.command().kind());
-        return switch (ended.did()) {
+    private static String text(FeedbackReviews.CommentedReview.Did did, String work) {
+        return switch (did) {
             case REVIEWED ->
                 "The review of this " + work
                         + " has ended. If you’re the author, you can check for feedback in Hephaestus.";
@@ -99,16 +102,15 @@ public class CommandAnswers {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
-        reply(workspaceId, itemId, command, "Hephaestus did not start a review: " + text(reason, command.kind()));
+        String tool = command.kind().displayName();
+        reply(workspaceId, itemId, command, work -> "Hephaestus did not start a review: " + text(reason, work, tool));
     }
 
-    private static String text(NotStarted reason, IntegrationKind kind) {
-        String work = work(kind);
-        String provider = IntegrationKind.GITHUB.equals(kind) ? "GitHub" : "GitLab";
+    private static String text(NotStarted reason, String work, String tool) {
         return switch (reason) {
             case NOT_ALLOWED ->
                 "only the author or an assignee of this " + work
-                        + ", or a workspace admin, can ask for a review, and only from a " + provider
+                        + ", or a workspace admin, can ask for a review, and only from a " + tool
                         + " account that is linked to their Hephaestus account.";
             case WORK_UNREADABLE -> "it could not read this " + work + ".";
             case REQUESTED_RECENTLY -> "a review of this " + work + " was requested a short time ago. Ask again later.";
@@ -124,7 +126,7 @@ public class CommandAnswers {
             case REVIEWS_OFF -> "practice review is turned off for this workspace.";
             case REQUESTS_OFF -> "requested reviews are turned off for this workspace.";
             case COMMIT_AUTHOR_UNKNOWN ->
-                "it cannot match an email address in the commits of this " + work + " to a " + provider
+                "it cannot match an email address in the commits of this " + work + " to a " + tool
                         + " account. The person can add the address to their account, or the commit can use an address of"
                         + " that account. Ask again after the next sync.";
             case COMMITS_UNREADABLE -> "it could not read the commits of this " + work + ". Ask again later.";
@@ -134,23 +136,24 @@ public class CommandAnswers {
         };
     }
 
-    /** The key keeps it to one answer for each comment. */
-    private void reply(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, String text) {
+    /**
+     * The key keeps it to one answer for each comment.
+     *
+     * @param text the answer, given the tool's own word for the work that the comment is on
+     */
+    private void reply(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, UnaryOperator<String> text) {
         String address = command.address();
         if (address == null) return;
         var work = evidence.work(workspaceId, itemId).orElse(null);
         if (work == null) return;
         String tool = command.kind().name();
+        String kind =
+                Objects.requireNonNull(origins.origin(workspaceId, itemId)).kind();
         String comment = Long.toString(command.commentId());
         messages.want(new Message(
                 DeliveryKeys.reviewCommandKey(workspaceId, tool, comment),
                 workspaceId,
                 new Message.Place(tool, work.connectionId(), itemId, address, comment),
-                text));
-    }
-
-    /** The provider's own word for the work that a command comment is on. */
-    private static String work(IntegrationKind kind) {
-        return IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request";
+                text.apply(words.name(tool, kind).one())));
     }
 }

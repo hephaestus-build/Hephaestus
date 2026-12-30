@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.contract.Message;
-import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
+import de.tum.cit.aet.hephaestus.actions.contract.Message;
+import de.tum.cit.aet.hephaestus.actions.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import lombok.RequiredArgsConstructor;

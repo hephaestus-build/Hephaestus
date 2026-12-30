@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;

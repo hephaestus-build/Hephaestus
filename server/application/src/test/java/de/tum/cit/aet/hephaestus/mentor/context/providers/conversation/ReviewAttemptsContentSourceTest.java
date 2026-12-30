@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -70,7 +70,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final OutlineDocumentStates documents = mock(OutlineDocumentStates.class);
 
     private final PracticeAssessments assessments = new PracticeAssessments(
-            mock(ResultHistoryQuery.class), assignments, labels, mock(DeveloperPracticeStandings.class));
+            mock(ResultHistoryQuery.class), assignments, labels, mock(DeveloperPracticeStandings.class), access);
 
     private ReviewAttemptsContentSource attempts() {
         when(outline.kinds()).thenReturn(Set.of(DOCUMENT.kind()));
@@ -80,7 +80,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(outline.permits(DOCUMENT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(outline), labels, items, documents, access, new JsonMapper());
+                jobs, assignments, assessments, List.of(outline), labels, items, documents, new JsonMapper());
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
@@ -205,17 +205,17 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                                 ReviewStopReason.PREPARATION_FAILED,
                                 new ReviewAssignmentQuery.AssignmentCounts(1, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, documents, access, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
         String path = "inputs/context/review_attempts/pull_request/42.json";
         var hidden = reader.overview(1, 5).at("/attempts/0");
         assertThat(hidden.path("status").asString()).isEqualTo("FAILED");
         assertThat(hidden.has("reviewsResource")).isFalse();
         assertThat(hidden.has("work")).isFalse();
         assertThat(hidden.has("itemId")).isFalse();
-        assertThat(reader.read(1, 5, path, ConversationContextRequest.Sources.NONE)
-                        .orElseThrow()
-                        .path("attempts"))
-                .isEmpty();
+        var withheld =
+                reader.read(1, 5, path, ConversationContextRequest.Sources.NONE).orElseThrow();
+        assertThat(withheld.path("status").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(withheld.path("attempts")).isEmpty();
         when(access.readableAttempts(1L, Set.of(ref.itemId()), 5L)).thenReturn(Set.of(ref.itemId()));
         var detail =
                 reader.read(1, 5, path, ConversationContextRequest.Sources.NONE).orElseThrow();
@@ -329,15 +329,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         // No source is consulted: the developer filter comes first.
         var payload = new ReviewAttemptsContentSource(
-                        jobs,
-                        assignments,
-                        assessments,
-                        List.of(source),
-                        labels,
-                        items,
-                        documents,
-                        access,
-                        new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
                 .overview(1, 5);
 
         assertThat(payload.path("attempts")).isEmpty();
@@ -353,7 +345,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         listed(unknown);
         attributed(unknown, List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, documents, access, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
 
         var answer = attempts.read(
                 1, 5, "inputs/context/review_attempts/pull_request/42.json", ConversationContextRequest.Sources.NONE);
@@ -389,15 +381,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         };
 
         new ReviewAttemptsContentSource(
-                        jobs,
-                        assignments,
-                        assessments,
-                        List.of(source),
-                        labels,
-                        items,
-                        documents,
-                        access,
-                        new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
                 .contribute(
                         new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources),
                         new HashMap<>());
@@ -440,15 +424,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         var files = new HashMap<String, byte[]>();
         new ReviewAttemptsContentSource(
-                        jobs,
-                        assignments,
-                        assessments,
-                        List.of(reader),
-                        labels,
-                        items,
-                        documents,
-                        access,
-                        new JsonMapper())
+                        jobs, assignments, assessments, List.of(reader), labels, items, documents, new JsonMapper())
                 .contribute(
                         new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources), files);
 
@@ -465,7 +441,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     void shouldAnswerOnlyItsOwnItemPathsAndSayNotFoundForWorkWithoutAttempts() {
         when(jobs.recent(eq(1L), any(), anyInt())).thenReturn(List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(), labels, items, documents, access, new JsonMapper());
+                jobs, assignments, assessments, List.of(), labels, items, documents, new JsonMapper());
 
         assertThat(attempts.read(
                         1,

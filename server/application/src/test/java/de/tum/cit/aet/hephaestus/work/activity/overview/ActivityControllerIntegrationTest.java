@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -3385,8 +3385,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldLeaveOutARepositoryWhenTheTeamHidesItsContributions() {
             Repository gadgets = repository("activity-org/gadgets", true);
             teamRepositoryPermissionRepository.save(
-                    // As for a GitLab group, whose permission is unknown.
-                    new TeamRepositoryPermission(web, gadgets, null));
+                    new TeamRepositoryPermission(web, gadgets, TeamRepositoryPermission.PermissionLevel.WRITE));
             PullRequest inWidgets = pullRequest(zoe, monitored, work -> work);
             PullRequest inGadgets = pullRequest(zoe, gadgets, work -> work);
             record(

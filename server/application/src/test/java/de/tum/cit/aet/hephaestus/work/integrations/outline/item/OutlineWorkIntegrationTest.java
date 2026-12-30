@@ -1,0 +1,681 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithUser;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Query;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Team;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@WithUser
+@WithOutline
+class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String ITEMS = "/workspaces/outline-work/work/items";
+    private static final String TITLE = "Recover a stalled export";
+    private static final String BODY = "## Retry an export\n\nCheck the queue before you retry the export.";
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineCollectionRepository collections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private ItemIndexService index;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SourceOperations operations;
+
+    @Test
+    void shouldShowTheDocumentAndCaptureItsTextOnlyForTheListedReader() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        link(connection, accountId(peer), "peer");
+        var id = listedDocument(connection);
+
+        get("?tool=OUTLINE", true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].id")
+                .isEqualTo(id)
+                .jsonPath("$.content[0].reference.title")
+                .isEqualTo(TITLE)
+                .jsonPath("$.content[0].reference.place.title")
+                .isEqualTo("Runbooks");
+        get("/" + id, true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.reference.title")
+                .isEqualTo(TITLE)
+                .jsonPath("$.revision")
+                .isEqualTo("3");
+        read("/documents/" + id, true)
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .cacheControl(CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.work.item.reference.title")
+                .isEqualTo(TITLE)
+                .jsonPath("$.work.revision")
+                .isEqualTo("3")
+                .jsonPath("$.document.text")
+                .isEqualTo(BODY);
+        // Another member, an item of no tool and a malformed key all get the answer of an unreadable item.
+        for (var refused :
+                List.of(read("/documents/" + id, false), read("/documents/999999", true), read("/documents/x", true)))
+            refused.expectStatus()
+                    .isNotFound()
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("This work is unavailable.");
+        get("?tool=OUTLINE", false)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
+        get("/" + id, false)
+                .expectStatus()
+                .isNotFound()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This work is unavailable.");
+
+        var reader = new SourceOperations.Access(workspace.getId(), accountId(user), "mentor", "turn", 1, "PERSONAL");
+        var other = new SourceOperations.Access(workspace.getId(), accountId(peer), "mentor", "turn", 1, "PERSONAL");
+        var snapshot = operations.capture(reader, id, null).orElseThrow();
+        assertThat(snapshot.sections()).singleElement().satisfies(section -> {
+            assertThat(section.scope()).isEqualTo("document");
+            assertThat(section.status()).isEqualTo("complete");
+            assertThat(section.entries()).singleElement().satisfies(entry -> {
+                assertThat(entry.revision()).isEqualTo(snapshot.revision());
+                assertThat(entry.path()).isEqualTo("item/document.md");
+                assertThat(entry.text()).isEqualTo(BODY);
+            });
+        });
+        assertThat(operations.permits(reader, id, snapshot.revision(), snapshot.dependencies()))
+                .isTrue();
+        assertThat(operations.capture(other, id, null)).isEmpty();
+        assertThat(operations.permits(other, id, snapshot.revision(), snapshot.dependencies()))
+                .isFalse();
+    }
+
+    private WebTestClient.ResponseSpec get(String path, boolean listed) {
+        return request(ITEMS + path, listed);
+    }
+
+    private WebTestClient.ResponseSpec read(String path, boolean listed) {
+        return request("/workspaces/outline-work/work/outline" + path, listed);
+    }
+
+    private WebTestClient.ResponseSpec request(String path, boolean listed) {
+        var request = http.get().uri(path);
+        if (listed) request.headers(TestAuthUtils.withCurrentUser());
+        else request.headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"));
+        return request.exchange();
+    }
+
+    private void link(Connection connection, long accountId, String subject) {
+        var account = accountRepository.findById(accountId).orElseThrow();
+        account.setAiChoice(AiChoice.CLOUD);
+        account.setAiChoiceAt(Instant.now());
+        accountRepository.saveAndFlush(account);
+        var provider = gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com")));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(subject);
+        identity.setProviderTeamId(Objects.requireNonNull(connection.getProviderAccountId()));
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+    }
+
+    @Autowired
+    private OutlineWorkReader reader;
+
+    @Autowired
+    private OutlineReferences references;
+
+    @Autowired
+    private OutlineRelations relations;
+
+    @Autowired
+    private Outline sources;
+
+    @Autowired
+    private OutlineActivityService activity;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void shouldPageOnlyPermittedDatedOccurrencesAndReadTheSameRevisionInDetail() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        long mine = accountId(user);
+        long theirs = accountId(peer);
+        long space = workspace.getId();
+        link(connection, mine, "writer");
+        link(connection, theirs, "peer");
+        var place = collection(connection);
+        var now = collections.databaseNow();
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        var revisions = List.of(
+                new Revision(from.toString(), now.minusSeconds(1000), "writer"),
+                new Revision(to.toString(), now.minusSeconds(500), "peer"),
+                new Revision("future", now.plusSeconds(86400), "peer"));
+        var item = publish(connection, place, "export", null, now, revisions);
+        var source = connection.getId().toString();
+        var range = new TimeRange(now.minusSeconds(172800), now);
+        var all = new Query(space, mine, range, false, source, null, 20);
+        var one = reads.measure(() -> reader.activity(all));
+        assertThat(one.value()).singleElement().satisfies(entry -> {
+            assertThat(entry.item()).isEqualTo(item);
+            assertThat(entry.expectedRevision()).isEqualTo("3");
+            assertThat(Objects.requireNonNull(entry.author()).id()).isEqualTo("writer");
+            assertThat(entry.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 2));
+            assertThat(entry.occurrences())
+                    .extracting(SourceOccurrenceDTO::occurredAt)
+                    .containsExactly(now.minusSeconds(500), now.minusSeconds(1000), range.from());
+            assertThat(Objects.requireNonNull(entry.occurrences().getFirst().actor())
+                            .id())
+                    .isEqualTo("peer");
+            assertThat(entry.occurrences().getLast().actor()).isNull();
+        });
+        var peers = new Team(Set.of(theirs), Set.of(), Set.of());
+        var peerEdits = reader.activity(new Query(space, mine, range, false, source, null, 1, false, peers))
+                .getFirst();
+        assertThat(peerEdits.counts()).containsExactlyEntriesOf(Map.of("REVISED", 1));
+        assertThat(Objects.requireNonNull(
+                                Objects.requireNonNull(peerEdits.facts()).lastEditor())
+                        .id())
+                .isEqualTo("peer");
+        assertThat(reader.activity(new Query(space, mine, range, true, source, null, 1, true, peers)))
+                .isEmpty();
+        var own = reader.activity(new Query(space, mine, range, true, null, null, 1))
+                .getFirst();
+        assertThat(own.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));
+        assertThat(reader.activity(new Query(
+                                space,
+                                mine,
+                                new TimeRange(now.minusSeconds(1000), now.minusSeconds(500)),
+                                false,
+                                null,
+                                null,
+                                1))
+                        .getFirst()
+                        .counts())
+                .containsExactlyEntriesOf(Map.of("REVISED", 1));
+        assertThat(reader.activity(new Query(space, mine, range, false, "other", null, 1)))
+                .isEmpty();
+        assertThat(reader.activity(new Query(space, theirs, range, false, source, null, 1)))
+                .isEmpty();
+        assertThat(reader.forMember(space, theirs)).isEmpty();
+        var visible = visible(item, mine);
+        assertThat(reader.forMember(space, mine)).containsExactly(visible.origin());
+        var document = reader.document(item, mine, visible, "3").orElseThrow();
+        assertThat(document.history()).isEqualTo(one.value().getFirst().occurrences());
+        assertThat(document.text()).isEqualTo(BODY);
+        assertThat(document.revisions()).extracting(row -> row.id()).containsExactly(to.toString(), from.toString());
+        assertThat(document.comments()).extracting(row -> row.body()).containsExactly("Opening", "Reply");
+        assertThat(reader.comparison(space, mine, item.itemId(), from, to)).isPresent();
+        assertThat(reader.comparison(space, mine, item.itemId(), from, UUID.randomUUID()))
+                .isEmpty();
+        assertThat(reader.comparison(space, theirs, item.itemId(), from, to)).isEmpty();
+        assertThat(document.publishedAt()).isEqualTo(range.from());
+        assertThat(document.author()).isEqualTo(own.author());
+        assertThat(reader.document(item, mine, visible, "2")).isEmpty();
+        assertThat(reader.document(item, theirs, visible, "3")).isEmpty();
+
+        var child = publish(connection, place, "child", "export", now, revisions);
+        var many = reads.measure(() -> reader.activity(all));
+        assertThat(many.value())
+                .extracting(entry -> entry.item().itemId())
+                .containsExactly(child.itemId(), item.itemId());
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(plans.fullScans(many.sql())).isEmpty();
+        var next = new Position(now.minusSeconds(500), child.itemId());
+        assertThat(reader.activity(new Query(space, mine, range, false, source, next, 1)))
+                .isEqualTo(one.value());
+        var roots = List.of(new Root(item, visible, "3"), new Root(child, visible(child, mine), "3"));
+        var linked = relations.related(space, mine, roots);
+        assertThat(linked).containsOnlyKeys(item.itemId(), child.itemId());
+        assertThat(relations.related(space, theirs, roots)).isEmpty();
+
+        var account = accountRepository.findById(theirs).orElseThrow();
+        account.setAiChoice(AiChoice.NO_AI);
+        accountRepository.saveAndFlush(account);
+        assertThat(reader.activity(all)).allSatisfy(entry -> {
+            assertThat(entry.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));
+            assertThat(entry.occurrences().getFirst().occurredAt()).isEqualTo(now.minusSeconds(1000));
+        });
+        assertThat(reader.comparison(space, mine, item.itemId(), from, to)).isEmpty();
+        assertThat(reader.document(item, mine, visible, "3").orElseThrow().comments())
+                .isEmpty();
+        jdbc.update("""
+            UPDATE outline_document SET outline_revisions=outline_revisions #- ARRAY['entries',?,'createdAt'],version=version+1
+            WHERE workspace_id=? AND id=?
+            """, from.toString(), space, item.sourceId());
+        assertThat(reader.document(item, mine, visible, "3").orElseThrow().history())
+                .extracting(SourceOccurrenceDTO::kind)
+                .containsExactly("PUBLISHED");
+        jdbc.update(
+                "UPDATE outline_document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
+                space,
+                child.sourceId());
+        assertThat(reader.activity(all))
+                .hasSize(2)
+                .allSatisfy(entry -> assertThat(entry.counts()).containsExactlyEntriesOf(Map.of("PUBLISHED", 1)));
+        connection.setCredentials(null, credentials);
+        connections.saveAndFlush(connection);
+        assertThat(reader.activity(all)).isEmpty();
+        assertThat(reader.forMember(space, mine)).isEmpty();
+        assertThat(reader.document(item, mine, visible, "3")).isEmpty();
+    }
+
+    @Test
+    void shouldCountTheSameDocumentsThatItListsForEachFilter() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        link(connection, accountId(peer), "peer");
+        var place = collection(connection);
+        var now = collections.databaseNow();
+        var revisions = List.of(
+                new Revision("1", now.minusSeconds(1000), "writer"), new Revision("2", now.minusSeconds(500), "peer"));
+        long top = publish(connection, place, "export", null, now, revisions).itemId();
+        long child =
+                publish(connection, place, "child", "export", now, revisions).itemId();
+        long still = publish(connection, place, "still", null, now, List.of()).itemId();
+        jdbc.update(
+                "UPDATE outline_document SET outline_updated_at = ? WHERE document_id = 'still'",
+                Timestamp.from(now.minusSeconds(172800)));
+        String key = text(place.getId());
+
+        read("/documents", true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids).asInstanceOf(LIST).containsExactly(text(child), text(top), text(still)))
+                .jsonPath("$.content[0].parentDocumentId")
+                .isEqualTo(text(top))
+                .jsonPath("$.content[0].collectionId")
+                .isEqualTo(key)
+                .jsonPath("$.content[0].revisions")
+                .isEqualTo(2)
+                .jsonPath("$.content[0].lastEditedBy.id")
+                .isEqualTo("peer")
+                .jsonPath("$.content[0].unresolvedComments")
+                .isEqualTo(1)
+                .jsonPath("$.content[2].lastEditedBy")
+                .doesNotExist()
+                .jsonPath("$.content[2].unresolvedComments")
+                .isEqualTo(0);
+        var cursor = new String[1];
+        read("/documents?size=1", true).expectBody().jsonPath("$.nextCursor").value(next -> cursor[0] = (String) next);
+        read("/documents?size=2&cursor=" + cursor[0], true)
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids).asInstanceOf(LIST).containsExactly(text(top), text(still)))
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
+
+        same("", 3);
+        same("?collection=" + key, 3);
+        same("?unresolved=true", 2);
+        same("?unresolved=false", 1);
+        same("?quietSince=" + day(now.minusSeconds(500)), 1);
+        same("?from=" + day(now.minusSeconds(1000)), 2);
+        same("?from=" + day(now.minusSeconds(172800)) + "&to=" + day(now.minusSeconds(86400)), 3);
+        same("?person=member." + accountId(peer), 2);
+        same("?person=me&person=member." + accountId(peer), 3);
+        same("?q=STALLED", 3);
+        same("?q=a%20%26%20b", 0);
+        same("?q=nothing", 0);
+        // The period before this one starts before 1970, so no list can show it.
+        same("?from=1990-01-01&to=2100-01-01", 3);
+        read("/insights?unresolved=false", true)
+                .expectBody()
+                .jsonPath("$.unresolved")
+                .doesNotExist();
+        read("/insights?from=" + day(now.minusSeconds(172800)), true)
+                .expectBody()
+                .jsonPath("$.collections[0].collectionId")
+                .isEqualTo(key)
+                .jsonPath("$.collections[0].unresolved.count")
+                .isEqualTo(2)
+                .jsonPath("$.days[0].documents.count")
+                .isEqualTo(3);
+
+        for (var refused : List.of("?collection=0", "?collection=" + key + "&collection=x", "?person=member.0"))
+            for (var path : List.of("/documents", "/insights"))
+                read(path + refused, true).expectStatus().isNotFound();
+        for (var malformed : List.of("?size=0", "?size=51", "?cursor=x", "?from=2026-01-02&to=2026-01-02", "?from=now"))
+            read("/documents" + malformed, true).expectStatus().isBadRequest();
+        for (var malformed : List.of(
+                "?collection=",
+                "?place=" + key,
+                "?person=",
+                "?q=",
+                "?persn=me",
+                "?q=a&q=b",
+                "?from=-999999999-01-01&to=2026-01-01"))
+            for (var path : List.of("/documents", "/insights"))
+                read(path + malformed, true).expectStatus().isBadRequest();
+        read("/documents", false).expectBody().jsonPath("$.content").isEmpty();
+        read("/insights", false).expectBody().jsonPath("$.documents.count").isEqualTo(0);
+        read("/documents?collection=" + key, false).expectStatus().isNotFound();
+    }
+
+    @Test
+    void shouldListACollectionUnderItsCurrentNameUntilTheReaderCanOpenNothingInIt() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        link(connection, accountId(peer), "peer");
+        var other = createWorkspace("outline-other", "Other", "outline-other", AccountType.ORG, peer);
+        ensureMembership(other, user, Membership.WorkspaceRole.MEMBER);
+        var collection = collection(connection);
+        read("/collections", true).expectBody().jsonPath("$").isEmpty();
+        publish(connection, collection, "export", null, collections.databaseNow(), List.of());
+
+        read("/collections", true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0].id")
+                .isEqualTo(text(collection.getId()))
+                .jsonPath("$[0].name")
+                .isEqualTo("Runbooks")
+                .jsonPath("$[0].state")
+                .isEqualTo("ACTIVE")
+                .jsonPath("$[0].updatedAt")
+                .doesNotExist()
+                .jsonPath("$[0].complete")
+                .isEqualTo(false);
+        read("/collections", false)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$")
+                .isEmpty();
+        request("/workspaces/outline-other/work/outline/collections", true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$")
+                .isEmpty();
+
+        var read = Timestamp.from(collections.databaseNow());
+        jdbc.update(
+                "UPDATE outline_collection SET name='Handbook',archived_at=?,documents_synced_at=?,sync_status='COMPLETE'"
+                        + " WHERE workspace_id=? AND id=?",
+                read,
+                read,
+                workspace.getId(),
+                collection.getId());
+        read("/collections", true)
+                .expectBody()
+                .jsonPath("$[0].id")
+                .isEqualTo(text(collection.getId()))
+                .jsonPath("$[0].name")
+                .isEqualTo("Handbook")
+                .jsonPath("$[0].state")
+                .isEqualTo("ARCHIVED")
+                .jsonPath("$[0].updatedAt")
+                .exists()
+                .jsonPath("$[0].complete")
+                .isEqualTo(true);
+
+        // The only document is withheld for one of its writers, and nothing tells the reader that it is there.
+        editedBy(workspace, "peer");
+        read("/collections", true).expectBody().jsonPath("$.length()").isEqualTo(1);
+        var editor = accountRepository.findById(accountId(peer)).orElseThrow();
+        editor.setAiChoice(AiChoice.NO_AI);
+        accountRepository.saveAndFlush(editor);
+        read("/collections", true).expectBody().jsonPath("$").isEmpty();
+        read("/documents?collection=" + collection.getId(), true).expectStatus().isNotFound();
+        editedBy(workspace, "writer");
+        read("/collections", true).expectBody().jsonPath("$.length()").isEqualTo(1);
+
+        jdbc.update(
+                "UPDATE outline_collection SET state='DELETED' WHERE workspace_id=? AND id=?",
+                workspace.getId(),
+                collection.getId());
+        read("/collections", true).expectBody().jsonPath("$").isEmpty();
+        read("/documents?collection=" + collection.getId(), true).expectStatus().isNotFound();
+        jdbc.update(
+                "UPDATE outline_collection SET state='ENABLED' WHERE workspace_id=? AND id=?",
+                workspace.getId(),
+                collection.getId());
+        connection.setCredentials(null, credentials);
+        connections.saveAndFlush(connection);
+        read("/collections", true).expectBody().jsonPath("$").isEmpty();
+    }
+
+    private void editedBy(Workspace workspace, String subject) {
+        jdbc.update(
+                "UPDATE outline_document SET updated_by_subject=?,version=version+1 WHERE workspace_id=?",
+                subject,
+                workspace.getId());
+    }
+
+    private void same(String filter, int documents) {
+        read("/documents" + filter, true)
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(documents);
+        read("/insights" + filter, true)
+                .expectBody()
+                .jsonPath("$.documents.count")
+                .isEqualTo(documents)
+                .jsonPath("$..[?(@.query)]")
+                .value(numbers -> assertThat(numbers).asInstanceOf(LIST).allSatisfy(this::listsWhatItCounts));
+    }
+
+    private void listsWhatItCounts(Object number) {
+        var count = (Map<?, ?>) number;
+        read("/documents?" + count.get("query"), true)
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(count.get("count"));
+    }
+
+    private static LocalDate day(Instant time) {
+        return LocalDate.ofInstant(time, ZoneOffset.UTC);
+    }
+
+    private static String text(long id) {
+        return Long.toString(id);
+    }
+
+    private ProviderReference.Visible visible(ItemRef item, long account) {
+        return (ProviderReference.Visible) Objects.requireNonNull(references
+                .references(item.workspaceId(), account, List.of(item))
+                .get(item.itemId()));
+    }
+
+    private String listedDocument(Connection connection) {
+        return Long.toString(
+                publish(connection, collection(connection), "export", null, collections.databaseNow(), List.of())
+                        .itemId());
+    }
+
+    private OutlineCollection collection(Connection connection) {
+        long workspace = connection.getWorkspaceId();
+        var place = new OutlineCollection();
+        place.setWorkspaceId(workspace);
+        place.setConnectionId(connection.getId());
+        place.setCollectionId("runbooks");
+        place.setName("Runbooks");
+        collections.saveAndFlush(place);
+        var now = collections.databaseNow();
+        place.recordTeamAccess(place.selection(), now.minusSeconds(30), "read");
+        var listing = place.selection();
+        assertThat(place.confirmReader(
+                        listing, "writer", connection.getLifecycleGeneration(), connection.getCredentialsGeneration()))
+                .isTrue();
+        collections.saveAndFlush(place);
+        return place;
+    }
+
+    private ItemRef publish(
+            Connection connection,
+            OutlineCollection place,
+            String nativeId,
+            @Nullable String parent,
+            Instant now,
+            List<Revision> revisions) {
+        long workspace = connection.getWorkspaceId();
+        var listing = place.selection();
+        var doc = new OutlineDocument();
+        doc.setWorkspaceId(workspace);
+        doc.setConnectionId(connection.getId());
+        doc.setCollectionId(place.getCollectionId());
+        doc.setDocumentId(nativeId);
+        doc.setParentDocumentId(parent);
+        doc.setCreatedByName("Writer");
+        doc.setSlug("recover-a-stalled-" + nativeId + "-x7HWxYz9");
+        doc.setTitle(TITLE);
+        doc.setCreatedBySubject("writer");
+        doc.setBodyMarkdown(BODY);
+        doc.setContentHash(CanonicalDigest.sha256Hex(BODY));
+        doc.setOutlineRevision(3L);
+        doc.setPublishedAt(now.minusSeconds(172800));
+        doc.setOutlineUpdatedAt(now.minusSeconds(3600));
+        documents.saveAndFlush(doc);
+        transactions.executeWithoutResult(status -> assertThat(documents.confirmListed(
+                        workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
+                        }))
+                .containsExactly(doc.getId()));
+        if (!revisions.isEmpty()) {
+            var grant = sources.access(workspace).orElseThrow();
+            transactions.executeWithoutResult(status -> activity.replace(
+                    grant,
+                    listing,
+                    OutlineDocumentSnapshot.of(doc),
+                    Optional.of(List.of(
+                            new Comment(
+                                    "root",
+                                    null,
+                                    "peer",
+                                    now.minusSeconds(700),
+                                    now.minusSeconds(700),
+                                    "Opening",
+                                    null,
+                                    null,
+                                    null),
+                            new Comment(
+                                    "reply",
+                                    "root",
+                                    "writer",
+                                    now.minusSeconds(600),
+                                    now.minusSeconds(600),
+                                    "Reply",
+                                    null,
+                                    null,
+                                    null))),
+                    Optional.of(revisions)));
+        }
+        return index.importRoot(
+                new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null, null), connection.getId());
+    }
+}

@@ -4,7 +4,8 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse } from "@/api/types.gen";
+import type { GetWorkItemResponse, OutlineDocumentPage } from "@/api/types.gen";
+import { documentPage } from "@/integrations/outline/components/work-example";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
@@ -23,6 +24,7 @@ import {
 
 const timeline = "/w/acme/work?view=workspace&list=timeline";
 const path = "*/workspaces/:workspaceSlug/work/items/:itemId";
+const documentPath = "*/workspaces/:workspaceSlug/work/outline/documents/:itemId";
 const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
 const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
@@ -265,7 +267,9 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	const list = "list:type=github.pull_request";
 	const { router } = renderRouteAtWithRouter(`${timeline}&detail=${list}`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
-	await level.findByRole("heading", { level: 2, name: "Pull requests" }, ROUTE_RENDER_WAIT);
+	// The header is there with the level. Its body says that it loads, and then shows the rows.
+	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
+	level.getByRole("heading", { level: 2, name: "Pull requests" });
 	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
 
 	const user = userEvent.setup();
@@ -286,6 +290,28 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	expect(router.state.location.search.detail).toBeUndefined();
 });
 
+it("opens the detail of a chart in the list level and keeps its period in the level's own id", async () => {
+	server.use(http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })));
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=list:chart=measures`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	// The detail starts with the period of the page, and the page keeps its own.
+	const week = await level.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("radio", { name: "3 months" }).getAttribute("aria-checked")).toBe("true");
+	const entry = router.history.location.state.__TSR_index;
+
+	const user = userEvent.setup();
+	await user.click(week);
+	await waitFor(() =>
+		expect(router.state.location.search.detail).toBe("list:chart=measures&period=week"),
+	);
+	expect(router.history.location.state.__TSR_index).toBe(entry);
+	// The page keeps its own period: the address names none, which is the default.
+	expect(router.state.location.search.range).toBeUndefined();
+	expect(router.state.location.search.from).toBeUndefined();
+	const changed = await screen.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(changed.getAttribute("aria-checked")).toBe("true"));
+});
+
 it("opens the exact heading of a document and returns to the full text", async () => {
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({
@@ -294,18 +320,25 @@ it("opens the exact heading of a document and returns to the full text", async (
 		id: "guide",
 		title: "Travel guide",
 	});
-	const current = {
+	const work = {
 		item: { id: request.id, kind: reference.kind, reference },
-		history: [],
 		relations: [],
 		asOf: detail.asOf,
-		outline: {
-			comments: [],
-			revisions: [],
-			text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
-		},
-	} satisfies GetWorkItemResponse;
-	server.use(http.get(path, () => HttpResponse.json(current)));
+	};
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...work, history: [] } satisfies GetWorkItemResponse)),
+		http.get(documentPath, () =>
+			HttpResponse.json({
+				work,
+				document: {
+					comments: [],
+					revisions: [],
+					history: [],
+					text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
+				},
+			} satisfies OutlineDocumentPage),
+		),
+	);
 	const user = userEvent.setup();
 	const { router } = renderRouteAtWithRouter(page);
 	const link = await screen.findByRole<HTMLAnchorElement>(
@@ -322,6 +355,37 @@ it("opens the exact heading of a document and returns to the full text", async (
 	await act(async () => router.history.back());
 	await screen.findByText("Buy a ticket.", {}, ROUTE_RENDER_WAIT);
 });
+
+it.each([
+	["its page", page],
+	["a level over Work", `${timeline}&detail=item:${request.id}`],
+])(
+	"shows nothing of the lookup in %s when the document's own read is refused",
+	async (_, address) => {
+		const reference = { ...documentPage.work.item.reference, title: "Private guide" };
+		const lookups: string[] = [];
+		const lookup = {
+			item: { id: request.id, kind: reference.kind, reference },
+			relations: [],
+			history: [],
+			asOf: detail.asOf,
+		} satisfies GetWorkItemResponse;
+		server.use(
+			http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+			http.get(path, () => {
+				lookups.push(request.id);
+				return HttpResponse.json(lookup);
+			}),
+			http.get(documentPath, () =>
+				HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 }),
+			),
+		);
+		renderRouteAt(address);
+		await screen.findByText("We could not find this work", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(/Private guide/u)).toBeNull();
+		expect(lookups).toHaveLength(1);
+	},
+);
 
 it.each([
 	"private-name.ts:NEW:4",

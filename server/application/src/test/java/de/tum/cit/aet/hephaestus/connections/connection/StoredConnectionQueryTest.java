@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Dat
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;

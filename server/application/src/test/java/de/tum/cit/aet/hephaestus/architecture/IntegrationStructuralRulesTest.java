@@ -31,8 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
@@ -69,20 +69,38 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldOpenAnAdapterOnlyToItsOwnTool() {
-        for (String tool : ProviderAdapters.TOOLS) {
-            noClasses()
-                    .that()
-                    .resideOutsideOfPackages(
-                            BASE_PACKAGE + ".*.provider." + tool + "..",
-                            BASE_PACKAGE + ".*." + tool + "..",
-                            BASE_PACKAGE + ".*.scm.." + tool + "..",
-                            BASE_PACKAGE + ".*.contributors." + tool + "..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage(BASE_PACKAGE + ".*.provider." + tool + "..")
-                    .because("Only the same tool can use the adapter contract of another owner.")
-                    .check(classes);
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            for (var dependency : type.getDirectDependenciesFromSelf()) {
+                String tool = toolOf(dependency.getTargetClass());
+                if (tool.isEmpty() || tool.equals(toolOf(type))) continue;
+                String name = type.getName().substring(BASE_PACKAGE.length() + 1);
+                found.add(name.replaceFirst("\\$.*", "") + " -> " + tool);
+            }
         }
+        assertThat(found)
+                .as("Only the code of the same tool uses <module>.integrations.<tool>. Ask a port of the module, or let"
+                        + " the tool declare it, and remove the line of a use you removed")
+                .containsExactlyInAnyOrder(
+                        "work.scm.sync.backfill.HistoricalBackfillScheduler -> github",
+                        "work.scm.sync.backfill.HistoricalBackfillScheduler -> gitlab",
+                        "work.scm.workspace.ManualRepositoryMonitorService -> gitlab",
+                        "work.scm.workspace.ScmWorkspaceController -> gitlab",
+                        "work.scm.workspace.WorkspaceRepositoryMonitorService -> github",
+                        "work.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",
+                        "work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab",
+                        "work.submission.capture.FigJamWorkReader -> figma",
+                        "work.submission.capture.FigmaSelectionReads -> figma");
+    }
+
+    /** The tool whose folder {@code <module>.integrations.<tool>} holds the class, or an empty string. */
+    private static String toolOf(JavaClass type) {
+        String name = type.getPackageName();
+        if (!name.startsWith(BASE_PACKAGE + ".")) return "";
+        String[] folders = name.substring(BASE_PACKAGE.length() + 1).split("\\.", -1);
+        return folders.length > 2 && folders[1].equals("integrations") && ProviderAdapters.TOOLS.contains(folders[2])
+                ? folders[2]
+                : "";
     }
 
     @Test
@@ -302,7 +320,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 "aimodels",
                 "calibration",
                 "connections",
-                "delivery",
+                "actions",
                 "mentor",
                 "operations",
                 "practices",

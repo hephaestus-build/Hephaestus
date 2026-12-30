@@ -26,6 +26,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -292,6 +293,10 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
             rule.check(classes);
         }
 
+        /** Shared source-control code, and the code of GitHub and GitLab in each module. */
+        private static final Pattern SOURCE_CONTROL_TYPE =
+                Pattern.compile("\\.(?:scm|integrations\\.git(?:hub|lab))\\.");
+
         @Test
         void controllersDoNotReturnEntities() {
             ArchCondition<JavaMethod> notReturnEntity = new ArchCondition<>("not return JPA entity") {
@@ -308,7 +313,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     }
 
                     String returnType = method.getRawReturnType().getName();
-                    if (returnType.contains(".scm.")
+                    if (SOURCE_CONTROL_TYPE.matcher(returnType).find()
                             && !returnType.endsWith("DTO")
                             && !returnType.contains("ResponseEntity")
                             && !returnType.contains("Void")
@@ -381,7 +386,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
         void integrationTestsExtendBaseClasses() {
             Set<String> validBaseClasses = Set.of(
                     "de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest",
-                    "de.tum.cit.aet.hephaestus.work.scm.github.AbstractGitHubLiveSyncIntegrationTest",
+                    "de.tum.cit.aet.hephaestus.work.integrations.github.AbstractGitHubLiveSyncIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest",
                     "de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest");
 

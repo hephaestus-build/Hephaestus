@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.io.InputStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;

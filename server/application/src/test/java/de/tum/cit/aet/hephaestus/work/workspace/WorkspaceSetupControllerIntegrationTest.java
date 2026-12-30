@@ -10,11 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
@@ -255,13 +255,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://docs.example.test", "hidden-docs")));
         client.get()
-                .uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/tools", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(READER))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.kinds")
+                .jsonPath("$")
                 .isEmpty();
 
         readSetup(workspace)
@@ -292,7 +292,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private List<Integer> statuses(Workspace workspace, String token) {
-        return Stream.of("/onboarding/me", "/setup", "/work-options")
+        return Stream.of("/onboarding/me", "/setup", "/tools")
                 .map(path -> client.get()
                         .uri("/workspaces/{slug}" + path, workspace.getWorkspaceSlug())
                         .headers(headers -> headers.setBearerAuth(token))

@@ -1766,17 +1766,4 @@ ALTER TABLE public.outline_collection ADD COLUMN archived_at timestamp(6) with t
         ]]></sql>
         <rollback><sql>ALTER TABLE public.outline_collection DROP COLUMN archived_at</sql></rollback>
     </changeSet>
-    <changeSet id="1798560698824-45" author="hephaestus">
-        <comment>GitLab gives a group no permission on a project of the group. The import stored WRITE for it. Keep the link and store that the permission is unknown.</comment>
-        <sql><![CDATA[
-ALTER TABLE public.team_repository_permission ALTER COLUMN permission DROP NOT NULL;
-UPDATE public.team_repository_permission AS p SET permission = NULL
-FROM public.team AS t
-JOIN public.identity_provider AS ip ON ip.id = t.provider_id
-WHERE t.id = p.team_id AND ip.type = 'GITLAB';
-        ]]></sql>
-        <rollback>
-            <stop>Restore the verified database backup from before the repository connection migration.</stop>
-        </rollback>
-    </changeSet>
 </databaseChangeLog>

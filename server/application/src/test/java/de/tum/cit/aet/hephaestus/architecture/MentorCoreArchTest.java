@@ -143,7 +143,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                 .that(subjects)
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".delivery.action..")
+                .resideInAPackage(BASE_PACKAGE + ".actions.action..")
                 .orShould()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("org.springframework.web.reactive.function.client.WebClient")

@@ -614,7 +614,7 @@ describe("practice profile route", () => {
 		await waitFor(() =>
 			expect(listed.at(-1)).toStrictEqual({ itemId: tracked, status: "PARTIAL", since: null }),
 		);
-		fireEvent.click(await screen.findByRole("button", { name: /^Reset/u }));
+		fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
 		await waitFor(() =>
 			expect(listed.at(-1)).toStrictEqual({ itemId: null, status: null, since: null }),
 		);
@@ -1520,7 +1520,7 @@ describe("Get started", () => {
 			const card = await openGetStarted("0 of 2");
 			within(card).getByText("Set up the workspace");
 			expect(within(card).getByRole("link", { name: "Open Slack" }).getAttribute("href")).toBe(
-				"/w/acme/admin/integrations/slack",
+				"/w/acme/admin/integrations",
 			);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		} finally {

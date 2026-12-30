@@ -155,9 +155,15 @@ export const Reflow = meta.story({
 		await expectNoPanelOverflow(groupPanel);
 
 		const group = within(groupPanel);
-		const crumb = group.getByRole("button", { name: "All practice groups" });
-		await expectWithinViewport(crumb);
-		await expectTouchTarget(crumb);
+		// A header this narrow shows the current location alone. The menu holds the levels behind it.
+		const path = group.getByRole("button", { name: "Show full path" });
+		await expectWithinViewport(path);
+		await expectTouchTarget(path);
+		await userEvent.click(path);
+		await expect(
+			await screen.findByRole("menuitem", { name: "All practice groups" }),
+		).toBeVisible();
+		await userEvent.keyboard("{Escape}");
 		const back = group.getByRole("button", { name: "Back" });
 		await expectControlOnScreen(back);
 		const practices = group.getByRole("table", PRACTICES);

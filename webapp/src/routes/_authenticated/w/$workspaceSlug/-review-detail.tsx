@@ -1,5 +1,11 @@
-import { Link, linkOptions, useLocation, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+	lazyRouteComponent,
+	Link,
+	linkOptions,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
+import { Suspense, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
@@ -9,9 +15,15 @@ import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/Revie
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
 import { InlineLink } from "@/components/ui/inline-link";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 
 import { OwnObservationDetail } from "./-OwnObservationDetail";
-import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
+
+/** Only an admin opens the workspace view of a review. */
+const ReviewLevelRead = lazyRouteComponent(
+	async () => import("./admin/practices/reviews/-PracticeReviewDrawer"),
+	"ReviewLevelRead",
+);
 
 interface ReviewTarget {
 	workspaceSlug: string;
@@ -21,7 +33,9 @@ interface ReviewTarget {
 
 export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTarget) {
 	return view === "workspace" ? (
-		<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+		<Suspense fallback={<LevelLoading label="Loading review…" />}>
+			<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+		</Suspense>
 	) : (
 		<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
 	);

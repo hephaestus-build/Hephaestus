@@ -46,6 +46,7 @@ import {
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
+import { chartLevelId } from "@/areas/work/chart-level";
 import {
 	type ActivityScope,
 	useActivityFacets,
@@ -55,7 +56,12 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import type { OverviewBlock } from "@/areas/work/overview/overview-order";
+import {
+	countsOfSources,
+	overviewFromReads,
+	sourcesOf,
+} from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
 import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -65,7 +71,8 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { useArtworks } from "@/integrations/registry";
+import { useArtworks, workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { capitalise } from "@/lib/text";
@@ -109,6 +116,9 @@ const OVERVIEW_LINKS = {
 	personLink: (key: string) => <WorkLevelLink level={personLevel(key)} />,
 	itemLink: (id: string, at?: string) => (
 		<WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />
+	),
+	chartLink: (chart: OverviewBlock, provider?: string) => (
+		<WorkLevelLink level={listLevel(chartLevelId({ chart, provider, query: {} }))} />
 	),
 };
 
@@ -157,12 +167,14 @@ export function WorkspaceActivity() {
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
 		people: ready,
-		summary: overviewReads.summary.data,
-		year: overviewReads.year.data,
+		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
+		year: countsOfSources(overviewReads?.year.data, selection.otherSources),
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);
 		},
+		sources: cardSources(groups, ready, provider),
+		requestLabel: (tool) => workType(tool, ITEM_KIND.pullRequest)?.label,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -342,7 +354,7 @@ export function WorkspaceActivity() {
 				toolFilter={toolFilter}
 				groups={groups}
 				overview={workOverview}
-				overviewError={combineReadFailures([overviewReads.summary, overviewReads.year])}
+				overviewError={combineReadFailures([overviewReads?.summary, overviewReads?.year])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
@@ -434,6 +446,23 @@ function requestedPerson(matches: readonly ActivityPerson[]) {
 		: undefined;
 }
 
+type WorkspaceReads = ReturnType<typeof useWorkspaceActivityReads>;
+
+/**
+ * The people of each code tool, for its card. The read by connection exists only for all tools
+ * together. One chosen tool has the people of the page.
+ */
+function cardSources(
+	groups: WorkspaceReads["groups"],
+	ready: WorkspaceReads["ready"],
+	provider: string | undefined,
+) {
+	if (groups?.status === "ready") {
+		return sourcesOf(groups.groups);
+	}
+	return provider !== undefined && ready !== undefined ? [{ provider, people: ready }] : undefined;
+}
+
 function useWorkspaceActivityReads(
 	scope: ActivityScope,
 	selection: ReturnType<typeof useActivityFilters>["selection"],
@@ -442,7 +471,7 @@ function useWorkspaceActivityReads(
 	workspaceName?: string,
 ) {
 	const { workspaceSlug, period } = scope;
-	const onOverview = pageView(search.list) === "overview";
+	const readsOverview = selection.readOther && pageView(search.list) === "overview";
 	const people = useActivityPeople({
 		...scope,
 		enabled: peopleEnabled && !selection.hideCodeFilters,
@@ -469,7 +498,7 @@ function useWorkspaceActivityReads(
 			path: { workspaceSlug },
 			query: { ...groupParams, own: false, source: selection.sourceKey },
 		}),
-		enabled: selection.readOther && onOverview,
+		enabled: readsOverview,
 		gcTime: 0,
 	});
 	// The calendar of each tool counts the last year, whatever period the page counts.
@@ -478,7 +507,7 @@ function useWorkspaceActivityReads(
 			path: { workspaceSlug },
 			query: { range: "1y", team: search.team, own: false, source: selection.sourceKey },
 		}),
-		enabled: selection.readOther && onOverview,
+		enabled: readsOverview,
 		gcTime: 0,
 	});
 	const timelineRequest = {
@@ -506,6 +535,7 @@ function useWorkspaceActivityReads(
 		groups: grouped
 			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
 			: undefined,
-		overviewReads: { summary: summaryRead, year: yearRead },
+		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
+		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,
 	};
 }

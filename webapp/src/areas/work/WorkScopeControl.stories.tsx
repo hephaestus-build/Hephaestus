@@ -25,7 +25,8 @@ export const Workspace = meta.story({
 	args: { scope: "workspace" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: "Workspace" })).toBeChecked();
-		await userEvent.click(canvas.getByRole("radio", { name: "Yours" }));
+		canvas.getByRole("radio", { name: "Workspace" }).focus();
+		await userEvent.keyboard("{ArrowLeft}");
 		await expect(args.onScopeChange).toHaveBeenLastCalledWith("yours");
 	},
 });

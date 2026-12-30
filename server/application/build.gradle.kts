@@ -910,22 +910,22 @@ val joinedFloors =
             "outlineConnectionCoverage",
             "0.70",
             listOf(
-                "connections/provider/outline/*",
-                "connections/provider/outline/client/*",
-                "connections/provider/outline/connection/*",
-                "connections/provider/outline/credential/*",
-                "connections/provider/outline/webhook/*",
+                "connections/integrations/outline/*",
+                "connections/integrations/outline/client/*",
+                "connections/integrations/outline/connection/*",
+                "connections/integrations/outline/credential/*",
+                "connections/integrations/outline/webhook/*",
             ),
         ),
         joinedCoverage(
             "gitLabConnectionCoverage",
             "0.70",
             listOf(
-                "connections/provider/gitlab/*",
-                "connections/provider/gitlab/client/*",
-                "connections/provider/gitlab/connection/*",
-                "connections/provider/gitlab/credential/*",
-                "connections/provider/gitlab/webhook/*",
+                "connections/integrations/gitlab/*",
+                "connections/integrations/gitlab/client/*",
+                "connections/integrations/gitlab/connection/*",
+                "connections/integrations/gitlab/credential/*",
+                "connections/integrations/gitlab/webhook/*",
             ),
         ),
         joinedCoverage(
@@ -942,8 +942,8 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.work.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.provider.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.work.integrations.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
@@ -962,11 +962,11 @@ tasks.jacocoTestCoverageVerification {
             element = "CLASS"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubject*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhook*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSignatureVerifier*",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken*",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -978,8 +978,8 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook",
                     "de.tum.cit.aet.hephaestus.work.evidence",
                 )
             limit {
@@ -1043,7 +1043,7 @@ pitest {
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
             "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken",
+            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken",
         )
     )
     targetTests.set(
@@ -1057,7 +1057,7 @@ pitest {
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
             "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretTokenTest",
+            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretTokenTest",
         )
     )
 }
@@ -1143,6 +1143,8 @@ for ((taskName, command) in
                 // tests insert the duplicate that each one refuses.
                 // review_history records when a review became context. review_person records who
                 // holds a role in it. Neither table has an entity.
+                // Restore still closes the retained public activity switch. The removed pages have
+                // no entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof is the view of Work that says which proofs of repository access
@@ -1151,7 +1153,7 @@ for ((taskName, command) in
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
                 // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:public_activity_policy,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

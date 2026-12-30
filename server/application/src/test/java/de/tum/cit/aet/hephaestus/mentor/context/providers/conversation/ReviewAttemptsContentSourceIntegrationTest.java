@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -175,6 +175,12 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
+        jdbc.sql("""
+                UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s WHERE id = :monitor
+                """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS))
+                .param("monitor", monitor.getId())
+                .update();
         var pull = new PullRequest();
         pull.setNativeId(nativeId);
         pull.setProviderId(Objects.requireNonNull(provider.getId()));

@@ -40,7 +40,8 @@ class TrialReviewsService implements TrialReviews {
                         || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()) && saved.available(row)))
                 .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
                 .filter(row -> Objects.equals(row.getRequestedById(), accountId)
-                        || access.permits(workspaceId, row.getItemId(), accountId))
+                        || access.permits(
+                                workspaceId, new WorkReadAccess.Reviewed(row.getId(), row.getItemId()), accountId))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

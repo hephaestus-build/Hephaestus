@@ -56,11 +56,14 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,comments_count,is_locked,discussion_read_whole)
             OVERRIDING SYSTEM VALUE SELECT n,'PULL_REQUEST',n,p,p,n,1,false,complete
             FROM (VALUES (982001,981003,true),(982002,981003,NULL),(982003,981003,true),
-                         (982004,981001,true),(982005,981003,false),(982006,981003,true)) seed(n,p,complete);
+                         (982004,981001,true),(982005,981003,false),(982006,981003,true),(982007,981003,true)) seed(n,p,complete);
+            INSERT INTO pull_request_review(id,native_id,provider_id,pull_request_id,state,is_dismissed,submitted_at)
+            OVERRIDING SYSTEM VALUE VALUES (982006,982006,981003,982006,'COMMENTED',false,now());
             INSERT INTO pull_request_review_thread(id,native_id,provider_id,pull_request_id,state)
-            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,'UNRESOLVED' FROM issue WHERE id BETWEEN 982001 AND 982005;
-            INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,original_line,authored_text_erased)
-            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,id,1,1,id=982003 FROM issue WHERE id BETWEEN 982001 AND 982005;
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,'UNRESOLVED' FROM issue WHERE id BETWEEN 982001 AND 982006;
+            INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,original_line,authored_text_erased,review_id)
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,id,1,1,id=982003,CASE WHEN id=982006 THEN id END
+            FROM issue WHERE id BETWEEN 982001 AND 982006;
             INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths)
             SELECT n,n,CASE WHEN n=981002 THEN 'lab/before-rename' ELSE 'lab/api' END,
                 CASE WHEN n=981006 THEN 43 ELSE 42 END,'[]' FROM generate_series(981001,981012) n;
@@ -183,8 +186,6 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO team(id,provider_id,native_id,organization_id,name,privacy) OVERRIDING SYSTEM VALUE
             VALUES (981301,981001,95,981001,'group','VISIBLE'),(981302,981003,96,981003,'team','VISIBLE'),
                    (981303,981003,97,981302,'team','VISIBLE');
-            INSERT INTO team_repository_permission(team_id,repository_id,permission)
-            VALUES (981301,981301,'WRITE'),(981302,981101,'WRITE');
             """);
         seedResults(owner);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -213,9 +214,6 @@ class RepositoryConnectionMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT team_id || ':' || COALESCE(permission, 'unknown') FROM team_repository_permission ORDER BY team_id
-                """)).containsExactly("981301:unknown", "981302:WRITE");
-        assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT repository_id || ':' || ambiguous FROM repository_path
                 WHERE repository_id BETWEEN 981301 AND 981312 ORDER BY repository_id
                 """))
@@ -224,8 +222,9 @@ class RepositoryConnectionMigrationTest {
                 .containsExactly(
                         "981301:true", "981302:true", "981303:false", "981305:true", "981306:true", "981307:false");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT id::text FROM issue WHERE id BETWEEN 982001 AND 982006 AND discussion_read_whole IS FALSE ORDER BY id
-                """)).containsExactly("982001", "982002", "982005");
+                SELECT discussion_read_whole::text FROM issue WHERE id BETWEEN 982001 AND 982007 ORDER BY id
+                """))
+                .containsExactly("false", "false", "true", "true", "false", "true", "true");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT r.item_id || ':' || r.evidence_version || ':' || r.summary || ':' || p.summary || ':' || m.reason
                 FROM result r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.result_id)

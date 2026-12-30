@@ -2945,6 +2945,16 @@ export const zOutlineCollectionCandidate = z.object({
 
 export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED", "DELETED"]);
 
+export const zOutlineCollectionState = z.enum(["ACTIVE", "ARCHIVED"]);
+
+export const zOutlineCollectionRow = z.object({
+	complete: z.boolean(),
+	id: z.string(),
+	name: z.string().optional(),
+	state: zOutlineCollectionState,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zOutlineCollectionSyncStatus = z.enum(["PENDING", "COMPLETE"]);
 
 export const zOutlineComparison = z.object({
@@ -6936,21 +6946,38 @@ export const zOutlineComment = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zOutlineDocumentRow = z.object({
+	author: zVisibleReference.optional(),
+	collectionId: z.string(),
+	id: z.string(),
+	lastEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	lastEditedBy: zVisibleReference.optional(),
+	parentDocumentId: z.string().optional(),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reference: zVisibleReference,
+	revisions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	unresolvedComments: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	unresolvedSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoOutlineDocumentRow = z.object({
+	content: z.array(zOutlineDocumentRow),
+	nextCursor: z.string().optional(),
+});
+
 export const zOutlineRevision = z.object({
 	author: zVisibleReference,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.string(),
-});
-
-export const zOutlineDetail = z.object({
-	author: zVisibleReference.optional(),
-	collectionColor: z.string().optional(),
-	collectionIcon: z.string().optional(),
-	comments: z.array(zOutlineComment),
-	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	revision: z.string().optional(),
-	revisions: z.array(zOutlineRevision),
-	text: z.string().optional(),
 });
 
 export const zPersonAccount = z.object({
@@ -8488,6 +8515,17 @@ export const zSourceOccurrence = z.object({
 	url: z.string().optional(),
 });
 
+export const zOutlineDocument = z.object({
+	author: zVisibleReference.optional(),
+	collectionColor: z.string().optional(),
+	collectionIcon: z.string().optional(),
+	comments: z.array(zOutlineComment),
+	history: z.array(zSourceOccurrence),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	revisions: z.array(zOutlineRevision),
+	text: z.string().optional(),
+});
+
 /**
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
@@ -8927,6 +8965,33 @@ export const zWorkCount = z.object({
 	query: z.string(),
 });
 
+export const zOutlineCollectionSummary = z.object({
+	collectionId: z.string(),
+	documents: zWorkCount,
+	lastEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	quiet: zWorkCount,
+	reference: zVisibleReference,
+	unresolved: zWorkCount.optional(),
+});
+
+export const zOutlineDay = z.object({
+	day: z.iso.date().pipe(z.coerce.date()),
+	documents: zWorkCount,
+});
+
+/**
+ * What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents
+ */
+export const zOutlineInsights = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	collections: z.array(zOutlineCollectionSummary),
+	days: z.array(zOutlineDay),
+	documents: zWorkCount,
+	quiet: zWorkCount,
+	quietSince: z.iso.date().pipe(z.coerce.date()),
+	unresolved: zWorkCount.optional(),
+});
+
 export const zWorkCountGroup = z.object({
 	by: z.record(z.string(), z.string()),
 	count: zWorkCount,
@@ -9111,35 +9176,6 @@ export const zWorkNoun = z.object({
 	one: z.string(),
 });
 
-export const zWorkOption = z.object({
-	events: z.array(zWorkEvent),
-	group: z.string(),
-	kind: z.string(),
-	name: zWorkNoun,
-	onWork: z.array(zCopyCapability),
-	part: zWorkNoun,
-	peopleRoles: z.array(z.string()),
-	provider: zIntegrationKind,
-	roles: z.array(zAboutRole),
-	sources: z.array(zProviderReference),
-});
-
-/**
- * A tool of the workspace in its own words for places, roles and activities
- */
-export const zTool = z.object({
-	activities: z.array(zActivityWord),
-	connected: z.boolean(),
-	key: zIntegrationKind,
-	name: z.string(),
-	placeKinds: z.array(zPlaceKind),
-	workKinds: z.array(zWorkOption),
-});
-
-export const zWorkOptions = z.object({
-	kinds: z.array(zWorkOption),
-});
-
 export const zWorkPerson = z.object({
 	person: zPersonRef,
 	role: z.enum(["author", "assignee", "reviewer"]),
@@ -9242,6 +9278,23 @@ export const zWorkResult = z.object({
 	resultId: z.uuid(),
 });
 
+/**
+ * What every tool's item has in common, for one reader
+ */
+export const zWorkItemPage = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	item: zAdmittedWorkItem,
+	outcome: zActivityOutcome.optional(),
+	relations: z.array(zWorkRelation),
+	results: z.array(zWorkResult).optional(),
+	revision: z.string().optional(),
+});
+
+export const zOutlineDocumentPage = z.object({
+	document: zOutlineDocument,
+	work: zWorkItemPage,
+});
+
 export const zWorkReviewThread = z.object({
 	anchor: zWorkAnchor.optional(),
 	comments: z.array(zWorkReply),
@@ -9316,6 +9369,43 @@ export const zWorkTestReport = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zWorkTypeWaitsFor = z.enum(["AUTHOR", "REVIEWER", "ASSIGNEE"]);
+
+export const zWorkStatus = z.object({
+	code: z.string(),
+	label: z.string(),
+	open: z.boolean(),
+	waitsFor: zWorkTypeWaitsFor.optional(),
+});
+
+/**
+ * One type of work as its tool has it
+ */
+export const zWorkType = z.object({
+	events: z.array(zWorkEvent),
+	group: z.string(),
+	key: z.string(),
+	kind: z.string(),
+	name: zWorkNoun,
+	onWork: z.array(zCopyCapability),
+	part: zWorkNoun,
+	peopleRoles: z.array(z.string()),
+	roles: z.array(zAboutRole),
+	statuses: z.array(zWorkStatus),
+});
+
+/**
+ * A tool of the workspace in its own words for places, roles and activities
+ */
+export const zTool = z.object({
+	activities: z.array(zActivityWord),
+	connected: z.boolean(),
+	key: zIntegrationKind,
+	name: z.string(),
+	placeKinds: z.array(zPlaceKind),
+	types: z.array(zWorkType),
 });
 
 /**
@@ -10537,7 +10627,6 @@ export const zAdmittedWorkDetail = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
 	outcome: zActivityOutcome.optional(),
-	outline: zOutlineDetail.optional(),
 	relations: z.array(zWorkRelation),
 	results: z.array(zWorkResult).optional(),
 	revision: z.string().optional(),

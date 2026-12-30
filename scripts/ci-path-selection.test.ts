@@ -348,7 +348,7 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 	}
 
 	for (const file of [
-		`${java}/connections/provider/slack/client/SlackProperties.java`,
+		`${java}/connections/integrations/slack/client/SlackProperties.java`,
 		"server/application/src/main/resources/agent/turn.ts",
 	]) {
 		assert.ok(stage.matches(file) && existsSync(file) && !narrow.matches(file), file);

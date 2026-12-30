@@ -31,11 +31,12 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
             "spi");
 
     @Test
-    void shouldHoldEveryPackageOfTheMentorExceptTheListedOnesAndThePrivacyAdapters() {
+    void shouldHoldEveryPackageOfTheMentorExceptTheListedOnesThePrivacyAdaptersAndTheNamedTools() {
         assertThat(COVERED_BEFORE).allMatch(name -> holds("mentor." + name));
         assertThat(names(JavaClass::getPackageName).stream().filter(name -> !MentoringModules.holds(name)))
                 .isNotEmpty()
-                .allMatch(name -> Stream.concat(ARRIVED.stream(), Stream.of(MentoringModules.PRIVACY))
+                .allMatch(name -> Stream.of(ARRIVED, Set.of(MentoringModules.PRIVACY), MentoringModules.INTEGRATIONS)
+                        .flatMap(Set::stream)
                         .map(skipped -> BASE_PACKAGE + "." + skipped)
                         .anyMatch(skipped -> name.equals(skipped) || name.startsWith(skipped + ".")));
     }
@@ -43,8 +44,10 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     @Test
     void shouldHoldANewPackageOfTheMentor() {
         assertThat(holds("mentor.unheard")).isTrue();
-        assertThat(holds("mentor.slacks")).isTrue();
-        assertThat(holds("mentor.slack.unheard")).isFalse();
+        assertThat(holds("mentor.integrations.unheard")).isTrue();
+        assertThat(holds("mentor.integrations.slackfeed")).isTrue();
+        assertThat(holds("mentor.slack")).isTrue();
+        assertThat(holds("mentor.integrations.slack.unheard")).isFalse();
         assertThat(holds("mentoring")).isFalse();
     }
 
@@ -68,8 +71,11 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     void shouldListOnlyPackagesAndClassesThatExist() {
         assertThat(MentoringModules.withoutCode(ARRIVED, names(JavaClass::getName)))
                 .isEmpty();
+        assertThat(MentoringModules.withoutCode(MentoringModules.INTEGRATIONS, names(JavaClass::getName)))
+                .isEmpty();
         assertThat(MentoringModules.withoutCode(
-                        Set.of("mentor.slack", "mentor.gone", "mentor.review.Gone"), names(JavaClass::getName)))
+                        Set.of("mentor.integrations.slack", "mentor.gone", "mentor.review.Gone"),
+                        names(JavaClass::getName)))
                 .containsExactly("mentor.gone", "mentor.review.Gone");
     }
 

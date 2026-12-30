@@ -26,7 +26,8 @@ final class TableOwners {
             "shedlock", "platform",
             "auth_rate_limit_bucket", "accounts",
             "account_public_activity_hidden_by_default", "accounts",
-            "restore_barrier", "delivery",
+            "public_activity_policy", "workspaces",
+            "restore_barrier", "actions",
             "review_history", "reviews",
             "review_person", "reviews",
             "card_command", "mentor");

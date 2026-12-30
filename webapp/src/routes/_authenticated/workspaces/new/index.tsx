@@ -16,17 +16,17 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/")({
 	head: pageHead("Create workspace"),
-	component: ProviderSelectionPage,
+	component: CreateWorkspaceRoute,
 });
 
-function ProviderSelectionPage() {
+function CreateWorkspaceRoute() {
 	const navigate = useNavigate();
 	const client = useQueryClient();
 	const create = useMutation({
 		...createWorkspaceWithoutSourceMutation(),
 		onSuccess: async ({ workspaceSlug }) => {
 			await client.invalidateQueries({ queryKey: listWorkspacesQueryKey(), refetchType: "all" });
-			void navigate({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
+			void navigate({ to: "/w/$workspaceSlug/admin/setup", params: { workspaceSlug } });
 		},
 		onError: (error) => {
 			if (!stepUpChallengeOf(error)) {
@@ -44,13 +44,10 @@ function ProviderSelectionPage() {
 		<CreateWorkspacePage
 			pending={create.isPending}
 			onCreate={(body) => create.mutate({ body })}
-			state={panelState(query, ({ creationPolicy, available }) => {
-				if (workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only") {
-					return { status: "ready", adminOnly: true };
-				}
-				const providers = available.map((provider) => provider.kind);
-				return { status: "ready", providers };
-			})}
+			state={panelState(query, ({ creationPolicy }) => ({
+				status: "ready",
+				adminOnly: workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only",
+			}))}
 		/>
 	);
 }

@@ -30,12 +30,17 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of(
-            "all", "twelve-owners", "connections-folders", "connections-final-names", "workspace-resumed-event");
+            "all",
+            "twelve-owners",
+            "connections-folders",
+            "connections-final-names",
+            "workspace-resumed-event",
+            "integrations-folders");
 
     /** The moves that also give a class a new simple name. Every other move changes the package alone. */
     private static final Set<String> RENAMES = Set.of("connections-final-names");
 
-    /** A listener that is gone, and the events of listeners that are gone. A later move leaves these names as they are. */
+    /** A listener that is gone, also when its class stays, and the events of listeners that are gone. A later move leaves these names as they are. */
     private static final Set<String> WITHOUT_LISTENER = Set.of(
             ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
@@ -47,7 +52,9 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "mentor.job" + ".FeedbackRepairWake",
             ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
             ROOT + "work.activity" + ".ActivityFact",
-            ROOT + "work.activity" + ".ActivityFactDelivery");
+            ROOT + "work.activity" + ".ActivityFactDelivery",
+            ROOT + "mentor.slack.item." + "SlackThreadEventScheduler",
+            ROOT + "connections.provider.github.installation." + "GitHubInstallationRecheck");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
@@ -60,7 +67,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "twelve-owners",
                 "connections-folders",
                 "connections-final-names",
-                "workspace-resumed-event"
+                "workspace-resumed-event",
+                "integrations-folders"
             })
     void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
@@ -92,7 +100,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "twelve-owners",
                 "connections-folders",
                 "connections-final-names",
-                "workspace-resumed-event"
+                "workspace-resumed-event",
+                "integrations-folders"
             })
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
@@ -119,7 +128,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "twelve-owners",
                 "connections-folders",
                 "connections-final-names",
-                "workspace-resumed-event"
+                "workspace-resumed-event",
+                "integrations-folders"
             })
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
@@ -134,7 +144,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "twelve-owners",
                 "connections-folders",
                 "connections-final-names",
-                "workspace-resumed-event"
+                "workspace-resumed-event",
+                "integrations-folders"
             })
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
@@ -166,7 +177,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "twelve-owners",
                 "connections-folders",
                 "connections-final-names",
-                "workspace-resumed-event"
+                "workspace-resumed-event",
+                "integrations-folders"
             })
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);

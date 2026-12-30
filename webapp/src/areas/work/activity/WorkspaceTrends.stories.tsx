@@ -2,6 +2,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityAction } from "@/api/types.gen";
 import { PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
+import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { merge, pull } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -40,7 +41,7 @@ const meta = preview.meta({
 
 /** Each kind has a lane, and a kind's bars take the colour of its icon. */
 async function expectStateBars(figure: HTMLElement, lanes: number) {
-	await expect(figure.querySelectorAll("[data-slot=chart]")).toHaveLength(lanes);
+	await expect(await drawnCharts(figure)).toHaveLength(lanes);
 	await waitFor(async () => {
 		const colors = within(figure)
 			.getAllByRole("listitem")
@@ -137,7 +138,7 @@ export const Empty = meta.story({
 	args: { people: readyPeople(empty) },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("No activity in this period")).toBeVisible();
-		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(0);
+		await expect(canvasElement.querySelectorAll("[data-slot=plot]")).toHaveLength(0);
 	},
 });
 export const Loading = meta.story({ args: { people: { status: "loading" } } });
