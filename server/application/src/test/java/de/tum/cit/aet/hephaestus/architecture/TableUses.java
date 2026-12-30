@@ -64,6 +64,7 @@ final class TableUses {
      */
     static final Set<String> SHARED_ERASURE_WRITES = Set.of(
             "account_export",
+            "artifact_dependency",
             "captured_version",
             "captured_work",
             "conversation",
