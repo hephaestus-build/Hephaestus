@@ -171,27 +171,28 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     /** Every alert that the server reports today. */
     @ParameterizedTest
     @CsvSource({
-        "GITHUB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
-        "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
-        "GITHUB,PROVIDER_SUSPENDED,false,/admin/integrations/scm,The Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_REFUSED,false,/admin/integrations/scm,GitHub refuses the Hephaestus app for Owned",
-        "GITHUB,PROVIDER_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub refuses the Hephaestus app for Owned",
-        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
-        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
-        "GITLAB,CREDENTIAL_SHARED,false,/admin/integrations/scm,Another workspace uses the GitLab token for Owned",
-        "GITLAB,CREDENTIAL_SHARED,true,/admin/integrations/scm,Alert closed: another workspace uses the GitLab token for Owned",
-        "GITLAB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
-        "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
-        "OUTLINE,WEBHOOK_UNAVAILABLE,false,/admin/integrations/outline,Hephaestus could not confirm live changes from Outline for Owned",
-        "OUTLINE,WEBHOOK_UNAVAILABLE,true,/admin/integrations/outline,Alert closed: Hephaestus could not confirm live changes from Outline for Owned",
-        "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations/slack,Slack did not confirm the token for Owned",
-        "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations/slack,Alert closed: Slack did not confirm the token for Owned"
+        "GITHUB,CREDENTIAL_REFUSED,false,GitHub no longer accepts the connection to Owned",
+        "GITHUB,CREDENTIAL_REFUSED,true,Alert closed: GitHub no longer accepts the connection to Owned",
+        "GITHUB,PROVIDER_SUSPENDED,false,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,true,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_REFUSED,false,GitHub refuses the Hephaestus app for Owned",
+        "GITHUB,PROVIDER_REFUSED,true,Alert closed: GitHub refuses the Hephaestus app for Owned",
+        "GITLAB,CREDENTIAL_EXPIRING,false,The GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_EXPIRING,true,Alert closed: the GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_SHARED,false,Another workspace uses the GitLab token for Owned",
+        "GITLAB,CREDENTIAL_SHARED,true,Alert closed: another workspace uses the GitLab token for Owned",
+        "GITLAB,CREDENTIAL_REFUSED,false,GitLab no longer accepts the connection to Owned",
+        "GITLAB,CREDENTIAL_REFUSED,true,Alert closed: GitLab no longer accepts the connection to Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,false,Hephaestus could not confirm live changes from GitLab for Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,false,Hephaestus could not confirm live changes from Outline for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,true,Alert closed: Hephaestus could not confirm live changes from Outline for Owned",
+        "SLACK,CREDENTIAL_REFUSED,false,Slack did not confirm the token for Owned",
+        "SLACK,CREDENTIAL_REFUSED,true,Alert closed: Slack did not confirm the token for Owned"
     })
     void shouldNameTheProblemAndOpenThePageThatFixesIt(
-            IntegrationKind kind, ConnectionProblemType problem, boolean recovered, String path, String subject) {
+            IntegrationKind kind, ConnectionProblemType problem, boolean recovered, String subject) {
+        String path = "/admin/integrations?detail=connection:3";
         EmailMessage message = alert(kind, problem, recovered);
 
         assertThat(message.subject()).isEqualTo(subject);

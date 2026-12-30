@@ -13,7 +13,6 @@ public class SlackAlertsConfig {
         return new Tool(
                 kind,
                 "",
-                "/slack",
                 "token",
                 "",
                 "Slack did not confirm the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
