@@ -305,3 +305,25 @@ export function answers(ids: string[], output: unknown, reads: readonly Read[] =
 		return b.data.ok ? checked(b.data.value, reads) : { kind: "unchecked", reason: b.data.reason };
 	});
 }
+
+export function admission(
+	mode: "official" | "trial",
+	review: string,
+	run: string,
+	targetId: string,
+): z.ZodType {
+	if (mode === "trial") {
+		return z.strictObject({ kind: z.literal("trial"), report: ref });
+	}
+	const result = z
+		.object({
+			review: z.literal(review),
+			run: z.literal(run),
+			target: z.literal(targetId),
+			kind: z.enum(["checked", "partial", "result", "unchecked"]),
+			id: id.optional(),
+			readers: z.never().optional(),
+		})
+		.refine((value) => (value.kind === "result") === (value.id !== undefined));
+	return z.strictObject({ kind: z.literal("official"), closure: result });
+}

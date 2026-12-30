@@ -107,3 +107,49 @@ void test("a quote from a different revision triggers one correction", async () 
 	assert.equal(calls, 2);
 	assert.deepEqual(result.value, good);
 });
+void test("a bad note keeps the read available for correction and only a bound note permits eviction", async () => {
+	const prompts: string[] = [];
+	const sequence = [
+		{ op: "note", statement: "wrong", quotes: [{ ...citation, source: "wrong" }] },
+		{ op: "note", statement: "fixed", quotes: [citation] },
+		{ op: "drop", receipts: ["r"] },
+		good,
+	];
+	const result = await investigate(
+		options,
+		[original],
+		async () => original,
+		async (p) => {
+			prompts.push(p);
+			return JSON.stringify(sequence.shift());
+		},
+	);
+	assert.match(prompts[1] ?? "", /BAD_QUOTE/u);
+	assert.match(prompts[1] ?? "", /a.ts/u);
+	assert.doesNotMatch(prompts[3] ?? "", /a.ts/u);
+	assert.equal(result.observations[0]?.statement, "fixed");
+});
+void test("an unbound drop cannot remove evidence and a wrong receipt does not evict another read", async () => {
+	const prompts: string[] = [];
+	const sequence = [{ op: "drop", receipts: ["wrong"] }, { op: "drop", receipts: ["r"] }, good];
+	await investigate(
+		options,
+		[original],
+		async () => original,
+		async (p) => {
+			prompts.push(p);
+			return JSON.stringify(sequence.shift());
+		},
+	);
+	for (const p of prompts.slice(1)) {
+		assert.match(p, /a.ts/u);
+		assert.match(p, /correction/u);
+	}
+});
+void test("only the chosen host pages are visible to a model", async () => {
+	const { selectPages } = await import("#src/investigate.ts");
+	const full = { ...original, pages: [page, { ...page, id: "b", text: "different" }] };
+	assert.deepEqual(selectPages([full], { receipt: "r", pages: ["a"] }), original);
+	assert.throws(() => selectPages([full], { receipt: "other", pages: ["a"] }), /UNAVAILABLE/u);
+	assert.throws(() => selectPages([full], { receipt: "r", pages: ["c"] }), /UNAVAILABLE/u);
+});

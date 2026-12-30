@@ -11,6 +11,7 @@ const payload = z.strictObject({
 	targets: z.array(targetSchema),
 	pin,
 	input: z.unknown().optional(),
+	root: z.boolean(),
 });
 const reply = z.union([
 	z.strictObject({ ok: z.literal(true), value: z.unknown() }),
@@ -52,7 +53,8 @@ export class Author extends WorkerEntrypoint {
 		) {
 			return named(name, async () => {
 				const ids = items.map((x) => x.id);
-				await call("expected", { ids });
+				const selected = context.root && Object.is(items, context.targets);
+				await call("expected", { ids, selected });
 				const prefix = path.getStore() ?? [];
 				const result: Branch<T>[] = [];
 				for (let i = 0; i < items.length; i += 8) {
@@ -60,11 +62,16 @@ export class Author extends WorkerEntrypoint {
 						...(await Promise.all(
 							items.slice(i, i + 8).map(async (item) =>
 								path.run([...prefix, item.id], async (): Promise<Branch<T>> => {
+									let branch: Branch<T>;
 									try {
-										return { id: item.id, ok: true, value: await body(item) };
+										branch = { id: item.id, ok: true, value: await body(item) };
 									} catch (error) {
-										return { id: item.id, ok: false, reason: failure(error) };
+										branch = { id: item.id, ok: false, reason: failure(error) };
 									}
+									if (selected) {
+										await call("publish", { branch });
+									}
+									return branch;
 								}),
 							),
 						)),
@@ -121,7 +128,10 @@ export class Author extends WorkerEntrypoint {
 							prompt,
 							schema: schema.jsonSchema,
 							target: target?.id,
-							evidence: (evidence ?? []).map((r) => r.receipt.id),
+							evidence: (evidence ?? []).map((r) => ({
+								receipt: r.receipt.id,
+								pages: r.pages.map((p) => p.id),
+							})),
 							focus,
 							tools,
 							round,

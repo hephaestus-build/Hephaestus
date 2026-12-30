@@ -64,7 +64,7 @@ const envelope = z.union([
 	z.strictObject({ ok: z.literal(false), reason: id }),
 ]);
 export const policy = {
-	retries: { limit: 0, delay: 0 },
+	retries: { limit: 4, delay: 1000 },
 	timeout: "4 minutes",
 	sensitive: "output",
 } as const;
@@ -72,9 +72,11 @@ export class Host {
 	env: Env;
 	step: WorkflowStep;
 	binding: Binding;
+	mode: Start["mode"];
 	owner: { kind: "run"; id: string };
 	registry: DurableObjectStub<Run>;
-	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string) {
+	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string, mode: Start["mode"]) {
+		this.mode = mode;
 		this.env = env;
 		this.step = step;
 		this.binding = b;

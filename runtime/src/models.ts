@@ -53,12 +53,7 @@ export async function purchase(
 		? `${workspace}/${res.binding.id}`
 		: res.binding.id;
 	const m = list.success && Object.hasOwn(list.data, name) ? list.data[name] : undefined;
-	if (
-		!m ||
-		(await sha(m.model)) !== res.binding.digest ||
-		new URL(m.url).protocol !== "https:" ||
-		Date.parse(res.expires) <= Date.now()
-	) {
+	if (!m || (await sha(m.model)) !== res.binding.digest || new URL(m.url).protocol !== "https:") {
 		return denied;
 	}
 	// A repeated dispatch must reconcile, even if the first reply was lost.
@@ -100,9 +95,25 @@ export async function purchase(
 }
 const maxOutput = 8192;
 
-export async function model(host: Host, path: string[], role: string, prompt: string) {
-	const inputDigest = await sha(JSON.stringify([role, prompt]));
-	const call = await sha(JSON.stringify(path));
+export async function invocation(
+	owner: { workspace: string; run: string; mode: "official" | "trial" },
+	path: string[],
+) {
+	return sha(JSON.stringify([owner.workspace, owner.run, owner.mode, path]));
+}
+export async function model(
+	host: Host,
+	path: string[],
+	role: string,
+	prompt: string,
+	version?: string,
+) {
+	const inputDigest = await sha(JSON.stringify([version, role, prompt]));
+	const call = await invocation({ ...host.binding, mode: host.mode }, path);
+	const original = await host.step.do(`input-${call}`, policy, async () => inputDigest);
+	if (original !== inputDigest) {
+		throw new WorkflowError("WORKFLOW_FAILED");
+	}
 	const attempt = { owner: host.owner, call, attempt: 1, inputDigest };
 	const maxInput = new TextEncoder().encode(prompt).length + 256;
 
@@ -114,7 +125,7 @@ export async function model(host: Host, path: string[], role: string, prompt: st
 		const res = await host.java(
 			"reserve",
 			`${call}-${i}`,
-			{ ...attempt, role, maxInput, maxOutput },
+			{ ...attempt, ...(version === undefined ? {} : { version }), role, maxInput, maxOutput },
 			grant,
 		);
 		if (res.state === "waiting") {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { purchase } from "#src/models.ts";
+import { purchase, invocation } from "#src/models.ts";
 import { sha } from "#src/transport.ts";
 
 const endpoint = { model: "judge", url: "https://provider.invalid/v1/chat/completions" };
@@ -60,4 +60,18 @@ void test("truncated output is charged but cannot reach the workflow", async () 
 	const ok = await purchase(config, "17", grant, "input", dispatch, async () => packet("stop"));
 	assert.equal(ok.state, "usable");
 	assert.equal(ok.usage.cached, 3);
+});
+void test("paid calls are distinct across workspaces, trials and repeated positions", async () => {
+	const root = { workspace: "17", run: "review", mode: "official" as const };
+	const path = ["group", "1", "item", "decide", "1", "model", "0"];
+	const key = await invocation(root, path);
+	assert.equal(await invocation({ ...root }, [...path]), key);
+	for (const other of [
+		{ ...root, workspace: "18" },
+		{ ...root, run: "new" },
+		{ ...root, mode: "trial" as const },
+	]) {
+		assert.notEqual(await invocation(other, path), key);
+	}
+	assert.notEqual(await invocation(root, [...path, "2"]), key);
 });

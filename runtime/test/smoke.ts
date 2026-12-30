@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { env, execPath } from "node:process";
+import { env, execPath, platform, argv } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const token = randomBytes(32).toString("hex");
@@ -48,6 +48,23 @@ const headers = {
 	"x-runtime-owner": `run:${run}`,
 	"x-runtime-audience": "PERSONAL",
 };
+const fault = argv[2];
+let interrupted = false;
+const writes = new Map<string, string>();
+async function interrupt(point: string) {
+	if (fault !== point || interrupted) {
+		return false;
+	}
+	interrupted = true;
+	const exited = once(host, "exit");
+	host.kill("SIGKILL");
+	await exited;
+	host = engine();
+	await once(host, "spawn");
+	await delay(350);
+	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
+	return true;
+}
 const received: string[] = [];
 const calls: string[] = [];
 
@@ -60,6 +77,9 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	res.setHeader("Content-Type", "application/json");
 	if (req.url === "/v1/chat/completions") {
 		calls.push("model");
+		if (await interrupt("provider")) {
+			return;
+		}
 		res.end(
 			JSON.stringify({
 				choices: [
@@ -78,6 +98,19 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
 	assert.equal(req.url, `/internal/runtime/${op}`);
+	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
+	const prior = writes.get(slot);
+	if (paid) {
+		if (await interrupt(`before-${op}`)) {
+			return;
+		}
+		if (prior === undefined) {
+			writes.set(slot, raw);
+		} else {
+			assert.equal(raw, prior);
+		}
+	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "context": {
@@ -106,7 +139,19 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 					total: 0,
 					scanned: 0,
 				},
-				pages: [],
+				pages: [
+					{
+						id: "p",
+						path: "page",
+						source: "s",
+						revision: "r",
+						receipt: "receipt",
+						from: 1,
+						to: 1,
+						text: "One.",
+						plain: "One.",
+					},
+				],
 			});
 		}
 		case "record": {
@@ -116,8 +161,41 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 
 			return ok({ position: body.position });
 		}
+		default: {
+			return payment(op, slot, body, prior, ok);
+		}
+	}
+}
+function checkCoverage(body: object & { target: string; reason: string }) {
+	assert.ok("coverage" in body && Array.isArray(body.coverage));
+	if (body.target === "a" && body.reason === "INELIGIBLE") {
+		const agent: unknown = body.coverage.at(-1);
+		assert.ok(
+			typeof agent === "object" && agent !== null && "read" in agent && "presented" in agent,
+		);
+		assert.deepEqual(agent.presented, [{ source: "s", revision: "r", from: 1, to: 1 }]);
+		assert.deepEqual(agent.read, agent.presented);
+		assert.match(JSON.stringify(agent), /"id":"receipt"/u);
+	}
+	if (body.target === "b") {
+		assert.equal(JSON.stringify(body.coverage).includes('receipt"'), false);
+	}
+}
+async function payment(
+	op: string,
+	slot: string,
+	body: object,
+	prior: string | undefined,
+	ok: (value: unknown) => ServerResponse,
+) {
+	switch (op) {
 		case "reserve": {
-			calls.push(op);
+			if (prior === undefined) {
+				calls.push(op);
+			}
+			if (await interrupt(`after-${op}`)) {
+				return;
+			}
 			return ok({
 				state: "granted",
 				lease: "lease",
@@ -126,22 +204,36 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			});
 		}
 		case "dispatch": {
-			calls.push(op);
-			return ok({ state: "send" });
+			if (prior === undefined) {
+				calls.push(op);
+			}
+			if (await interrupt(`after-${op}`)) {
+				return;
+			}
+			return ok({ state: prior === undefined ? "send" : "reconcile" });
 		}
 		case "settle": {
 			assert.ok("end" in body && typeof body.end === "string");
-			calls.push(body.end);
+			if (prior === undefined) {
+				calls.push(body.end);
+			}
+			if (await interrupt("after-settle")) {
+				return;
+			}
 			return ok({ recorded: true });
 		}
 		case "close": {
-			assert.ok(
-				"target" in body &&
-					"reason" in body &&
-					typeof body.target === "string" &&
-					typeof body.reason === "string",
-			);
-			calls.push(`${body.target}=${body.reason}`);
+			assert.ok("target" in body);
+			assert.ok("reason" in body);
+			assert.ok(typeof body.target === "string");
+			assert.ok(typeof body.reason === "string");
+			checkCoverage({ ...body, target: body.target, reason: body.reason });
+			if (prior === undefined) {
+				calls.push(`${body.target}=${body.reason}`);
+			}
+			if (slot === "a" && (await interrupt("after-close"))) {
+				return;
+			}
 			return ok({ kind: "official", closure: body });
 		}
 		default: {
@@ -149,8 +241,17 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		}
 	}
 }
+const failures: Error[] = [];
+async function handle(req: IncomingMessage, res: ServerResponse) {
+	try {
+		await mock(req, res);
+	} catch (error) {
+		failures.push(error instanceof Error ? error : new Error("mock failed"));
+		res.destroy();
+	}
+}
 const server = createServer((req, res) => {
-	void mock(req, res);
+	void handle(req, res);
 });
 server.listen(18_621, "127.0.0.1");
 const binary = env.WORKERD ?? "node_modules/.bin/workerd";
@@ -187,11 +288,25 @@ const engine = () =>
 			},
 		},
 	);
-const executor = spawn(execPath, ["supervisor.ts"], {
-	stdio: "inherit",
-	env: { ...env, PORT: "18622", WORKERD: binary },
-});
-const host = engine();
+const executor =
+	platform === "darwin"
+		? spawn(
+				binary,
+				[
+					"serve",
+					"--experimental",
+					"-I",
+					"dist",
+					"--socket-addr=h=127.0.0.1:18622",
+					"dist/loader.capnp",
+				],
+				{ stdio: "inherit", env: {} },
+			)
+		: spawn(execPath, ["supervisor.ts"], {
+				stdio: "inherit",
+				env: { ...env, PORT: "18622", WORKERD: binary },
+			});
+let host = engine();
 async function post(body: unknown, auth = headers) {
 	const r = await fetch("http://127.0.0.1:18620/internal/runtime/start", {
 		method: "POST",
@@ -214,17 +329,27 @@ try {
 		reason: "conflict",
 	});
 	for (let n = 0; n < 150 && !received.includes("end"); n += 1) {
+		if (failures.length > 0) {
+			break;
+		}
 		await delay(100);
+	}
+	if (failures[0]) {
+		throw failures[0];
 	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
+	if (fault !== undefined) {
+		assert.ok(interrupted);
+	}
+	const uncertain = fault === "provider" || fault === "after-dispatch";
 	assert.deepEqual(calls, [
+		"b=WORKFLOW_FAILED",
 		"reserve",
 		"dispatch",
-		"model",
-		"usable",
-		"a=INELIGIBLE",
-		"b=WORKFLOW_FAILED",
+		...(fault === "after-dispatch" ? [] : ["model"]),
+		uncertain ? "uncertain" : "usable",
+		uncertain ? "a=UNCERTAIN" : "a=INELIGIBLE",
 	]);
 } finally {
 	host.kill();

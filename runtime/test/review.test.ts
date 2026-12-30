@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { start, query, answers, verifyQuotes, read } from "#src/schema.ts";
+import { admission, start, query, answers, verifyQuotes, read } from "#src/schema.ts";
 
 export const pin = {
 	work: "work",
@@ -104,6 +104,24 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 	}
 	assert.equal(
 		read.safeParse({ receipt: { ...receipt, cursor: "more" }, pages: [] }).success,
+		false,
+	);
+});
+void test("an admission must identify the same target without disclosing recipients", () => {
+	const value = {
+		kind: "official",
+		closure: { ...assignment, target: "a", kind: "result", id: "result" },
+	};
+	const schema = admission("official", "rv", "r", "a");
+	assert.equal(schema.safeParse(value).success, true);
+	for (const change of [{ target: "b" }, { readers: [] }, { id: undefined }]) {
+		assert.equal(
+			schema.safeParse({ ...value, closure: { ...value.closure, ...change } }).success,
+			false,
+		);
+	}
+	assert.equal(
+		schema.safeParse({ kind: "trial", report: { id: "a", digest: "d" } }).success,
 		false,
 	);
 });

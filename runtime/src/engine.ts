@@ -85,7 +85,7 @@ const api = {
 export class Review extends WorkflowEntrypoint<Env, Assignment> {
 	async run(event: WorkflowEvent<Assignment>, step: WorkflowStep) {
 		const { binding, body } = event.payload;
-		const host = new Host(this.env, step, binding, event.instanceId);
+		const host = new Host(this.env, step, binding, event.instanceId, body.mode);
 		const result = await runReview(host, body);
 		await host.registry.finish(result);
 		return result;

@@ -1,10 +1,21 @@
 import { z } from "zod";
 import type { Progress, RunEvent } from "#src/contract/graph.ts";
-import type { Coverage, Read, Reason, Version, Query, Answer } from "#src/contract/kit.ts";
+import type { Coverage, Read, Reason, Version, Query, Claim, Span } from "#src/contract/kit.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
-import { investigate, tools } from "./investigate.ts";
+import { investigate, tools, selectPages } from "./investigate.ts";
 import { model } from "./models.ts";
-import { answers, id, query, read, reason, version, quote, equal, type Start } from "./schema.ts";
+import {
+	admission,
+	answers,
+	id,
+	query,
+	read,
+	reason,
+	version,
+	quote,
+	equal,
+	type Start,
+} from "./schema.ts";
 import { type Host, sha, policy } from "./transport.ts";
 
 const source = z.strictObject({
@@ -27,7 +38,7 @@ const command = z.discriminatedUnion("op", [
 		role: id,
 		prompt: z.string().max(65_536),
 		target: id.optional(),
-		evidence: z.array(id),
+		evidence: z.array(z.strictObject({ receipt: id, pages: z.array(id) })),
 		focus: z.array(quote).optional(),
 		schema: z.record(z.string(), z.unknown()),
 		round: z.int().min(1).max(2),
@@ -37,6 +48,7 @@ const command = z.discriminatedUnion("op", [
 	}),
 	z.strictObject({
 		op: z.literal("expected"),
+		selected: z.boolean(),
 		path,
 		ids: z
 			.array(id)
@@ -49,6 +61,7 @@ const command = z.discriminatedUnion("op", [
 		finished: z.int().nonnegative(),
 		failed: z.int().nonnegative(),
 	}),
+	z.strictObject({ op: z.literal("publish"), path, branch: z.unknown() }),
 	z.strictObject({ op: z.literal("begin"), path, role }),
 	z.strictObject({ op: z.literal("finish"), path }),
 	z.strictObject({ op: z.literal("fail"), path, reason }),
@@ -65,8 +78,44 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 export async function runReview(host: Host, a: Start) {
 	const { run, pin, review, targets } = a;
 	const ids = targets.map((t) => t.id);
-	const reads = new Map<string, Read>();
-	const coverage: Coverage[] = [];
+	const entries: { scope?: string; reads: Read[]; coverage: Coverage }[] = [];
+	const visible = (scope?: string) =>
+		entries.filter((e) => e.scope === undefined || e.scope === scope);
+	const reads = (scope?: string) => visible(scope).flatMap((e) => e.reads);
+	const groups: string[][] = [];
+	const closed = new Map<string, Promise<unknown>>();
+	async function close(target: string, output: unknown, failure?: Reason) {
+		const pending = closed.get(target);
+		if (pending) {
+			return pending;
+		}
+		const coverage = visible(target).map((e) => e.coverage);
+		const first = coverage[0] ?? {
+			step: "root",
+			receipts: [],
+			read: [],
+			presented: [],
+			omitted: [],
+		};
+		const result = failure
+			? { kind: "unchecked" as const, reason: failure }
+			: answers([target], output, reads(target))[0];
+		if (!result) {
+			throw new WorkflowError("BAD_TARGET");
+		}
+		const body = {
+			run,
+			review,
+			pin,
+			version: a.version,
+			target,
+			coverage: [first, ...coverage.slice(1)] as const,
+			...result,
+		};
+		const sent = host.java("close", target, body, admission(a.mode, a.review, a.run, target));
+		closed.set(target, sent);
+		return sent;
+	}
 	let position = 0;
 	let serial = Promise.resolve();
 	async function record(body: EventBody<RunEvent>) {
@@ -86,7 +135,7 @@ export async function runReview(host: Host, a: Start) {
 		serial = send;
 		return send;
 	}
-	async function collect(where: string[], q: Query) {
+	async function collect(where: string[], q: Query, scope?: string, investigation?: Read[]) {
 		const r = await host.java(
 			"read",
 			JSON.stringify(where),
@@ -96,13 +145,20 @@ export async function runReview(host: Host, a: Start) {
 		if (!equal(r.receipt.pin, pin) || !equal(r.receipt.query, q)) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
-		reads.set(r.receipt.id, r);
-		coverage.push({
-			step: JSON.stringify(where),
-			receipts: [r.receipt],
-			read: r.pages.map(span),
-			presented: [],
-			omitted: r.receipt.omitted,
+		if (investigation) {
+			investigation.push(r);
+			return r;
+		}
+		entries.push({
+			scope,
+			reads: [r],
+			coverage: {
+				step: `kit:${JSON.stringify(where)}`,
+				receipts: [r.receipt],
+				read: r.pages.map(span),
+				presented: r.pages.map(span),
+				omitted: r.receipt.omitted,
+			},
 		});
 		return r;
 	}
@@ -119,38 +175,88 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
-	async function agent(c: Extract<z.infer<typeof command>, { op: "agent" }>, where: string[]) {
-		const target = targets.find((t) => t.id === c.target);
-		if (c.target !== undefined && !target) {
+	async function agent(
+		c: Extract<z.infer<typeof command>, { op: "agent" }>,
+		where: string[],
+		scope?: string,
+		child?: string,
+	) {
+		const target = targets.find((t) => t.id === (c.target ?? scope));
+		if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target))) {
 			throw new WorkflowError("BAD_TARGET");
 		}
-		const evidence = c.evidence.map((key) => {
-			const r = reads.get(key);
-			if (!r) {
-				throw new WorkflowError("UNAVAILABLE");
-			}
-			return r;
-		});
+		const owner = target?.id;
+		const evidence = c.evidence.map((selection) => selectPages(reads(owner), selection));
 		const group = [...where, String(c.round)];
-		const decision = await investigate(
-			c,
-			evidence,
-			async (q, i) => collect([...group, "read", String(i)], q),
-			async (prompt, i) => model(host, [...group, "model", String(i)], c.role, prompt),
-			target,
-		);
-		coverage.push({
-			step: JSON.stringify(where),
-			receipts: [],
-			read: [],
-			presented: decision.presented,
-			observations: decision.observations,
-			omitted: [],
-		});
-		if (decision.issue) {
-			throw new WorkflowError(decision.issue);
+		const collected = [...evidence];
+		const trace = {
+			notes: [] as Extract<Claim, { kind: "observed" }>[],
+			presented: new Map<string, Span>(),
+		};
+		try {
+			const decision = await investigate(
+				c,
+				evidence,
+				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
+				async (prompt, i) => model(host, [...group, "model", String(i)], c.role, prompt, child),
+				target,
+				trace,
+			);
+			if (decision.issue) {
+				throw new WorkflowError(decision.issue);
+			}
+			return decision.value;
+		} finally {
+			entries.push({
+				scope: owner,
+				reads: collected
+					.slice(evidence.length)
+					.map((r) => ({
+						...r,
+						pages: r.pages.filter((p) => trace.presented.has(JSON.stringify(span(p)))),
+					})),
+				coverage: {
+					step: `agent:${JSON.stringify(group)}`,
+					receipts: collected.map((r) => r.receipt),
+					read: collected.flatMap((r) => r.pages.map(span)),
+					presented: [...trace.presented.values()],
+					observations: trace.notes,
+					omitted: collected.flatMap((r) => r.receipt.omitted),
+				},
+			});
 		}
-		return decision.value;
+	}
+	function resolveScope(c: z.infer<typeof command>, where: string[], prefix: string[]) {
+		const group = groups.find(
+			(g) => where.length > g.length && g.every((part, i) => part === where[i]),
+		);
+		const scope = group && where[group.length];
+		if (group && (scope === undefined || !ids.includes(scope))) {
+			throw new WorkflowError("BAD_TARGET");
+		}
+		if (
+			c.op === "publish" &&
+			(prefix.length > 0 || group === undefined || where.length !== group.length + 1)
+		) {
+			throw new WorkflowError("BAD_TARGET");
+		}
+		if (c.op === "expected" && c.selected) {
+			if (prefix.length > 0 || scope !== undefined || !equal(ids, c.ids)) {
+				throw new WorkflowError("BAD_TARGET");
+			}
+			groups.push(where);
+		}
+		return scope;
+	}
+	function authorize(c: z.infer<typeof command>, pkg: z.infer<typeof source>["value"]) {
+		const node = c.path.at(-2);
+		if (node === undefined || !pkg.nodes.includes(node)) {
+			throw new WorkflowError("WORKFLOW_FAILED");
+		}
+		if ("role" in c && c.role !== undefined && !pkg.roles.includes(c.role)) {
+			throw new WorkflowError("MODEL_UNBOUND");
+		}
+		return node;
 	}
 	const packages = new Map<string, z.infer<typeof source>["value"]>();
 	async function invoke(v: Version, prefix: string[], input?: unknown): Promise<unknown> {
@@ -158,114 +264,102 @@ export async function runReview(host: Host, a: Start) {
 		if (!pkg || prefix.length > 48) {
 			throw new WorkflowError("RESOURCE_LIMIT");
 		}
-		return execute(host.env.EXECUTOR, pkg.source, { pin, targets, input }, async (raw) => {
-			await host.active();
-			const c = command.parse(raw);
-			const node = c.path.at(-2);
-			if (node === undefined || !pkg.nodes.includes(node)) {
-				throw new WorkflowError("WORKFLOW_FAILED");
-			}
-			if ("role" in c && c.role !== undefined && !pkg.roles.includes(c.role)) {
-				throw new WorkflowError("MODEL_UNBOUND");
-			}
-			const where = [...prefix, ...c.path];
-			const base = {
-				path: where,
-				node,
-				attempt: c.op === "agent" ? c.round : 1,
-				at: new Date().toISOString(),
-			};
-
-			if (c.op === "fail") {
-				return progress({ ...base, state: "failed", reason: c.reason });
-			}
-			if (c.op === "finish") {
-				return progress({ ...base, state: "finished" });
-			}
-			if (c.op === "group") {
-				return progress({
-					...base,
-					state: "finished",
-					counts: {
-						finished: c.finished,
-						failed: c.failed,
-						expected: c.finished + c.failed,
-						blocked: 0,
-						canceled: 0,
-					},
-				});
-			}
-			if (c.op === "expected") {
-				await record({ kind: "expected", path: where, ids: c.ids });
-			}
-			await progress({ ...base, state: "running" });
-			if (c.op === "begin" || c.op === "expected") {
-				return;
-			}
-			try {
-				let value: unknown;
-				if (c.op === "read") {
-					value = await collect(where, c.query);
-				}
-				if (c.op === "agent") {
-					value = await agent(c, where);
-				}
-				if (c.op === "child") {
-					if (!a.dependencies.some((d) => equal(d, c.version))) {
-						throw new WorkflowError("UNAVAILABLE");
+		return execute(
+			host.env.EXECUTOR,
+			pkg.source,
+			{ pin, targets, input, root: prefix.length === 0 },
+			async (raw) => {
+				await host.active();
+				const c = command.parse(raw);
+				const where = [...prefix, ...c.path];
+				const scope = resolveScope(c, where, prefix);
+				if (c.op === "publish") {
+					if (scope === undefined) {
+						throw new WorkflowError("BAD_TARGET");
 					}
-					value = await invoke(c.version, where, c.input);
+					await close(scope, [c.branch]);
+					return;
 				}
-				await progress({ ...base, state: "finished", at: new Date().toISOString() });
-				return value;
-			} catch (error) {
-				await progress({
-					...base,
-					state: "failed",
-					reason: code(error),
+				const node = authorize(c, pkg);
+				const base = {
+					path: where,
+					node,
+					attempt: c.op === "agent" ? c.round : 1,
 					at: new Date().toISOString(),
-				});
-				throw error;
-			}
-		});
+				};
+
+				if (c.op === "fail") {
+					return progress({ ...base, state: "failed", reason: c.reason });
+				}
+				if (c.op === "finish") {
+					return progress({ ...base, state: "finished" });
+				}
+				if (c.op === "group") {
+					return progress({
+						...base,
+						state: "finished",
+						counts: {
+							finished: c.finished,
+							failed: c.failed,
+							expected: c.finished + c.failed,
+							blocked: 0,
+							canceled: 0,
+						},
+					});
+				}
+				if (c.op === "expected") {
+					await record({ kind: "expected", path: where, ids: c.ids });
+				}
+				await progress({ ...base, state: "running" });
+				if (c.op === "begin" || c.op === "expected") {
+					return;
+				}
+				try {
+					let value: unknown;
+					if (c.op === "read") {
+						value = await collect(where, c.query, scope);
+					}
+					if (c.op === "agent") {
+						value = await agent(c, where, scope, prefix.length > 0 ? v.id : undefined);
+					}
+					if (c.op === "child") {
+						if (!a.dependencies.some((d) => equal(d, c.version))) {
+							throw new WorkflowError("UNAVAILABLE");
+						}
+						value = await invoke(c.version, where, c.input);
+					}
+					await progress({ ...base, state: "finished", at: new Date().toISOString() });
+					return value;
+				} catch (error) {
+					await progress({
+						...base,
+						state: "failed",
+						reason: code(error),
+						at: new Date().toISOString(),
+					});
+					throw error;
+				}
+			},
+		);
 	}
 	let failure: Reason | undefined;
-	let results: Answer[] = [];
+	let results: unknown;
 	try {
 		await host.active();
 		await record({ kind: "expected", path: [], ids });
 		for (const v of [a.version, ...a.dependencies]) {
 			packages.set(v.id, await load(v));
 		}
-		results = answers(ids, await invoke(a.version, []), [...reads.values()]);
+		results = await invoke(a.version, []);
 	} catch (error) {
 		failure = code(error);
 	}
 	await serial;
-	const first = coverage[0] ?? { step: "root", receipts: [], read: [], presented: [], omitted: [] };
-	for (const [index, target] of ids.entries()) {
-		const common = {
-			run,
-			review,
-			pin,
-			version: a.version,
-			target,
-			coverage: [first, ...coverage.slice(1)] as const,
-		};
-		const result = results[index] ?? { kind: "unchecked", reason: failure ?? "NO_RESULT" };
-		const accepted = z.object({ kind: z.literal(a.mode) });
+	for (const target of ids) {
 		try {
-			await host.java("close", target, { ...common, ...result }, accepted);
+			await close(target, results, failure);
 		} catch (error) {
-			if (result.kind === "unchecked") {
-				throw error;
-			}
-			await host.java(
-				"close",
-				`gap-${target}`,
-				{ ...common, kind: "unchecked", reason: code(error) },
-				accepted,
-			);
+			failure ??= code(error);
 		}
 	}
 	let state: "canceled" | "failed" | "finished" = failure ? "failed" : "finished";

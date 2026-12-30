@@ -33,24 +33,39 @@ interface Options {
 }
 type Note = Extract<Claim, { kind: "observed" }>;
 const span = ({ source, revision, from, to }: Span) => ({ source, revision, from, to });
+export function selectPages(reads: Read[], selection: { receipt: string; pages: string[] }): Read {
+	const full = reads.find((r) => r.receipt.id === selection.receipt);
+	if (!full) {
+		throw new WorkflowError("UNAVAILABLE");
+	}
+	const pages = selection.pages.map((key) => {
+		const page = full.pages.find((p) => p.id === key);
+		if (!page) {
+			throw new WorkflowError("UNAVAILABLE");
+		}
+		return page;
+	});
+	return { receipt: full.receipt, pages };
+}
 export async function investigate(
 	options: Options,
 	initial: Read[],
 	read: (query: Query, index: number) => Promise<Read>,
 	ask: (prompt: string, index: number) => Promise<string>,
 	target?: Target,
+	trace?: { notes: Note[]; presented: Map<string, Span> },
 ) {
 	const limits =
 		options.tools === false
 			? { maxCalls: 2, maxInputTokens: 1_024_000 }
 			: (options.tools ?? { maxCalls: 8, maxInputTokens: 512_000 });
-	const notes: Note[] = [];
+	const { notes, presented } = trace ?? { notes: [], presented: new Map<string, Span>() };
 	const sources = [...initial];
 	const visible = new Map(sources.map((r) => [r.receipt.id, r]));
 	if (!verifyQuotes(options.focus ?? [], sources)) {
 		throw new WorkflowError("BAD_QUOTE");
 	}
-	const presented = new Map<string, Span>();
+	const boundReceipts = new Set<string>();
 	let remaining = limits.maxInputTokens;
 	let repair = options.correction;
 	let corrected = false;
@@ -69,12 +84,24 @@ export async function investigate(
 			}
 			case "note": {
 				if (!verifyQuotes(step.quotes, material)) {
-					throw new WorkflowError("BAD_QUOTE");
+					repair =
+						"BAD_QUOTE. Correct the note using the displayed source, revision, line range and text.";
+					return;
+				}
+				for (const q of step.quotes) {
+					const match = material.find((r) => verifyQuotes([q], [r]));
+					if (match) {
+						boundReceipts.add(match.receipt.id);
+					}
 				}
 				notes.push({ kind: "observed", statement: step.statement, quotes: step.quotes });
 				break;
 			}
 			case "drop": {
+				if (!step.receipts.every((key) => visible.has(key) && boundReceipts.has(key))) {
+					repair = "Keep each read until a verified note quotes it. Use its receipt id to drop it.";
+					return;
+				}
 				for (const key of step.receipts) {
 					visible.delete(key);
 				}
@@ -137,6 +164,7 @@ export async function investigate(
 			throw new WorkflowError("RESOURCE_LIMIT");
 		}
 		const raw = await ask(prompt, index);
+		repair = undefined;
 		for (const p of material.flatMap((r) => r.pages)) {
 			const range = span(p);
 			presented.set(JSON.stringify(range), range);
@@ -155,7 +183,28 @@ export async function investigate(
 			await apply(tool.data, index, material);
 			continue;
 		}
-		const issue = validate(options, value, sources, notes);
+		const cited = notes.flatMap((note) => note.quotes);
+		const usable = [
+			...material,
+			...sources
+				.filter((r) => !visible.has(r.receipt.id))
+				.map((r) => ({
+					...r,
+					pages: r.pages.flatMap((p) =>
+						cited
+							.filter((q) => verifyQuotes([q], [{ ...r, pages: [p] }]))
+							.map((q) => ({
+								...p,
+								...span(q),
+								text: p.text
+									.split(/\r?\n/u)
+									.slice(q.from - p.from, q.to - p.from + 1)
+									.join("\n"),
+							})),
+					),
+				})),
+		];
+		const issue = validate(options, value, usable, notes);
 		if (!issue) {
 			return { value, observations: notes, presented: [...presented.values()] };
 		}
