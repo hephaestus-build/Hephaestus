@@ -290,25 +290,9 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldRejectAnonymousWorkspaceReadsEvenWhenPublicActivityIsEnabled() {
-        User owner = persistUser("public-owner");
-        Workspace workspace = createWorkspace("public-space", "Public", "public", AccountType.ORG, owner);
-        workspace.setPublicActivityEnabled(true);
-        workspaceRepository.save(workspace);
-        webTestClient
-                .get()
-                .uri("/workspaces/{workspaceSlug}/context-echo", workspace.getWorkspaceSlug())
-                .exchange()
-                .expectStatus()
-                .isUnauthorized()
-                .expectBody(Void.class);
-    }
-
-    @Test
     void unauthenticatedAccessToPrivateWorkspaceIsUnauthorized() {
         User owner = persistUser("private-owner");
         Workspace workspace = createWorkspace("private-space", "Private", "private", AccountType.ORG, owner);
-        workspace.setPublicActivityEnabled(false);
         workspaceRepository.save(workspace);
 
         webTestClient

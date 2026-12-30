@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-class PublicActivityObjectionService {
+class HiddenContributorService {
     private final WorkspaceMemberships memberships;
     private final ActivityPeopleQueryRepository people;
     private final PersonDataCopyFence copyFence;

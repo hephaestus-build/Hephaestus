@@ -58,7 +58,6 @@ public final class WorkspaceTestFixtures {
         workspace.setDisplayName("Workspace " + slug);
         workspace.setAccountLogin(slug + "-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace.setPublicActivityEnabled(true);
         workspace.resume();
         return workspace;
     }
@@ -433,7 +432,6 @@ public final class WorkspaceTestFixtures {
             workspace.setDisplayName("Workspace " + installationId);
             workspace.setAccountLogin(login);
             workspace.setAccountType(AccountType.ORG);
-            workspace.setPublicActivityEnabled(false);
         }
 
         public WorkspaceBuilder withStatus(Workspace.WorkspaceStatus status) {
@@ -469,7 +467,6 @@ public final class WorkspaceTestFixtures {
             workspace.setDisplayName("GitLab " + groupPath);
             workspace.setAccountLogin(groupPath);
             workspace.setAccountType(AccountType.ORG);
-            workspace.setPublicActivityEnabled(false);
         }
 
         public GitLabWorkspaceBuilder withSlug(String slug) {

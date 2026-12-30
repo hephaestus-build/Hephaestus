@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspacePasskeyPolicyController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspacePublicActivityRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -176,7 +176,6 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 + UUID.randomUUID().toString().substring(0, 8);
         var account = accounts.saveAndFlush(new Account(slug));
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
-        workspace.setPublicActivityEnabled(false);
         workspace.setAdminPasskeyRequired(true);
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         var membership = new Membership();
@@ -187,9 +186,12 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         return new WorkspaceActor(account, workspace);
     }
 
-    private boolean publicActivityEnabled(Workspace workspace) {
-        return Boolean.TRUE.equals(
-                workspaces.findById(workspace.getId()).orElseThrow().getPublicActivityEnabled());
+    private boolean boardReviewsEnabled(Workspace workspace) {
+        return Boolean.TRUE.equals(workspaces
+                .findById(workspace.getId())
+                .orElseThrow()
+                .getFeatures()
+                .getBoardReviewsEnabled());
     }
 
     private WebTestClient.RequestBodySpec patch(String path, String token, String csrf) {
@@ -214,24 +216,24 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.role")
                 .isEqualTo("ADMIN");
-        patch(base + "/public-activity", oauth, csrf)
-                .bodyValue(new UpdateWorkspacePublicActivityRequestDTO(true, false, false))
+        patch(base + "/features", oauth, csrf)
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, null, null, true))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
-        assertThat(publicActivityEnabled(admin.workspace())).isFalse();
-        patch(base + "/public-activity", token(admin.account(), Instant.now()), csrf)
-                .bodyValue(new UpdateWorkspacePublicActivityRequestDTO(true, false, false))
+        assertThat(boardReviewsEnabled(admin.workspace())).isFalse();
+        patch(base + "/features", token(admin.account(), Instant.now()), csrf)
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, null, null, true))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.enabled")
-                .isEqualTo(true);
-        assertThat(publicActivityEnabled(admin.workspace())).isTrue();
+                .jsonPath("$.workspaceSlug")
+                .isEqualTo(admin.workspace().getWorkspaceSlug());
+        assertThat(boardReviewsEnabled(admin.workspace())).isTrue();
         var member = workspaceActor(WorkspaceRole.MEMBER);
         String memberBase = "/workspaces/" + member.workspace().getWorkspaceSlug();
         client.get()
@@ -243,13 +245,13 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.role")
                 .isEqualTo("MEMBER");
-        patch(memberBase + "/public-activity", token(member.account(), Instant.now()), csrf)
-                .bodyValue(new UpdateWorkspacePublicActivityRequestDTO(true, false, false))
+        patch(memberBase + "/features", token(member.account(), Instant.now()), csrf)
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, null, null, true))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-        assertThat(publicActivityEnabled(member.workspace())).isFalse();
+        assertThat(boardReviewsEnabled(member.workspace())).isFalse();
     }
 
     @Test

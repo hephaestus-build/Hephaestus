@@ -132,9 +132,9 @@ export async function teamWorkspace(
 ): Promise<TeamWorkspace> {
 	const slug = `p-${randomUUID().slice(0, 12)}`;
 	const id = await insert(
-		`INSERT INTO workspace (account_login, account_type, created_at, display_name, public_activity_enabled, slug,
+		`INSERT INTO workspace (account_login, account_type, created_at, display_name, slug,
 			status, practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-		VALUES ($1::text, 'ORG', now(), $1::text, false, $1::text, 'ACTIVE', true, true, true)`,
+		VALUES ($1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);

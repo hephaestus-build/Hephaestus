@@ -102,11 +102,9 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo(new SupportResourcesDTO(INSTANCE_TEXT, SupportResourcesDTO.Source.INSTANCE));
     }
 
-    @ParameterizedTest
-    @CsvSource({"false", "true"})
-    void shouldAnswerAnOutsiderAsForAMissingWorkspace(boolean publicActivity) {
+    @Test
+    void shouldAnswerAnOutsiderAsForAMissingWorkspace() {
         setWorkspaceText(own);
-        jdbc.update("UPDATE workspace SET public_activity_enabled = ? WHERE id = ?", publicActivity, own.getId());
 
         expectNotFound(own.getWorkspaceSlug(), accountWithoutWorkspace());
     }

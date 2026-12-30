@@ -389,13 +389,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/settings/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /admin/settings/public-address",
 		"access": "internal"
 	},
@@ -478,18 +471,6 @@
 		]
 	},
 	{
-		"operation": "GET /public/workspaces/{slug}/activity",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /public/workspaces/{slug}/activity/people/{login}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /public/workspaces/{slug}/activity/people/{login}/work",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user",
 		"access": "public",
 		"callers": [
@@ -548,20 +529,6 @@
 	{
 		"operation": "GET /user/personal-goal",
 		"access": "internal"
-	},
-	{
-		"operation": "GET /user/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "GET /user/public-activity/workspaces/{slug}/onboarding",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
 	},
 	{
 		"operation": "GET /user/restore-notice",
@@ -1196,13 +1163,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/repositories",
 		"access": "internal"
 	},
@@ -1408,13 +1368,6 @@
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
 		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/repositories/selection",
@@ -1972,13 +1925,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /admin/settings/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "PUT /admin/settings/public-address",
 		"access": "internal"
 	},
@@ -2035,17 +1981,6 @@
 	},
 	{
 		"operation": "PUT /user/personal-goal",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /user/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "PUT /user/public-activity/workspaces/{slug}/onboarding",
 		"access": "internal"
 	},
 	{

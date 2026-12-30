@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SetMemberHiddenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -114,46 +113,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithAdminUser
-    void shouldShowAnAdminWhatEachMemberAnsweredOnlyWhereTheWorkspacePublishes() {
-        User owner = persistUser("public-answer-owner");
-        Workspace workspace =
-                createWorkspace("public-answers", "Public answers", "public-answers", AccountType.ORG, owner);
-        ensureAdminMembership(workspace);
-        User shown = persistUser("public-answer-shown");
-        User hidden = persistUser("public-answer-hidden");
-        User unanswered = persistUser("public-answer-unanswered");
-        User former = persistUser("public-answer-former");
+    void shouldRefuseTheMemberListToAPlainMemberWhoStillReadsTheirOwnMembership() {
+        User owner = persistUser("member-list-owner");
+        Workspace workspace = createWorkspace("member-list", "Member list", "member-list", AccountType.ORG, owner);
         User reader = persistUser("mentor");
-        for (User member : List.of(shown, hidden, unanswered, former, reader)) {
-            ensureMembership(workspace, member, WorkspaceRole.MEMBER);
-        }
-        for (User member : List.of(shown, hidden)) {
-            var seen = ensureMembership(workspace, member, WorkspaceRole.MEMBER);
-            seen.setPublicActivitySeen(true);
-            workspaceMembershipRepository.saveAndFlush(seen);
-            jdbc.update(
-                    "UPDATE account SET public_activity_visible = ? WHERE id = ?",
-                    member.equals(shown),
-                    accountId(member));
-        }
-        var left = ensureMembership(workspace, former, WorkspaceRole.MEMBER);
-        left.setLeftAt(left.getJoinedAt());
-        workspaceMembershipRepository.saveAndFlush(left);
-
-        var unpublished = publicActivity(workspace, TestAuthUtils.withCurrentUser());
-        assertThat(unpublished.get(Long.toString(accountId(shown)))).isNull();
-        assertThat(unpublished.get(Long.toString(accountId(unanswered)))).isNull();
-
-        jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
-                + " ON CONFLICT (id) DO UPDATE SET allowed=true");
-        workspace.setPublicActivityEnabled(true);
-        workspaceRepository.saveAndFlush(workspace);
-
-        var asAdmin = publicActivity(workspace, TestAuthUtils.withCurrentUser());
-        assertThat(asAdmin.get(Long.toString(accountId(shown)))).isEqualTo(PublicActivityAnswer.SHOWN);
-        assertThat(asAdmin.get(Long.toString(accountId(hidden)))).isEqualTo(PublicActivityAnswer.HIDDEN);
-        assertThat(asAdmin.get(Long.toString(accountId(unanswered)))).isEqualTo(PublicActivityAnswer.NOT_ANSWERED);
-        assertThat(asAdmin.get(Long.toString(accountId(former)))).isNull();
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
 
         Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user");
         webTestClient
@@ -172,10 +136,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectStatus()
                 .isOk()
                 .expectBody(WorkspaceMembershipDTO.class)
-                .value(membership -> {
-                    assertThat(membership.account().id()).isEqualTo(Long.toString(accountId(reader)));
-                    assertThat(membership.publicActivity()).isNull();
-                });
+                .value(membership -> assertThat(membership.account().id()).isEqualTo(Long.toString(accountId(reader))));
     }
 
     @Test
@@ -272,24 +233,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .usingRecursiveComparison()
                 .ignoringFields("account", "joinedAt")
                 .isEqualTo(usual);
-    }
-
-    /** What each listed member answered, by account id; a missing fact maps to null. */
-    private Map<String, @Nullable PublicActivityAnswer> publicActivity(
-            Workspace workspace, Consumer<HttpHeaders> caller) {
-        var page = Objects.requireNonNull(webTestClient
-                .get()
-                .uri("/workspaces/{slug}/members?size=50", workspace.getWorkspaceSlug())
-                .headers(caller)
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
-                .returnResult()
-                .getResponseBody());
-        Map<String, @Nullable PublicActivityAnswer> answers = new HashMap<>();
-        for (var member : page.content()) answers.put(member.account().id(), member.publicActivity());
-        return answers;
     }
 
     @Test
@@ -944,8 +887,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 String.valueOf(left.getAccountId()),
                                 Long.toString(accountId(elsewhere))))
                 .jsonPath("$.content[*].member.role")
-                .doesNotExist()
-                .jsonPath("$.content[*].member.publicActivity")
                 .doesNotExist();
         String detail = "/workspaces/{slug}/members/{accountId}";
         webTestClient

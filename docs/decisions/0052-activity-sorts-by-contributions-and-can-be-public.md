@@ -1,6 +1,9 @@
 # ADR 0052: Workspace activity sorts people by plain counts, and a workspace can publish it
 
 **Status:** Superseded by [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md)
+
+> **Note (2026-12-30):** The public activity page was removed on 30 December 2026. It may return later.
+
 **Date:** 2026-10-09
 **Authors:** Felix T.J. Dietrich
 **Amends:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md). Its *Update — 2026-10-09* lists the parts.

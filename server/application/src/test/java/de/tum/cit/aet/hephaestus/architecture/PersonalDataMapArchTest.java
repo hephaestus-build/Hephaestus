@@ -86,8 +86,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // Whether workspaces may publish their activity page: the choice and its version, no account.
-            // The audit event names who changed it.
+            // The stored switch of the removed public activity pages: the choice and its version, no account.
             "public_activity_policy",
             // The time of an upgrade, from which a review is context for later reviews.
             "review_history",

@@ -187,7 +187,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setWorkspaceSlug("test-workspace");
         testWorkspace.setDisplayName("Test Workspace");
         testWorkspace.resume();
-        testWorkspace.setPublicActivityEnabled(true);
         testWorkspace.setAccountLogin(TEST_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);

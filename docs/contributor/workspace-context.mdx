@@ -229,9 +229,6 @@ The Activity endpoints use this check.
 They read only the monitored repositories that the server can confirm the signed-in reader may read on the provider.
 `RepositoryReadAccess` answers this question, and it is the only home of this rule.
 
-The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
-No publication setting opens member endpoints to non-members.
-
 `WorkspaceContextFilter` answers a signed-in non-member with the 404 of an unknown workspace, so a request cannot tell which workspaces exist ([ADR 0200](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md)).
 A member without the required role gets 403.
 
@@ -256,7 +253,7 @@ That refusal writes no elevation audit row.
 
 Only the filter looks up a workspace of any kind by slug, with `findAnyKindByWorkspaceSlug`.
 Every other lookup by slug or provider login finds team workspaces only.
-The instance console, the instance budget routes, public activity, MCP and provider routing never reach a personal space.
+The instance console, the instance budget routes, MCP and provider routing never reach a personal space.
 Bootstrap and startup activation read team workspaces only.
 
 An instance admin's person-data preview and erasure of an account select its team memberships only.

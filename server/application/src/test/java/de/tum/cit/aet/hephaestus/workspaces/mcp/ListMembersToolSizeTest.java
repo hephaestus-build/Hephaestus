@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import java.time.Instant;
 import java.util.Collections;
@@ -39,8 +38,7 @@ class ListMembersToolSizeTest {
                 null,
                 false,
                 true,
-                true,
-                PublicActivityAnswer.NOT_ANSWERED);
+                true);
 
         assertThat(McpResultSize.bytes(
                         new ListMembersTool.Result(Collections.nCopies(ListMembersTool.PAGE_SIZE, member), 0, true)))

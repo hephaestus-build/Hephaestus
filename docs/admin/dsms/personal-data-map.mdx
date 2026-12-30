@@ -448,7 +448,7 @@ A `HIDE_PUBLIC` row in `identity_restriction` retains only the provider id and p
 It honors a public-page objection, or the absence of an answer, after identity unlink or account purge.
 An account that never chose to show is hidden by default, so an unlink also writes this row for an account that has not answered.
 It is included in the person export and retained on erasure, like a suppression key. It does not stop internal processing.
-An explicit Show me choice clears only currently owned, linked identities.
+No public page reads the row, because Hephaestus has no public activity page.
 
 An `ERASED_ADDRESS` row in `identity_restriction` retains the provider ID and a keyed hash of an email of an erased person.
 It never holds the email, a person or a time.
@@ -465,7 +465,11 @@ The person export and the preview of an erasure do not show the row, because not
 
 `account_public_activity_hidden_by_default` holds only the ids of the accounts that the hidden-until-answered upgrade hid.
 A rollback of that upgrade restores exactly those accounts.
-An explicit choice removes the row of the account. Erasure deletes it, and the person export includes it.
+Erasure deletes the row of the account, and the person export includes it.
+
+Hephaestus has no public activity page and no setting for one.
+The choice that a person made for these pages in an earlier release stays stored in `account.public_activity_visible`.
+No page uses it. The person export includes it, and account erasure ends it.
 
 ### Shared source content and Hephaestus tool results
 

@@ -13,8 +13,7 @@ public record WorkspaceListData(
         @Nullable Instant deletionRequestedAt,
         @Nullable String accountLogin,
         Instant createdAt,
-        Boolean practicesEnabled,
-        Boolean publicActivityEnabled) {
+        Boolean practicesEnabled) {
 
     /** A listed workspace with the account's role in it and, for an owner, one other owner. */
     public record Listed(

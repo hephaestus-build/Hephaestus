@@ -26,8 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -67,6 +65,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -84,7 +83,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Queue;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -93,6 +91,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -319,7 +318,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepPublicActivityClosedAfterADelayedPublicResponse() {
+    void shouldKeepTheRepositoryNotPublicAfterADelayedPublicResponse() {
         var mirrors = context.getBean(RepositoryRepository.class);
         var repository = mirrors.findById(repositoryId).orElseThrow();
         var provider = IdentityProviderFixtures.gitHub(providers);
@@ -334,10 +333,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 context.getBean(RepositoryObservationStore.class),
                 syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId),
                 true);
-        var activity = context.getBean(ActivityPeopleService.class);
-        var range = new ActivityPeopleRangeParams(null, null, null);
-        assertThat(activity.publicPeople(workspaceId, range, Set.of(), true).repositories())
-                .hasSize(1);
+        // No account is named, so only a repository that counts as public is confirmed.
+        var access = context.getBean(RepositoryReadAccess.class);
+        long monitorId = Objects.requireNonNull(monitor.getId());
+        BooleanSupplier countsAsPublic =
+                () -> access.confirmedMonitors(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), List::of)
+                        .contains(monitorId);
+        assertThat(countsAsPublic.getAsBoolean()).isTrue();
 
         var older = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
         var newer = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
@@ -346,8 +348,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(sync.syncRepository(
                         workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), newer))
                 .isPresent();
-        assertThat(activity.publicPeople(workspaceId, range, Set.of(), true).repositories())
-                .isEmpty();
+        assertThat(countsAsPublic.getAsBoolean()).isFalse();
 
         serveRepositoryMetadata(repository, Repository.Visibility.PUBLIC);
         var rejected = catchThrowable(() -> sync.syncRepository(
@@ -356,9 +357,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertSoftly(softly -> {
             softly.assertThat(mirrors.findById(repositoryId).orElseThrow().getVisibility())
                     .isEqualTo(Repository.Visibility.PRIVATE);
-            softly.assertThat(activity.publicPeople(workspaceId, range, Set.of(), true)
-                            .repositories())
-                    .isEmpty();
+            softly.assertThat(countsAsPublic.getAsBoolean()).isFalse();
             softly.assertThat(rejected).isInstanceOf(StaleRepositoryMetadataException.class);
         });
     }

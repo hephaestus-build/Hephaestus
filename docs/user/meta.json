@@ -15,7 +15,6 @@
 		"practice-profile",
 		"practices-across-the-workspace",
 		"activity",
-		"public-activity",
 		"ask-hephaestus",
 		"your-mentoring-plans",
 		"our-work",
@@ -34,7 +33,6 @@
 		"practice-visual-rules",
 		"practice-reviews",
 		"repository-reviews",
-		"ai-models",
-		"publish-public-activity"
+		"ai-models"
 	]
 }

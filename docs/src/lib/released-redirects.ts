@@ -11,6 +11,10 @@ export const RELEASED_REDIRECTS = {
 	// The release-specific procedures of the upgrade page.
 	"/admin/native-hibernate-json-cutover": "/admin/upgrade",
 	"/admin/practice-model-cutover": "/admin/upgrade",
+	// The public activity pages are gone. The migration guide names what an operator does.
+	"/admin/public-activity": "/admin/upgrade",
+	"/user/public-activity": "/user/activity",
+	"/user/publish-public-activity": "/user/workspace",
 	// Workspace-admin tasks moved to the user guide.
 	"/admin/integrations": "/user/integrations",
 	"/admin/practice-review": "/user/practice-reviews",

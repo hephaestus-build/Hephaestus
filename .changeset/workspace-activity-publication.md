@@ -1,5 +1,4 @@
 ---
 ---
 
-The server now checks the instance and workspace settings for public activity together.
-The same rules apply to each public activity page.
+The public activity pages are removed in the same release: see `remove-public-activity-pages`. No release shows this check of their settings.

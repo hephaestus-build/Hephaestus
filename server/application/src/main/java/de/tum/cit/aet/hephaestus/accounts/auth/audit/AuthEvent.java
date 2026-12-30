@@ -175,6 +175,7 @@ public class AuthEvent {
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
         PERSON_DATA_NAMESPACE_REMEDIED,
+        // No code writes it since public activity pages were removed. Stored events keep the type.
         PUBLIC_ACTIVITY_CHANGED,
         // The public usage page was turned on or off.
         PUBLIC_USAGE_CHANGED,

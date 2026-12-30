@@ -159,12 +159,6 @@
       "sourceType": "de.tum.cit.aet.hephaestus.work.fabric.FabricLayout"
     },
     {
-      "name": "hephaestus.public-activity.enabled",
-      "type": "java.lang.Boolean",
-      "description": "Allows public activity pages on this instance until an instance admin changes the switch in the admin console. Each workspace must also opt in.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicyService"
-    },
-    {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
       "description": "Turns on the Statistics page, the public page with the current totals of the instance, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
@@ -173,7 +167,7 @@
     {
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
-      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages. Must be positive. Accepts 48h, 2d, PT48H.",
+      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for it to count as public. A confirmation of who can read a private repository has the same limit. Must be positive. Accepts 48h, 2d, PT48H.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
     },
     {

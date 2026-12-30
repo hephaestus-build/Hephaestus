@@ -418,7 +418,8 @@ config:
   # each GitHub App installation creates its own. docs/admin/github-integration.mdx.
   workspaceCreationPolicy: ADMIN_ONLY
   publicActivity:
-    enabled: false
+    # How long the last sync that confirmed who may read a repository, or that it is public, counts. After that, the
+    # repository leaves the shared activity of the workspace: docs/admin/connect-gitlab.mdx.
     repositoryVisibilityMaxAge: 48h
   # The Statistics page: a public page with the current totals of the instance. An instance
   # admin can change it with PUT /api/admin/settings/public-usage: docs/admin/public-usage.mdx.

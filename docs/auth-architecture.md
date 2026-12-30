@@ -49,7 +49,8 @@ itself, `linked_at` is the later of the server's time and the provider's date. S
 this key rather than comparing login names.
 
 A SQL statement of another module reads `person_view`, a view that Accounts owns.
-For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
+For a key, the view says whether AI may read the person's text and whether anything new may be recorded.
+It also holds the stored choice about the removed public activity pages, which no page shows.
 It holds no name, email address or login, no status of an account and no kind of a restriction.
 A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
 A link that the person removed can still have a row. A statement that needs the current link must ask for it.
@@ -61,8 +62,6 @@ A statement that needs the provider accounts that an account has linked now read
 A link that the person removed is not in `standing_link_view`, so an erasure or an export must never read it. Accounts owns both views.
 Workspaces publishes `member_view` for the member search and activity pages.
 The member search includes people who joined and left. It omits contributors who never joined.
-Activity also needs the visibility choice for those contributors.
-A current membership in any workspace counts when a person has not answered the public activity question.
 The view grants no access. Each workspace checks access before it lists people.
 
 An active link to a claimed account prevents another account from linking the same identity.

@@ -30,7 +30,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -91,7 +90,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
 
         RateLimit budget = budgetOf(request);
-        if (budget == null || (budget.key() == RateLimit.Key.ANONYMOUS_ADDRESS && isSignedIn())) {
+        if (budget == null) {
             chain.doFilter(request, response);
             return;
         }
@@ -150,7 +149,6 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case SYNC_TRIGGER -> properties.syncTrigger();
             case GITLAB_TOKEN_VALIDATION -> properties.gitlabTokenValidation();
             case MCP_CALL -> properties.mcpCall();
-            case PUBLIC_ACTIVITY -> properties.publicActivity();
             case PUBLIC_USAGE -> properties.publicUsage();
             case BROWSER_REPORTS -> properties.browserReports();
             case HOST_PAIRING -> properties.hostPairing();
@@ -176,16 +174,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 currentSubject().map(subject -> "acct:" + subject).orElseGet(() -> "ip:" + clientIp(request));
             case ACCOUNT_OR_NETWORK ->
                 currentSubject().map(subject -> "acct:" + subject).orElseGet(() -> "ip:" + network(clientIp(request)));
-            case ADDRESS, ANONYMOUS_ADDRESS -> "ip:" + clientIp(request);
+            case ADDRESS -> "ip:" + clientIp(request);
             case NETWORK -> "ip:" + network(clientIp(request));
         };
-    }
-
-    private static boolean isSignedIn() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null
-                && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
     private static Optional<String> currentSubject() {

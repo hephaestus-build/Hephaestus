@@ -5,37 +5,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The monitor identifies the exact import. Several connections can read the same repository. */
-public record ActivityScope(
-        long workspaceId,
-        Set<Long> actorIds,
-        Set<Long> teamIds,
-        Set<Import> imports,
-        boolean publicOnly,
-        WithoutAccount withoutAccount) {
+public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
 
     public record Import(long monitorId, long connectionId, long providerId, long repositoryId) {}
-
-    /** Which contributors without an account that chose to show a public read includes. A member read includes all. */
-    public enum WithoutAccount {
-        SHOWN,
-        HIDDEN,
-        /** Only them, to count those that a public page does not name. */
-        ONLY
-    }
-
-    public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
-        this(workspaceId, actorIds, teamIds, imports, false, WithoutAccount.SHOWN);
-    }
-
-    ActivityScope published(WithoutAccount visibility) {
-        return new ActivityScope(workspaceId, actorIds, teamIds, imports, true, visibility);
-    }
 
     ActivityScope of(Set<Long> actors) {
         var included = actorIds.isEmpty()
                 ? actors
                 : actors.stream().filter(actorIds::contains).collect(Collectors.toUnmodifiableSet());
-        return new ActivityScope(workspaceId, included, teamIds, imports, publicOnly, withoutAccount);
+        return new ActivityScope(workspaceId, included, teamIds, imports);
     }
 
     public Set<Long> repositoryIds() {
@@ -61,8 +39,7 @@ public record ActivityScope(
 
     /** The kinds that the reader of this scope sees, as {@code activity_event} stores them. */
     public String[] storedEventTypes() {
-        return (publicOnly ? ActivityKind.publicStoredEventTypes() : ActivityKind.storedEventTypes())
-                .toArray(String[]::new);
+        return ActivityKind.storedEventTypes().toArray(String[]::new);
     }
 
     boolean inTeams() {

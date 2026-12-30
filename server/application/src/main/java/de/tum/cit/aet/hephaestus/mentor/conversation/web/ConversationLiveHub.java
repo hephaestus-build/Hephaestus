@@ -73,8 +73,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Every frame except the transport retry hint is admitted on its own (SCREEN-CONTRACTS-1.0 § 4).
  * A stream stamps the account's authority when it opens
- * ({@link MentorAuthorization#captureApp}): an active account and a current membership in any role. A member who chose
- * to hide their public activity reads their conversation like any other. The writer rechecks the stamp in the
+ * ({@link MentorAuthorization#captureApp}): an active account and a current membership in any role. The writer rechecks the stamp in the
  * transaction that sends each frame, after the history lock (docs/contributor/transactions.mdx § Lock in one order), and
  * holds its guards through the send: a revocation commits only after a frame that was already admitted. A frame after a
  * revocation is never sent, and the stream closes. A writer that holds an authority row makes the check answer busy:

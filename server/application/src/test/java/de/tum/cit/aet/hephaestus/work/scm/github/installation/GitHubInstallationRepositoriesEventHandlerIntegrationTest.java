@@ -117,7 +117,6 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
                 .withAccountType(AccountType.ORG);
         Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, installationId);
-        saved.setPublicActivityEnabled(true);
         WorkspaceTestFixtures.linkOrganization(saved, org.getId());
         return workspaceRepository.save(saved);
     }

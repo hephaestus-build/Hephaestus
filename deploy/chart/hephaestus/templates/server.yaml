@@ -165,8 +165,6 @@ spec:
               value: {{ $config.researchMinPeople | quote }}
             - name: HEPHAESTUS_WORKSPACE_CREATIONPOLICY
               value: {{ $config.workspaceCreationPolicy | quote }}
-            - name: HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED
-              value: {{ $config.publicActivity.enabled | quote }}
             - name: HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE
               value: {{ $config.publicActivity.repositoryVisibilityMaxAge | quote }}
             - name: HEPHAESTUS_PUBLIC_USAGE_ENABLED

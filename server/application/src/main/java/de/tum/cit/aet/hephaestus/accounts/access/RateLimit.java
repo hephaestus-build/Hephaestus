@@ -32,7 +32,6 @@ public enum RateLimit {
     GITLAB_TOKEN_VALIDATION("gitlab-token-validation", Key.ACCOUNT, Outage.REFUSE),
     /** Calls of the workspace MCP endpoint, by the account that approved the client (ADR 0110). */
     MCP_CALL("mcp-call", Key.ACCOUNT, Outage.REFUSE),
-    PUBLIC_ACTIVITY("public-activity", Key.ANONYMOUS_ADDRESS, Outage.REFUSE),
     PUBLIC_USAGE("public-usage", Key.ADDRESS, Outage.REFUSE),
     /** What a browser measured or met. A lost report costs less than a refused one. */
     BROWSER_REPORTS("browser-reports", Key.ACCOUNT, Outage.ALLOW, Refusal.COUNTED),
@@ -68,8 +67,6 @@ public enum RateLimit {
         ADDRESS,
         /** The client address, an IPv6 client by its /64, which one host usually holds whole. */
         NETWORK,
-        /** The client address of a request without a sign-in. A signed-in request spends nothing. */
-        ANONYMOUS_ADDRESS,
     }
 
     /** What happens to a request while the store of the budgets cannot answer. */

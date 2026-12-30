@@ -138,7 +138,6 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.setWorkspaceSlug("hephaestus-test");
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();

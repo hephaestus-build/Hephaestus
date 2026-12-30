@@ -176,7 +176,6 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         assertNotNull(providerId);
         var owner = userRepository.saveAndFlush(TestUserFactory.createUser(987L, "shared-login", provider));
         var workspace = createWorkspace("identity-http", "Identity", "identity", AccountType.ORG, owner);
-        workspace.setPublicActivityEnabled(false);
         workspaces.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
         people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));

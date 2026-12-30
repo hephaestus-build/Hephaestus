@@ -219,7 +219,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
-	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,

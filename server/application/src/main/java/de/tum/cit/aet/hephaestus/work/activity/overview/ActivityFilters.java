@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
-/** Keep the grant alongside the displayed facet. Public source keys do not contain a connection id. */
+/** Keep the grant alongside the displayed facet. */
 record ActivityFilters(long workspaceId, List<Repository> repositories, List<ActivityTeamDTO> teams) {
     record Repository(
             ActivityScope.Import grant, String selector, boolean ambiguousPath, ActivityRepositoryDTO facet) {}
@@ -57,19 +57,6 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                 Set.of(),
                 teamIds,
                 selected.stream().map(Repository::grant).collect(Collectors.toUnmodifiableSet()));
-    }
-
-    ActivityScope publicDetail(Set<String> keys) {
-        if (keys.isEmpty()
-                && repositories.stream()
-                                .map(Repository::selector)
-                                .distinct()
-                                .limit(2)
-                                .count()
-                        > 1) {
-            throw new EntityNotFoundException("Repository", "source");
-        }
-        return select(null, keys);
     }
 
     ActivityScope select(@Nullable String team, Set<String> keys) {

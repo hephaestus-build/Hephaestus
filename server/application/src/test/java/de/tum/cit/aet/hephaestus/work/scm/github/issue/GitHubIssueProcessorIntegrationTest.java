@@ -161,7 +161,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setWorkspaceSlug("hephaestus-test");
         testWorkspace.setDisplayName("Hephaestus Test");
         testWorkspace.resume();
-        testWorkspace.setPublicActivityEnabled(true);
         testWorkspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);

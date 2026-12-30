@@ -1316,11 +1316,8 @@
 				"publicActivity": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["enabled", "repositoryVisibilityMaxAge"],
+					"required": ["repositoryVisibilityMaxAge"],
 					"properties": {
-						"enabled": {
-							"type": "boolean"
-						},
 						"repositoryVisibilityMaxAge": {
 							"$ref": "#/definitions/duration"
 						}
