@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ class Together implements TogetherCalls {
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
+    private final AssessmentPort assessments;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
@@ -245,10 +247,36 @@ class Together implements TogetherCalls {
         if (taken instanceof Answer.Done<ItemPlans.Taken> done) {
             ArrayNode takeBack = answer.putArray("takeBack");
             done.value().takeBack().forEach(key -> takeBack.add(key.text()));
-            // The words and quotes of a problem are read from its results, which this class cannot reach yet.
-            answer.putArray("evidence");
+            evidence(answer.putArray("evidence"), workspaceId, itemId, person(workspaceId, mentor), keys);
         }
         return answer;
+    }
+
+    /**
+     * The words of each finding, as the person of the Mentor may read them now. The port gives only an observation
+     * about this person whose sources a conversation may use. An entry without readable words is left out.
+     */
+    private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
+        Picture plan = plans.picture(workspaceId, itemId);
+        for (EntryKey key : keys) {
+            Problem problem = plan.problems().stream()
+                    .filter(one -> one.id().equals(key.problem()))
+                    .findFirst()
+                    .orElseThrow();
+            assessments.observationOfProblem(workspaceId, person, key.problem()).stream()
+                    .flatMap(observation -> observation.problems().stream())
+                    .filter(found -> found.problemId().equals(key.problem()))
+                    .forEach(found -> {
+                        ObjectNode one = evidence.addObject();
+                        one.put("entry", key.text());
+                        PlanJson.problem(one.putObject("problem"), problem, plan.entries());
+                        one.put("text", found.summary());
+                        // Not everybody on the item may read a personal finding, so it does not name the item.
+                        ObjectNode source = one.putArray("sources").addObject();
+                        source.put("kind", problem.personal() ? "problem" : "item");
+                        source.put("id", problem.personal() ? key.problem().toString() : Long.toString(itemId));
+                    });
+        }
     }
 
     private ObjectNode spoken(long workspaceId, String mentor, JsonNode request) {

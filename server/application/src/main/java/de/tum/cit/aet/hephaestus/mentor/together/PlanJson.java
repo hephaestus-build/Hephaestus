@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -25,40 +26,7 @@ final class PlanJson {
         item.put("revision", plan.revision());
         ArrayNode problems = item.putArray("problems");
         for (Problem problem : plan.problems()) {
-            ObjectNode one = problems.addObject();
-            one.put("id", problem.id().toString());
-            ArrayNode people = one.putArray("people");
-            plan.entries().stream()
-                    .filter(entry -> entry.key().problem().equals(problem.id()))
-                    .map(entry -> entry.key().person())
-                    .distinct()
-                    .forEach(people::add);
-            if (problem.personal()) {
-                one.put("personal", true);
-            }
-            if (problem.serious()) {
-                one.put("serious", true);
-            }
-            if (!problem.where().isEmpty()) {
-                ArrayNode where = one.putArray("where");
-                for (Where place : problem.where()) {
-                    ObjectNode at = where.addObject();
-                    at.put("path", place.path());
-                    if (place.line() != null) {
-                        at.put("line", place.line());
-                    }
-                    if (place.end() != null) {
-                        at.put("end", place.end());
-                    }
-                }
-            }
-            if (!problem.names().isEmpty()) {
-                ArrayNode names = one.putArray("names");
-                problem.names().forEach(names::add);
-            }
-            one.put("state", lower(problem.state()));
-            one.put("version", problem.version());
-            one.put("revision", problem.revision());
+            problem(problems.addObject(), problem, plan.entries());
         }
         ArrayNode entries = item.putArray("entries");
         for (Entry entry : plan.entries()) {
@@ -88,6 +56,43 @@ final class PlanJson {
             putIfPresent(one, "until", word.until());
             one.put("n", word.n());
         }
+    }
+
+    /** A problem of the plan, with the people whom the plan tells it. */
+    static void problem(ObjectNode one, Problem problem, List<Entry> entries) {
+        one.put("id", problem.id().toString());
+        ArrayNode people = one.putArray("people");
+        entries.stream()
+                .filter(entry -> entry.key().problem().equals(problem.id()))
+                .map(entry -> entry.key().person())
+                .distinct()
+                .forEach(people::add);
+        if (problem.personal()) {
+            one.put("personal", true);
+        }
+        if (problem.serious()) {
+            one.put("serious", true);
+        }
+        if (!problem.where().isEmpty()) {
+            ArrayNode where = one.putArray("where");
+            for (Where place : problem.where()) {
+                ObjectNode at = where.addObject();
+                at.put("path", place.path());
+                if (place.line() != null) {
+                    at.put("line", place.line());
+                }
+                if (place.end() != null) {
+                    at.put("end", place.end());
+                }
+            }
+        }
+        if (!problem.names().isEmpty()) {
+            ArrayNode names = one.putArray("names");
+            problem.names().forEach(names::add);
+        }
+        one.put("state", lower(problem.state()));
+        one.put("version", problem.version());
+        one.put("revision", problem.revision());
     }
 
     /** What every step on a plan answers: the item's number, or why it was refused with the unread news. */
