@@ -66,6 +66,7 @@ public class PracticeComparisonController {
     }
 
     @GetMapping("/{comparisonId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "getPracticeComparison", summary = "Read your tests on the same saved work")
     public ComparisonDTO get(WorkspaceContext workspace, @PathVariable UUID comparisonId) {
         var act = PersonAct.fromPrincipal();
