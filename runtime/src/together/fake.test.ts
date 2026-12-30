@@ -533,8 +533,25 @@ await test("the review of an item: what each session gets, and what stays with o
 	});
 	assert.equal(said.ok, true);
 	assert.equal(db.comments.length, 1);
+	// A Mentor gets a turn only for what is about its person: here Maya's reaction and her result.
+	db.takeWakes();
+	db.push("pr-7", "push-1", "B");
+	db.reply("pr-7", "reply-0", "t9");
+	assert.deepEqual(
+		db.takeWakes().map((wake) => wake.session),
+		[work7, work7],
+	);
 	db.reply("pr-7", "reply-1", "t1", "P1|maya|work", "The test is in the next pull request.");
 	db.resultChanged("pr-7", "review-2", "P1", "withdrawn");
+	assert.deepEqual(
+		db.takeWakes().map((wake) => `${wake.session} ${wake.urgency}`),
+		[`${work7} next`, `${mayas} next`, `${work7} now`, `${mayas} now`],
+	);
+	// Jonas's Mentor still reads all of it with its next turn.
+	assert.equal(
+		db.call("inbox", { session: jonas }).news[0]?.news.some((one) => one.what === "revision"),
+		true,
+	);
 	const maya = db.call("person", { session: work7, item: "pr-7", person: "maya" });
 	assert.equal(maya.said[0]?.reaction, "The test is in the next pull request.");
 	const entry = db

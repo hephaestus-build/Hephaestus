@@ -88,6 +88,27 @@ const sourcesOfPoint = (point: Omit<Point, "id">, first: Source): Source[] => [
 	...point.sources,
 ];
 
+/**
+ * A Mentor gets a turn for news on an item only when the news is about its person: a result
+ * for them, or their reaction. It reads the rest with its next turn.
+ */
+function concerns(item: protocol.Item, session: Address, news: protocol.News, about?: Id) {
+	if (kindOf(session) !== "mentor") {
+		return true;
+	}
+	const person = personOf(session);
+	const theirs = (problem: Id) => item.problems[problem]?.people.includes(person) === true;
+	if (news.what === "completed review") {
+		return Object.values(item.entries).some(
+			(entry) => entry.person === person && entry.place === "private" && entry.state === "planned",
+		);
+	}
+	return (
+		about === person ||
+		news.touches.some((touch) => touch.startsWith("result:") && theirs(touch.slice(7)))
+	);
+}
+
 export class Database {
 	readonly items = new Map<Id, protocol.Item>();
 	readonly messages = new Map<Id, Message>();
@@ -267,7 +288,8 @@ export class Database {
 		if (entry !== undefined && text !== undefined) {
 			this.reactions.set(`${item}|${entry}`, text);
 		}
-		this.news(item, protocol.reply(this.item(item), id, thread));
+		const about = entry === undefined ? undefined : this.item(item).entries[entry]?.person;
+		this.news(item, protocol.reply(this.item(item), id, thread), about);
 	}
 	resultChanged(item: Id, id: string, problem: Id, outcome: "confirmed" | "changed" | "withdrawn") {
 		this.news(item, protocol.resultChanged(this.item(item), id, problem, outcome));
@@ -1082,13 +1104,13 @@ export class Database {
 		}
 	}
 	/** News on an item reaches the sessions that follow it. What stops a send always is urgent. */
-	private news(item: Id, from: number) {
-		for (const one of this.item(item).news.filter((news) => news.n >= from)) {
-			const told =
-				one.what === "completed review" || one.what === "said" ? "next" : urgencyOf[one.stops];
-			for (const session of this.followers(`item:${item}`)) {
-				if (session !== one.by) {
-					this.wake(session, told, `${item} ${one.what}`);
+	private news(id: Id, from: number, about?: Id) {
+		const item = this.item(id);
+		for (const one of item.news.filter((news) => news.n >= from)) {
+			const told = one.what === "completed review" ? "next" : urgencyOf[one.stops];
+			for (const session of this.followers(`item:${id}`)) {
+				if (session !== one.by && concerns(item, session, one, about)) {
+					this.wake(session, told, `${id} ${one.what}`);
 				}
 			}
 		}
