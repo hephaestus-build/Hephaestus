@@ -37,6 +37,6 @@ export function activitySelection(
 		choices,
 		narrow,
 		sourceKey,
-		repo: sourceKey === undefined ? paths : [`source:${sourceKey}`, ...(paths ?? [])],
+		repo: sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])],
 	};
 }

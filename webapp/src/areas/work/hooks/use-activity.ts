@@ -240,7 +240,7 @@ export function useOpenWork({
 }): OpenWorkState {
 	const options = getOpenWorkOptions({
 		path: { workspaceSlug },
-		...(source ? { query: { source } } : {}),
+		...(source === undefined ? {} : { query: { source } }),
 	});
 	const query = useQuery({
 		...options,

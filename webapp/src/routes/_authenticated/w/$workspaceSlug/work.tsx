@@ -27,7 +27,10 @@ import { workTabs } from "./-work-tabs";
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, source?: string) {
 	const openWork = await queryClient.query({
-		...getOpenWorkOptions({ path: { workspaceSlug }, ...(source ? { query: { source } } : {}) }),
+		...getOpenWorkOptions({
+			path: { workspaceSlug },
+			...(source === undefined ? {} : { query: { source } }),
+		}),
 		retry: false,
 	});
 	return [
@@ -53,12 +56,18 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		if (search.view !== undefined && search.source === undefined) return;
+		if (search.view !== undefined && search.source === undefined) {
+			return;
+		}
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		const selection = activitySelection(workspaceItem?.activitySources ?? [], search.source);
-		if (search.source !== undefined && !selection.selected) throw notFound();
-		if (search.view !== undefined) return;
+		if (search.source !== undefined && !selection.selected) {
+			throw notFound();
+		}
+		if (search.view !== undefined) {
+			return;
+		}
 		const view = await resolvePageView({
 			workspaceSlug: params.workspaceSlug,
 			entry: "activity",
