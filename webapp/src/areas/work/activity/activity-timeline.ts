@@ -1,0 +1,113 @@
+import {
+	addDays,
+	differenceInCalendarDays,
+	differenceInCalendarMonths,
+	differenceInCalendarYears,
+	eachDayOfInterval,
+	eachMonthOfInterval,
+	eachWeekOfInterval,
+	eachYearOfInterval,
+	format,
+	startOfDay,
+	subDays,
+} from "date-fns";
+import type { ActivityWork } from "@/api/types.gen";
+import { refKey } from "@/integrations/items/ladder";
+import { formatDayRange } from "@/lib/dates";
+import { isVisibleReference, type Visible } from "@/lib/item-reference";
+import type { ActivityPeriod } from "./activity-period";
+import { ACTIVITY_RANGE_DEFS } from "./activity-range";
+
+export interface PlaceActivity {
+	key: string;
+	place?: Visible;
+	items: ActivityWork[];
+}
+
+/** An explicit unavailable place rules out a fallback to the repository. */
+function placeOf({ work }: ActivityWork) {
+	const ref = work?.reference;
+	if (!isVisibleReference(ref)) {
+		return;
+	}
+	const place = ref.place ?? work?.repository?.reference;
+	return isVisibleReference(place) && place.origin.sourceKey === ref.origin.sourceKey
+		? place
+		: undefined;
+}
+
+export function byLatestPlace(items: readonly ActivityWork[]) {
+	const places = new Map<string, PlaceActivity>();
+	for (const item of [...items].sort(
+		(a, b) => b.lastOccurredAt.getTime() - a.lastOccurredAt.getTime(),
+	)) {
+		const place = placeOf(item);
+		const key = place ? refKey(place) : "unplaced";
+		const group = places.get(key) ?? { key, place, items: [] };
+		group.items.push(item);
+		places.set(key, group);
+	}
+	return [...places.values()];
+}
+
+const MAX_COLUMNS = 14;
+
+function starts(start: Date, end: Date) {
+	const interval = { start, end };
+	if (differenceInCalendarDays(end, start) < MAX_COLUMNS) {
+		return { ticks: eachDayOfInterval(interval), unit: "day" };
+	}
+	if (differenceInCalendarDays(end, start) < 7 * (MAX_COLUMNS - 1)) {
+		return { ticks: eachWeekOfInterval(interval, { weekStartsOn: 1 }), unit: "week" };
+	}
+	if (differenceInCalendarMonths(end, start) < MAX_COLUMNS) {
+		return { ticks: eachMonthOfInterval(interval), unit: "month" };
+	}
+	const step = Math.ceil((differenceInCalendarYears(end, start) + 1) / MAX_COLUMNS);
+	return { ticks: eachYearOfInterval(interval, { step }), unit: "year" };
+}
+
+/** Use the same local dates as the work log. A rolling preset can cross midnight after the read. */
+export function timelineAxis(period: ActivityPeriod, today: Date, dates: readonly Date[]) {
+	let from = period.kind === "custom" ? period.from : today;
+	let to = period.kind === "custom" ? period.to : today;
+	if (period.kind === "preset") {
+		if (period.preset !== "all") {
+			from = subDays(today, ACTIVITY_RANGE_DEFS[period.preset].days);
+		}
+		for (const date of dates) {
+			if (date < from) {
+				from = date;
+			}
+			if (date > to) {
+				to = date;
+			}
+		}
+	}
+	const start = startOfDay(from);
+	const end = startOfDay(to);
+	const { ticks, unit } = starts(start, end);
+	return ticks.map((tick, index) => {
+		const first = index === 0 ? start : tick;
+		const after = ticks[index + 1] ?? addDays(end, 1);
+		const last = subDays(after, 1);
+		const year = String(first.getFullYear());
+		const top = unit === "year" ? year : format(first, unit === "day" ? "EEE" : "MMM");
+		let bottom = unit === "month" ? year : String(first.getDate());
+		if (unit === "year") {
+			bottom = last.getFullYear() === first.getFullYear() ? "" : String(last.getFullYear());
+		}
+		return { first, after, top, bottom, label: formatDayRange(first, last) };
+	});
+}
+
+export type TimelineColumn = ReturnType<typeof timelineAxis>[number];
+
+/** Events arrive newest first. A later decision supersedes an earlier one, even after more comments. */
+export function cellEvents<T extends { at: Date; decisive: boolean }>(
+	events: readonly T[],
+	column: TimelineColumn,
+) {
+	const inside = events.filter(({ at }) => at >= column.first && at < column.after);
+	return { inside, primary: inside.find((event) => event.decisive) ?? inside[0] };
+}
