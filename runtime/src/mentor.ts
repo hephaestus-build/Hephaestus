@@ -282,16 +282,24 @@ export class Mentor extends DurableObject<Env> {
 			const context = await access
 				.forBoard(turn.board ? turn.run : undefined, turn.result)
 				.context(turn);
-			const room = await this.room(harness, turn.room.id);
+			if (context.thread)
+				this.ctx.storage.kv.put("pi:thread:" + turn.position, context.thread.digest);
+			const room = await this.room(
+				harness,
+				turn.room.kind === "shared" ? turn.room.id + ":" + context.thread?.digest : turn.room.id,
+			);
 			if (!journal.current(turn)) return;
 			const notes =
 				turn.board || turn.room.kind === "shared"
 					? undefined
 					: journal.inspect({ op: "notes", after: 0 });
-			const earlier = journal
-				.rows<Message>("message:")
-				.filter((m) => m.conversation.id === turn.room.id)
-				.slice(-12);
+			const earlier =
+				turn.room.kind === "shared"
+					? []
+					: journal
+							.rows<Message>("message:")
+							.filter((m) => m.conversation.id === turn.room.id)
+							.slice(-12);
 			journal.observe(turn, earlier);
 			const submission = await room.submit(
 				{

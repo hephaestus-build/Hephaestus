@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -15,6 +17,12 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
+    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+
+    @Autowired(required = false)
+    void mentor(MentorSlack runtime) {
+        this.mentor = runtime;
+    }
 
     /**
      * Message subtypes that still carry user-authored text. {@code file_share} is included because an upload's
@@ -97,5 +105,14 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
                         event.path("user").asString(""),
                         event.path("text").asString("")),
                 attempt);
+        if (mentor != null && !attempt.isTooLateToRespond()) {
+            mentor.mention(
+                    teamId,
+                    channelId,
+                    event.path("user").asString(""),
+                    event.path("ts").asString(""),
+                    event.path("thread_ts").asString(""),
+                    event.path("text").asString(""));
+        }
     }
 }

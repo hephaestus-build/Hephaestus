@@ -21,6 +21,7 @@ Use history to find earlier conversation messages. Use investigate to read the w
 Distinguish a report from what the speaker tried. Preserve qualifications. Check the caller, setup, mocks and assertions.
 For a partial failure, distinguish the failed item's stored value from its neighbors. Check a retry through the real client.
 On a Review compare each earlier claim to the new evidence. Withdraw a wrong claim in the original conversation without waiting for a question.
+For a shared thread, answer only the mention from the supplied discussion. Identify the source messages. Do not infer a fact from a question or claim to have tested code. If evidence is insufficient, stay quiet.
 Respect the audience. Never disclose or hint at private information in shared text. Use only evidence that the audience can open.
 Call reply once for a useful answer. Otherwise call quiet with a reason. Text alone cannot send a reply.`;
 const profile = z.strictObject({
@@ -76,7 +77,22 @@ export class Access {
 		return schema.parse(response.value);
 	}
 	async context(turn: Turn) {
-		if (turn.room.kind === "shared") return {};
+		if (turn.room.kind === "shared") {
+			const thread = await this.call(
+				"context",
+				{ op: "thread", destination: turn.room, cause: turn.cause },
+				z.strictObject({
+					digest: id,
+					messages: z
+						.array(z.strictObject({ id, text: z.string() }))
+						.min(1)
+						.max(100),
+				}),
+			);
+			if (!thread.messages.some((m) => turn.cause.id.endsWith(":" + m.id)))
+				throw new Error("Missing mention");
+			return { thread };
+		}
 		const info = turn.result
 			? await this.call("context", { op: "result", id: turn.result, review: turn.run }, result)
 			: undefined;
@@ -158,7 +174,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
-						if (turn.board) return report({ state: "unavailable" });
+						if (turn.board || turn.room.kind === "shared") return report({ state: "unavailable" });
 						const page = journal.history(history.parse(JSON.parse(a.request)), turn.room);
 						if (page.op === "messages") journal.observe(turn, page.messages);
 						return report(page);
@@ -210,6 +226,8 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							decision: String(turn.position),
 							cause: turn.cause,
 							destination: turn.room,
+							replyTo: turn.replyTo,
+							threadDigest: storage.kv.get<string>("pi:thread:" + turn.position),
 							text,
 							review: turn.run,
 							result: turn.result,

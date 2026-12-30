@@ -32,6 +32,7 @@ export type Turn = {
 	run?: string;
 	result?: string;
 	board?: boolean;
+	replyTo?: string;
 	task?: Instruction;
 	rule?: { id: string; version: number };
 	input: string;
@@ -97,7 +98,7 @@ export class Journal {
 		cause: Cause,
 		room: Conversation,
 		input: string,
-		extra: Partial<Pick<Turn, "run" | "result" | "rule" | "task" | "board">> = {},
+		extra: Partial<Pick<Turn, "run" | "result" | "rule" | "task" | "board" | "replyTo">> = {},
 	) {
 		if (!extra.board) this.ensure(room);
 		const position = this.next();
@@ -475,7 +476,7 @@ export class Journal {
 					if (event.kind === "stop") break;
 				}
 				this.post(msg);
-				this.enqueue(cause, room, msg.text);
+				this.enqueue(cause, room, msg.text, { replyTo: msg.replyTo });
 				break;
 			}
 			case "result":

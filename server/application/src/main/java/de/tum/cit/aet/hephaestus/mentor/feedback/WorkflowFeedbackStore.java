@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -27,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -63,6 +66,58 @@ public class WorkflowFeedbackStore {
 
     /** Records the feedback, its sources and its delivery work in the caller's transaction. */
     public void write(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        store(workspaceId, reviewId, drafts, false);
+    }
+
+    /** The caller holds the audience and the accepted result through this write and its Delivery actions. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void accepted(ResultAccepted event, long item, String page, @Nullable String comment) {
+        long workspace = event.workspaceId();
+        long account = event.accountId();
+        var review = event.reviewId();
+        var basis = List.of(new FeedbackBasisInput(event.resultId(), null, 0));
+        var pieces = new ArrayList<FeedbackDraft>();
+        if (comment != null
+                && feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspace, review).stream()
+                        .noneMatch(row -> row.getDestination() == FeedbackDestination.ON_WORK)) {
+            var id = FeedbackIds.onWork(workspace, review, account);
+            var copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
+            pieces.add(new FeedbackDraft(
+                    id,
+                    workspace,
+                    review,
+                    item,
+                    account,
+                    FeedbackDestination.ON_WORK,
+                    FeedbackState.READY,
+                    null,
+                    comment,
+                    basis,
+                    List.of(new FeedbackCopyInput(
+                            copy, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, copy.toString())),
+                    Map.of(),
+                    null,
+                    null));
+        }
+        pieces.add(new FeedbackDraft(
+                FeedbackIds.practicePage(workspace, review, account, event.resultId()),
+                workspace,
+                review,
+                null,
+                account,
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.READY,
+                null,
+                page,
+                basis,
+                List.of(),
+                Map.of(),
+                null,
+                null));
+        store(workspace, review, pieces, true);
+    }
+
+    private void store(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean accepted) {
         if (workspaceId <= 0
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
@@ -73,7 +128,8 @@ public class WorkflowFeedbackStore {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
-        if (review.getStatus() != ReviewStatus.RUNNING
+        if (!accepted
+                && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");

@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.S
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -57,6 +58,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +68,13 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackMessageContent implements SlackMessageAdapter.Owner {
+    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+
+    @Autowired(required = false)
+    void mentor(MentorSlack runtime) {
+        this.mentor = runtime;
+    }
+
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -116,8 +125,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             return activation.holdCurrent(workspaceId, mapper.treeToValue(body, SlackConsentAnnouncement.class));
         }
         if (kind == ActionKind.SLACK_NOTICE) {
-            if (!writeStarted) requireWriteAllowed();
-            return true;
+            if (writeStarted) return true;
+            requireWriteAllowed();
+            var notice = mapper.treeToValue(body, SlackNotice.class);
+            return notice.mentor() == null || mentor != null && mentor.current(workspaceId, notice);
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.

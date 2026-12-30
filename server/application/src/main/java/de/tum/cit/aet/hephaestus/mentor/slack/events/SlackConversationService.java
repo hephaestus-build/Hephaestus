@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
@@ -31,6 +32,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -47,6 +49,12 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackConversationService {
+    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+
+    @Autowired(required = false)
+    void mentor(MentorSlack runtime) {
+        this.mentor = runtime;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(SlackConversationService.class);
     private static final String SUBMISSION_RECEIPT = "slack.conversation.submit";
@@ -205,6 +213,11 @@ public class SlackConversationService {
         }
         if (text.isBlank()) {
             reply(source, teamId, slackUserId, channelId, replyTs, messageTs, FILE_ONLY, false, accountId, attempt);
+            return;
+        }
+        if (mentor != null) {
+            mentor.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, false, text);
+            writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
             return;
         }
         try {
