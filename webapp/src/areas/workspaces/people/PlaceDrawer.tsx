@@ -9,10 +9,7 @@ import { PlaceLevelHeader } from "@/integrations/levels/PlaceLevelHeader";
 import { PlaceRow } from "@/integrations/levels/PlaceRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { PeoplePlace } from "@/integrations/places/people";
-
-export function MembersNotVisible() {
-	return <p className="text-sm text-muted-foreground">Members not visible</p>;
-}
+import { MembersNotVisible } from "./membership-details";
 
 export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: ReactNode }) {
 	const definition = place.tool.people?.places.get(place.kind);

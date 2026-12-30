@@ -17,21 +17,8 @@ import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
+import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";
-
-export function membershipDetails(place: PeoplePlace, member: PlaceMembership) {
-	const columns = place.tool.people?.places.get(place.kind)?.columns ?? [];
-	return columns.map((column) => {
-		const value = column.text(member, place);
-		return (
-			value !== undefined && (
-				<span className="text-sm text-muted-foreground" key={column.title}>
-					{column.detail?.(value) ?? value}
-				</span>
-			)
-		);
-	});
-}
 
 function MembershipName({ root }: { root: PeoplePlace }) {
 	const view = root.tool.people?.places.get(root.kind);

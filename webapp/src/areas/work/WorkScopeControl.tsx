@@ -1,6 +1,16 @@
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PageView } from "@/lib/commands/navigation-entry";
+
+// Each view mounts its own header. Keep focus on the same choice in the new header.
+function ScopeItem({ value, children }: { value: PageView; children: string }) {
+	const id = `work-scope-${value}`;
+	return (
+		<SegmentedControlItem value={value} id={id} ref={useFocusOnLeave(id)}>
+			{children}
+		</SegmentedControlItem>
+	);
+}
 
 export interface WorkScopeControlProps {
 	scope: PageView;
@@ -22,8 +32,8 @@ export function WorkScopeControl({ scope, onScopeChange }: WorkScopeControlProps
 				}
 			}}
 		>
-			<SegmentedControlItem value="yours">Yours</SegmentedControlItem>
-			<SegmentedControlItem value="workspace">Workspace</SegmentedControlItem>
+			<ScopeItem value="yours">Yours</ScopeItem>
+			<ScopeItem value="workspace">Workspace</ScopeItem>
 		</SegmentedControl>
 	);
 }
