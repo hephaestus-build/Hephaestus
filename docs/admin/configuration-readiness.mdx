@@ -32,7 +32,7 @@ The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
 | `github.webhook-secret`, `connections.webhook-signing-key` | Required | [Webhooks](#webhooks) |
 | `connections.oauth-state-key` | Required | [Integration connections](#integration-connections) |
 | `auth.state-cookie-key`, `auth.login-provider` | Required | [Login](#login) |
-| `llm.proxy-egress` | Required | [Model connections](#llm-proxy) |
+| `llm.proxy-egress` | Required | [Model connections](#model-connections) |
 | `api.description` | Required | [OpenAPI description](#openapi-description) |
 | `notification.email` | Optional | [Email](#email) |
 
@@ -144,7 +144,7 @@ An instance admin can end every session of one account with **Force sign out**, 
 To end every session on the instance, see [End every session on the instance](./contain-an-incident#end-every-session-on-the-instance).
 For shared computers or sensitive deployments, require MFA at the identity provider.
 
-## Model connections [#llm-proxy]
+## Model connections
 
 `llm.proxy-egress` checks that `HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK` is `false`.
 Provider credentials and models are runtime settings in the database, not deployment settings ([AI providers](./ai-providers)).
