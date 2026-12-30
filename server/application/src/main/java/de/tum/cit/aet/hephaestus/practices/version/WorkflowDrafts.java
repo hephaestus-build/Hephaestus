@@ -41,6 +41,13 @@ public class WorkflowDrafts {
     private final Clock clock;
 
     @NamedInterface(name = "version", propagate = false)
+    public record Summary(
+            String key,
+            String name,
+            @Nullable String active,
+            @Nullable String draft) {}
+
+    @NamedInterface(name = "version", propagate = false)
     public record Version(String id, String digest, boolean runnable, Instant createdAt) {}
 
     @NamedInterface(name = "version", propagate = false)
@@ -57,8 +64,23 @@ public class WorkflowDrafts {
             @Nullable JsonNode setting,
             List<JsonNode> history) {}
 
-    private void authorize(long ws, long account, String key, boolean write) {
-        if (!WorkflowFiles.isKey(key)) throw new InvalidInputException("Choose a workflow key.");
+    @Transactional(readOnly = true)
+    public List<Summary> list(long ws, long account) {
+        authorize(ws, account, false);
+        return jdbc.query(
+                """
+            SELECT h.workflow_key,coalesce(v.runtime_package->'graph'->>'name',h.workflow_key),
+                h.active_version_id,h.draft_version_id
+            FROM workflow_head h LEFT JOIN workflow_version v
+                ON v.workspace_id=h.workspace_id AND v.workflow_key=h.workflow_key
+                AND v.id=coalesce(h.draft_version_id,h.active_version_id)
+            WHERE h.workspace_id=? ORDER BY h.workflow_key
+            """,
+                (row, n) -> new Summary(row.getString(1), row.getString(2), row.getString(3), row.getString(4)),
+                ws);
+    }
+
+    private void authorize(long ws, long account, boolean write) {
         if (write) {
             catalog.acquire();
             if (workspaces.lockActive(ws).isEmpty()) throw unknown();
@@ -94,7 +116,8 @@ public class WorkflowDrafts {
 
     @Transactional
     public State read(long ws, long account, String key, @Nullable String version, boolean lock) {
-        authorize(ws, account, key, lock);
+        if (!WorkflowFiles.isKey(key)) throw new InvalidInputException("Choose a workflow key.");
+        authorize(ws, account, lock);
         if (lock) jdbc.update("""
             INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision)
             VALUES(?,?,0) ON CONFLICT DO NOTHING

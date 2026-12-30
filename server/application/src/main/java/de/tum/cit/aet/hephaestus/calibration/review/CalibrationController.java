@@ -13,8 +13,10 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +31,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequireAtLeastWorkspaceAdmin
 public class CalibrationController {
     private final CalibrationOperations operations;
+
+    @GetMapping("/workflows")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "Private calibration work changes no workspace settings")
+    @Operation(operationId = "listWorkflows", summary = "List workflows in this workspace")
+    public List<CalibrationDTO.WorkflowSummaryDTO> listWorkflows(WorkspaceContext workspace) {
+        return operations.listWorkflows(
+                workspace.id(), PersonAct.fromPrincipal().requireSelf());
+    }
 
     @PostMapping("/workflow")
     @RateLimited(RateLimit.START_WORK)

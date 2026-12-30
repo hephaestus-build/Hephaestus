@@ -23,6 +23,12 @@ public final class CalibrationDTO {
     private static final String KEY = "[a-z0-9][a-z0-9-]{0,63}";
     private static final String ID = "[1-9][0-9]{0,17}";
 
+    public record WorkflowSummaryDTO(
+            String key,
+            String name,
+            @Nullable String active,
+            @Nullable String draft) {}
+
     public record WorkflowDTO(
             @NotNull @Pattern(regexp = KEY) String workflow,
             @Nullable @Pattern(regexp = ID) String version) {}

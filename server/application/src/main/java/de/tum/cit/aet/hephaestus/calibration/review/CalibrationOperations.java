@@ -44,10 +44,21 @@ public class CalibrationOperations {
     private final JsonMapper json;
 
     private void authorize(long ws, long account, Object input, boolean sensitive) {
-        if (PersonAct.fromPrincipal().requireSelf() != account || !access.mayAdminister(ws, account))
-            throw new IllegalArgumentException("denied");
+        authorize(ws, account);
         validate(input);
         if (sensitive) assurance.require(true);
+    }
+
+    private void authorize(long ws, long account) {
+        if (PersonAct.fromPrincipal().requireSelf() != account || !access.mayAdminister(ws, account))
+            throw new IllegalArgumentException("denied");
+    }
+
+    public List<CalibrationDTO.WorkflowSummaryDTO> listWorkflows(long ws, long account) {
+        authorize(ws, account);
+        return drafts.list(ws, account).stream()
+                .map(s -> new CalibrationDTO.WorkflowSummaryDTO(s.key(), s.name(), s.active(), s.draft()))
+                .toList();
     }
 
     private void validate(Object input) {
