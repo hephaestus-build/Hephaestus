@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -49,6 +50,7 @@ import tools.jackson.databind.JsonNode;
 
 class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ITEMS = "/workspaces/launch/work/items";
+    private static final String COUNTS = "/workspaces/launch/work/counts";
     private static final String THREADS = "/workspaces/launch/work/slack/threads";
     private static final String CHANNELS = "/workspaces/launch/work/slack/channels";
     private static final String QUESTION = "Can we retry a failed export without sending a second notification?";
@@ -179,6 +181,57 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
         verify(slack, atLeastOnce()).standing(grant, "U2");
+
+        String happened = "?of=activity&from=2026-12-29&to=2026-12-30";
+        get(reader, COUNTS + happened + "&by=person,type")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.incomplete")
+                .isEmpty()
+                .jsonPath("$.groups[*].by.person")
+                .isEqualTo(List.of("member." + reader, "member." + former))
+                .jsonPath("$.groups[*].count")
+                .isEqualTo(List.of(1, 1))
+                .jsonPath("$.groups[0].latest[0].event")
+                .isEqualTo("REPLIED");
+        // The list behind a number of threads takes the same filters.
+        get(reader, ITEMS + happened + "&type=slack.thread&person=member." + former)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .isEqualTo(List.of(id))
+                .jsonPath("$.content[0].lastEventKind")
+                .isEqualTo("CREATED");
+        // Nothing shows what a hidden member did.
+        setHidden(ws, former, true);
+        get(reader, COUNTS + happened + "&by=person")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.groups[*].by.person")
+                .isEqualTo(List.of("member." + reader));
+        setHidden(ws, former, false);
+        get(former, COUNTS + happened + "&by=type")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.groups")
+                .isEmpty();
+        // Without an answer from Slack a zero would be wrong, so the number says that it is incomplete.
+        when(slack.memberPageOnce(grant, "C1", null, 200)).thenThrow(new SlackSendException(ws, "C1", "timeout"));
+        get(reader, COUNTS + happened + "&by=type")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.groups")
+                .isEmpty()
+                .jsonPath("$.incomplete[0]")
+                .isEqualTo("connection:" + connection);
+        doReturn(new SlackMessageService.MemberPage(List.of("U1"), null))
+                .when(slack)
+                .memberPageOnce(grant, "C1", null, 200);
 
         var access = new SourceOperations.Access(ws, reader, "review", "1", 1, "PERSONAL");
         var snapshot = evidence.capture(access, id, null).orElseThrow();

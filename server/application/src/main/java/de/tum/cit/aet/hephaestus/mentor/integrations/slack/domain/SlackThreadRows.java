@@ -101,6 +101,45 @@ public interface SlackThreadRows extends Repository<SlackThread, Long> {
     List<Author> authors(
             long workspaceId, long connectionId, String activeTeamId, Window window, Collection<Long> itemIds);
 
+    interface Day {
+        long getItemId();
+
+        long getThreadId();
+
+        String getSubject();
+
+        @Nullable
+        String getName();
+
+        @Nullable
+        Long getAccount();
+
+        boolean getOpening();
+
+        String getLatest();
+    }
+
+    /**
+     * The last readable message of each author on each UTC day of each thread, apart for the first message and for
+     * replies. The account is the one that the author linked now, so that a hidden member stays hidden.
+     */
+    @NativeQuery("""
+        SELECT i.id AS itemId, t.id AS threadId, m.author_slack_user_id AS subject,
+        """ + SlackActivityRepository.AUTHOR_NAME + """
+          AS name,
+          (SELECT person.account_id FROM person_view person
+             JOIN identity_provider_view provider ON person.provider_id=provider.id
+           WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+             AND person.provider_team_id=m.slack_team_id
+             AND person.provider_user_key=m.author_slack_user_id) AS account,
+          (m.slack_ts=t.slack_thread_ts) AS opening, max(m.slack_ts) AS latest
+        """ + SlackActivityRepository.TURNS + """
+          AND m.slack_ts >= :#{#window.start()} AND i.id IN (:itemIds) AND btrim(m.author_slack_user_id)<>''
+        GROUP BY i.id, t.id, m.workspace_id, m.slack_team_id, m.author_slack_user_id, m.author_account_id,
+          (m.slack_ts=t.slack_thread_ts), CAST(left(m.slack_ts,10) AS bigint) / 86400
+        """)
+    List<Day> days(long workspaceId, long connectionId, String activeTeamId, Window window, Collection<Long> itemIds);
+
     interface Message {
         String getStamp();
 
