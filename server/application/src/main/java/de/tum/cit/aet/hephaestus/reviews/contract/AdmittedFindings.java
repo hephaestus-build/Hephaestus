@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -15,11 +14,10 @@ public interface AdmittedFindings {
 
     /**
      * @param revision the revision of the item that the review read; null when the item has none
-     * @param feedbackMode the mode that the review recorded for the practice with its first result; null when it
-     *     recorded none
+     * @param automatic whether the review recorded, with its first result, that feedback of the practice comes unasked
      * @param problems the problems that the result saw, in the order of the result
      */
-    record Findings(@Nullable String revision, @Nullable FeedbackMode feedbackMode, List<Finding> problems) {
+    record Findings(@Nullable String revision, boolean automatic, List<Finding> problems) {
         public Findings {
             problems = List.copyOf(problems);
         }

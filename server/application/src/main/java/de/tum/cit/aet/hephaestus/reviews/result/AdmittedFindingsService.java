@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -27,16 +27,16 @@ class AdmittedFindingsService implements AdmittedFindings {
     @Transactional(readOnly = true)
     public Findings of(long workspaceId, UUID resultId) {
         var result = results.findByIdAndWorkspaceId(resultId, workspaceId).orElseThrow();
-        var mode = practices.findSealedFeedbackModes(workspaceId, List.of(result.getReviewId())).stream()
+        boolean automatic = practices.findSealedFeedbackModes(workspaceId, List.of(result.getReviewId())).stream()
                 .filter(recorded -> recorded.practiceId() == result.getPracticeId())
-                .map(SealedFeedbackMode::mode)
                 .findFirst()
-                .orElse(null);
+                .filter(recorded -> recorded.mode() == FeedbackMode.AUTOMATIC)
+                .isPresent();
         var quotes =
                 evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspaceId, List.of(resultId));
         return new Findings(
                 result.getRevision(),
-                mode,
+                automatic,
                 sightings.findSeen(workspaceId, List.of(resultId)).stream()
                         .map(seen -> new Finding(
                                 seen.getProblemId(),
@@ -52,12 +52,14 @@ class AdmittedFindingsService implements AdmittedFindings {
                         .toList());
     }
 
-    /** A quote can come from another item, and a line of the old side is not in the file any more. */
+    /**
+     * A quote can come from another item, and a line of the old side is not in the file any more. Only a quote of a
+     * change has a side ({@code CitationCapabilities}).
+     */
     private static boolean inTheChange(Evidence quote, long itemId) {
         return quote.getPath() != null
                 && quote.getFrom() != null
                 && Objects.equals(quote.getItemId(), itemId)
-                && PullRequestContentSource.DIFF.value().equals(quote.getSource())
                 && CitationSide.NEW.name().equals(quote.getSide());
     }
 }
