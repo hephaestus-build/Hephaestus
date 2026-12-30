@@ -390,7 +390,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long instanceAdmin =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
         Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
-        assertThat(read(person(colleague), outside)).doesNotContain("links", "gitlab", "slack");
+        assertThat(read(person(colleague), outside)).doesNotContain("links", "gitlab", "T-ONE");
         refused("/people/me", outside, 404);
         refused("/people?unlinked=SLACK", outside, 400);
     }
