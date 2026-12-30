@@ -440,7 +440,13 @@ export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 		queryFn: subjectKnown
 			? async ({ pageParam, signal }) => {
 					const { data } = await reader.read({ ...request.query, cursor: pageParam }, signal);
-					return data;
+					// The review belongs to the reader. It cannot describe another person's activity.
+					return userId === undefined
+						? data
+						: {
+								...data,
+								content: data.content.map((item) => ({ ...item, outcome: undefined })),
+							};
 				}
 			: skipToken,
 		enabled,

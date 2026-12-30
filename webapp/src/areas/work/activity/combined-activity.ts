@@ -29,10 +29,10 @@ export function combinedActivity(
 	return {
 		...code,
 		sourceItems: other.sourceItems,
-		syncing: code.syncing || other.syncing,
+		syncing: code.syncing === true || other.syncing === true,
 		hasMore: code.hasMore || other.hasMore,
 		isLoadingMore: code.isLoadingMore || other.isLoadingMore,
-		isRefreshing: code.isRefreshing || other.isRefreshing,
+		isRefreshing: code.isRefreshing === true || other.isRefreshing === true,
 		refreshFailure: refresh.status === "error" ? refresh : undefined,
 		loadMoreError,
 		onLoadMore: () => {

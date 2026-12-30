@@ -97,6 +97,7 @@ export function YourActivity() {
 	const overview = useActivityPerson(scope);
 	const timeline = useActivityWork({
 		...scope,
+		repo: selection.timelineRepo,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
 		copy: { title: "Activity", people: false },
 	});

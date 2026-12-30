@@ -129,6 +129,7 @@ export function WorkspaceActivity() {
 	// A copy is headed by whose work it lists: the team, the workspace, or the person opened.
 	const timeline = useActivityWork({
 		...scope,
+		repo: selection.timelineRepo,
 		workspace: true,
 		enabled: view !== "trends",
 		copy: {

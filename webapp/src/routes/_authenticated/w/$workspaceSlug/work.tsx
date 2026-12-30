@@ -59,7 +59,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		const selection = pageActivitySelection(workspaceItem?.activitySources ?? [], search);
-		if (search.source !== undefined && !selection.selected) {
+		if (
+			(search.source !== undefined && !selection.selected) ||
+			search.repo?.some((key) => key.startsWith("source:"))
+		) {
 			throw notFound();
 		}
 		// Pin the default on shared links before a new connection can change which source comes first.

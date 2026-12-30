@@ -382,10 +382,10 @@ describe("Your activity", () => {
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
 
-	it.each(["missing", "", "a".repeat(129)])(
+	it.each(["source=missing", "source=", `source=${"a".repeat(129)}`, "repo=source:*"])(
 		"does not resolve an unknown source against another connection (%#)",
 		async (source) => {
-			renderRouteAtWithRouter(`/w/acme/work?view=yours&source=${source}&repo=acme/api`);
+			renderRouteAtWithRouter(`/w/acme/work?view=yours&${source}&repo=acme/api`);
 			await screen.findByRole(
 				"heading",
 				{ name: "We could not find this page" },
@@ -1609,7 +1609,9 @@ describe("Workspace activity", () => {
 		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
 		await user.click(await screen.findByRole("option", { name: "All sources" }));
 		await waitFor(() =>
-			expect(readsOf("/activity/work").at(-1)?.searchParams.getAll("repo")).toStrictEqual([]),
+			expect(readsOf("/activity/work").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
+				"source:*",
+			]),
 		);
 		expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
 		expect(router.state.location.search.source).toBeUndefined();
@@ -3507,6 +3509,35 @@ describe("Workspace activity", () => {
 
 		await screen.findByText(/^It may have been deleted or moved/u, undefined, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/acme/user/bob");
+	});
+
+	it("keeps a reader's review out of another person's history", async () => {
+		const item = workItem(101);
+		server.use(
+			http.get("*/workspaces/acme/activity/people/8/work", () =>
+				HttpResponse.json({
+					content: [
+						{
+							...item,
+							outcome: {
+								reviewId: "review",
+								recordedAt: item.lastOccurredAt,
+								counts: { NOT_MET: 2 },
+								resultIds: ["a", "b"],
+							},
+						},
+					],
+				}),
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter(TIMELINES[1][1]);
+		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		await within(dialog).findByText("Pull request 101", undefined, ROUTE_RENDER_WAIT);
+		const cached = queryClient.getQueryData(TIMELINES[1][3]());
+		expect(cached).toMatchObject({ pages: [{ content: [{ id: "work:101" }] }] });
+		expect(cached).not.toMatchObject({
+			pages: [{ content: [{ outcome: { reviewId: "review" } }] }],
+		});
 	});
 
 	describe.each(TIMELINES)("%s", (_timeline, address, path, queryKeyOf, regionOf) => {

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { merge, pull, thread, notes } from "@/stories/integrations/examples";
-import { activitySelection } from "./activity-source";
+import { workSearchSchema } from "./activity-search";
+import { pageActivitySelection, activitySelection } from "./activity-source";
 
 it("keeps the same project path and team on two connections separate", () => {
 	const first = { ...merge, origin: { ...merge.origin, sourceKey: "17" } };
@@ -36,6 +37,7 @@ it("shows work across sources without offering team or path filters", () => {
 	expect(all.canSelectAll).toBe(true);
 	expect(all.selected).toBeUndefined();
 	expect(all.repo).toBeUndefined();
+	expect(all.timelineRepo).toStrictEqual(["source:*"]);
 	expect(all.narrow()).toStrictEqual({ teams: [], repositories: [] });
 	expect(all.narrow({ teams: records, repositories: records })).toStrictEqual({
 		teams: [],
@@ -44,6 +46,7 @@ it("shows work across sources without offering team or path filters", () => {
 	const selected = activitySelection(sources, merge.origin.sourceKey, undefined, true);
 	expect(selected.canSelectAll).toBe(true);
 	expect(selected.repo).toStrictEqual([`source:${merge.origin.sourceKey}`]);
+	expect(selected.timelineRepo).toStrictEqual(selected.repo);
 	expect(selected.narrow({ teams: records, repositories: records })).toStrictEqual({
 		teams: [records[1]],
 		repositories: [records[1]],
@@ -99,4 +102,16 @@ it("selects a conversation without asking the code service for a repository", ()
 	expect(alone.readCode).toBe(false);
 	expect(alone.readOther).toBe(true);
 	expect(alone.canSelectAll).toBe(false);
+});
+
+it("pins a scoped link to the only code connection but keeps the unfiltered address short", () => {
+	const search = workSearchSchema.parse({ view: "workspace" });
+	expect(pageActivitySelection([merge], search).sourceKey).toBeUndefined();
+	for (const filter of [{ team: "core" }, { repo: ["org/app"] }, { detail: ["person:ada"] }]) {
+		const link = pageActivitySelection([merge], { ...search, ...filter });
+		expect(link.sourceKey).toBe(merge.origin.sourceKey);
+		expect(
+			pageActivitySelection([pull], { ...search, ...filter, source: link.sourceKey }).selected,
+		).toBeUndefined();
+	}
 });

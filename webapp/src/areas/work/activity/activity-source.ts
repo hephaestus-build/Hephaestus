@@ -20,17 +20,14 @@ export function pageActivitySelection(
 		own ? SELF_ACTIVITY_LEVEL_KINDS : WORKSPACE_ACTIVITY_LEVEL_KINDS,
 	);
 	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
-	const allowAll =
-		timeline &&
-		(own || search.team === undefined) &&
-		!details.some(({ target }) => target.kind === "person" || target.kind === "activity");
-	return activitySelection(
-		sites,
-		search.source,
-		own ? undefined : search.repo,
-		allowAll,
-		otherSites,
-	);
+	const paths = own ? undefined : search.repo;
+	const scoped =
+		(!own && search.team !== undefined) ||
+		(paths?.length ?? 0) > 0 ||
+		details.some(({ target }) => target.kind === "person" || target.kind === "activity");
+	// A saved link must never reinterpret a login or path on a replacement connection.
+	const source = search.source ?? (scoped ? activitySources(sites)[0]?.sourceKey : undefined);
+	return activitySelection(sites, source, paths, timeline && !scoped, otherSites);
 }
 
 export function activitySources(sites: readonly ProviderReference[]) {
@@ -61,7 +58,6 @@ export function activitySelection(
 		requested === undefined ? fallback : choices.find((source) => source.sourceKey === requested);
 	const readOther = others.some((source) => all || source.sourceKey === selected?.sourceKey);
 	const readCode = !readOther || (all && code.length > 0);
-	// A saved link must never reinterpret a project path on a replacement connection.
 	const sourceKey = requested ?? (choices.length > 1 ? selected?.sourceKey : undefined);
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
@@ -77,8 +73,9 @@ export function activitySelection(
 			teams: facets.teams.filter(belongs),
 		};
 	}
-	const repo =
+	const filters =
 		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
+	const repo = all || !readCode ? undefined : filters;
 	return {
 		selected,
 		choices,
@@ -87,6 +84,8 @@ export function activitySelection(
 		sourceKey,
 		readCode,
 		readOther,
-		repo: all || !readCode ? undefined : repo,
+		repo,
+		// Only the two item histories and their copies accept the combined selector.
+		timelineRepo: all && code.length > 1 ? ["source:*"] : repo,
 	};
 }
