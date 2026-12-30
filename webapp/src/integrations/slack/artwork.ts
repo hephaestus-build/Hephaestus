@@ -1,4 +1,5 @@
 import { createElement, lazy } from "react";
+import type { ProviderPlace } from "@/api/types.gen";
 import {
 	nativeViews,
 	type Glyph,
@@ -69,6 +70,20 @@ export function channelTraits(
 		external: connect ? true : undefined,
 	};
 }
+/** The channel of a thread, from the place that the server gives. Another kind of place is no channel. */
+export function channelOf(place?: ProviderPlace): ChannelInfo | undefined {
+	if (!isAvailableReference(place) || (place.kind !== "chat.channel" && place.kind !== "channel")) {
+		return;
+	}
+	const name = firstNonBlank(place.nativeLabel, place.title);
+	return name === undefined
+		? undefined
+		: {
+				name,
+				...channelTraits(place.traits),
+				archived: place.state?.code === "ARCHIVED" ? true : undefined,
+			};
+}
 const ThreadMessages = lazy(async () => {
 	const messages = await import("./items/thread/ThreadMessages");
 	return { default: messages.ThreadMessages };
@@ -86,18 +101,7 @@ export const adapter = {
 			return;
 		}
 		const { place, origin } = reference;
-		const name =
-			isAvailableReference(place) && (place.kind === "chat.channel" || place.kind === "channel")
-				? firstNonBlank(place.nativeLabel, place.title)
-				: undefined;
-		const channel =
-			name !== undefined && isAvailableReference(place)
-				? {
-						name,
-						...channelTraits(place.traits),
-						archived: place.state?.code === "ARCHIVED" ? true : undefined,
-					}
-				: undefined;
+		const channel = channelOf(place);
 		const actors = history.flatMap(({ actor }) =>
 			isAvailableReference(actor) &&
 			actor.kind === "person" &&
