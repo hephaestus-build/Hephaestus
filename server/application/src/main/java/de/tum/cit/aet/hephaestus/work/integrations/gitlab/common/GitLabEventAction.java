@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Enum representing GitLab webhook event actions.
@@ -14,7 +13,6 @@ import org.springframework.modulith.NamedInterface;
  * GitLab reuses the same action names across different event types (e.g., "open"
  * applies to both merge requests and issues).
  */
-@NamedInterface(name = "gitlab-common", propagate = false)
 public enum GitLabEventAction {
     OPEN("open"),
     CLOSE("close"),

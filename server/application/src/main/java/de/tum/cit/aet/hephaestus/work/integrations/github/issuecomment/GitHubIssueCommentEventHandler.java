@@ -1,32 +1,27 @@
-package de.tum.cit.aet.hephaestus.mentor.integrations.github.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.integrations.github.feedback.GitHubCommentReplySink;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
-import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
-import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
-import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Handles GitHub issue_comment webhook events.
@@ -43,7 +38,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * @see GitHubIssueCommentProcessor#storeDelivery
  */
 @Component
-public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIssueCommentEventDTO> {
+public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssueCommentEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentEventHandler.class);
 
@@ -51,7 +46,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubIssueCommentProcessor commentProcessor;
     private final PullRequestRepository pullRequests;
-    private final ReviewCommandPublisher commands;
+    private final ApplicationEventPublisher events;
     private final GitHubWaitingEvents waitingEvents;
 
     GitHubIssueCommentEventHandler(
@@ -59,29 +54,14 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
             GitHubIssueProcessor issueProcessor,
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
-            ReviewCommandPublisher commands,
+            ApplicationEventPublisher events,
             GitHubWaitingEvents waitingEvents) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.pullRequests = pullRequests;
-        this.commands = commands;
+        this.events = events;
         this.waitingEvents = waitingEvents;
-    }
-
-    // The pull request can be indexed in this transaction. Register the command before the comment commits.
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onSyncedCommand(SyncedReviewCommand command) {
-        if (!IntegrationKind.GITHUB.equals(command.kind()) || !commands.canRecover(command)) return;
-        commands.publish(new Command(
-                command.kind(),
-                command.workspaceId(),
-                command.connectionId(),
-                command.providerId(),
-                command.pullRequestId(),
-                command.authorId(),
-                command.commentId(),
-                GitHubCommentReplySink.address(command.repositoryPath(), command.pullRequestNumber())));
     }
 
     @Override
@@ -201,7 +181,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
         }
         pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), number)
-                .ifPresent(pull -> commands.publish(new Command(
+                .ifPresent(pull -> events.publishEvent(new ReviewCommandStored(
                         IntegrationKind.GITHUB,
                         scopeId,
                         connectionId,
@@ -209,6 +189,9 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
                         pull.getId(),
                         authorId,
                         commentId,
-                        GitHubCommentReplySink.address(repository.getNameWithOwner(), number))));
+                        repository.getNameWithOwner(),
+                        number,
+                        pull.getNativeId(),
+                        null)));
     }
 }
