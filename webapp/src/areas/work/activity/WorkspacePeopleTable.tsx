@@ -47,6 +47,7 @@ import type { ActivityMeasure, LibraryAdapter } from "@/integrations/define-inte
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { describeRef, emptyScope, placeName, refKey, refText } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
+import { Where, type WhereProps } from "@/integrations/places/Where";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { formatDate, formatUtcShortDay } from "@/lib/dates";
@@ -161,7 +162,7 @@ function Identity({
 			: undefined;
 	const handles = accounts.map((account) => account.nativeLabel).join(" · ");
 	return (
-		<div className="flex items-center gap-2 @min-6xl/people:w-40">
+		<div className="flex items-center gap-2 @min-5xl/people:w-40">
 			<span className="relative shrink-0">
 				<PersonAvatar size="sm" person={{ name, avatarUrl: accounts[0]?.avatarUrl }} />
 				{Mark && (
@@ -356,7 +357,7 @@ function CurrentWork({ items }: { items: Person["current"] }) {
 		return null;
 	}
 	return (
-		<div className="grid gap-1 whitespace-normal @min-6xl/people:min-w-48">
+		<div className="grid gap-1 whitespace-normal @min-5xl/people:min-w-48">
 			{items.slice(0, 3).map((item) => (
 				<CurrentItem key={refKey(item.reference)} item={item} />
 			))}
@@ -427,7 +428,7 @@ function workColumns(tools: LibraryAdapter[]) {
 function LastWork({ event }: { event: WorkEvent }) {
 	const place = use(ShowPlaces) ? placeName(event.reference) : undefined;
 	return (
-		<div className="whitespace-normal @min-6xl/people:min-w-44">
+		<div className="whitespace-normal @min-5xl/people:min-w-44">
 			<WorkTitle item={event.reference} includePlace={false} />
 			<div className="ps-5 text-xs text-muted-foreground">
 				<EventMark event={event} textOnly /> · <RelativeTime value={event.occurredAt} />
@@ -464,9 +465,9 @@ function PeopleGrid({
 			bordered
 			aria-label={label}
 			containerClassName="@container/people scroll-ps-48"
-			className="@max-6xl/people:block"
+			className="@max-5xl/people:block"
 		>
-			<TableHeader className="@max-6xl/people:sr-only">
+			<TableHeader className="@max-5xl/people:sr-only">
 				<TableRow variant="static">
 					<TableHead pinned>{label === "Automation" ? "Account" : "Person"}</TableHead>
 					<TableHead>Now</TableHead>
@@ -487,7 +488,7 @@ function PeopleGrid({
 					<TableHead className="text-center">Weeks</TableHead>
 				</TableRow>
 			</TableHeader>
-			<TableBody className="@max-6xl/people:block">
+			<TableBody className="@max-5xl/people:block">
 				{rows.map((row) => {
 					const { lastWork } = row;
 					const current = waiting ? row.current.filter((item) => item.waitingSince) : row.current;
@@ -501,7 +502,7 @@ function PeopleGrid({
 						});
 						const content = cells.length > 0 && (
 							<span key={heading} className="inline-flex items-center">
-								<span className={grouped ? "me-1" : "ms-2 hidden @max-6xl/people:inline-flex"}>
+								<span className={grouped ? "me-1" : "ms-2 hidden @max-5xl/people:inline-flex"}>
 									{multi && <tool.mark aria-hidden size={14} />}
 								</span>
 								{cells.map(({ cell, measure }) => (
@@ -522,7 +523,7 @@ function PeopleGrid({
 							<TableCell
 								key={heading}
 								data-empty={cells.length === 0 ? "" : undefined}
-								className="py-1 text-center tabular-nums @max-6xl/people:block @max-6xl/people:p-0 @max-6xl/people:data-empty:hidden"
+								className="py-1 text-center tabular-nums @max-5xl/people:block @max-5xl/people:p-0 @max-5xl/people:data-empty:hidden"
 							>
 								{content}
 							</TableCell>
@@ -530,13 +531,13 @@ function PeopleGrid({
 					});
 					return (
 						<TableRow
-							className="@max-6xl/people:flex @max-6xl/people:flex-wrap @max-6xl/people:items-center"
+							className="@max-5xl/people:flex @max-5xl/people:flex-wrap @max-5xl/people:items-center"
 							key={row.key}
 							variant={row.own ? "highlighted" : "default"}
 						>
 							<TableCell
 								pinned
-								className="py-1 @max-6xl/people:static @max-6xl/people:block @max-6xl/people:w-full @max-6xl/people:bg-transparent @max-6xl/people:pt-3 @max-6xl/people:after:hidden"
+								className="py-1 @max-5xl/people:static @max-5xl/people:block @max-5xl/people:w-full @max-5xl/people:bg-transparent @max-5xl/people:pt-3 @max-5xl/people:after:hidden"
 							>
 								<Identity
 									row={row}
@@ -546,11 +547,11 @@ function PeopleGrid({
 							</TableCell>
 							<TableCell
 								data-empty={current.length === 0 ? "" : undefined}
-								className="py-2 @max-6xl/people:block @max-6xl/people:w-full @max-6xl/people:data-empty:hidden"
+								className="py-2 @max-5xl/people:block @max-5xl/people:w-full @max-5xl/people:data-empty:hidden"
 							>
 								<CurrentWork items={current} />
 							</TableCell>
-							<TableCell className="py-1 @max-6xl/people:block @max-6xl/people:w-full">
+							<TableCell className="py-1 @max-5xl/people:block @max-5xl/people:w-full">
 								{lastWork && <LastWork event={lastWork} />}
 								{!lastWork && row.events.length === 0 && row.cells.length === 0 && (
 									<span className="text-xs whitespace-normal text-muted-foreground">
@@ -559,13 +560,15 @@ function PeopleGrid({
 								)}
 							</TableCell>
 							{grouped ? (
-								<TableCell className="py-1 @max-6xl/people:block">
-									<div className="flex flex-wrap items-center gap-x-3">{counts}</div>
+								<TableCell className="py-1 @max-5xl/people:block">
+									<div className="flex flex-wrap items-center gap-x-3 @min-5xl/people:min-w-52">
+										{counts}
+									</div>
 								</TableCell>
 							) : (
 								counts
 							)}
-							<TableCell className="@max-6xl/people:ms-auto @max-6xl/people:block @max-6xl/people:py-2">
+							<TableCell className="@max-5xl/people:ms-auto @max-5xl/people:block @max-5xl/people:py-2">
 								<Weeks row={row} starts={starts} />
 							</TableCell>
 						</TableRow>
@@ -916,18 +919,26 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 		</section>
 	);
 }
-/** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
-export function WorkspacePeopleTable({
-	data,
-	compact = true,
-	view = "people",
-	onViewChange,
-}: {
+interface PanelProps {
 	data: WorkspacePeople;
 	compact?: boolean;
 	view?: WorkspaceActivityView;
 	onViewChange?: (view: WorkspaceActivityView) => void;
-}) {
+}
+export function WorkspacePeopleTable({ where, ...props }: PanelProps & { where: WhereProps }) {
+	return (
+		<div className="@container/where">
+			<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)]">
+				<Where {...where} />
+				<div className="min-w-0">
+					<WorkPanels key={where.value} {...props} />
+				</div>
+			</div>
+		</div>
+	);
+}
+/** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
+function WorkPanels({ data, compact = true, view = "people", onViewChange }: PanelProps) {
 	const [search, setSearch] = useState("");
 	const [waiting, setWaiting] = useState(false);
 	const [itemSearch, setItemSearch] = useState("");
