@@ -88,7 +88,7 @@ public class RepositoryActions {
                 return work(call.target()).map(work -> read.read(work, call)).orElseGet(Found.Unknown::new);
             }
 
-            /** The token of a connection can reach more repositories than the workspace follows through it. */
+            // The token of a connection can reach more repositories than the workspace follows through it.
             private Optional<W> work(Target target) {
                 var key = ITEM.matcher(target.item());
                 if (!key.matches()) return Optional.empty();
