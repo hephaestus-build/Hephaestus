@@ -4,12 +4,8 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import { deferred } from "@/test/async";
-import {
-	DetailBoundary,
-	type DetailAddress,
-	type DetailView,
-	useDetailLink,
-} from "./DetailBoundary";
+import { useDetailLink } from "./detail-link";
+import { DetailBoundary, type DetailAddress, type DetailView } from "./DetailBoundary";
 
 function ItemLink({ itemId, title }: { itemId: string; title: string }) {
 	const detailLink = useDetailLink();
