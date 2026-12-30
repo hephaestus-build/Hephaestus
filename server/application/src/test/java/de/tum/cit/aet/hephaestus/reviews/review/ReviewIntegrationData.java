@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -94,6 +95,7 @@ public class ReviewIntegrationData {
     private final JsonMapper json;
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
+    private final OwnerScope owners;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -851,6 +853,36 @@ public class ReviewIntegrationData {
             case FAILED -> ReviewStopReason.EXECUTION_FAILED;
             case CANCELLED -> ReviewStopReason.CANCELLED;
         };
+    }
+
+    /**
+     * A run of the review. It waits until {@code startedAt} and is open until {@code endedAt}, so the queue and the
+     * timing read it from its times alone.
+     */
+    @Transactional
+    public UUID run(
+            long workspace, UUID review, Instant queuedAt, @Nullable Instant startedAt, @Nullable Instant endedAt) {
+        owners.ofWorkspaceJob(workspace);
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                queued_at,start_ack_at,ended_at,last_position)
+            VALUES(:ws,:review,:id,'{}','[]',:queued,:started,:ended,0)
+            """)
+                .param("ws", workspace)
+                .param("review", review)
+                .param("id", id)
+                .param("queued", Timestamp.from(queuedAt))
+                .param("started", startedAt == null ? null : Timestamp.from(startedAt), Types.TIMESTAMP)
+                .param("ended", endedAt == null ? null : Timestamp.from(endedAt), Types.TIMESTAMP)
+                .update();
+        return id;
+    }
+
+    /** A run of the review that waits since {@code since}. */
+    @Transactional
+    public UUID waitingRun(Review review, Instant since) {
+        return run(review.getWorkspaceId(), review.getId(), since, null, null);
     }
 
     /** An unfinished job of the result's review: QUEUED or RUNNING. */

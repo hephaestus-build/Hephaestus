@@ -2,8 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 
-// The packaged-server suite has no sandbox runtime (`hephaestus.agent.enabled=false` in `application-playwright.yml`),
-// so a question stays queued: these tests prove what the app does around a turn. The k3d turn drill
+// The packaged-server suite has no workflow runtime, so a question stays queued: these tests prove what the app does around a turn. The k3d turn drill
 // (`kubernetes-cluster.ts turn-roll`) proves an answer, and `conversation.live.spec.ts` proves one from a real model.
 const SEEDED_ANSWER = "e2e0c0a0-0000-4000-8000-000000000003";
 

@@ -49,6 +49,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "mentor.conversation.turn.ConversationReceiptsDue",
             ROOT + "mentor.job.CompositionInputsRelease",
             ROOT + "reviews.job.CompositionAttemptEnded",
+            ROOT + "reviews.job" + ".ReviewJobCompletionService",
             ROOT + "mentor.job" + ".FeedbackRepairWake",
             ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
             ROOT + "work.activity" + ".ActivityFact",
