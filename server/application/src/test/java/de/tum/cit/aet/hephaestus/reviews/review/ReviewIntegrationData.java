@@ -425,6 +425,12 @@ public class ReviewIntegrationData {
     /** A result that names no person, such as a scan's result for a file. */
     @Transactional
     public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at) {
+        return resultWithoutPerson(s, outcome, at, null);
+    }
+
+    /** A result that names no person, with its capture receipt retained on the judged item. */
+    @Transactional
+    public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at, @Nullable HistoryCustody custody) {
         return result(
                 s,
                 outcome,
@@ -438,7 +444,7 @@ public class ReviewIntegrationData {
                 false,
                 ReviewAudience.PERSONAL,
                 null,
-                null);
+                custody);
     }
 
     private Result result(
