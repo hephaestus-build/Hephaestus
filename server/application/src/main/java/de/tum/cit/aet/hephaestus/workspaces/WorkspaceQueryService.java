@@ -2,8 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
@@ -33,9 +38,11 @@ public class WorkspaceQueryService implements PublicActivity {
     private final People accounts;
     private final ConnectedProvider provider;
     private final ModelLinkHosts linkHosts;
-    private final MembershipByLink memberships;
     private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
+    private final GitProviderRegistry actors;
+    private final AccountIdentityQuery identities;
+    private final IdentityProviderLookup providers;
 
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
@@ -45,7 +52,10 @@ public class WorkspaceQueryService implements PublicActivity {
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceAddress addresses,
-            MembershipByLink memberships) {
+            GitProviderRegistry actors,
+            AccountIdentityQuery identities,
+            IdentityProviderLookup providers) {
+        this.actors = actors;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
@@ -53,7 +63,8 @@ public class WorkspaceQueryService implements PublicActivity {
         this.linkHosts = linkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
         this.addresses = addresses;
-        this.memberships = memberships;
+        this.identities = identities;
+        this.providers = providers;
     }
 
     public WorkspaceDTO createdWorkspace(long workspaceId) {
@@ -62,15 +73,25 @@ public class WorkspaceQueryService implements PublicActivity {
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         var context = WorkspaceContextHolder.getContext();
-        var source = provider.find(workspace.getId());
+        var sources = provider.activeSources(workspace.getId());
+        boolean current = context != null && context.id() == workspace.getId().longValue();
         return WorkspaceDTO.from(
                 workspace,
-                source.orElse(null),
+                sources.size() == 1 ? sources.getFirst() : null,
                 addresses.of(workspace.getWorkspaceSlug()),
-                memberships.membersFollowProviderRoster(workspace, source.isPresent()),
-                context != null
-                        && context.id() == workspace.getId().longValue()
-                        && CurrentScmIdentityHolder.getUserId().isPresent());
+                MembershipByLink.membersFollowProviderRoster(workspace, sources),
+                current && CurrentScmIdentityHolder.getUserId().isPresent(),
+                current ? ownActivitySources(sources) : List.of());
+    }
+
+    private List<String> ownActivitySources(List<ConnectedProvider.Provider> sources) {
+        var ids = CurrentScmIdentityHolder.getAccountActorIds();
+        if (sources.isEmpty() || ids.isEmpty()) return List.of();
+        var members = actors.actors(ids).values();
+        return sources.stream()
+                .filter(source -> members.stream().filter(source::matches).count() == 1)
+                .map(source -> Long.toString(source.connectionId()))
+                .toList();
     }
 
     /**
@@ -79,8 +100,8 @@ public class WorkspaceQueryService implements PublicActivity {
      */
     public List<WorkspaceListItemDTO> findAccessibleWorkspaceListItems() {
         boolean publicActivityAllowed = publicActivityPolicy.allowed();
-        var listed = SecurityUtils.getCurrentAccountId()
-                .map(workspaceMembershipRepository::findListedByAccountId)
+        var account = SecurityUtils.getCurrentAccountId();
+        var listed = account.map(workspaceMembershipRepository::findListedByAccountId)
                 .orElseGet(List::of);
         if (listed.isEmpty()) return List.of();
         var withAnotherActiveOwner = withActiveOwner(listed.stream()
@@ -97,6 +118,10 @@ public class WorkspaceQueryService implements PublicActivity {
                 .toList());
         var workspaceIds = workspaces.stream().map(WorkspaceListData::id).toList();
         var listings = provider.findAll(workspaceIds);
+        var teams = listings.values().stream()
+                        .anyMatch(listing -> !listing.teamSources().isEmpty())
+                ? linkedTeams(account.orElseThrow())
+                : Set.<Team>of();
         return workspaces.stream()
                 .sorted(Comparator.comparing(WorkspaceListData::displayName, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(WorkspaceListData::workspaceSlug, String.CASE_INSENSITIVE_ORDER))
@@ -110,9 +135,43 @@ public class WorkspaceQueryService implements PublicActivity {
                             listing.map(ConnectedProvider.Listing::linkHosts)
                                     .map(linkHosts::withInstanceHosts)
                                     .orElse(Set.of()),
-                            listing.map(ConnectedProvider.Listing::sites).orElse(List.of()));
+                            listing.map(ConnectedProvider.Listing::sites).orElse(List.of()),
+                            listing.map(ConnectedProvider.Listing::activitySources)
+                                    .orElse(List.of()),
+                            listing.stream()
+                                    .flatMap(value -> value.teamSources().stream())
+                                    .filter(source -> teams.contains(
+                                            new Team(source.kind().name(), source.origin(), source.teamId())))
+                                    .sorted(Comparator.comparingLong(ConnectedProvider.TeamSource::connectionId))
+                                    .<ProviderReference>map(source -> ProviderReference.Origin.connection(
+                                                    source.connectionId(), source.kind(), source.origin())
+                                            .tool(source.teamName(), false))
+                                    .toList());
                 })
                 .toList();
+    }
+
+    private record Team(String provider, String origin, String team) {}
+
+    // A verified account link can name the connection. It grants no access to the work inside it.
+    private Set<Team> linkedTeams(long accountId) {
+        if (accounts.find(accountId).filter(People.AccountView::active).isEmpty()) return Set.of();
+        var links = identities.activeLinksForAccount(accountId);
+        var instances = providers.requireByIds(links.stream()
+                .map(AccountIdentityQuery.IdentityView::providerId)
+                .collect(Collectors.toSet()));
+        return links.stream()
+                .filter(link -> !link.providerUserKey().isBlank())
+                .flatMap(link -> {
+                    var instance = instances.get(link.providerId());
+                    if (instance == null) return Stream.empty();
+                    return instance
+                            .address()
+                            .flatMap(ScmOrigin::serverUrl)
+                            .map(origin -> new Team(instance.type().name(), origin, link.providerTeamId()))
+                            .stream();
+                })
+                .collect(Collectors.toSet());
     }
 
     /** How many team workspaces, closed ones left out, no active account owns. */
@@ -154,9 +213,8 @@ public class WorkspaceQueryService implements PublicActivity {
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {
-        return provider.find(workspace.getId())
-                .map(connected -> connected.kind().scmProviderType())
-                .orElse(null);
+        var sources = provider.activeSources(workspace.getId());
+        return sources.size() == 1 ? sources.getFirst().kind().scmProviderType() : null;
     }
 
     /**

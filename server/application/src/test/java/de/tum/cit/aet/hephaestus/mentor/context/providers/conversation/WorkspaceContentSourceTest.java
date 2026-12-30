@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -9,25 +12,34 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.Spy;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -59,27 +71,19 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void writesWorkspaceJson() throws Exception {
+    void shouldWriteEmptyListsWhenBothReadsSucceed() {
         when(queryRepository.findAssignedOpenIssues(eq(1L), eq(2L))).thenReturn(List.of());
         when(queryRepository.findPendingReviewRequestPrs(eq(1L), eq(2L))).thenReturn(List.of());
 
-        Map<String, byte[]> files = new HashMap<>();
-        provider.contribute(
-                new ConversationContextRequest(
-                        1L, 2L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
-                files);
-
-        byte[] bytes = files.get("inputs/context/workspace.json");
-        assertThat(bytes).isNotNull();
-        JsonNode root = objectMapper.readTree(bytes);
+        JsonNode root = readWorkspace();
         assertThat(root.at("/user/name").asString()).isEqualTo("Octo");
         assertThat(root.get("workspace").get("slug").asString()).isEqualTo("acme");
         assertThat(root.get("workspace").get("displayName").asString()).isEqualTo("Acme");
         assertThat(root.has("recentSessions")).isFalse();
         assertThat(root.has("status")).isFalse();
-        assertThat(root.get("assignedIssues").isArray()).isTrue();
-        assertThat(root.get("pendingReviewRequests").isArray()).isTrue();
-        assertThat(root.get("focusSuggestions").isArray()).isTrue();
+        assertThat(root.get("assignedIssues")).isEqualTo(objectMapper.createArrayNode());
+        assertThat(root.get("pendingReviewRequests")).isEqualTo(objectMapper.createArrayNode());
+        assertThat(root.has("unavailableLists")).isFalse();
     }
 
     @Test
@@ -141,7 +145,6 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
         assertThat(root.get("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(root.has("assignedIssues")).isFalse();
         assertThat(root.has("pendingReviewRequests")).isFalse();
-        assertThat(root.has("focusSuggestions")).isFalse();
     }
 
     @Test
@@ -154,22 +157,121 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
         assertThat(root.get("reason").asString()).contains("no linked identity").contains("unknown, not none");
         assertThat(root.has("assignedIssues")).isFalse();
         assertThat(root.has("pendingReviewRequests")).isFalse();
-        assertThat(root.has("focusSuggestions")).isFalse();
     }
 
     @Test
-    void staleReviewRequests() {
-        var pr = new ConversationWorkQuery.RequestedReview(
-                1, 1, null, null, null, null, Instant.now().minus(Duration.ofDays(5)));
-        List<String> suggestions = WorkspaceContentSource.computeFocusSuggestions(List.of(), List.of(pr));
-        assertThat(suggestions).anyMatch(s -> s.contains("review request"));
+    void shouldNameAListWhenItsQueryFailsAndKeepTheOtherList() {
+        when(queryRepository.findPendingReviewRequestPrs(1L, 2L)).thenThrow(new IllegalStateException("query failed"));
+        when(queryRepository.findAssignedOpenIssues(1L, 2L)).thenReturn(List.of());
+
+        JsonNode root = readWorkspace();
+
+        assertThat(root.path("unavailableLists").path("pendingReviewRequests").asString())
+                .isEqualTo("UNAVAILABLE");
+        assertThat(root.has("pendingReviewRequests")).isFalse();
+        assertThat(root.has("pendingReviewRequestsTruncated")).isFalse();
+        assertThat(root.get("assignedIssues")).isEqualTo(objectMapper.createArrayNode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldMarkTheListThatLostItsActorAfterReachSucceeded(boolean losesAssignedIssues) {
+        var providers = mock(GitProviderRegistry.class);
+        var repositorySources = mock(RepositorySources.class);
+        var queries = mock(ConversationContextQueryRepository.class);
+        var access = mock(RepositoryReadAccess.class);
+        var linked = List.of(new ActorProfile(4L, 3L, "GITHUB", "https://github.com", "4", "octo", "Octo", true));
+        List<ActorProfile> unlinked = List.of();
+        when(providers.accountActors(2L))
+                .thenReturn(linked)
+                .thenReturn(losesAssignedIssues ? unlinked : linked)
+                .thenReturn(losesAssignedIssues ? linked : unlinked);
+        when(repositorySources.providerIds(1L)).thenReturn(Map.of(7L, 3L));
+        var confirmed = Set.of(5L);
+        when(access.confirmedByConnection(1L, 2L)).thenReturn(Map.of(7L, confirmed));
+
+        if (losesAssignedIssues) {
+            when(queries.findPendingReviewRequestPrs(1L, 3L, false, List.of(4L), confirmed))
+                    .thenReturn(List.of(new ConversationWorkQuery.RequestedReview(
+                            7, 42, "Fix login", "https://github.com/acme/app/pull/42", "mona", "acme/app", null)));
+        } else {
+            when(queries.findAssignedOpenIssues(1L, 3L, List.of(4L), confirmed)).thenReturn(List.of());
+        }
+
+        provider = new WorkspaceContentSource(
+                accounts,
+                workspaces,
+                new ScmConversationWorkQuery(providers, repositorySources, queries, access),
+                objectMapper);
+        JsonNode root = readWorkspace();
+
+        String unavailable = losesAssignedIssues ? "assignedIssues" : "pendingReviewRequests";
+        assertThat(root.path("unavailableLists").path(unavailable).asString()).isEqualTo("UNAVAILABLE");
+        assertThat(root.has(unavailable)).isFalse();
+        assertThat(root.has(unavailable + "Truncated")).isFalse();
+        if (losesAssignedIssues) {
+            assertThat(root.path("pendingReviewRequests")
+                            .get(0)
+                            .path("prNumber")
+                            .asInt())
+                    .isEqualTo(42);
+        } else {
+            assertThat(root.get("assignedIssues")).isEqualTo(objectMapper.createArrayNode());
+        }
     }
 
     @Test
-    void freshReviewRequests() {
-        var pr = new ConversationWorkQuery.RequestedReview(
-                1, 1, null, null, null, null, Instant.now().minus(Duration.ofHours(2)));
-        List<String> suggestions = WorkspaceContentSource.computeFocusSuggestions(List.of(), List.of(pr));
-        assertThat(suggestions).noneMatch(s -> s.contains("review request"));
+    void shouldNameAListWhenRenderingFailsAndKeepTheOtherList() {
+        var listed = new ConversationWorkQuery.AssignedIssue(
+                41, 5, "Draft the guide", null, null, null, null, null, null, List.of());
+        var broken = mock(ConversationWorkQuery.AssignedIssue.class);
+        when(broken.id()).thenReturn(42L);
+        when(broken.labels()).thenThrow(new IllegalStateException("render failed"));
+        when(queryRepository.findAssignedOpenIssues(1L, 2L)).thenReturn(List.of(listed, broken));
+        when(queryRepository.findPendingReviewRequestPrs(1L, 2L))
+                .thenReturn(List.of(new ConversationWorkQuery.RequestedReview(
+                        7, 42, "Fix login", "https://github.com/acme/app/pull/42", "mona", "acme/app", null)));
+        var sources = mock(ConversationContextRequest.Sources.class);
+
+        JsonNode root = readWorkspace(sources);
+
+        assertThat(root.path("unavailableLists").path("assignedIssues").asString())
+                .isEqualTo("UNAVAILABLE");
+        assertThat(root.has("assignedIssues")).isFalse();
+        assertThat(root.has("assignedIssuesTruncated")).isFalse();
+        assertThat(root.path("pendingReviewRequestsTruncated").asBoolean()).isFalse();
+        assertThat(root.path("pendingReviewRequests")).hasSize(1);
+        JsonNode review = root.path("pendingReviewRequests").get(0);
+        assertThat(review.has("prCreatedAt")).isFalse();
+        assertThat(review.has("prOpenDays")).isFalse();
+        verify(sources).scmItem(7L, WorkspaceContentSource.OUTPUT_KEY);
+        verifyNoMoreInteractions(sources);
+    }
+
+    @Test
+    void shouldRegisterNoSourcesWhenTheDocumentCannotBeSerialized() {
+        when(queryRepository.findPendingReviewRequestPrs(1L, 2L))
+                .thenReturn(List.of(new ConversationWorkQuery.RequestedReview(
+                        7, 42, "Fix login", "https://github.com/acme/app/pull/42", "mona", "acme/app", null)));
+        doThrow(StreamWriteException.class).when(objectMapper).writeValueAsBytes(any());
+        var sources = mock(ConversationContextRequest.Sources.class);
+
+        assertThatThrownBy(() -> readWorkspace(sources)).hasCauseInstanceOf(StreamWriteException.class);
+
+        verifyNoMoreInteractions(sources);
+    }
+
+    private JsonNode readWorkspace() {
+        return readWorkspace(ConversationContextRequest.Sources.NONE);
+    }
+
+    private JsonNode readWorkspace(ConversationContextRequest.Sources sources) {
+        Map<String, byte[]> files = new HashMap<>();
+        provider.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), files);
+
+        byte[] bytes = files.get("inputs/context/workspace.json");
+        assertThat(bytes).isNotNull();
+        return objectMapper.readTree(bytes);
     }
 }

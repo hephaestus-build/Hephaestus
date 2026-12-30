@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import java.time.Duration;
@@ -23,23 +22,15 @@ class GitHubPrNodeIdResolver {
 
     static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitHubCalls gitHub;
-
-    GitHubPrNodeIdResolver(GitHubCalls gitHub) {
-        this.gitHub = gitHub;
-    }
-
-    String resolve(long scopeId, String owner, String name, int number) {
-        return resolve(gitHub.ofWorkspace(scopeId).graphQl(GRAPHQL_TIMEOUT), owner, name, number);
-    }
-
-    /** As {@link #resolve(long, String, String, int)}, for a purpose that a workspace which is not active can also have. */
-    String resolve(long scopeId, ConnectionPurpose purpose, String owner, String name, int number) {
-        return resolve(gitHub.ofWorkspace(scopeId, purpose).graphQl(GRAPHQL_TIMEOUT), owner, name, number);
-    }
-
-    private static String resolve(HttpGraphQlClient client, String owner, String name, int number) {
-        return resolveNodeId(client, owner, name, number, "GetPullRequestNodeId", "repository.pullRequest.id", "PR");
+    String resolve(GitHubCalls.Access access, String owner, String name, int number) {
+        return resolveNodeId(
+                access.graphQl(GRAPHQL_TIMEOUT),
+                owner,
+                name,
+                number,
+                "GetPullRequestNodeId",
+                "repository.pullRequest.id",
+                "PR");
     }
 
     /**
@@ -47,25 +38,19 @@ class GitHubPrNodeIdResolver {
      * and issues identically as {@code owner/repo#N}, so the PR resolver's {@code repository.pullRequest}
      * field is null for a real issue — the issue must be resolved through {@code repository.issue} instead.
      */
-    String resolveIssue(long scopeId, String owner, String name, int number) {
+    String resolveIssue(GitHubCalls.Access access, String owner, String name, int number) {
         return resolveNodeId(
-                gitHub.ofWorkspace(scopeId).graphQl(GRAPHQL_TIMEOUT),
-                owner,
-                name,
-                number,
-                "GetIssueNodeId",
-                "repository.issue.id",
-                "Issue");
+                access.graphQl(GRAPHQL_TIMEOUT), owner, name, number, "GetIssueNodeId", "repository.issue.id", "Issue");
     }
 
     /** The node ID of the pull request or issue that {@code subject} names. */
-    String resolveSubject(long scopeId, String subject) {
+    String resolveSubject(GitHubCalls.Access access, String subject) {
         if (GitHubSummaryWriter.isIssueSubject(subject)) {
             var issue = GitHubSummaryWriter.parseIssueSubjectExternalId(subject);
-            return resolveIssue(scopeId, issue.owner(), issue.name(), issue.number());
+            return resolveIssue(access, issue.owner(), issue.name(), issue.number());
         }
         var pull = GitHubSummaryWriter.parseSubjectExternalId(subject);
-        return resolve(scopeId, pull.owner(), pull.name(), pull.number());
+        return resolve(access, pull.owner(), pull.name(), pull.number());
     }
 
     /**
@@ -73,10 +58,10 @@ class GitHubPrNodeIdResolver {
      * GitHub answers alike for a deleted comment and for one that the token cannot see, so the comment is gone only
      * while the same token can read the pull request or issue.
      */
-    boolean commentGone(long scopeId, String subject, ClientGraphQlResponse read) {
+    boolean commentGone(GitHubCalls.Access access, String subject, ClientGraphQlResponse read) {
         if (!resolvesToNothing(read)) return false;
         try {
-            resolveSubject(scopeId, subject);
+            resolveSubject(access, subject);
             return true;
         } catch (RuntimeException unreadable) {
             return false;

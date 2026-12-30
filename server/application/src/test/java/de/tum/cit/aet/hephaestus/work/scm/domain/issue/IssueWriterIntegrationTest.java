@@ -38,7 +38,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRequireTheSameTransactionForWritingAndReloading() {
-        var issue = new Fixture(1L, 2L).snapshot(101, UPDATED, 7);
+        var issue = new Fixture(new Repository()).snapshot(101, UPDATED, 7);
         assertThatThrownBy(() -> writer.writeStableNumber(issue)).isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> writer.writeReusableNumber(issue))
                 .isInstanceOf(IllegalTransactionStateException.class);
@@ -49,7 +49,8 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         var repo = repository(IdentityProviderType.GITLAB);
         var original = repo.snapshot(101, UPDATED, 7);
         assertThat(writer.writeReusableNumber(original).applied()).isTrue();
-        assertThat(issues.tombstoneConfidentialIssue(repo.repositoryId(), 42, repo.providerId(), 101, UPDATED, UPDATED))
+        assertThat(issues.tombstoneConfidentialIssue(
+                        repo.repository().getId(), 42, repo.repository().getProviderId(), 101, UPDATED, UPDATED))
                 .isOne();
 
         var refused = writer.writeReusableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
@@ -91,20 +92,18 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheObservedCodeOnItsServerWhenAnOlderEventArrives() {
         var first = repository(IdentityProviderType.GITLAB);
         var peer = repository(IdentityProviderType.GITLAB);
-        var wrongServer = new Fixture(peer.providerId(), first.repositoryId());
-        assertThat(writer.writeReusableNumber(wrongServer.snapshot(101, UPDATED, 0))
-                        .applied())
-                .isFalse();
         writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
         var missing = writer.writeReusableNumber(peer.snapshot(101, UPDATED, 0, null))
                 .stored()
                 .orElseThrow();
+        assertThat(missing.getProviderId()).isEqualTo(peer.repository().getProviderId());
         assertThat(missing.getNativeState()).isNull();
         assertThat(missing.getNativeStateObservedAt()).isNull();
         writer.writeReusableNumber(first.snapshot(101, UPDATED.plusSeconds(1), 0, "queued_for_review"));
         var stale = writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
         assertThat(stale.applied()).isFalse();
         var current = stale.stored().orElseThrow();
+        assertThat(current.getProviderId()).isEqualTo(first.repository().getProviderId());
         assertThat(current.getNativeState()).isEqualTo("queued_for_review");
         assertThat(current.getNativeStateObservedAt()).isEqualTo(UPDATED.plusSeconds(2));
         assertThat(issues.findById(missing.getId()).orElseThrow().getNativeState())
@@ -121,12 +120,10 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         repo.setHtmlUrl("https://scm.example/owner/repo");
         repo.setVisibility(Repository.Visibility.PRIVATE);
         repo.setPushedAt(UPDATED);
-        return new Fixture(
-                Objects.requireNonNull(provider.getId()),
-                repositories.save(repo).getId());
+        return new Fixture(repositories.save(repo));
     }
 
-    private record Fixture(long providerId, long repositoryId) {
+    private record Fixture(Repository repository) {
         IssueWriter.Snapshot snapshot(long nativeId, Instant updatedAt, @Nullable Integer comments) {
             return snapshot(nativeId, updatedAt, comments, "opened");
         }
@@ -135,8 +132,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
                 long nativeId, Instant updatedAt, @Nullable Integer comments, @Nullable String nativeState) {
             return new IssueWriter.Snapshot(
                     nativeId,
-                    providerId,
-                    repositoryId,
+                    repository,
                     42,
                     "Issue",
                     null,

@@ -59,7 +59,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                 """, source.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner("course/project");
         monitor.setNativeId(123L);
         monitor.setIssueBackfillCheckpoint(17);
@@ -210,12 +210,15 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldGiveConnectionsNothingForAWorkspaceThatFollowsNoRepository() {
-        monitor("follows");
+        var followed = monitor("follows");
         var empty = createWorkspace("empty", "empty", "empty", AccountType.ORG, persistUser("empty-owner"));
 
-        assertThat(repositories.followedIds(empty.getId())).isEmpty();
-        assertThat(repositories.reachableIds(empty.getId())).isEmpty();
-        assertThat(repositories.names(empty.getId(), Set.of(123L))).isEmpty();
+        assertThat(repositories.followedIds(empty.getId(), followed.getConnectionId()))
+                .isEmpty();
+        assertThat(repositories.reachableIds(empty.getId(), followed.getConnectionId()))
+                .isEmpty();
+        assertThat(repositories.names(empty.getId(), followed.getConnectionId(), Set.of(123L)))
+                .isEmpty();
         assertThat(repositories.workspacesFollowing("course/project")).doesNotContain(empty.getId());
     }
 
@@ -228,11 +231,12 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         lose(scope, missing.getId());
         lose(scope, missing.getId());
 
-        assertThat(repositories.reachableIds(scope)).containsExactly(456L);
-        assertThat(repositories.followedIds(scope)).containsExactlyInAnyOrder(123L, 456L);
-        assertThat(repositories.names(scope, Set.of(456L, 123L, 789L)))
+        assertThat(repositories.reachableIds(scope, missing.getConnectionId())).containsExactly(456L);
+        assertThat(repositories.followedIds(scope, missing.getConnectionId())).containsExactlyInAnyOrder(123L, 456L);
+        assertThat(repositories.names(scope, missing.getConnectionId(), Set.of(456L, 123L, 789L)))
                 .containsExactly("course/another", "course/project");
-        assertThat(repositories.names(scope, Set.of(123L))).containsExactly("course/project");
+        assertThat(repositories.names(scope, missing.getConnectionId(), Set.of(123L)))
+                .containsExactly("course/project");
         assertThat(repositories.workspacesFollowing("course/project")).containsExactly(scope);
     }
 
@@ -248,14 +252,16 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         for (int call = 0; call < 2; call++) {
             assertThat(repositories.workspacesFollowing("course/project")).containsExactly(active, paused);
             assertThat(repositories.workspacesFollowing("Course/Project")).isEmpty();
-            assertThat(repositories.followedIds(paused)).containsExactly(123L);
+            assertThat(repositories.followedIds(paused, second.getConnectionId()))
+                    .containsExactly(123L);
         }
 
         monitors.deleteById(first.getId());
         assertThat(repositories.workspacesFollowing("course/project")).containsExactly(paused);
-        assertThat(repositories.followedIds(active)).isEmpty();
-        assertThat(repositories.reachableIds(active)).isEmpty();
-        assertThat(repositories.names(active, Set.of(123L))).isEmpty();
-        assertThat(repositories.followedIds(paused)).containsExactly(123L);
+        assertThat(repositories.followedIds(active, first.getConnectionId())).isEmpty();
+        assertThat(repositories.reachableIds(active, first.getConnectionId())).isEmpty();
+        assertThat(repositories.names(active, first.getConnectionId(), Set.of(123L)))
+                .isEmpty();
+        assertThat(repositories.followedIds(paused, second.getConnectionId())).containsExactly(123L);
     }
 }

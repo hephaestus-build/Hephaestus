@@ -36,7 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -84,7 +84,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     private long nextId = 880_301L;
 
     @ParameterizedTest
-    @EnumSource(names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsTheSource(IntegrationKind kind) {
         boolean github = IntegrationKind.GITHUB.equals(kind);
         IdentityProvider provider = github ? ensureGitHubProvider() : ensureGitLabProvider();
@@ -114,7 +114,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         seedPullRequest(provider, repository, pullRequest, contributor);
         seedOrganization(workspace, provider, repository, contributor);
         seedReaderAndActivity(workspaceId, provider, repository);
-        check.seedReview(workspace, person, "scm.pull_request", pullRequest.getId());
+        check.seedReview(workspace, person, "scm.pull_request", pullRequest.getId(), connection.getId());
         insert(
                 "item_event",
                 Map.of(
@@ -175,6 +175,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "team_membership",
                         "team_repository_permission",
                         "organization_membership",
+                        "workspace_organization",
                         "workspace_team_settings",
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings"));
@@ -354,6 +355,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private void seedReaderAndActivity(long workspaceId, IdentityProvider provider, Repository repository) {
+        var monitor = monitors.findByWorkspaceId(workspaceId).getFirst();
         insert(
                 "resource_reader",
                 Map.of(
@@ -362,7 +364,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "workspace_id",
                         workspaceId,
                         "repository_to_monitor_id",
-                        monitors.findByWorkspaceId(workspaceId).getFirst().getId(),
+                        monitor.getId(),
                         "provider_id",
                         Objects.requireNonNull(provider.getId()),
                         "reader_native_id",
@@ -372,6 +374,10 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 Map.of(
                         "workspace_id",
                         workspaceId,
+                        "connection_id",
+                        monitor.getConnectionId(),
+                        "repository_id",
+                        repository.getId(),
                         "event_key",
                         "effects:" + repository.getId(),
                         "event_type",

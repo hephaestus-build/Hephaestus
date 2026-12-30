@@ -7,11 +7,20 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID> {
+/** Only ReportDeletion can delete a report. A repository delete would leave its drafts behind. */
+interface ProductFeedbackRepository extends Repository<ProductFeedback, UUID> {
+    ProductFeedback saveAndFlush(ProductFeedback report);
+
+    Optional<ProductFeedback> findById(UUID id);
+
+    List<ProductFeedback> findAllById(Iterable<UUID> ids);
+
+    boolean existsById(UUID id);
+
     /** Serializes the account's quota check and insert across every server and workspace. Reads no rows. */
     @WorkspaceAgnostic("Account-wide submission lock; reads no workspace data")
     @Query(
@@ -35,10 +44,6 @@ interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID>
             value = "SELECT workspace_id FROM product_feedback WHERE id = :id AND workspace_id IS NOT NULL",
             nativeQuery = true)
     Optional<Long> findWorkspaceOfReport(@Param("id") UUID id);
-
-    void deleteAllByWorkspaceId(Long workspaceId);
-
-    void deleteAllByAccountId(long accountId);
 
     /** One slice of every report. The slices partition them: a resolved report is closed, whatever its filing says. */
     @WorkspaceAgnostic("Instance administrators read product feedback from every workspace and from none")

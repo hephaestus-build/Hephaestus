@@ -44,10 +44,10 @@ public class SlackParticipantConsentGate {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean admitIngestionWrite(long workspaceId, String teamId, String slackUserId, String messageTs) {
-        participantConsentRepository.lockDecision(workspaceId, slackUserId);
+        participantConsentRepository.lockDecision(workspaceId, teamId, slackUserId);
         return allowsIngestion(workspaceId, teamId, slackUserId)
                 && participantConsentRepository
-                        .findById(new SlackParticipantConsent.Id(workspaceId, slackUserId))
+                        .findById(new SlackParticipantConsent.Id(workspaceId, teamId, slackUserId))
                         .map(choice -> SlackTs.isAfter(messageTs, choice.getDecidedAt()))
                         .orElse(true);
     }
@@ -58,7 +58,7 @@ public class SlackParticipantConsentGate {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean admitEdit(long workspaceId, String teamId, String slackUserId) {
-        participantConsentRepository.lockDecision(workspaceId, slackUserId);
+        participantConsentRepository.lockDecision(workspaceId, teamId, slackUserId);
         return allowsIngestion(workspaceId, teamId, slackUserId);
     }
 
@@ -73,8 +73,7 @@ public class SlackParticipantConsentGate {
 
     private boolean allowsIngestion(long workspaceId, String teamId, String slackUserId) {
         return !isErased(teamId, slackUserId)
-                && !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, slackUserId);
+                && !participantConsentRepository.blocksIngestion(workspaceId, teamId, slackUserId);
     }
 
     /** The permanent control of an erasure. It is separate from the reversible consent, and it holds in every workspace. */

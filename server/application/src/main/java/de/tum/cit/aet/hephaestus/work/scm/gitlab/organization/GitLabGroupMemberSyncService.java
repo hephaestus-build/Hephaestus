@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -122,8 +123,7 @@ public class GitLabGroupMemberSyncService {
      * @param groupFullPath the full path of the connected group (e.g., "org/team")
      */
     public Optional<Organization> connectedOrganization(long scopeId, String groupFullPath) {
-        return repositorySources
-                .providerId(scopeId)
+        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId ->
                         organizationRepository.findByLoginIgnoreCaseAndProviderId(groupFullPath, providerId));
     }
@@ -207,6 +207,8 @@ public class GitLabGroupMemberSyncService {
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                         .variable("fullPath", groupFullPath)
                         .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
+                        .variable("projectPath", "")
+                        .variable("withProject", false)
                         .variable("first", pageSize)
                         .variable("after", cursor));
 
@@ -258,7 +260,8 @@ public class GitLabGroupMemberSyncService {
                 cursor = pageInfo.endCursor();
                 if (cursor == null) {
                     log.warn(
-                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={}, page={}",
+                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={},"
+                                    + " page={}",
                             safeGroupPath,
                             pageCount);
                     break;
@@ -314,7 +317,8 @@ public class GitLabGroupMemberSyncService {
             }
             if (!complete) {
                 log.warn(
-                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={}, pagesComplete={}, membersIdentified={}",
+                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={},"
+                                + " pagesComplete={}, membersIdentified={}",
                         safeGroupPath,
                         pageCount + 1,
                         syncCompletedNormally,

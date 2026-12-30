@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
 import java.time.Duration;
@@ -144,6 +145,9 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         workspaceId = workspace.getId();
         var starting = new Connection(
                 workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", GROUP, null));
+        ConnectionFixtures.confirmRoot(
+                starting,
+                new Connection.Root(GROUP, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(starting, ConnectionState.ACTIVE);
         starting.setCredentials(new BearerToken(REVOKED, null), converter);
         connection = connections.save(starting);
@@ -353,31 +357,34 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(held()).isEqualTo(migrated);
         assertThat(operations()).isEmpty();
         assertThat(gitlab).containsOnlyKeys(OLD_HOOK);
-        verify(provider, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+        verify(provider, never()).registerGroupWebhook(anyLong(), anyLong(), anyLong(), any());
         verify(provider, never())
                 .deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     /** GitLab answers each request by the token that the connection holds at that time. */
     private void fakeGitLab() {
-        when(provider.getGroupWebhook(eq(workspaceId), eq(GROUP), anyLong())).thenAnswer(call -> {
-            long id = call.getArgument(2);
-            if (refused() && refusal == 404) return Optional.empty();
-            requireWorkingToken();
-            return Optional.ofNullable(gitlab.get(id)).map(url -> new WebhookInfo(id, url));
-        });
-        when(provider.listGroupWebhooks(workspaceId, GROUP)).thenAnswer(call -> {
+        when(provider.getGroupWebhook(eq(workspaceId), eq(connection.getId()), eq(GROUP), anyLong()))
+                .thenAnswer(call -> {
+                    long id = call.getArgument(3);
+                    if (refused() && refusal == 404) return Optional.empty();
+                    requireWorkingToken();
+                    return Optional.ofNullable(gitlab.get(id)).map(url -> new WebhookInfo(id, url));
+                });
+        when(provider.listGroupWebhooks(workspaceId, connection.getId(), GROUP)).thenAnswer(call -> {
             requireWorkingToken();
             return listed();
         });
-        when(provider.registerGroupWebhook(eq(workspaceId), eq(GROUP), any(WebhookConfig.class)))
+        when(provider.registerGroupWebhook(
+                        eq(workspaceId), eq(connection.getId()), eq(GROUP), any(WebhookConfig.class)))
                 .thenAnswer(call -> {
                     requireWorkingToken();
-                    WebhookConfig created = call.getArgument(2);
+                    WebhookConfig created = call.getArgument(3);
                     gitlab.put(NEW_HOOK, created.url());
                     return new WebhookInfo(NEW_HOOK, created.url());
                 });
-        when(provider.latestDelivery(anyLong(), any(), anyLong(), anyLong())).thenReturn(Delivery.NO_EVENTS);
+        when(provider.latestDelivery(anyLong(), anyLong(), any(), anyLong(), anyLong()))
+                .thenReturn(Delivery.NO_EVENTS);
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP)))
                 .thenAnswer(call -> {
                     Runnable step = duringTheRemovalRead;

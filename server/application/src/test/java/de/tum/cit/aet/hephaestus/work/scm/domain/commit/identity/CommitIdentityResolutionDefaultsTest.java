@@ -25,6 +25,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withBean(CommitIdentityResolutionRepository.class, () -> mock(CommitIdentityResolutionRepository.class))
             .withBean(ProviderCredentialPauseRepository.class, () -> mock(ProviderCredentialPauseRepository.class))
             .withBean(ActiveConnections.class, () -> mock(ActiveConnections.class))
+            .withBean(ActiveConnections.ConnectionStatus.class, () -> mock(ActiveConnections.ConnectionStatus.class))
             .withBean(CommitIdentityResolutionService.class, () -> mock(CommitIdentityResolutionService.class))
             .withBean(CommitErasure.class, () -> mock(CommitErasure.class))
             .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))

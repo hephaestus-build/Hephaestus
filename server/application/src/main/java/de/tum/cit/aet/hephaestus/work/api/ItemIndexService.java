@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -28,12 +31,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ItemIndexService {
     private final ItemRepository repository;
+    private final SyncConnections connections;
     private final ItemEventService events;
     private final Clock clock;
+    private final SourceItems.DocumentImports documents;
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> findSource(long workspaceId, String kind, long sourceId) {
-        return repository.findSource(workspaceId, kind, sourceId).map(ItemIndexService::ref);
+        var matches = repository.findSource(workspaceId, kind, sourceId);
+        return matches.size() == 1 ? Optional.of(ref(matches.getFirst())) : Optional.empty();
     }
 
     /** Resolves an import without guessing which adapter owns a local row number. */
@@ -42,6 +48,24 @@ public class ItemIndexService {
         return repository
                 .findOnConnection(workspaceId, kind, sourceId, connectionId)
                 .map(ItemIndexService::ref);
+    }
+
+    /** Includes retired items. This lookup remains available after removal of the adapter or its mirror. */
+    @Transactional(readOnly = true)
+    public List<Long> imports(WorkspaceConnectionRef source) {
+        return repository.importedIds(
+                source.workspaceId(), source.connectionId(), source.kind().name());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> documentImports(WorkspaceConnectionRef source, Collection<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return repository.importedIds(
+                source.workspaceId(),
+                source.connectionId(),
+                source.kind().name(),
+                ItemKind.DOCUMENT,
+                ids.toArray(Long[]::new));
     }
 
     /** A shared mirror can be erased across all its imports. Adapter-local rows name their connection. */
@@ -67,11 +91,12 @@ public class ItemIndexService {
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
         for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId(), row.getConnectionId());
+            if (ItemKind.DOCUMENT.equals(row.getKind()) && row.getConnectionId() == null) continue;
             if (wanted.contains(source)) {
                 ids.put(row.getId(), source);
             } else {
                 var shared = new Source(row.getKind(), row.getSourceId());
-                if (wanted.contains(shared)) ids.put(row.getId(), shared);
+                if (!ItemKind.DOCUMENT.equals(row.getKind()) && wanted.contains(shared)) ids.put(row.getId(), shared);
             }
         }
         return Map.copyOf(ids);
@@ -146,31 +171,35 @@ public class ItemIndexService {
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Transactional(readOnly = true)
     public List<Long> workspacesWithSources(Collection<String> kinds, Collection<Long> sourceIds) {
-        return kinds.isEmpty() || sourceIds.isEmpty()
-                ? List.of()
-                : repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new));
+        if (kinds.isEmpty() || sourceIds.isEmpty()) return List.of();
+        var documentItems =
+                kinds.contains(ItemKind.DOCUMENT) ? documents.itemIds(sourceIds).toArray(Long[]::new) : new Long[0];
+        return repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new), documentItems);
     }
 
+    /** Children inherit the connection from their parent, even if another connection now reads the same mirror. */
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
-        Long connectionId = parentId == null
-                ? null
-                : repository
-                        .findByIdAndWorkspaceId(parentId, registration.workspaceId())
-                        .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"))
-                        .getConnectionId();
-        return register(registration, connectionId);
+        if (parentId == null) return register(registration, null, null);
+        var parent = repository
+                .findByIdAndWorkspaceId(parentId, registration.workspaceId())
+                .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"));
+        return register(registration, parent.getConnectionId(), parent.getSourceTool());
     }
 
-    /** Children inherit the connection from their parent, even if a different connection now reads the same mirror. */
+    /** Register the root on its original connection. */
     public ItemRef importRoot(ItemRegistration registration, long connectionId) {
         if (registration.parentId() != null) throw new IllegalArgumentException("An imported root has no parent");
-        return register(registration, connectionId);
+        // The caller checks the grant. An import can still name a closed connection during erasure.
+        var source = connections
+                .findForSync(registration.workspaceId(), connectionId)
+                .orElseThrow(() -> new IllegalArgumentException("Connection does not belong to the workspace"));
+        return register(registration, connectionId, source.kind().name());
     }
 
-    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId) {
+    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
-        repository.insertIfAbsent(registration, connectionId, clock.instant());
+        repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant());
         Long sourceId = registration.sourceId();
         Item item = sourceId != null
                 ? repository
@@ -184,6 +213,7 @@ public class ItemIndexService {
                                 Objects.requireNonNull(registration.path()))
                         .orElseThrow();
         if (!Objects.equals(item.getConnectionId(), connectionId)
+                || !Objects.equals(item.getSourceTool(), sourceTool)
                 || !item.getKind().equals(registration.kind())
                 || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");

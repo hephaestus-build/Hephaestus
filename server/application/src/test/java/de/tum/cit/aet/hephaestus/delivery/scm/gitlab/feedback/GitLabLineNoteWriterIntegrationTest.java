@@ -92,10 +92,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(source.pin(any(), any()))
                 .thenAnswer(call -> ItemFixtures.snapshot(call.getArgument(0), Map.of())
                         .version(call.getArgument(1))
-                        .integration(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L))
+                        .integration(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 5L))
                         .build());
         var place = new Evidence.Place(
-                IntegrationKind.GITLAB.name(), "https://gitlab.example.test", "group/project!42", 42L, base, head);
+                5L, IntegrationKind.GITLAB.name(), "https://gitlab.example.test", "group/project!42", 42L, base, head);
         doReturn(Optional.of(place)).when(workEvidence).place(workspace.getId(), itemId, reviewed.value(), base);
         var resolution = new FeedbackTargetResolver(
                 context.getBean(WorkItems.class),

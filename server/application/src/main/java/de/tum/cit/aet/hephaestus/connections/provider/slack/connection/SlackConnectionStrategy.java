@@ -152,7 +152,8 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                         identity.userId(),
                         SlackHeldResources.tokenFingerprint(response.accessToken()),
                         response.team().name(),
-                        null));
+                        null,
+                        identity.url()));
     }
 
     @Override
@@ -172,7 +173,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
         var fresh = (SlackConfig) verified;
         if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
         return new SlackConfig(
-                fresh.teamId(), fresh.botUserId(), fresh.botTokenFingerprint(), fresh.teamName(), held.retentionDays());
+                fresh.teamId(),
+                fresh.botUserId(),
+                fresh.botTokenFingerprint(),
+                fresh.teamName(),
+                held.retentionDays(),
+                fresh.teamUrl());
     }
 
     /** {@link SlackResourceAdapter} revokes the token, but it does not remove the app from the Slack workspace. */

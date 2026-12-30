@@ -283,7 +283,8 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         UUID attemptBasis = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT basis_id FROM conversation_turn WHERE id = ?", UUID.class, turn.getId()));
 
-        Boolean lost = transactions.execute(status -> basis.lostSource(workspace.getId(), attemptBasis));
+        Boolean lost =
+                transactions.execute(status -> basis.lostSource(workspace.getId(), turn.getAccountId(), attemptBasis));
         assertThat(lost).isFalse();
     }
 

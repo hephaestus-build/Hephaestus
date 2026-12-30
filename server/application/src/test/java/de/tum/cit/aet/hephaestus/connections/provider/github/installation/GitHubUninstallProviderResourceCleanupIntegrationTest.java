@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -136,9 +134,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLocks locks;
@@ -444,7 +439,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(
-                        "SELECT closing_at IS NULL AND organization_id IS NULL FROM workspace WHERE id = ?",
+                        "SELECT w.closing_at IS NULL AND NOT EXISTS"
+                                + " (SELECT 1 FROM workspace_organization o WHERE o.workspace_id = w.id)"
+                                + " FROM workspace w WHERE w.id = ?",
                         Boolean.class,
                         workspace.getId()))
                 .as("the purge ends the closing and unlinks the mirror")
@@ -481,7 +478,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long currentId = newInstallationId();
         Workspace workspace = installedWorkspace(replacedId);
         Connection outlineConnection = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
-        bindInstallation(workspace, currentId);
+        reinstall(currentId, accountId(workspace));
+        assertThat(installationState(workspace, replacedId)).isEqualTo("DISCONNECTED");
 
         handle(installations, installationEvent("installation.deleted", replacedId));
 
@@ -501,6 +499,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
             ConnectionFixtures.reachState(github, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(github);
         });
+        long organizationId = Objects.requireNonNull(WorkspaceTestFixtures.organizationOf(workspace));
         Connection gitlab = gitLabConnection(workspace);
 
         handle(installations, installationEvent("installation.deleted", installationId));
@@ -508,12 +507,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(stateOf(gitlab)).isEqualTo("ACTIVE");
         assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT organization_id IS NOT NULL FROM workspace WHERE id = ?",
-                        Boolean.class,
-                        workspace.getId()))
+        assertThat(WorkspaceTestFixtures.organizationOf(workspace))
                 .as("the erasure of the mirror would unlink the organization")
-                .isTrue();
+                .isEqualTo(organizationId);
 
         ConnectionFixtures.end(connectionLifecycle, gitlab);
         handle(installations, installationEvent("installation.deleted", installationId));
@@ -853,14 +849,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private static GitHubAppTokenService.AppInstallation installation(long id) {
         return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null, null);
-    }
-
-    private void bindInstallation(Workspace workspace, long currentId) {
-        transactionTemplate.executeWithoutResult(status -> connect.withInstallation(
-                workspace.getId(),
-                new GitHubAppConfig(currentId, 1L, null),
-                workspace.getAccountLogin(),
-                "install-bind-" + currentId));
     }
 
     private static long newInstallationId() {

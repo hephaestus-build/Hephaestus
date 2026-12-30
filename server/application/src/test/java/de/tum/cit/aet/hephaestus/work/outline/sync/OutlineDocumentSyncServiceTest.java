@@ -172,7 +172,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 properties,
                 mirrorWriter,
                 retention,
-                mock(OutlineDocumentEventRecorder.class));
+                mock(OutlineDocumentEventRecorder.class),
+                mock(OutlineReaderSync.class));
     }
 
     private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {
@@ -326,7 +327,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         OutlineDocument unlisted = mirrored(unlistedCopy());
         inMirror(listed, unlisted);
         String document = """
-                {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}""";
+            {"id":"doc-%d","title":"Design","collectionId":"col-1","publishedAt":"2026-01-01T00:00:00Z","updatedAt":"2026-02-01T00:00:00.000Z"}\
+            """;
         String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
         AtomicInteger pages = new AtomicInteger();
         // The client reads the list, because it is the client that recognizes a missing part.
@@ -385,14 +387,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 "0 0 3 * * *");
         var handle = mock(SyncExecutionHandle.class);
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
-        runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(selected, handle);
         verify(handle).reportWarnings(any(SyncProgress.class));
         verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
         assertThat(workspaces.tokenReads()).isZero();
-        runner.reconcile(
-                new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, REF.teamId(), CONNECTION),
-                handle,
-                SyncJobType.RECONCILIATION);
+        runner.reconcile(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), handle);
         verify(outlineApiClient).listCollections(SERVER_URL, "token", LimitWaits.JOB);
     }
 
@@ -1136,6 +1135,29 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void shouldWithdrawTheOldCopyWhenAMoveHasTheSameTimestamp() {
+        var old = mirrored("moved");
+        old.setOutlineUpdatedAt(T1);
+        old.setBodyMarkdown("selected only");
+        old.setContentHash("old");
+        inMirror(old);
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "moved"))
+                .thenReturn(Optional.of(OutlineClientModels.document("moved", "outside", T1, null)));
+
+        service(10)
+                .refreshDocument(
+                        REF,
+                        "documents.move",
+                        "moved",
+                        new OutlineDocumentNotice("outside", T1, null),
+                        EventSteps.untracked());
+
+        assertThat(old.isDeleted()).isTrue();
+        assertThat(old.getBodyMarkdown()).isNull();
+        verify(erasure).deletedInOutline(WORKSPACE, old.getId());
+    }
+
+    @Test
     void refreshDocument_updateOutsideMirroredCollections_isIgnored() {
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-x"))
                 .thenReturn(Optional.empty());
@@ -1249,6 +1271,23 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.DELIVERY);
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getLastSyncError()).isNull();
+    }
+
+    @Test
+    void shouldNotTransferAListingToAnEditedDocumentBeforeItIsListedAgain() {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T1);
+        row.setReaderRegistration(7L);
+        row.setReaderGeneration(3L);
+        inMirror(row);
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("Edited");
+
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventSteps.untracked());
+
+        assertThat(row.getBodyMarkdown()).isEqualTo("Edited");
+        assertThat(row.getReaderRegistration()).isNull();
+        assertThat(row.getReaderGeneration()).isNull();
     }
 
     @Test
@@ -1823,7 +1862,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
                 .thenReturn(List.of());
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
-                .thenReturn(List.of(meta("doc-b", T1)));
+                .thenReturn(List.of(meta("doc-b", T1).collectionId(COLLECTION_ID_B)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-b")).thenReturn("# b body");
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());

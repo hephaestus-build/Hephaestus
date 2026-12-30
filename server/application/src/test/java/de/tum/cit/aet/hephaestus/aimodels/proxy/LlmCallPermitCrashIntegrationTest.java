@@ -323,6 +323,8 @@ class LlmCallPermitCrashIntegrationTest extends BaseIntegrationTest {
                     Objects.requireNonNull(System.getenv("CRASH_TEST_JDBC_PASSWORD")));
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(source);
+            // The application orm.xml maps connections. This worker manages only the permit and its pool.
+            factory.setMappingResources();
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setManagedTypes(
                     PersistenceManagedTypes.of(LlmCallPool.class.getName(), LlmCallPermit.class.getName()));

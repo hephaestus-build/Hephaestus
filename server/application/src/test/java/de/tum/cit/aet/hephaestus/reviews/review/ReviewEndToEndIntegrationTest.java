@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -664,31 +666,25 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .orElseThrow();
             var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
 
-            assertThat(admission.readAnswer(identity, snapshot -> () -> {
-                        var text = Objects.requireNonNull(snapshot.getCapture())
-                                .path("manifest")
-                                .path("citableTexts")
-                                .valueStream()
-                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
-                                .findFirst()
-                                .orElseThrow();
-                        var captured = files.readText(
-                                        snapshot,
-                                        text.path("stagedPath").asString(),
-                                        text.path("sha256").asString(),
-                                        true)
-                                .orElseThrow();
-                        assertThat(captured).contains(note);
+            assertThat(admission.readAnswer(identity, snapshot -> {
+                        var index = files.prepareManifest(snapshot, Set.of("context/snapshot/main.txt"), null);
+                        return () -> {
+                            var text = index.get().index().citableTexts().getFirst();
+                            var captured = files.readText(snapshot, text.stagedPath(), text.sha256(), true)
+                                    .orElseThrow();
+                            assertThat(captured).contains(note);
 
-                        // The independent writer commits after the read and before admission checks the version again.
-                        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                                        .update(
-                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
-                                                board.workspace(),
-                                                version))
-                                .isOne();
-                        withdrawn.set(true);
-                        return captured;
+                            // The independent writer commits after the read and before admission checks the version
+                            // again.
+                            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                            .update(
+                                                    "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                    board.workspace(),
+                                                    version))
+                                    .isOne();
+                            withdrawn.set(true);
+                            return captured;
+                        };
                     }))
                     .isEmpty();
         });
@@ -1908,7 +1904,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * sandbox. The attempt completes without a feedback call.
      */
     @Test
-    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable() {
+    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable(
+            @Autowired HistoryCustodyQuery history) {
         var work = work(IdentityProviderType.GITHUB);
         var merged = practice(
                 work.workspace(),
@@ -1934,6 +1931,54 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForMap("SELECT status, error_message FROM review_job WHERE review_id = ?", reviewId))
                 .containsEntry("status", "COMPLETED")
                 .containsEntry("error_message", null);
+
+        var job = jdbc.queryForMap("""
+            SELECT id, capture #>> '{sourceSummary,capturedAt}' AS captured
+            FROM review_job WHERE review_id=? AND workspace_id=? AND admission_digest IS NOT NULL
+            """, reviewId, work.workspace().getId());
+        var receipt = new HistoryCustodyQuery.Receipt(reviewId, (UUID) Objects.requireNonNull(job.get("id")));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_attempt_input WHERE job_id=? AND workspace_id=?",
+                        Long.class,
+                        receipt.producingJobId(),
+                        work.workspace().getId()))
+                .isZero();
+        assertThat(history.capturedAt(work.workspace().getId(), List.of(receipt)))
+                .containsEntry(
+                        receipt,
+                        Instant.parse(
+                                Objects.requireNonNull(job.get("captured")).toString()));
+    }
+
+    @Test
+    void shouldKeepTheSavedEvidenceWhenTheLostAttemptHasADamagedIndex() {
+        var work = work(IdentityProviderType.GITHUB);
+        var first = practice(work.workspace(), Reads.THE_WORK);
+        var second = practice(
+                work.workspace(), "another-practice", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        UUID review = requested(work, first, second);
+        String evidence =
+                "SELECT id, evidence_copy_id, evidence::text AS evidence FROM result WHERE review_id=? AND workspace_id=?";
+        var saved = new AtomicReference<Map<String, @Nullable Object>>();
+        sandbox.crashAfterNextStage(run -> {
+            saved.set(jdbc.queryForMap(evidence, review, work.workspace().getId()));
+            assertThat(jdbc.update("""
+                UPDATE review_attempt_input SET sha256=repeat('0',64)
+                WHERE workspace_id=? AND copy_id=? AND path='INDEX.json'
+                """, work.workspace().getId(), saved.get().get("evidence_copy_id")))
+                    .isOne();
+            expireLease(run);
+        });
+        int before = runtime.modelRequests();
+        runtime.settle(review);
+        assertThat(saved.get().get("evidence")).isNotNull();
+        assertThat(jdbc.queryForList(evidence, review, work.workspace().getId()))
+                .hasSize(2)
+                .contains(saved.get())
+                .extracting(row -> row.get("evidence_copy_id"))
+                .doesNotHaveDuplicates();
+        assertThat(runtime.modelRequests() - before).isEqualTo(2);
     }
 
     /**
@@ -2269,6 +2314,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var practice = wholeDiscussion(work, "discussion");
         var saved = saved(work, work.item(), practice, owner);
+        assertThat(saved.reference()).isInstanceOfSatisfying(ProviderReference.Visible.class, reference -> {
+            assertThat(reference.id()).isEqualTo(work.pull().getId().toString());
+            assertThat(reference.origin().sourceKey()).isEqualTo(Long.toString(WorkspaceTestFixtures.sourceId(ws)));
+        });
         var act = PersonActFixture.self(owner);
         assertThat(cases.list(act, ws, null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)

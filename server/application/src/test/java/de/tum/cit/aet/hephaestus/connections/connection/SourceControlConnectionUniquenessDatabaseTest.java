@@ -11,13 +11,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/**
- * One source-control tool for each workspace (ADR 0194). Hibernate's schema has no partial indexes, so only the
- * migrated database can prove the rule.
- */
+/** Different accounts can supply work together. An installation still belongs to one workspace. */
 @Tag("database")
 class SourceControlConnectionUniquenessDatabaseTest {
-    private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("one_source_control_tool");
+    private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("source_control_accounts");
 
     @BeforeAll
     static void migrate() throws Exception {
@@ -25,9 +22,19 @@ class SourceControlConnectionUniquenessDatabaseTest {
     }
 
     @Test
-    void shouldRefuseASecondActiveSourceControlTool() {
-        assertThatThrownBy(() -> inRolledBackTransaction(gitHub("ACTIVE") + gitLab("ACTIVE")))
-                .hasMessageContaining("uq_connection_one_active_github_or_gitlab_per_workspace");
+    void shouldKeepDifferentAccountsActiveTogether() {
+        assertThatCode(() -> inRolledBackTransaction(gitHub("ACTIVE")
+                        + gitLab("ACTIVE")
+                        + connection(
+                                "GITLAB", "ACTIVE", "https://gitlab.example.test", "gitlab_group_id", 9, "GITLAB")))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRefuseTheSameInstallationTwice() {
+        assertThatThrownBy(() -> inRolledBackTransaction(gitHub("ACTIVE") + gitHub("ACTIVE")))
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("github_installation");
     }
 
     @Test

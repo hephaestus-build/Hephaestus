@@ -91,7 +91,7 @@ class ScmItemRecordTest extends BaseUnitTest {
     @Test
     void shouldStageTheScanRecordAndPinnedTextWithoutInventoryOrGitMetadata() throws Exception {
         var pinned = snapshot("scm.file");
-        var holder = new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null);
+        var holder = new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null, 1L, "GITHUB");
         var repository = new Repository();
         repository.setId(3L);
         repository.setNameWithOwner("owner/repository");
@@ -108,10 +108,10 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(access.require(3L)).thenReturn(repository);
-        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
-        when(access.remote(1, repository))
+        when(access.authorize(1, 1L, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, 1L, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB, 1L));
         when(tree.inventory(key, HEAD)).thenReturn(List.of(entry));
         when(tree.content(key, entry)).thenReturn(bytes);
         when(tree.snapshot(key, HEAD, Set.of("src/a.ts")))
@@ -151,7 +151,7 @@ class ScmItemRecordTest extends BaseUnitTest {
     @Test
     void shouldReleaseTheStagedTreeWhenALaterRequestOfTheSameCaptureFails() throws Exception {
         var pinned = snapshot("scm.file");
-        var holder = new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null);
+        var holder = new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null, 1L, "GITHUB");
         var repository = new Repository();
         repository.setId(3L);
         repository.setNameWithOwner("owner/repository");
@@ -168,10 +168,10 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(access.require(3L)).thenReturn(repository);
-        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
-        when(access.remote(1, repository))
+        when(access.authorize(1, 1L, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, 1L, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB, 1L));
         when(tree.inventory(key, HEAD)).thenReturn(List.of(entry));
         when(tree.content(key, entry)).thenReturn(bytes);
         when(tree.snapshot(key, HEAD, Set.of("src/a.ts")))
@@ -238,12 +238,12 @@ class ScmItemRecordTest extends BaseUnitTest {
         provider.setId(5L);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
-                .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
+                .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null, 1L, "GITHUB"));
         when(access.require(3L)).thenReturn(repository);
-        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
-        when(access.remote(1, repository))
+        when(access.authorize(1, 1L, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, 1L, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB, 1L));
         var permitted = new HashSet<>(gitTree.index(key, commit)
                 .contextPaths("src/a.ts", broadContext ? List.of("**/*") : List.of("docs/*.md", "config/*.json")));
         permitted.add("src/a.ts");
@@ -281,13 +281,13 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setId(3L);
         repository.setNameWithOwner("owner/repository");
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
-                .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
+                .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null, 1L, "GITHUB"));
         when(access.require(3L)).thenReturn(repository);
-        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.authorize(1, 1L, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         var key = new RepositoryKey(1, 3);
-        when(access.remote(1, repository))
+        when(access.remote(1, 1L, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
+                        key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB, 1L));
         var inventory = new ArrayList<ScmFileVersions.Entry>();
         inventory.add(new ScmFileVersions.Entry("src/a.ts", "100644", BLOB));
         if (exceedsBytes) {
@@ -354,10 +354,13 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setId(3L);
         repository.setNameWithOwner("owner/repository");
         when(access.require(3L)).thenReturn(repository);
-        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
-        when(access.remote(1, repository))
+        when(access.authorize(1, 1L, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
+        when(access.remote(1, 1L, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
-                        new RepositoryKey(1, 3), "https://scm.example/owner/repository.git", IntegrationKind.GITHUB));
+                        new RepositoryKey(1, 3),
+                        "https://scm.example/owner/repository.git",
+                        IntegrationKind.GITHUB,
+                        1L));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
 
@@ -414,8 +417,8 @@ class ScmItemRecordTest extends BaseUnitTest {
     private ItemSnapshot snapshot(String value) {
         ItemKind kind = new ItemKind(value);
         ItemRef item = kind.equals(ScmItemEvents.FILE)
-                ? new ItemRef(1, 2, kind, null, 4L, "src/a.ts")
-                : new ItemRef(1, 2, kind, 3L, kind.equals(ScmItemEvents.REPOSITORY) ? null : 4L, null);
+                ? new ItemRef(1, 2, kind, null, 4L, "src/a.ts", 1L, "GITHUB")
+                : new ItemRef(1, 2, kind, 3L, kind.equals(ScmItemEvents.REPOSITORY) ? null : 4L, null, 1L, "GITHUB");
         ItemVersion version = switch (value) {
             case "scm.file" -> new ItemVersion("scm.file:v1:" + BLOB + ":" + "e".repeat(64), HEAD);
             case "scm.repository" -> new ItemVersion(HEAD, null);

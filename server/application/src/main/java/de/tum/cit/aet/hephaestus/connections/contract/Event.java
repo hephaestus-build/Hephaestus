@@ -14,13 +14,18 @@ public record Event(
         @Nullable Long workspaceId,
         Instant receivedAt,
         String content,
-        @Nullable Connection connection) {
+        @Nullable Connection connection,
+        @Nullable Long connectionId) {
 
     /** A reference issued by Connections after it proves the delivery. */
     public interface Connection {}
 
     /** Reports the handler of a completed workspace delivery. */
-    public record Processed(long workspaceId, String tool, String name) {}
+    public record Processed(
+            long workspaceId,
+            String tool,
+            String name,
+            @Nullable Long connectionId) {}
 
     @Override
     public String toString() {

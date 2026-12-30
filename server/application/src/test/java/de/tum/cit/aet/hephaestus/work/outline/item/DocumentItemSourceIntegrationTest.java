@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -35,6 +38,8 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineOperations;
+import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -63,24 +68,22 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
-        })
+@WithOutline
 class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private DocumentItemSource resolver;
 
     @Autowired
-    private List<EvidenceReader> evidenceReaders;
+    private OutlineReferences references;
+
+    @Autowired
+    private OutlineOperations operations;
 
     @Autowired
     private PersonDataCopyRecorder recorder;
@@ -125,8 +128,81 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Test
-    void shouldNotOfferDocumentPassagesWithoutCurrentOutlineTeamMembership() {
-        assertThat(evidenceReaders).noneMatch(reader -> reader.supports(DocumentEvents.DOCUMENT));
+    void shouldRequireTheReadersCurrentListingForThePreviewPassageAndPersonalEvidence() {
+        var fixture = readableDocument("https://wiki.example.com");
+        var item = fixture.item();
+        long workspace = item.workspaceId();
+        long account = fixture.collaboratorId();
+        var doc = documents.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        var connection = connections.findById(doc.getConnectionId()).orElseThrow();
+        var selection = new OutlineCollection();
+        selection.setWorkspaceId(workspace);
+        selection.setConnectionId(connection.getId());
+        selection.setCollectionId(doc.getCollectionId());
+        selection.setName("Design");
+        collections.saveAndFlush(selection);
+        var now = collections.databaseNow();
+        selection.recordTeamAccess(selection.selection(), now.minusSeconds(30), "read");
+        var listing = selection.selection();
+        doc.setOutlineRevision(3L);
+        doc.setPublishedAt(now.minusSeconds(90));
+        doc.setOutlineUpdatedAt(now.minusSeconds(60));
+        documents.saveAndFlush(doc);
+        var pin = resolver.pin(item, null);
+        var version = pin.version().value();
+        var citation = new EvidenceReader.Citation(
+                DocumentContentSource.SOURCE,
+                "item/document.md",
+                null,
+                null,
+                1,
+                1,
+                "document body",
+                CanonicalDigest.sha256Hex("Complete document body"));
+        var request = new EvidenceReader.Request(item, account, version, now, Map.of(), citation, false);
+        var access = new Access(workspace, account, "mentor", "turn", 1, "PERSONAL");
+        assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
+        assertThat(selection.confirmReader(
+                        listing,
+                        "collaborator",
+                        connection.getLifecycleGeneration(),
+                        connection.getCredentialsGeneration()))
+                .isTrue();
+        collections.saveAndFlush(selection);
+        assertThat(references.preview(workspace, account, List.of(item))).isEmpty();
+        assertThat(documents.confirmListed(
+                        workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
+                        }))
+                .containsExactly(doc.getId());
+        Objects.requireNonNull(entities).clear();
+        var preview = Objects.requireNonNull(
+                references.preview(workspace, account, List.of(item)).get(item.itemId()));
+        assertThat(preview.revision()).isEqualTo("3");
+        assertThat(preview.lastActivityAt()).isEqualTo(doc.getOutlineUpdatedAt());
+        assertThat(preview.reference())
+                .isInstanceOfSatisfying(
+                        ProviderReference.Visible.class,
+                        ref -> assertThat(ref.place())
+                                .isInstanceOfSatisfying(
+                                        ProviderReference.VisiblePlace.class,
+                                        place -> assertThat(place.title()).isEqualTo("Design")));
+        assertThat(references.read(request)).isInstanceOf(EvidencePiece.Passage.class);
+        assertThat(operations.authorize(access, item, version)).isPresent();
+        assertThat(operations.read(access, pin)).singleElement().satisfies(section -> {
+            assertThat(section.scope()).isEqualTo("document");
+            assertThat(section.status()).isEqualTo("complete");
+            assertThat(section.entries()).singleElement().satisfies(entry -> {
+                assertThat(entry.path()).isEqualTo("item/document.md");
+                assertThat(entry.text()).isEqualTo("Complete document body");
+                assertThat(entry.side()).isNull();
+            });
+        });
+        var paused = collections.findById(selection.getId()).orElseThrow();
+        paused.setState(OutlineCollection.MirrorState.PAUSED);
+        collections.saveAndFlush(paused);
+        assertThat(operations.authorize(access, item, version)).isEmpty();
+        assertThat(references.preview(workspace, account, List.of(item))).isEmpty();
+        assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
     @Test

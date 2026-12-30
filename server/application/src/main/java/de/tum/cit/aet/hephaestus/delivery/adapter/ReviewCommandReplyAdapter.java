@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -69,12 +71,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
         var place = message.place();
         var provider = IntegrationKind.fromName(place.tool());
         var payload = new Payload(
-                provider,
-                place.repliesTo(),
-                place.itemId(),
-                place.address(),
-                message.text(),
-                connections.findActiveId(message.workspaceId(), provider).orElse(null));
+                provider, place.repliesTo(), place.itemId(), place.address(), message.text(), place.connectionId());
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 kind(),
                 message.workspaceId(),
@@ -106,12 +103,11 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         long workspace = Objects.requireNonNull(workspaceId);
         var answer = mapper.treeToValue(payload, Payload.class);
-        var place = new Message.Place(answer.provider().name(), answer.itemId(), answer.address(), answer.command());
-        if (!owner.mayGo(workspace, place)) return false;
-        Long connection = answer.connectionId() != null
-                ? answer.connectionId()
-                : connections.findActiveId(workspace, answer.provider()).orElse(null);
-        return connection != null && locks.shareActive(workspace, connection);
+        Long connection = answer.connectionId();
+        if (connection == null) return false;
+        var place = new Message.Place(
+                answer.provider().name(), connection, answer.itemId(), answer.address(), answer.command());
+        return owner.mayGo(workspace, place) && locks.shareActive(workspace, connection);
     }
 
     /** An answer to a command ends no domain row. */
@@ -128,7 +124,12 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
 
     @Override
     public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
-        return connections.providerSuspended(Objects.requireNonNull(workspaceId));
+        Long connection = mapper.treeToValue(payload, Payload.class).connectionId();
+        return connection != null
+                && connections
+                        .findActive(Objects.requireNonNull(workspaceId), connection)
+                        .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                        .isPresent();
     }
 
     @Override
@@ -154,7 +155,17 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
         // Even a new admission can follow a restore or the expiry of a previous receipt.
         // A suspended workspace still reads its started answer back.
         var purpose = attempt.writeStarted() ? ConnectionPurpose.STARTED_WRITE : ConnectionPurpose.WORK;
-        var target = sink.read(workspaceId, purpose, payload.address(), payload.command(), marker);
+        Long connection = payload.connectionId();
+        if (connection == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
+        ScmCommentReplySink.Target target;
+        try {
+            target = sink.read(workspaceId, connection, purpose, payload.address(), payload.command(), marker);
+        } catch (ConnectionEndedException ended) {
+            // A rotated credential permits another attempt. A replacement connection cannot inherit the reply.
+            if (attempt.writeStarted()
+                    || connections.findActive(workspaceId, connection).isPresent()) throw ended;
+            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        }
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
         // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
         if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
@@ -164,7 +175,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
         String body = answerText.requestAnswer(workspaceId, payload.itemId(), payload.text()) + "\n" + marker;
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
-            return new ActionResult.Done(sink.reply(workspaceId, target, body));
+            return new ActionResult.Done(sink.reply(workspaceId, connection, target, body));
         } catch (OutboundEgressSuppressedException suppressed) {
             return new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
@@ -174,11 +185,12 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     public CheckResult check(ActionCheck check) {
         var payload = mapper.treeToValue(check.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
-        if (sink == null) return new CheckResult.Unknown();
+        if (sink == null || payload.connectionId() == null) return new CheckResult.Unknown();
         ScmCommentReplySink.Target target;
         try {
             target = sink.read(
                     Objects.requireNonNull(check.workspaceId()),
+                    payload.connectionId(),
                     ConnectionPurpose.WORK,
                     payload.address(),
                     payload.command(),

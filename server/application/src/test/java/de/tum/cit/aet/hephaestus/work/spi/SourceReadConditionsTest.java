@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -71,10 +72,10 @@ class SourceReadConditionsTest extends BaseUnitTest {
 
     @Test
     void shouldRequireANonblankTeamBeforeReadingTurns() {
-        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, null);
+        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, null, 1L, "SLACK");
         SlackThreadRepository.SettledCandidateRow candidate = mock();
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
-        when(connections.findUse(7)).thenReturn(new MessageUse(messageTeam(" ", null), false));
+        when(connections.findUse(7, 1)).thenReturn(new MessageUse(messageTeam(" ", null), false));
         assertThat(thread.permits(item, PURPOSE, HUMAN)).isFalse();
         verifyNoInteractions(candidate, messages);
     }
@@ -83,20 +84,23 @@ class SourceReadConditionsTest extends BaseUnitTest {
     void shouldProcessOnlyAReadableProjection() {
         var item = connectedThread();
         for (var result : ThreadReadability.values()) {
-            when(projector.threadReadability(7, "C1", "1.0")).thenReturn(result);
+            when(projector.threadReadability(7, "T1", "C1", "1.0")).thenReturn(result);
             assertThat(thread.permits(item, PURPOSE)).as(result.name()).isEqualTo(result == ThreadReadability.READABLE);
         }
         verifyNoInteractions(messages);
     }
 
     private ItemRef connectedThread() {
-        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, null);
+        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, null, 1L, "SLACK");
         SlackThreadRepository.SettledCandidateRow candidate = mock();
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
+        when(candidate.getConnectionId()).thenReturn(1L);
         when(candidate.getSlackChannelId()).thenReturn("C1");
         when(candidate.getSlackTeamId()).thenReturn("T1");
         when(candidate.getSlackThreadTs()).thenReturn("1.0");
-        when(connections.findUse(7)).thenReturn(new MessageUse(messageTeam("T1", null), false));
+        when(connections.findUse(7, 1))
+                .thenReturn(new MessageUse(
+                        new MessageTeam(7, "T1", null, messageTeam("T1", null).connection(), null), false));
         return item;
     }
 
@@ -105,8 +109,8 @@ class SourceReadConditionsTest extends BaseUnitTest {
         var item = connectedThread();
         assertThat(thread.permits(item, PURPOSE, HUMAN)).isFalse();
         verify(threads).findConsentedCandidateRow(7, 2);
-        verify(connections).findUse(7);
-        verify(messages).countLiveTurns(7, "C1", "1.0");
+        verify(connections).findUse(7, 1);
+        verify(messages).countLiveTurns(7, "T1", "C1", "1.0");
         verifyNoMoreInteractions(threads, connections, messages);
     }
 }

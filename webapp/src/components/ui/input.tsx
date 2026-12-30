@@ -23,6 +23,9 @@ function holds(type: string | undefined, value: string) {
  * **Use it** for one line of text, such as a name or repository URL.
  * **Not for** several lines of text. Use Textarea. Use NumberInput for a quantity.
  *
+ * For controlled text, pass `value={search}` and `onValueChange={setSearch}`. The callback receives
+ * the next string and change details. Call `details.cancel()` to reject a change.
+ *
  * Use FieldLabel for the name and FieldDescription for the format. A placeholder disappears on input.
  *
  * [UI SDK](https://ui-sdk.dev/docs/react/components/input)

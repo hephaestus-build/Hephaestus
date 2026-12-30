@@ -68,17 +68,8 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncedWorkspace> findByOrganization(long organizationId) {
-        return links.workspaceOf(organizationId)
-                .flatMap(workspaces::findById)
-                .filter(workspace -> !workspace.isPersonal())
-                .map(this::synced);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<SyncedWorkspace> findByAccountLogin(String accountLogin) {
-        return SyncedWorkspacesAdapter.synced(workspaces.findAllByAccountLoginIgnoreCase(accountLogin), links);
+    public Optional<Long> findRosterWorkspaceId(long connectionId) {
+        return workspaces.findRosterWorkspaceId(connectionId);
     }
 
     @Override
@@ -136,21 +127,23 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public void renameAccount(long workspaceId, String accountLogin) {
+    public void renameAccount(long workspaceId, long connectionId, String accountLogin) {
         var workspace = locked(workspaceId);
-        if (accountLogin.equals(workspace.getAccountLogin())) return;
+        Objects.requireNonNull(entityManager).refresh(workspace);
+        if (!Objects.equals(workspace.getMembershipConnectionId(), connectionId)
+                || accountLogin.equals(workspace.getAccountLogin())) return;
         workspace.setAccountLogin(accountLogin);
         workspaces.save(workspace);
     }
 
     @Override
-    public boolean linkOrganization(long workspaceId, long organizationId) {
+    public boolean linkOrganization(long workspaceId, long connectionId, long organizationId) {
         var workspace = workspaces.findConnectableByIdForUpdate(workspaceId).orElse(null);
         if (workspace == null) return false;
         // The caller can have loaded the workspace before the lock, and the query then returns that earlier state.
         Objects.requireNonNull(entityManager).refresh(workspace);
-        Long connectionId = workspace.getMembershipConnectionId();
-        return connectionId != null && links.link(workspaceId, connectionId, organizationId);
+        return Objects.equals(workspace.getMembershipConnectionId(), connectionId)
+                && links.link(workspaceId, connectionId, organizationId);
     }
 
     @Override

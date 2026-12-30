@@ -89,6 +89,30 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldResolveOnlyTheSelectedImportEvenWhenItsSiblingIsStillActive() {
+        var workspace = scenario.workspace();
+        var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
+        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored, true);
+        String path = "/practices/review-context?url=" + mirrored.url() + "&source=" + mirrored.connectionId();
+
+        assertLookup(mirrored.url(), sibling);
+        get(path).expectStatus().isNotFound();
+
+        var selected = lookup.register(workspace, mirrored, true);
+        context(mirrored.url()).expectStatus().isNotFound();
+        get(path).expectStatus().isOk().expectBody().jsonPath("$.item.id").isEqualTo(Long.toString(selected.itemId()));
+    }
+
+    @Test
+    void shouldRejectInvalidSourceKeys() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        String path = "/practices/review-context?url=" + lookup.url(item) + "&source=";
+        get(path).expectStatus().isBadRequest();
+        get(path + "x".repeat(65)).expectStatus().isBadRequest();
+        get(path + "unknown").expectStatus().isNotFound();
+    }
+
+    @Test
     void shouldGiveNoRefusalLabelWhenTheCallerMayRequestAReview() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
 

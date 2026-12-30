@@ -1,7 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
@@ -10,7 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.util.List;
-import java.util.UUID;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -19,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Removes a repository from a restored workspace again with the live removal's own writes and events, and with no
- * journal fact, no connection-state guard and no stop receipt check. The workspace lock and the removal lock are not
- * needed: recovery runs with background work off, so nothing else writes.
+ * journal fact or stop receipt check. Recovery runs with background work off, so no other writer needs the workspace
+ * or removal lock.
  */
 @Component
 @ConditionalOnServerRole
@@ -29,8 +36,11 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryRepository repositories;
+    private final ItemIndexService items;
     private final UnusedRepositories unusedRepositories;
     private final ActiveGitLabStops stops;
+    private final RecordedConnections connections;
+    private final IdentityProviderLookup providers;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -50,50 +60,89 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     public boolean removeStoppedProjectAgain(
             long workspaceId,
             long repositoryId,
+            long itemId,
             @Nullable Long recordedNativeId,
-            @Nullable Long connectionId,
-            UUID receipt) {
-        Long known = recordedNativeId;
-        if (known == null) {
-            var repository = repositories.findById(repositoryId);
-            if (repository.isPresent()) known = repository.get().getNativeId();
+            @Nullable Long recordedConnectionId) {
+        var repository = repositories.findById(repositoryId).orElse(null);
+        Long nativeId = repository == null ? recordedNativeId : repository.getNativeId();
+        if (recordedNativeId != null && !recordedNativeId.equals(nativeId))
+            throw new IllegalStateException("The restored repository has a different project ID");
+
+        Long connectionId = importingConnection(workspaceId, repositoryId, itemId, recordedConnectionId);
+        // An ended group on the same server is also a possible owner. Never prefer its active peer.
+        var candidates = connections.findAll(workspaceId).stream()
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .filter(source -> connectionId == null || connectionId == source.connectionId())
+                .filter(source -> repository == null
+                        || providers
+                                .findId(IdentityProviderType.GITLAB, source.serverUrl())
+                                .filter(repository.getProviderId()::equals)
+                                .isPresent())
+                .toList();
+        if (nativeId == null
+                || candidates.size() != 1
+                || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
+            // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
+            if (repositories.isIndexedByWorkspace(workspaceId, repositoryId))
+                throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
+            if (nativeId != null) {
+                for (var source : candidates) {
+                    if (monitorSources
+                            .monitorIdOf(workspaceId, source.connectionId(), nativeId)
+                            .isPresent())
+                        throw new IllegalStateException(
+                                "The workspace still monitors a project with an unresolved stop");
+                }
+            }
+            return false;
         }
-        if (known == null) return false;
-        long nativeId = known;
-        // The stop, with its receipt spent: the live removal left the project excluded and kept no receipt.
-        boolean stopped = connectionId == null
-                ? stops.stop(workspaceId, nativeId, null)
-                : stops.stopAgain(workspaceId, connectionId, nativeId);
-        Long owner = connectionId != null
-                ? connectionId
-                : stops.find(workspaceId)
-                        .map(ActiveGitLabStops.StoppedProjects::connectionId)
-                        .orElse(null);
-        if (stopped && owner != null) {
-            monitorSources
-                    .monitorIdOf(workspaceId, owner, nativeId)
-                    .ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
-        }
-        unindexAndDeleteOrphans(workspaceId, List.of(repositoryId));
-        return stopped;
+        long owner = candidates.getFirst().connectionId();
+        if (!stops.stopAgain(workspaceId, owner, nativeId))
+            throw new IllegalStateException("The restored GitLab connection could not stop the project");
+        monitorSources
+                .monitorIdOf(workspaceId, owner, nativeId)
+                .ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
+        unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId));
+        return true;
+    }
+
+    private @Nullable Long importingConnection(
+            long workspaceId, long repositoryId, long itemId, @Nullable Long recordedConnectionId) {
+        var item = items.find(workspaceId, itemId).orElse(null);
+        if (item == null) return recordedConnectionId;
+        var ref = item.ref();
+        if (!ScmItemEvents.REPOSITORY.equals(ref.kind())
+                || ref.parentId() != null
+                || !Objects.equals(ref.sourceId(), repositoryId))
+            throw new IllegalStateException("The restored item does not match the repository");
+        // The upgrade retires imports whose connection it cannot prove.
+        Long owner = ref.connectionId();
+        if (owner == null && item.removed()) return recordedConnectionId;
+        if (owner == null
+                || !IntegrationKind.GITLAB.name().equals(ref.sourceTool())
+                || (recordedConnectionId != null && !recordedConnectionId.equals(owner)))
+            throw new IllegalStateException("The restored item does not match the GitLab connection");
+        return owner;
     }
 
     /** The live removal's own write, events and orphan sweep. */
     private void removeMonitor(long workspaceId, long monitorId) {
+        var monitor = monitorSources.find(monitorId).orElse(null);
+        if (monitor == null || monitor.getWorkspaceId() != workspaceId) return;
         List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         // Only the workspace's own set drops a monitor: one of another workspace is still there, and keeps its index.
         if (monitorSources.exists(monitorId)) return;
-        unindexAndDeleteOrphans(workspaceId, repositoryIds);
+        unindexAndDeleteOrphans(workspaceId, monitor.getConnectionId(), repositoryIds);
     }
 
     /**
      * The live removal's events and orphan sweep. The event names every repository: its handler removes the index item
      * of this workspace alone, and only where this workspace no longer monitors it, so another workspace keeps its own.
      */
-    private void unindexAndDeleteOrphans(long workspaceId, List<Long> repositoryIds) {
+    private void unindexAndDeleteOrphans(long workspaceId, long connectionId, List<Long> repositoryIds) {
         if (!repositoryIds.isEmpty())
-            events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
+            events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, connectionId, repositoryIds));
         repositoryIds.forEach(unusedRepositories::deleteIfUnused);
     }
 }

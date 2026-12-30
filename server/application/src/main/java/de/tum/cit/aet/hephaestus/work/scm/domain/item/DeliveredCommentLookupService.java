@@ -40,42 +40,42 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
 
     @Override
     public CommentIds findForPullRequest(long workspaceId, long pullRequestId, ItemKind kind) {
-        var item =
-                items.pullRequestItem(workspaceId, kind.value(), pullRequestId).orElse(null);
-        if (item == null) return new CommentIds(Set.of(), Set.of(), Set.of());
-        var receipts = posted.onPullRequest(workspaceId, item.getId());
-        var ids = references(item.getTool()).ids(receipts);
-        var comments = items.pullRequestComments(
-                workspaceId,
-                item.getId(),
-                item.getProviderId(),
-                WorkspaceScmProjection.HEPHAESTUS_MARKER,
-                ids.reviews().toArray(Long[]::new));
-        var answer = posted.commandAnswers(
-                workspaceId,
-                item.getTool(),
-                comments.stream()
-                        .filter(comment -> !comment.getKind().equals("review"))
-                        .map(ScmItemQueryRepository.PullRequestComment::getNativeId)
-                        .toList());
+        // The mirrored discussion contains comments posted through any import of this pull request.
         var regular = new HashSet<Long>();
         var inline = new HashSet<Long>();
         var inlineFeedback = new HashSet<Long>();
         var reviews = new HashSet<Long>();
-        for (var comment : comments) {
-            long id = comment.getNativeId();
-            String body = comment.getBody();
-            boolean reply = body != null && answer.test(body);
-            switch (comment.getKind()) {
-                case "general" -> {
-                    if (ids.general().contains(id) || reply) regular.add(id);
+        for (var item : items.pullRequestItems(workspaceId, kind.value(), pullRequestId)) {
+            var receipts = posted.onPullRequest(workspaceId, item.getId());
+            var ids = references(item.getTool()).ids(receipts);
+            var comments = items.pullRequestComments(
+                    workspaceId,
+                    item.getId(),
+                    item.getProviderId(),
+                    WorkspaceScmProjection.HEPHAESTUS_MARKER,
+                    ids.reviews().toArray(Long[]::new));
+            var answer = posted.commandAnswers(
+                    workspaceId,
+                    item.getTool(),
+                    comments.stream()
+                            .filter(comment -> !comment.getKind().equals("review"))
+                            .map(ScmItemQueryRepository.PullRequestComment::getNativeId)
+                            .toList());
+            for (var comment : comments) {
+                long id = comment.getNativeId();
+                String body = comment.getBody();
+                boolean reply = body != null && answer.test(body);
+                switch (comment.getKind()) {
+                    case "general" -> {
+                        if (ids.general().contains(id) || reply) regular.add(id);
+                    }
+                    case "inline" -> {
+                        if (ids.inline().contains(id)) inlineFeedback.add(id);
+                        if (ids.inline().contains(id) || reply) inline.add(id);
+                    }
+                    case "review" -> reviews.add(id);
+                    default -> throw new IllegalStateException("Unknown delivered comment kind");
                 }
-                case "inline" -> {
-                    if (ids.inline().contains(id)) inlineFeedback.add(id);
-                    if (ids.inline().contains(id) || reply) inline.add(id);
-                }
-                case "review" -> reviews.add(id);
-                default -> throw new IllegalStateException("Unknown delivered comment kind");
             }
         }
         return new CommentIds(Set.copyOf(regular), Set.copyOf(inline), Set.copyOf(reviews), Set.copyOf(inlineFeedback));

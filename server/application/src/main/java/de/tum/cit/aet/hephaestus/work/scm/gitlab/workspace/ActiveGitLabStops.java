@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import java.util.List;
@@ -34,12 +36,34 @@ public class ActiveGitLabStops {
     /** Empty when the workspace has no active GitLab connection. */
     @Transactional(readOnly = true)
     public Optional<StoppedProjects> find(long workspaceId) {
-        return sources.findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(source -> new StoppedProjects(
-                        source.fencingToken(),
-                        source.serverUrl(),
-                        stops.stopped(
-                                workspaceId, source.connectionId(), IdentityProviderType.GITLAB, source.serverUrl())));
+        return ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
+                .map(source -> projects(workspaceId, source));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StoppedProjects> find(long workspaceId, long connectionId) {
+        return sources.findActive(workspaceId, connectionId)
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .map(source -> projects(workspaceId, source));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StoppedProjects> findForServer(long workspaceId, String serverUrl) {
+        var origin = ScmOrigin.of(serverUrl);
+        var matches = sources.activeSources(workspaceId).stream()
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .filter(source -> origin.equals(ScmOrigin.of(source.serverUrl())))
+                .limit(2)
+                .toList();
+        return matches.size() == 1 ? Optional.of(projects(workspaceId, matches.getFirst())) : Optional.empty();
+    }
+
+    private StoppedProjects projects(long workspaceId, ActiveConnection source) {
+        return new StoppedProjects(
+                source.fencingToken(),
+                source.serverUrl(),
+                source.accountPath(),
+                stops.stopped(workspaceId, source.connectionId(), IdentityProviderType.GITLAB, source.serverUrl()));
     }
 
     /**
@@ -49,8 +73,8 @@ public class ActiveGitLabStops {
      * @return {@code false} when the workspace has no active GitLab connection
      */
     @Transactional
-    public boolean stop(long workspaceId, long nativeId, @Nullable UUID receipt) {
-        var source = held(workspaceId);
+    public boolean stop(long workspaceId, long connectionId, long nativeId, @Nullable UUID receipt) {
+        var source = held(workspaceId, connectionId);
         source.ifPresent(active -> stops.stop(
                 workspaceId,
                 active.connectionId(),
@@ -83,20 +107,25 @@ public class ActiveGitLabStops {
      * @return {@code false} when the workspace has no active GitLab connection
      */
     @Transactional
-    public boolean include(long workspaceId, long nativeId) {
-        var source = held(workspaceId);
+    public boolean include(long workspaceId, long connectionId, long nativeId) {
+        var source = held(workspaceId, connectionId);
         source.ifPresent(active -> stops.include(
                 workspaceId, active.connectionId(), IdentityProviderType.GITLAB, active.serverUrl(), nativeId));
         return source.isPresent();
     }
 
-    private Optional<ActiveConnection> held(long workspaceId) {
-        return locks.holdActive(workspaceId, IntegrationKind.GITLAB)
-                .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB));
+    private Optional<ActiveConnection> held(long workspaceId, long connectionId) {
+        return sources.findActive(workspaceId, connectionId)
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .filter(source -> locks.hold(workspaceId, source.fencingToken()).isPresent());
     }
 
     /** The active connection as it is now, its server, and the projects that are stopped there. */
-    public record StoppedProjects(ConnectionFencingToken fencingToken, String serverUrl, List<Stop> stops) {
+    public record StoppedProjects(
+            ConnectionFencingToken fencingToken,
+            String serverUrl,
+            @Nullable String accountPath,
+            List<Stop> stops) {
         public StoppedProjects {
             stops = List.copyOf(stops);
         }

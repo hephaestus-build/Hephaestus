@@ -50,8 +50,9 @@ public class SlackThreadsCaptureSource implements ContentSource {
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = projection.buildPayload(request.workspaceId(), request.developerId());
         payload.path("conversations")
-                .forEach(thread -> threads.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(
+                .forEach(thread -> threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                                 request.workspaceId(),
+                                thread.path("teamId").asString(),
                                 thread.path("channel").asString(),
                                 thread.path("threadTs").asString())
                         .ifPresent(stored -> request.sources().chatThread(stored.getId(), OUTPUT_KEY)));

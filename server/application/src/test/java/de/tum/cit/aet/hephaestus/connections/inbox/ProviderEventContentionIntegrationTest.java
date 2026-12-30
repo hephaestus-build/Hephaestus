@@ -138,8 +138,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void exerciseContention(IntegrationKind kind, boolean namedStep, Hold held, boolean realCapture)
             throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace first = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-first-" + unique));
-        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-other-" + unique));
+        Workspace first = workspaceWithSource("busy-first-" + unique);
+        Workspace other = workspaceWithSource("busy-other-" + unique);
         String provider = kind.name().toLowerCase(Locale.ROOT);
         String subject = switch (kind.name()) {
             case "GITHUB" -> "github.fixture." + unique + ".issues";
@@ -260,7 +260,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNothingInAStepWhenAPauseCommitsAfterTheClaimAndHandleTheEventAfterTheResume() throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-step-" + unique));
+        Workspace target = workspaceWithSource("paused-step-" + unique);
         String subject = "github.fixture." + unique + ".issues";
         var pause = HeldTransaction.holdIn(transactions, jdbc, () -> {
             var pausing = workspaces.findById(target.getId()).orElseThrow();
@@ -307,7 +307,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHandleTheEventAfterTheResumeWhenItsHandlerEndedWithoutAWriteBecauseOfAPause() throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lookup-" + unique));
+        Workspace target = workspaceWithSource("paused-lookup-" + unique);
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);
         target.suspend();
@@ -344,7 +344,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("synced-step-" + unique));
+        Workspace target = workspaceWithSource("synced-step-" + unique);
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);
         var registry = new SimpleMeterRegistry();
@@ -369,7 +369,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetAnotherClaimerTakeTheEventWhenTheOutcomeWriteStalls() throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("late-outcome-" + unique));
+        Workspace target = workspaceWithSource("late-outcome-" + unique);
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);
         var writing = new CountDownLatch(1);
@@ -499,6 +499,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET leased_until=leased_until-interval '61 seconds' WHERE id=?", claimed.id());
     }
 
+    private Workspace workspaceWithSource(String slug) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
+        WorkspaceTestFixtures.retainedSource(workspace.getId());
+        return workspace;
+    }
+
     /** Stores an event before every other one of the test database and claims it. */
     private ProviderEventStore.Claimed claimedFirst(Workspace workspace, String subject) {
         long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), subject);
@@ -563,7 +569,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @SuppressWarnings("try") // The copy fence models an erasure pass while the consumer attempts its write.
     void shouldRetryAnErasureFenceWithoutHandlerErrors(boolean namedStep) {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("copy-busy-" + unique));
+        Workspace target = workspaceWithSource("copy-busy-" + unique);
         String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);

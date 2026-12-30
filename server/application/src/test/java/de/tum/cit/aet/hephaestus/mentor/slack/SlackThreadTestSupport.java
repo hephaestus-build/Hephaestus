@@ -5,6 +5,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -34,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -64,20 +73,32 @@ public final class SlackThreadTestSupport {
     }
 
     private final JdbcTemplate jdbc;
+    private final @Nullable Long connectionId;
 
     public SlackThreadTestSupport(JdbcTemplate jdbc) {
+        this(jdbc, null);
+    }
+
+    public SlackThreadTestSupport(JdbcTemplate jdbc, @Nullable Long connectionId) {
         this.jdbc = jdbc;
+        this.connectionId = connectionId;
+    }
+
+    /** A real connection for fixtures that use the channel foreign key. */
+    public static MessageTeam connect(ConnectionRepository connections, long workspaceId, String team) {
+        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        return new MessageTeam(
+                workspaceId, team, null, new ConnectionFencingToken(id, IntegrationKind.SLACK, 0, 0), null);
     }
 
     /** Seed one monitored channel with an explicit consent state. */
     public void seedChannel(long workspaceId, String teamId, String channelId, String consentState) {
-        jdbc.update(
-                "INSERT INTO slack_monitored_channel (workspace_id, slack_team_id, slack_channel_id, channel_name,"
-                        + " consent_state, created_at) VALUES (?, ?, ?, 'engineering', ?, now())",
-                workspaceId,
-                teamId,
-                channelId,
-                consentState);
+        jdbc.update("""
+            INSERT INTO slack_monitored_channel (workspace_id,connection_id,slack_team_id,slack_channel_id,channel_name,consent_state,created_at)
+            VALUES (?, ?, ?, ?, 'engineering', ?, now())
+            """, workspaceId, connectionId, teamId, channelId, consentState);
     }
 
     /**
@@ -93,10 +114,16 @@ public final class SlackThreadTestSupport {
             int messageCount,
             String participantArrayLiteral) {
         jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS"
-                        + " bigint[]), now())",
+                "INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id,"
+                        + " slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at) VALUES"
+                        + " (?, (SELECT connection_id FROM slack_monitored_channel WHERE workspace_id=? AND"
+                        + " slack_channel_id=?), (SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?"
+                        + " AND slack_channel_id=?), ?, ?, ?, ?, ?, CAST(? AS bigint[]), now())",
                 workspaceId,
+                workspaceId,
+                channelId,
+                workspaceId,
+                channelId,
                 channelId,
                 threadTs,
                 threadTs,
@@ -109,9 +136,14 @@ public final class SlackThreadTestSupport {
     public void seedMessage(
             long workspaceId, String teamId, String channelId, String ts, @Nullable String threadTs, String text) {
         jdbc.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
-                        + " author_slack_user_id, text, ingested_at) VALUES (?, ?, ?, ?, ?, 'U1', ?, now())",
+                "INSERT INTO slack_message (workspace_id,connection_id, slack_team_id, slack_channel_id, slack_ts,"
+                        + " slack_thread_ts, author_slack_user_id, text, ingested_at) VALUES (?, (SELECT connection_id"
+                        + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=? AND slack_team_id=?),"
+                        + " ?, ?, ?, ?, 'U1', ?, now())",
                 workspaceId,
+                workspaceId,
+                channelId,
+                teamId,
                 teamId,
                 channelId,
                 ts,
@@ -134,12 +166,18 @@ public final class SlackThreadTestSupport {
                 workspaceId,
                 channel,
                 threadTs));
-        var work = practiceRows.work(workspace, "slack-feedback-support", ThreadEvents.THREAD.value(), threadId);
+        var work = practiceRows.work(
+                workspace,
+                "slack-feedback-support",
+                ThreadEvents.THREAD.value(),
+                threadId,
+                ReviewAudience.PERSONAL,
+                Objects.requireNonNull(connectionId));
         var result = practiceRows.result(work, account, summary);
         jdbc.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
-                """, UUID.randomUUID(), workspaceId, work.job().getId());
+            INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+            VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
+            """, UUID.randomUUID(), workspaceId, work.job().getId());
         return result;
     }
 
@@ -176,6 +214,18 @@ public final class SlackThreadTestSupport {
             long sourceId,
             long developerId) {
         var item = items.upsert(new ItemRegistration(workspaceId, kind, sourceId, null, null));
+        return seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
+    }
+
+    private static UUID seedResult(
+            ReviewRepository reviews,
+            ReviewPracticeRepository assignments,
+            ReviewItemRepository reviewItems,
+            ItemRef item,
+            ResultRepository results,
+            long workspaceId,
+            Practice practice,
+            long developerId) {
         Instant at = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -245,17 +295,24 @@ public final class SlackThreadTestSupport {
             Practice practice,
             long threadId,
             long developerId) {
-        UUID resultId = seedResult(
-                reviews,
-                assignments,
-                reviewItems,
-                items,
-                results,
-                workspaceId,
-                practice,
-                ThreadEvents.THREAD,
-                threadId,
-                developerId);
+        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null));
+        return seedBoundConversation(
+                reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, developerId);
+    }
+
+    public static BoundConversation seedBoundConversation(
+            ReviewRepository reviews,
+            ReviewPracticeRepository assignments,
+            ReviewItemRepository reviewItems,
+            ItemRef item,
+            ResultRepository results,
+            FeedbackRepository feedbacks,
+            FeedbackBasisRepository bases,
+            long workspaceId,
+            Practice practice,
+            long developerId) {
+        UUID resultId =
+                seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
         var result = results.findById(resultId).orElseThrow();
         var feedback = feedbacks.save(Feedback.builder()
                 .id(UUID.randomUUID())

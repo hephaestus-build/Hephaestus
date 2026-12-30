@@ -11,17 +11,35 @@ import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for GitHub. */
 @Component
-public class GitHubManifest implements ScmManifest {
+public class GitHubManifest implements ScmManifest, SourceOperationManifest {
+    private Supplier<Optional<Reader>> operations = Optional::empty;
+
+    // Jobs have no reader. On the server, GitHubSourceReader needs ScmItemService, whose ScmItemAccess
+    // needs the IntegrationManifestRegistry that includes this manifest.
+    @Autowired
+    void configureReads(ObjectProvider<GitHubSourceReader> readers) {
+        operations = () -> Optional.ofNullable(readers.getIfAvailable());
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        if (!ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE)) return Optional.empty();
+        return operations.get();
+    }
 
     private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");

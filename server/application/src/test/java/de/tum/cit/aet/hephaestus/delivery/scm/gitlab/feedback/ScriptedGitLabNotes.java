@@ -243,8 +243,9 @@ public final class ScriptedGitLabNotes {
 
     /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
     public static GitLabSummaryWriter summaryWriter(
-            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
-        return summaryWriter(graphQl, egressGuard, targets, new ScriptedGitLabRest());
+            GitLabCalls gitlab, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
+        return new GitLabSummaryWriter(
+                new GitLabNotesApi(egressGuard), gitlab, egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 
     private static GitLabSummaryWriter summaryWriter(

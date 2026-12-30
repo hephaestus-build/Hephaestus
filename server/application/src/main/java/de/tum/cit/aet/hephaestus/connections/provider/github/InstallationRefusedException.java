@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github;
 
 import java.io.Serial;
+import org.jspecify.annotations.Nullable;
 
 /**
  * GitHub gives this App installation no token, and that is neither a limit nor an outage. A repeat alone does not help:
@@ -13,14 +14,14 @@ public class InstallationRefusedException extends RuntimeException {
 
     private final long installationId;
 
-    public InstallationRefusedException(long installationId, Throwable cause) {
+    public InstallationRefusedException(long installationId, @Nullable Throwable cause) {
         this(
                 installationId,
                 "GitHub refused a token for installation " + installationId + ". Check the installation on GitHub.",
                 cause);
     }
 
-    InstallationRefusedException(long installationId, String message, Throwable cause) {
+    InstallationRefusedException(long installationId, String message, @Nullable Throwable cause) {
         super(message, cause);
         this.installationId = installationId;
     }

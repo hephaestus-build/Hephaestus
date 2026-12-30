@@ -72,7 +72,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
             long repositoryId = Long.parseLong(address.group(2));
             int number = Integer.parseInt(address.group(4));
             var connection = connections
-                    .findForRequests(workspaceId)
+                    .findForRequests(workspaceId, work.connectionId())
                     .filter(source -> source.kind().equals(kind) && source.isAt(work.serverUrl()))
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var reader = readers.stream()

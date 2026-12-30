@@ -32,12 +32,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -131,6 +133,21 @@ class PracticeTrialServiceTest {
         order.verify(trials).practices(WORKSPACE, TRIAL);
         order.verify(practices).versions(WORKSPACE, Set.of(11L));
         order.verify(trials).items(WORKSPACE, TRIAL);
+    }
+
+    @Test
+    void shouldCheckTheOriginalDocumentAgainBeforeReleasingTrialDetails() {
+        when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(individualWorkTrial()));
+        givenPracticeVersion();
+        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
+        var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 101L, null, null, 21L, "OUTLINE");
+        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
+        var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
+        when(sources.document(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
+        assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
+                .isTrue();
+        assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
+                .isFalse();
     }
 
     @Test

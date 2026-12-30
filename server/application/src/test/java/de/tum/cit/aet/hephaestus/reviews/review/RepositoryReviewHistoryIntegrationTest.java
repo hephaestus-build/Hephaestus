@@ -289,7 +289,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .jsonPath("$.reviewId")
                 .isEqualTo(id.toString());
         assertThat(reviewIds(upstream)).containsExactly(id);
-        awaitClosed(new Scan(workspace, id));
+        awaitClosed(new Scan(workspace, id, accountId(upstream.admin())));
     }
 
     private WebTestClient.ResponseSpec requestReview(Upstream upstream, UUID key, Map<String, String> body) {
@@ -428,7 +428,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var started = jdbc.queryForList(
                 "SELECT id FROM review WHERE workspace_id = ? AND batch_id IS NOT NULL", UUID.class, workspace);
         assertThat(started).as("one due check, one review of the repository").hasSize(1);
-        return new Scan(workspace, started.getFirst());
+        return new Scan(workspace, started.getFirst(), accountId(upstream.admin()));
     }
 
     private List<Tuple> outcomes(Scan scan) {

@@ -1,18 +1,32 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -22,6 +36,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -211,6 +226,116 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
 
         assertThat(confirmed()).containsExactly(named.getId());
+
+        long source = WorkspaceTestFixtures.sourceId(id(workspace));
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isTrue();
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_access_generation=proof_access_generation+1"
+                        + " WHERE workspace_id=? AND native_id=?",
+                id(workspace),
+                named.getNativeId());
+        assertThat(confirmed())
+                .as("a recent collaborator list cannot restore a quarantined monitor")
+                .isEmpty();
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCountOnlyReadableHistoryOnThisImportAndStopOnRevocation(
+            IdentityProviderType type,
+            @Autowired PullRequestRepository pulls,
+            @Autowired ItemIndexService index,
+            @Autowired ScmReferences references,
+            @Autowired ScmWorkDetail details,
+            @Autowired SqlReadMeasurement reads) {
+        connect(type);
+        var repo = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repo);
+        listed(workspace, repo, reader);
+        var merger = user("merger");
+        long space = id(workspace);
+        long account = accountId(reader);
+        long connection = WorkspaceTestFixtures.sourceId(space);
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null, null), connection);
+        var work = new PullRequest();
+        work.setNativeId(nativeIds.incrementAndGet());
+        work.setProviderId(repo.getProviderId());
+        work.setRepository(repo);
+        work.setAuthor(reader);
+        work.setNumber(42);
+        work.setTitle("Restore the route");
+        work.setBody("Read the route from the URL.");
+        work.setState(Issue.State.MERGED);
+        var merged = Instant.parse("2026-03-04T12:00:00Z");
+        work.setMergedBy(merger);
+        work.setMergedAt(merged);
+        String revision = "a".repeat(40);
+        work.setHeadRefOid(revision);
+        work.observeHeadChecks("b".repeat(40), CheckState.SUCCESS, true);
+        var stored = pulls.saveAndFlush(work);
+        var item = index.upsert(
+                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var page = references.page(space).onConnection(connection);
+        var place = page.repository(repo.getProviderId(), id(repo), repo.getNameWithOwner(), repo.getHtmlUrl());
+        var ref = (ProviderReference.Visible)
+                page.work(repo.getProviderId(), stored.getId(), item.kind(), 42, stored.getTitle(), null, false, place);
+        var other = createWorkspace("second", "Second", "second", AccountType.ORG, reader);
+        connectActivitySource(other, provider);
+        monitor(other, repo);
+        listed(other, repo, reader);
+        for (var target : List.of(workspace, other)) {
+            jdbc.update(
+                    """
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id)
+                VALUES (gen_random_uuid(),?,?, 'merge','PULL_REQUEST_MERGED',CAST(? AS timestamptz),?,?,'pull_request',?)
+                """,
+                    id(target),
+                    WorkspaceTestFixtures.sourceId(id(target)),
+                    merged.toString(),
+                    id(reader),
+                    id(repo),
+                    stored.getId());
+        }
+        var one = reads.measure(() -> details.read(item, account, ref, revision).orElseThrow());
+        assertThat(one.value().work().checks()).isNull();
+        assertThat(one.value().work().createdAt()).isNull();
+        assertThat(one.value().history()).singleElement().satisfies(event -> {
+            assertThat(event.kind()).isEqualTo("PULL_REQUEST_MERGED");
+            assertThat(Objects.requireNonNull(event.actor()).id())
+                    .isEqualTo(merger.getId().toString());
+        });
+
+        jdbc.update(
+                """
+            WITH notes AS (
+              INSERT INTO issue_comment(native_id,provider_id,author_id,issue_id,body,created_at)
+              SELECT 900000+n,?,?,?,'Note '||n, CAST(? AS timestamptz) - n*interval '1 minute'
+              FROM generate_series(1,101) n RETURNING id,created_at,author_id
+            )
+            INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                actor_id,repository_id,target_type,target_id)
+            SELECT gen_random_uuid(),?,?,'note-'||id,'COMMENT_CREATED',created_at,author_id,?,'issue_comment',id FROM notes
+            """, repo.getProviderId(), id(merger), stored.getId(), merged.toString(), space, connection, id(repo));
+        var many =
+                reads.measure(() -> details.read(item, account, ref, revision).orElseThrow());
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(many.value().history()).hasSize(100);
+        assertThat(many.value().history().get(1))
+                .extracting(SourceOccurrenceDTO::kind, SourceOccurrenceDTO::text)
+                .containsExactly("COMMENTED", "Note 1");
+        assertThat(many.value().omitted()).isEqualTo(2);
+        assertThatThrownBy(() -> details.read(item, account, ref, "b".repeat(40)))
+                .isInstanceOf(EntityNotFoundException.class);
+        listed(workspace, repo);
+        assertThatThrownBy(() -> details.read(item, account, ref, revision))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     private void connect(IdentityProviderType type) {

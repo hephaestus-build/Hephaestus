@@ -108,6 +108,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     }
 
     private MeterRegistry sampled() {
+        when(tools.readableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         MeterRegistry meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
         new ConnectionProblemGauge(connections, workspaces, tools, gauges);

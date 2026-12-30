@@ -36,6 +36,11 @@ public record JobFolderIndex(
                 sources.stream().map(SourceCapture::kind).toList());
     }
 
+    public JobFolderIndex withTexts(List<CitableText> selected) {
+        return new JobFolderIndex(
+                contractVersion, catalogDigest, itemKind, capturedAt, sources, refusals, files, selected);
+    }
+
     /** What the capture established about each source, without its staged files. */
     public Retained retained() {
         return new Retained(
@@ -48,12 +53,7 @@ public record JobFolderIndex(
                         .toList());
     }
 
-    /**
-     * A manifest as it stays on its job once admission retires the staged files: the capture's contract, kind,
-     * time and each source's state and facts, read with the same checks as the whole manifest. The folder's and
-     * each source's file and refusal inventories are not part of it, so their retirement leaves it intact; a
-     * reader that needs a file's digest reads the whole manifest instead.
-     */
+    /** The source states and time that history can still verify after the copy expires. */
     @JsonIgnoreProperties({"refusals", "files", "citableTexts"})
     public record Retained(
             SourceContractVersion contractVersion,

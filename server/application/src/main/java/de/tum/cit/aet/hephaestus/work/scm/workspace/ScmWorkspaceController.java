@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @WorkspaceScopedController
 @TeamOnly
@@ -60,9 +61,13 @@ public class ScmWorkspaceController {
             reason = "which repositories are synced is ingestion scope, not a control that gates"
                     + " delivery; not recorded")
     public ResponseEntity<Void> addRepositoryToMonitor(
-            WorkspaceContext workspaceContext, @RequestParam String nameWithOwner) {
-        workspaceRepositoryMonitorService.addRepositoryToMonitor(workspaceContext, nameWithOwner);
-        URI location = publicApiUrls.uri("/workspaces/{workspaceSlug}/repositories", workspaceContext.slug());
+            WorkspaceContext workspaceContext, @RequestParam long connectionId, @RequestParam String nameWithOwner) {
+        workspaceRepositoryMonitorService.addRepositoryToMonitor(workspaceContext, connectionId, nameWithOwner);
+        URI location = UriComponentsBuilder.fromUri(
+                        publicApiUrls.uri("/workspaces/{workspaceSlug}/repositories", workspaceContext.slug()))
+                .queryParam("connectionId", connectionId)
+                .build()
+                .toUri();
         return ResponseEntity.created(location).build();
     }
 
@@ -75,16 +80,17 @@ public class ScmWorkspaceController {
             reason = "which repositories are synced is ingestion scope, not a control that gates"
                     + " delivery; not recorded")
     public ResponseEntity<Void> removeRepositoryToMonitor(
-            WorkspaceContext workspaceContext, @RequestParam String nameWithOwner) {
-        workspaceRepositoryMonitorService.removeRepositoryFromMonitor(workspaceContext, nameWithOwner);
+            WorkspaceContext workspaceContext, @RequestParam long connectionId, @RequestParam String nameWithOwner) {
+        workspaceRepositoryMonitorService.removeRepositoryFromMonitor(workspaceContext, connectionId, nameWithOwner);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/repositories/stopped")
     @Operation(summary = "List stopped GitLab projects whose synced work the workspace still keeps")
     @RequireAtLeastWorkspaceAdmin
-    public ResponseEntity<List<GitLabStoppedProjectDTO>> getStoppedGitLabProjects(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id()));
+    public ResponseEntity<List<GitLabStoppedProjectDTO>> getStoppedGitLabProjects(
+            WorkspaceContext workspaceContext, @RequestParam long connectionId) {
+        return ResponseEntity.ok(gitLabStoppedProjectService.getStoppedProjects(workspaceContext.id(), connectionId));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the project again, and the next sync restores its work")
@@ -94,17 +100,21 @@ public class ScmWorkspaceController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "STOPPED_PROJECT_WORK")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeStoppedGitLabProject(
-            WorkspaceContext workspaceContext, @PathVariable long repositoryItemId, @RequestParam UUID stopReceipt) {
-        gitLabStoppedProjectService.removeStoppedProject(workspaceContext.id(), repositoryItemId, stopReceipt);
+            WorkspaceContext workspaceContext,
+            @RequestParam long connectionId,
+            @PathVariable long repositoryItemId,
+            @RequestParam UUID stopReceipt) {
+        gitLabStoppedProjectService.removeStoppedProject(
+                workspaceContext.id(), connectionId, repositoryItemId, stopReceipt);
     }
 
     @GetMapping("/repositories/selection")
     @Operation(summary = "Read whether a GitLab workspace follows every project of its group or only selected ones")
     @RequireAtLeastWorkspaceAdmin
     public ResponseEntity<GitLabRepositorySelectionDTO> getGitLabRepositorySelection(
-            WorkspaceContext workspaceContext) {
+            WorkspaceContext workspaceContext, @RequestParam long connectionId) {
         return ResponseEntity.ok(new GitLabRepositorySelectionDTO(
-                gitLabRepositorySelectionService.getGitLabRepositorySelection(workspaceContext)));
+                gitLabRepositorySelectionService.getGitLabRepositorySelection(workspaceContext, connectionId)));
     }
 
     @PatchMapping("/repositories/selection")
@@ -114,10 +124,12 @@ public class ScmWorkspaceController {
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PROJECT_SELECTION")
     public ResponseEntity<GitLabRepositorySelectionDTO> updateGitLabRepositorySelection(
-            WorkspaceContext workspaceContext, @Valid @RequestBody GitLabRepositorySelectionDTO request) {
+            WorkspaceContext workspaceContext,
+            @RequestParam long connectionId,
+            @Valid @RequestBody GitLabRepositorySelectionDTO request) {
         return ResponseEntity.ok(
                 new GitLabRepositorySelectionDTO(gitLabRepositorySelectionService.updateGitLabRepositorySelection(
-                        workspaceContext, request.repositorySelection())));
+                        workspaceContext, connectionId, request.repositorySelection())));
     }
 
     @GetMapping("/users")

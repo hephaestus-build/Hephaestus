@@ -26,6 +26,26 @@ query GetMergeRequestReadiness($fullPath: ID!, $iid: String!) {
                 status
                 sha
             }
+            workPipeline: headPipeline {
+                sha
+                status
+                path
+                jobs(first: 20, retried: false) {
+                    pageInfo {
+                        hasNextPage
+                    }
+                    nodes {
+                        name
+                        status
+                        stage {
+                            name
+                        }
+                        webPath
+                        startedAt
+                        finishedAt
+                    }
+                }
+            }
             reviewers(first: 20) {
                 count
                 pageInfo {

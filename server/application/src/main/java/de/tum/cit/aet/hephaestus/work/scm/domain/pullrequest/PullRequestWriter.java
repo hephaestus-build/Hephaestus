@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest;
 import static de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils.sanitize;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,7 @@ public class PullRequestWriter {
             Instant lastSyncAt) {}
 
     @NamedInterface("spi")
-    public record Identity(long providerId, long nativeId, long repositoryId, int number) {}
+    public record Identity(Repository repository, long nativeId, int number) {}
 
     @NamedInterface("spi")
     public record Merge(
@@ -104,7 +105,7 @@ public class PullRequestWriter {
         var revision = change.revision();
         int written = pullRequests.upsertCore(
                 identity.nativeId(),
-                identity.providerId(),
+                identity.repository().getProviderId(),
                 identity.number(),
                 Objects.requireNonNullElse(sanitize(change.title()), ""),
                 sanitize(change.body()),
@@ -118,7 +119,7 @@ public class PullRequestWriter {
                 change.createdAt(),
                 change.updatedAt(),
                 change.authorId(),
-                identity.repositoryId(),
+                identity.repository().getId(),
                 change.milestoneId(),
                 merge.at(),
                 change.draft(),
@@ -139,9 +140,9 @@ public class PullRequestWriter {
                 sameItemOnly,
                 change.nativeState());
         PullRequest stored = pullRequests
-                .findByRepositoryIdAndNumber(identity.repositoryId(), identity.number())
+                .findByRepositoryIdAndNumber(identity.repository().getId(), identity.number())
                 .orElseThrow(() -> new IllegalStateException("PullRequest not found after upsert: repositoryId="
-                        + identity.repositoryId()
+                        + identity.repository().getId()
                         + ", number="
                         + identity.number()));
         return new Result(stored, written != 0);

@@ -36,7 +36,7 @@ public class GitHubCheckSuiteEventHandler extends WorkEventHandling<GitHubCheckS
     private final TransactionTemplate transactionTemplate;
     private final GitHubApp ownApp;
 
-    GitHubCheckSuiteEventHandler(
+    public GitHubCheckSuiteEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubHeadCheckProcessor headCheckProcessor,
             GitHubPullRequestSyncService syncService,

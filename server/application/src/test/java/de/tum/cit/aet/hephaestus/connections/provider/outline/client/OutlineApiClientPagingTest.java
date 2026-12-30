@@ -79,6 +79,56 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectAShiftedActivityBoundaryAndAcceptOneStableOverlap() {
+        var calls = new AtomicInteger();
+        var stable = clientAnswering(page -> page == 0 ? fullPage(0) : """
+            {"data":[{"id":"doc-0-99","updatedAt":"2026-01-01T00:00:00.000Z"},{"id":"next"}]}
+            """, calls);
+        assertThat(stable.comments(SERVER_URL, TOKEN, "doc", Supplier::get)).hasSize(101);
+        assertThat(calls).hasValue(2);
+        var shifted = clientAnswering(OutlineApiClientPagingTest::fullPage, new AtomicInteger());
+        assertThatThrownBy(() -> shifted.comments(SERVER_URL, TOKEN, "doc", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldBindAReplyToItsDocumentAndIgnoreRichTextAttributes() {
+        String body = """
+            {"data":[{"id":"a","createdById":"author","documentId":"doc","anchorText":"passage",
+            "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:01Z",
+            "data":{"type":"doc","content":[{"type":"paragraph","content":[
+            {"type":"mention","attrs":{"label":"hidden"}},{"type":"text","text":"words"}]}]}},
+            {"id":"b","parentCommentId":"a","documentId":"doc","createdById":"peer",
+            "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:01Z",
+            "data":{"type":"doc","content":[{"type":"text","text":"answer"}]}}]}
+            """;
+        var rows = clientAnswering(page -> body, new AtomicInteger()).comments(SERVER_URL, TOKEN, "doc", Supplier::get);
+        var comments = GrantedOutlineContent.comments("doc", rows);
+        assertThat(comments.getFirst().body()).isEqualTo("words");
+        assertThat(comments.getFirst().anchor()).isEqualTo("passage");
+        assertThat(comments.getLast().parent()).isEqualTo("a");
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("other", rows)).isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("doc", List.of(rows.getLast())))
+                .isInstanceOf(OutlineApiException.class);
+        rows.getFirst().setData("unstructured");
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("doc", rows)).isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldKeepOnlyDatedNativeRevisionsOfTheRequestedDocument() {
+        var rows = clientAnswering(page -> """
+            {"data":[{"id":"r","createdAt":"2026-01-01T00:00:00Z","documentId":"doc","createdById":"editor"},
+            {"id":"gone","deletedAt":"2026-01-01T00:00:01Z","documentId":"doc"}]}
+            """, new AtomicInteger()).revisions(SERVER_URL, TOKEN, "doc", Supplier::get);
+        var revisions = GrantedOutlineContent.revisions("doc", rows);
+        assertThat(revisions).hasSize(1);
+        assertThat(revisions.getFirst().id()).isEqualTo("r");
+        assertThat(revisions.getFirst().author()).isEqualTo("editor");
+        assertThatThrownBy(() -> GrantedOutlineContent.revisions("other", rows))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
     void shouldStopBeforePageTwoWhenTheGrantChanges() {
         var calls = new AtomicInteger();
         var client = clientAnswering(page -> page == 0 ? fullPage(0) : "{\"data\":[]}", calls);

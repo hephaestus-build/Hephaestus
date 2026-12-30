@@ -78,16 +78,19 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var first = disconnect(workspace);
         connectTo(workspace, SERVER);
         transactions.executeWithoutResult(status -> {
-            stops.stop(id, PROJECT, UUID.randomUUID());
+            stops.stop(id, active(workspace).getId(), PROJECT, UUID.randomUUID());
             jdbc.update(
                     "UPDATE stopped_repository SET connection_id=NULL WHERE workspace_id=? AND native_id=?",
                     id,
                     PROJECT);
         });
         assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
-        stops.include(id, PROJECT);
-        stops.include(id, PROJECT);
+        stops.include(id, active(workspace).getId(), PROJECT);
+        stops.include(id, active(workspace).getId(), PROJECT);
         assertThat(stopped(workspace).stops()).isEmpty();
+        assertThat(stops.find(id, first.getId())).isEmpty();
+        assertThat(stops.stop(id, first.getId(), PROJECT, null)).isFalse();
+        assertThat(stops.include(id, first.getId(), PROJECT)).isFalse();
         var second = disconnect(workspace);
         reconnect(first);
         assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
@@ -105,25 +108,28 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         UUID kept = UUID.randomUUID();
-        assertThat(stops.stop(own.getId(), OTHER_PROJECT, kept)).isTrue();
-        assertThat(stops.stop(other.getId(), PROJECT, kept)).isTrue();
+        assertThat(stops.stop(own.getId(), active(own).getId(), OTHER_PROJECT, kept))
+                .isTrue();
+        assertThat(stops.stop(other.getId(), active(other).getId(), PROJECT, kept))
+                .isTrue();
 
-        assertThat(stops.stop(own.getId(), PROJECT, first)).isTrue();
+        assertThat(stops.stop(own.getId(), active(own).getId(), PROJECT, first)).isTrue();
         assertThat(stopped(own).receipt(PROJECT)).contains(first);
-        assertThat(stops.stop(own.getId(), PROJECT, second)).isTrue();
+        assertThat(stops.stop(own.getId(), active(own).getId(), PROJECT, second))
+                .isTrue();
         assertThat(stopped(own).receipt(PROJECT))
                 .as("a new Stop replaces the receipt")
                 .contains(second);
-        assertThat(stops.stop(own.getId(), PROJECT, null)).isTrue();
+        assertThat(stops.stop(own.getId(), active(own).getId(), PROJECT, null)).isTrue();
         assertThat(stopped(own).excludes(PROJECT))
                 .as("a spent receipt keeps the stop")
                 .isTrue();
         assertThat(stopped(own).receipt(PROJECT)).isEmpty();
-        assertThat(stops.include(own.getId(), PROJECT)).isTrue();
+        assertThat(stops.include(own.getId(), active(own).getId(), PROJECT)).isTrue();
         assertThat(stopped(own).stops()).containsExactly(new Stop(OTHER_PROJECT, kept));
 
         // A recovery can have no stop to spend.
-        assertThat(stops.stop(own.getId(), PROJECT, null)).isTrue();
+        assertThat(stops.stop(own.getId(), active(own).getId(), PROJECT, null)).isTrue();
         assertThat(stopped(own).stops())
                 .containsExactlyInAnyOrder(new Stop(PROJECT, null), new Stop(OTHER_PROJECT, kept));
         assertThat(stopped(other).stops()).as("the other workspace").containsExactly(new Stop(PROJECT, kept));
@@ -145,17 +151,21 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.GITLAB, server))
                 .isPresent();
         UUID receipt = UUID.randomUUID();
-        assertThat(stops.stop(workspace.getId(), PROJECT, receipt)).isTrue();
+        assertThat(stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, receipt))
+                .isTrue();
         assertThat(stopped(workspace))
                 .isEqualTo(new StoppedProjects(
-                        active(workspace).fencingToken(), server, List.of(new Stop(PROJECT, receipt))));
+                        active(workspace).fencingToken(),
+                        server,
+                        workspace.getAccountLogin(),
+                        List.of(new Stop(PROJECT, receipt))));
     }
 
     @Test
     void shouldKeepTheStopWhenTheTokenChangesOrTheWorkspaceConnectsTheServerAgain() {
         var workspace = connected("again");
         UUID receipt = UUID.randomUUID();
-        stops.stop(workspace.getId(), PROJECT, receipt);
+        stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, receipt);
 
         ConnectionFixtures.storeToken(
                 tokens, connections, workspace.getId(), IntegrationKind.GITLAB, "synthetic-second");
@@ -165,8 +175,9 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         var ended = disconnect(workspace);
         assertThat(stops.find(workspace.getId())).as("without a connection").isEmpty();
-        assertThat(stops.stop(workspace.getId(), OTHER_PROJECT, receipt)).isFalse();
-        assertThat(stops.include(workspace.getId(), PROJECT)).isFalse();
+        assertThat(stops.stop(workspace.getId(), ended.getId(), OTHER_PROJECT, receipt))
+                .isFalse();
+        assertThat(stops.include(workspace.getId(), ended.getId(), PROJECT)).isFalse();
 
         reconnect(ended);
         assertThat(stopped(workspace).stops())
@@ -178,12 +189,12 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldNotStopTheSameProjectNumberOnAnotherServer() {
         var workspace = connected("servers");
         UUID receipt = UUID.randomUUID();
-        stops.stop(workspace.getId(), PROJECT, receipt);
+        stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, receipt);
         var first = disconnect(workspace);
 
         connectTo(workspace, OTHER_SERVER);
         assertThat(stopped(workspace).stops()).isEmpty();
-        stops.stop(workspace.getId(), OTHER_PROJECT, null);
+        stops.stop(workspace.getId(), active(workspace).getId(), OTHER_PROJECT, null);
         assertThat(stopped(workspace).stops()).containsExactly(new Stop(OTHER_PROJECT, null));
 
         disconnect(workspace);
@@ -195,7 +206,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldSeeTheStopInATransactionThatBoundNoWorkspace() {
         var workspace = connected("unbound");
-        stops.stop(workspace.getId(), PROJECT, null);
+        stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, null);
 
         Boolean stopped = transactions.execute(
                 status -> stops.find(workspace.getId()).orElseThrow().excludes(PROJECT));
@@ -206,7 +217,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldListTheStopsOfAPausedWorkspace() {
         var workspace = connected("paused");
-        stops.stop(workspace.getId(), PROJECT, null);
+        stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, null);
 
         workspaceLifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
 
@@ -217,10 +228,11 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldKeepTheReceiptWhenTheTransactionOfANewStopRollsBack() {
         var workspace = connected("rollback");
         UUID receipt = UUID.randomUUID();
-        stops.stop(workspace.getId(), PROJECT, receipt);
+        stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, receipt);
 
         transactions.executeWithoutResult(status -> {
-            assertThat(stops.stop(workspace.getId(), PROJECT, null)).isTrue();
+            assertThat(stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, null))
+                    .isTrue();
             assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
             status.setRollbackOnly();
         });

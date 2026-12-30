@@ -15,8 +15,22 @@ public record SlackConfig(
         @Nullable String botUserId,
         @Nullable String botTokenFingerprint,
         @Nullable String teamName,
-        @Nullable Integer retentionDays)
+        @Nullable Integer retentionDays,
+        @Nullable String teamUrl)
         implements ConnectionConfig {
+    public SlackConfig {
+        if (teamUrl != null && !teamUrl.matches("https://[a-z0-9][a-z0-9-]{0,62}\\.slack\\.com/")) teamUrl = null;
+    }
+
+    public SlackConfig(
+            @Nullable String teamId,
+            @Nullable String botUserId,
+            @Nullable String botTokenFingerprint,
+            @Nullable String teamName,
+            @Nullable Integer retentionDays) {
+        this(teamId, botUserId, botTokenFingerprint, teamName, retentionDays, null);
+    }
+
     public SlackConfig(@Nullable String teamId, @Nullable String teamName, @Nullable Integer retentionDays) {
         this(teamId, null, null, teamName, retentionDays);
     }

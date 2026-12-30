@@ -85,7 +85,7 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
                 return "private-proof";
             }
         };
-        var event = new Event("gitlab", "note", 1L, Instant.EPOCH, "private-content", reference);
+        var event = new Event("gitlab", "note", 1L, Instant.EPOCH, "private-content", reference, null);
         assertThat(event.connection()).isSameAs(reference);
         assertThat(new EventAdmission.Answer.Later("private-content").toString())
                 .doesNotContain("private-content");

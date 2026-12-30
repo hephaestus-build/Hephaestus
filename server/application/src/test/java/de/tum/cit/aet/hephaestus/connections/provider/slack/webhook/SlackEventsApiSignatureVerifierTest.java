@@ -21,6 +21,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
@@ -44,6 +45,88 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.contentType()).isEqualTo("text/plain; charset=utf-8");
         assertThat(new String(response.body(), StandardCharsets.UTF_8)).isEqualTo("abc123");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"reaction_added", "reaction_removed", "file_shared", "file_deleted", "file_change"})
+    void shouldDiscardActorsAndFileContentsBeforeRouting(String type) {
+        byte[] body = """
+            {"team_id":"T1","event_id":"Ev1","event":{"type":"%s","user":"UACTOR","item_user":"UAUTHOR",
+            "reaction":"heart","item":{"type":"message","channel":"C1","ts":"1790000000.000001"},
+            "file":{"id":"F1","url_private":"secret","preview":"hidden"}}}
+            """.formatted(type).getBytes(StandardCharsets.UTF_8);
+        var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+        var kept = JsonMapper.builder()
+                .build()
+                .readTree(Objects.requireNonNull(verified.content()).get());
+        assertThat(kept.toString()).doesNotContain("UACTOR", "UAUTHOR", "heart", "secret", "hidden");
+        assertThat(verified.event().apply(kept).subject()).isEqualTo("slack.T1.workspace." + type);
+        assertThat(verified.deliveryKey().get()).isEqualTo("slack-Ev1");
+        if (type.startsWith("file_"))
+            assertThat(kept.at("/event/file_id").asString()).isEqualTo("F1");
+        else assertThat(kept.at("/event/item/ts").asString()).isEqualTo("1790000000.000001");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"im", "channel"})
+    void shouldDiscardFileBodiesReactorsAndQuotedTextBeforeRoutingMessages(String channelType) {
+        byte[] body = """
+            {"team_id":"T1","event_id":"Ev1","event":{"type":"message","channel_type":"%s",
+            "channel":"C1","user":"U1","ts":"1790000000.000001","text":"question",
+            "reactions":[{"users":["UACTOR"]}],"files":[{"url_private":"secret","preview":"hidden"}],
+            "previous_message":{"text":"quoted"},"blocks":[{"text":"duplicate"}]}}
+            """.formatted(channelType).getBytes(StandardCharsets.UTF_8);
+        var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+        var kept = JsonMapper.shared()
+                .readTree(Objects.requireNonNull(verified.content()).get());
+        assertThat(kept.toString()).doesNotContain("UACTOR", "secret", "hidden", "quoted", "duplicate");
+        assertThat(kept.at("/event/text").asString()).isEqualTo("question");
+        assertThat(kept.at("/event/has_files").asBoolean(false)).isEqualTo("im".equals(channelType));
+        assertThat(verified.event().apply(kept).subject())
+                .isEqualTo("im".equals(channelType) ? "slack.T1.U1.message_im" : "slack.T1.C1.message");
+        assertThat(verified.deliveryKey().get()).isEqualTo("slack-Ev1");
+    }
+
+    @Test
+    void shouldPreserveTheAnswerMarkerWithoutTheDeletedAnswerOrItsAttachments() {
+        var kept = routed("""
+            {"event_id":"Ev2","authorizations":[{"team_id":"T1"}],"type":"event_callback",
+            "event":{"type":"message","channel_type":"im","channel":"D1","subtype":"message_deleted",
+            "deleted_ts":"1790000000.000100","event_ts":"1790000001.000100",
+            "previous_message":{"ts":"1790000000.000100","text":"old","user":"UBOT","bot_id":"B1",
+            "files":[{"url_private":"secret"}],"metadata":{"event_type":"hephaestus_delivery",
+            "event_payload":{"kind":"answer","v":1,"key":"identifier","other":"unrelated"}}}}}
+            """);
+        assertThat(kept.toString()).doesNotContain("old", "secret", "unrelated");
+        assertThat(kept.path("team_id").asString()).isEqualTo("T1");
+        assertThat(kept.at("/event/previous_message/metadata/event_payload/key").asString())
+                .isEqualTo("identifier");
+        assertThat(kept.at("/event/previous_message/user").asString()).isEqualTo("UBOT");
+        assertThat(kept.at("/event/deleted_ts").asString()).isEqualTo("1790000000.000100");
+    }
+
+    @Test
+    void shouldRouteTheNewEditWithoutItsEarlierTextOrReactors() {
+        var kept = routed("""
+            {"event_id":"Ev3","team_id":"T1","event":{"type":"message","subtype":"message_changed",
+             "channel":"C1","channel_type":"channel","previous_message":{"text":"before"},
+             "message":{"user":"U1","ts":"1790000000.000100","thread_ts":"1790000000.000001","text":"after",
+             "edited":{"ts":"1790000001.000100","user":"UACTOR"},"reactions":[{"users":["UACTOR"]}]}}}
+            """);
+        assertThat(kept.toString()).doesNotContain("before", "UACTOR");
+        assertThat(kept.at("/event/message/thread_ts").asString()).isEqualTo("1790000000.000001");
+        assertThat(kept.at("/event/message/edited/ts").asString()).isEqualTo("1790000001.000100");
+        assertThat(kept.at("/event/message/text").asString()).isEqualTo("after");
+    }
+
+    private JsonNode routed(String json) {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+        return JsonMapper.shared()
+                .readTree(Objects.requireNonNull(verified.content()).get());
     }
 
     @Test

@@ -15,7 +15,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(
             value = "SELECT public.erase_calibration_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
             nativeQuery = true)
-    long eraseCases(long workspaceId, String kinds, Long @Nullable [] items);
+    long eraseCases(long workspaceId, @Nullable String kinds, Long @Nullable [] items);
 
     @Query(value = "SELECT public.erase_calibration_sources(:workspaceId,NULL,NULL)", nativeQuery = true)
     long eraseWorkspaceCases(long workspaceId);

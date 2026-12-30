@@ -69,6 +69,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         var arrivals = arrivals();
         assertThat(arrivals).extracting(Arrival::workspaceId).containsExactly(7L, 8L);
+        assertThat(arrivals).extracting(a -> a.details().connectionId()).containsExactly(11L, 12L);
         assertThat(arrivals).allSatisfy(arrival -> {
             assertThat(arrival.provider()).isEqualTo(KIND);
             assertThat(arrival.subject()).isEqualTo(SUBJECT);

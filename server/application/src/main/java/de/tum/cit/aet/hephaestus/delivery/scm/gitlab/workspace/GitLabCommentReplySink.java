@@ -63,10 +63,16 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
             """;
 
     @Override
-    public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
+    public Target read(
+            long workspaceId,
+            long connectionId,
+            ConnectionPurpose purpose,
+            String address,
+            String command,
+            String marker) {
         var parts = ADDRESS.matcher(address);
         if (!parts.matches()) throw new IllegalArgumentException("Invalid merge request discussion");
-        var client = gitlab.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
+        var client = gitlab.ofWorkspace(workspaceId, connectionId, purpose).graphQl(READ_TIMEOUT);
         String subject = parts.group(1);
         String thread = parts.group(2);
         long commandId = Long.parseLong(command);
@@ -98,10 +104,10 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     }
 
     @Override
-    public String reply(long workspaceId, Target target, String body) {
+    public String reply(long workspaceId, long connectionId, Target target, String body) {
         egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
-        var request = gitlab.ofWorkspace(workspaceId)
+        var request = gitlab.ofWorkspace(workspaceId, connectionId)
                 .graphQl(GRAPHQL_TIMEOUT, write)
                 .documentName("CreateMergeRequestDiscussionReply")
                 .variable("noteableId", target.subject())

@@ -110,11 +110,13 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         writer = new GitHubLineNoteWriter(
                 gitHub, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
-        lenient().when(gitHub.ofWorkspace(eq(1L), any(ConnectionPurpose.class))).thenReturn(access);
-        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        lenient()
+                .when(gitHub.ofWorkspace(eq(1L), eq(1L), any(ConnectionPurpose.class)))
+                .thenReturn(access);
+        lenient().when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
         lenient().when(access.graphQl(any())).thenReturn(client);
         lenient().when(access.graphQl(any(), any())).thenReturn(client);
-        lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
+        lenient().when(resolver.resolve(access, "owner", "repo", 42)).thenReturn("PR_42");
         lenient().when(client.documentName(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var variables = new HashMap<String, Object>();
@@ -236,7 +238,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         }));
         var reading = new GitHubLineNoteWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
@@ -280,7 +282,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         when(access.graphQl(any(), any())).thenReturn(client);
         var removing = new GitHubLineNoteWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
@@ -406,8 +408,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         clearInvocations(gitHub);
         assertThat(writer.findPosted(TARGET, publication())).hasSize(3).allMatch(CopyReceipt::acknowledged);
         // A suspended workspace has no access for its work, only for the read of a started write.
-        verify(gitHub, never()).ofWorkspace(1L, ConnectionPurpose.WORK);
-        verify(gitHub, never()).ofWorkspace(1L);
+        verify(gitHub).ofWorkspace(1L, 1L, ConnectionPurpose.STARTED_WRITE);
+        verify(gitHub, never()).ofWorkspace(1L, 1L, ConnectionPurpose.WORK);
+        verify(gitHub, never()).ofWorkspace(1L, 1L);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)
@@ -613,7 +616,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldSendFeedbackWhileGitHubStillAnswersAlsoWithFewCallsLeft() {
-        when(gitHub.limitOf(1L)).thenReturn(left(publication().notes().size() + 6));
+        when(gitHub.limitOf(1L, 1L)).thenReturn(left(publication().notes().size() + 6));
 
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.CURRENT);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
@@ -623,7 +626,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldWaitWithoutAWriteWhenGitHubLimitsTheReadOfThePullRequest() {
-        when(resolver.resolve(1L, "owner", "repo", 42))
+        when(resolver.resolve(access, "owner", "repo", 42))
                 .thenThrow(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)));
         var publication = publication();
@@ -639,7 +642,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Test
     void shouldWaitWithoutAWriteWhenTheReadsBeforeItSpendTheLastOfTheBudget() {
         var publication = publication();
-        when(gitHub.limitOf(1L)).thenReturn(left(publication.notes().size() + 5));
+        when(gitHub.limitOf(1L, 1L)).thenReturn(left(publication.notes().size() + 5));
         var fenced = new AtomicInteger();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))

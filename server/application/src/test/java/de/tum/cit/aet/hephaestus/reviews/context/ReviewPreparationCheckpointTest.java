@@ -81,7 +81,9 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
         var capture = mapper.createObjectNode()
                 .put("attempt", job.getAttempt())
                 .put("runId", job.getRunId().toString());
-        capture.set("manifest", mapper.valueToTree(Objects.requireNonNull(manifest.manifest())));
+        capture.set(
+                "sourceSummary",
+                mapper.valueToTree(Objects.requireNonNull(manifest.manifest()).retained()));
         capture.putArray("directories");
         job.setCapture(capture);
         when(inputs.list(job))

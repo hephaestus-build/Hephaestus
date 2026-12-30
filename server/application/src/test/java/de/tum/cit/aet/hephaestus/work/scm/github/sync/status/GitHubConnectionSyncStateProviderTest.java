@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -44,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -79,16 +76,16 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     @Mock
     private ScmResourceCountReader countReader;
 
-    private Workspace workspace;
-    private WorkspaceConnectionRef ref;
+    private final WorkspaceConnectionRef ref = new WorkspaceConnectionRef(
+            IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
 
-    @BeforeEach
-    void setUp() {
-        workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.setMembershipConnectionId(CONNECTION_ID);
-        ref = new WorkspaceConnectionRef(
-                IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
+    private static RepositoryToMonitor monitor(String name, long nativeId) {
+        var monitor = new RepositoryToMonitor();
+        monitor.setWorkspaceId(WORKSPACE_ID);
+        monitor.setConnectionId(CONNECTION_ID);
+        monitor.setNameWithOwner(name);
+        monitor.setNativeId(nativeId);
+        return monitor;
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
@@ -118,7 +115,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     private void active(ActiveConnection connection) {
-        when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(connection));
+        when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(recorded.find(WORKSPACE_ID, connection.connectionId()))
                 .thenReturn(Optional.of(recorded(connection, ConnectionState.ACTIVE)));
     }
@@ -147,7 +144,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void theSuspensionOfTheActiveInstallation_saysNothingAboutAnEndedOne() {
-            when(sources.findActive(WORKSPACE_ID))
+            when(sources.findActive(WORKSPACE_ID, CONNECTION_ID))
                     .thenReturn(Optional.of(
                             gitHubApp(CONNECTION_ID + 1, INSTALLATION_ID, ConnectionProblemType.PROVIDER_SUSPENDED)));
 
@@ -171,7 +168,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             active(githubAppConnection());
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(5000, 4200, Instant.now().plusSeconds(1800), Instant.now(), null);
-            when(gitHub.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
+            when(gitHub.limitOf(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(snapshot));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -249,7 +246,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void backfillEnabledAllComplete_stateIsCompleteAndPercentIsFull() {
             active(githubAppConnection());
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
+            RepositoryToMonitor rtm = monitor("acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssueBackfillHighWaterMark(100);
             rtm.setIssueBackfillCheckpoint(0);
@@ -267,7 +264,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void backfillEnabledPartialProgress_stateIsInProgressWithCoarsePercent() {
             active(githubAppConnection());
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
+            RepositoryToMonitor rtm = monitor("acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssueBackfillHighWaterMark(100);
             rtm.setIssueBackfillCheckpoint(25);
@@ -298,7 +295,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void mapsRepositoryToMonitor_withItemCountFromGroupedQuery() {
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
+            RepositoryToMonitor rtm = monitor("acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setRecentSyncError("Issue sync: ABORTED_ERROR");
             rtm.setRepositorySyncedAt(Instant.now());
@@ -336,7 +333,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void repositoryPendingInitialSync_stateReflectsPending() {
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-b", 101L);
+            RepositoryToMonitor rtm = monitor("acme/repo-b", 101L);
             rtm.setId(501L);
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
             when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
@@ -353,7 +350,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void perEntityClassBreakdown_carriesAllSixClassesAndRollsUpToItemCount() {
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
+            RepositoryToMonitor rtm = monitor("acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssuesSyncedAt(Instant.now().minusSeconds(60));
             rtm.setPullRequestsSyncedAt(Instant.now().minusSeconds(30));
@@ -389,7 +386,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         void issuesStalledWhilePullRequestsFresh_watermarksAreReportedPerClassNotCollapsed() {
             Instant issuesSyncedAt = Instant.now().minus(Duration.ofDays(4));
             Instant prsSyncedAt = Instant.now().minusSeconds(30);
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-a", 100L);
+            RepositoryToMonitor rtm = monitor("acme/repo-a", 100L);
             rtm.setId(500L);
             rtm.setIssuesSyncedAt(issuesSyncedAt);
             rtm.setPullRequestsSyncedAt(prsSyncedAt);
@@ -427,7 +424,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void monitorWithoutLocalRepositoryRow_reportsNoBreakdownRatherThanZeroes() {
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-b", 101L);
+            RepositoryToMonitor rtm = monitor("acme/repo-b", 101L);
             rtm.setId(501L);
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of(rtm));
             when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, CONNECTION_ID))
@@ -444,7 +441,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void backfillInProgress_percentReflectsRemainingAgainstHighWaterMark() {
-            RepositoryToMonitor rtm = WorkspaceTestFixtures.repositoryMonitor(workspace, "acme/repo-c", 102L);
+            RepositoryToMonitor rtm = monitor("acme/repo-c", 102L);
             rtm.setId(502L);
             rtm.setIssuesSyncedAt(Instant.now());
             rtm.setPullRequestsSyncedAt(Instant.now());

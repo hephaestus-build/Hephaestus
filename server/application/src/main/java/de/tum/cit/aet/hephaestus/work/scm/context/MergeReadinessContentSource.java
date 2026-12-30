@@ -185,13 +185,14 @@ public class MergeReadinessContentSource implements ContentSource {
     private ObjectNode inspectPayload(
             long workspaceId, long developerId, long pullRequestId, LongConsumer repositories) {
         return build(workspaceId, developerId, (root, actors) -> {
-            // A list: two monitor rows with one path would make a single-result query throw.
-            Optional<PullRequest> pr = queryRepository
-                    .findAuthoredPullRequestOnInstance(
-                            workspaceId, actors.userIds(), actors.providerId(), pullRequestId)
-                    .stream()
-                    .findFirst();
-            if (pr.isEmpty()) {
+            var matches = actors.stream()
+                    .flatMap(scope -> queryRepository
+                            .findAuthoredPullRequestOnInstance(
+                                    workspaceId, scope.userIds(), scope.providerId(), pullRequestId)
+                            .stream()
+                            .map(pull -> new Match(scope, pull)))
+                    .toList();
+            if (matches.size() != 1) {
                 root.put("status", "NOT_FOUND");
                 root.put(
                         "reason",
@@ -199,27 +200,37 @@ public class MergeReadinessContentSource implements ContentSource {
                                 + "of an entry in recent_authored_work.json or merge_readiness.json.");
                 return;
             }
-            Repository repository = pr.get().getRepository();
+            var match = matches.getFirst();
+            Repository repository = match.pull().getRepository();
             if (repository != null && repository.getId() != null) repositories.accept(repository.getId());
-            root.putArray("pullRequests").add(describe(workspaceId, actors, pr.get(), true));
+            root.putArray("pullRequests").add(describe(workspaceId, match.scope(), match.pull(), true));
             root.putArray("notLoaded");
         });
     }
 
+    private record Match(ScmConversationWorkQuery.Actors scope, PullRequest pull) {}
+
     ObjectNode buildPayload(Long workspaceId, Long developerId) {
         return build(workspaceId, developerId, (root, actors) -> {
-            List<PullRequest> open = queryRepository.findOpenAuthoredPullRequestsOnInstance(
-                    workspaceId,
-                    actors.userIds(),
-                    actors.providerId(),
-                    PageRequest.of(0, MAX_DETAILED + MAX_LISTED + 1));
+            int limit = MAX_DETAILED + MAX_LISTED;
+            var open = ScmConversationWorkQuery.recent(
+                    actors,
+                    limit + 1,
+                    scope -> queryRepository
+                            .findOpenAuthoredPullRequestsOnInstance(
+                                    workspaceId, scope.userIds(), scope.providerId(), PageRequest.of(0, limit + 1))
+                            .stream()
+                            .map(pull -> new Match(scope, pull))
+                            .toList(),
+                    match -> match.pull().getUpdatedAt());
             ArrayNode detailed = root.putArray("pullRequests");
             ArrayNode notLoaded = root.putArray("notLoaded");
             for (int i = 0; i < Math.min(open.size(), MAX_DETAILED + MAX_LISTED); i++) {
                 if (i < MAX_DETAILED) {
-                    detailed.add(describe(workspaceId, actors, open.get(i), false));
+                    detailed.add(describe(
+                            workspaceId, open.get(i).scope(), open.get(i).pull(), false));
                 } else {
-                    notLoaded.add(indexEntry(open.get(i)));
+                    notLoaded.add(indexEntry(open.get(i).pull()));
                 }
             }
             root.put("notLoadedTruncated", open.size() > MAX_DETAILED + MAX_LISTED);
@@ -227,20 +238,22 @@ public class MergeReadinessContentSource implements ContentSource {
     }
 
     private ObjectNode build(
-            Long workspaceId, Long developerId, BiConsumer<ObjectNode, ScmConversationWorkQuery.Actors> fill) {
+            Long workspaceId, Long developerId, BiConsumer<ObjectNode, List<ScmConversationWorkQuery.Actors>> fill) {
         ObjectNode root = objectMapper.createObjectNode();
         // When this was read from the stored copy; nothing stored proves the provider has not changed since.
         root.put("readAt", Instant.now().toString());
         root.put("providerFreshness", "UNKNOWN");
         // An account without a linked actor on the connected instance has unknown pull requests, not none.
-        Optional<ScmConversationWorkQuery.Actors> actors = work.actors(workspaceId, developerId);
+        var actors = work.actors(workspaceId, developerId);
         Reach reach = ScmConversationWorkQuery.reachOf(actors);
         if (reach != Reach.READABLE) {
             root.put("status", "UNAVAILABLE");
             root.put("reason", reach.unknownReason());
             return root;
         }
-        fill.accept(root, actors.get());
+        fill.accept(
+                root,
+                actors.stream().filter(scope -> !scope.userIds().isEmpty()).toList());
         return fitted(root);
     }
 

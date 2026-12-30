@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -165,7 +167,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .body(body)
                             .build();
                 }));
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();
@@ -173,6 +175,61 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var actual = issues.findById(stored.getId()).orElseThrow();
         assertThat(actual.getTitle()).isEqualTo(writeDuringRequest ? "Webhook title" : "Provider title");
         assertThat(actual.getUpdatedAt()).isEqualTo(VERSION);
+    }
+
+    @Test
+    void shouldKeepPendingChecksWhenTheHistoryPageHasARollupError() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("backfill-" + UUID.randomUUID()));
+        var repository = repositories.saveAndFlush(repository(Objects.requireNonNull(workspace.getAccountLogin())));
+        var target = SyncTargetTestBuilder.syncTarget()
+                .id(repository.getId())
+                .scopeId(workspace.getId())
+                .repositoryNameWithOwner(repository.getNameWithOwner())
+                .build();
+        when(repair.findRepository(target)).thenReturn(Optional.of(repository));
+        var pulls = application.getBean(PullRequestRepository.class);
+        String head = "b".repeat(40);
+        var pull = new PullRequest();
+        pull.setRepository(repository);
+        pull.setProviderId(repository.getProviderId());
+        pull.setNativeId(repository.getNativeId());
+        pull.setNumber(1);
+        pull.setState(Issue.State.OPEN);
+        pull.setTitle("Stored title");
+        pull.setCreatedAt(VERSION);
+        pull.setUpdatedAt(VERSION);
+        pull.setHeadRefOid(head);
+        pull.observeHeadChecks(head, CheckState.PENDING, true);
+        var stored = pulls.saveAndFlush(pull);
+
+        String page = """
+                {"errors":[{"message":"Unavailable","type":"FORBIDDEN",
+                  "path":["repository","pullRequests","nodes",0,"commits","nodes",0,"commit","statusCheckRollup"]}],
+                 "data":{"repository":{"pullRequests":{"totalCount":1,"nodes":[
+                   {"id":"PR_backfill","fullDatabaseId":"%s","number":1,"title":"Updated title","state":"OPEN",
+                    "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","headRefOid":"%s",
+                    "commits":{"totalCount":3,"nodes":[{"commit":{"oid":"%s","statusCheckRollup":null}}]}}],
+                   "pageInfo":{"hasNextPage":false}}}}}
+                """.formatted(stored.getNativeId(), head, head);
+        var requests = new AtomicInteger();
+        var client = ScriptedGitHub.answering(
+                GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)),
+                request -> Mono.fromSupplier(() -> ClientResponse.create(HttpStatus.OK)
+                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .body(requests.getAndIncrement() == 0 ? """
+                                {"data":{"repository":{"issues":{"totalCount":0,"nodes":[],
+                                  "pageInfo":{"hasNextPage":false}}}}}
+                                """ : page)
+                        .build()));
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
+
+        assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
+                        .backfillRepository(target, 1, BackfillPageObserver.NOOP))
+                .isTrue();
+
+        var updated = pulls.findById(stored.getId()).orElseThrow();
+        assertThat(updated.getTitle()).isEqualTo("Updated title");
+        assertThat(updated.getHeadCheckState()).isEqualTo(CheckState.PENDING);
     }
 
     @Test
@@ -208,7 +265,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                                                 """.formatted(
                                                         "b".repeat(40), "a".repeat(40))))
                         .build()));
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
         assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
                         .backfillRepository(target, 1, BackfillPageObserver.NOOP))

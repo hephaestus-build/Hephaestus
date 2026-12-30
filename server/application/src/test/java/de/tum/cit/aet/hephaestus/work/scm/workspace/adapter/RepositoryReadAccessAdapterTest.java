@@ -90,13 +90,15 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         .toList());
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(Arrays.stream(rows)
-                        .map(row -> new AvailableMonitor(row.id() * 10, row.id() * 100, row.isPublic()))
+                        .map(row ->
+                                new AvailableMonitor(row.id() * 10, row.id() * 100, row.isPublic(), 7L, 1L, NOW, NOW))
                         .toList());
     }
 
     private record Stored(
             long getId,
             long getMonitorId,
+            long getConnectionId,
             long getNativeId,
             long getProviderId,
             String getNameWithOwner,
@@ -110,6 +112,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         return new Stored(
                 row.id(),
                 row.id() * 10,
+                7L,
                 row.id() * 100,
                 row.providerId(),
                 "owner/repo-" + row.id(),
@@ -150,12 +153,29 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
         when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(List.of(
-                        new Stored(5, 50, 42, 7, "lab/api", null, true, false, null),
-                        new Stored(6, 60, 42, 8, "lab/api", null, true, false, null)));
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(6, 60, 7, 42, 8, "lab/api", null, true, false, null)));
         when(confirmations.availableMonitors(WORKSPACE))
-                .thenReturn(List.of(new AvailableMonitor(50, 42, true), new AvailableMonitor(60, 42, false)));
+                .thenReturn(List.of(
+                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
+                        new AvailableMonitor(60, 42, false, 7L, 1L, NOW, NOW)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactly(5L);
+    }
+
+    @Test
+    void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
+        when(repositories.findMonitoredRepositories(WORKSPACE))
+                .thenReturn(List.of(
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(5, 60, 8, 42, 7, "lab/api", null, true, false, null)));
+        when(confirmations.availableMonitors(WORKSPACE))
+                .thenReturn(List.of(
+                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
+                        new AvailableMonitor(60, 42, false, 8L, 1L, NOW, NOW)));
+
+        assertThat(access.confirmedByConnection(WORKSPACE, 1L)).isEqualTo(Map.of(7L, Set.of(5L)));
+        assertThat(access.confirmedMonitors(WORKSPACE, 8L, () -> List.of(1L))).isEmpty();
     }
 
     @Test
@@ -173,7 +193,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         monitored(
                 new Row(5L, 7L, Visibility.INTERNAL, NOW.minus(Duration.ofDays(2))),
                 new Row(6L, 7L, Visibility.INTERNAL, NOW));
-        when(confirmations.availableMonitors(WORKSPACE)).thenReturn(List.of(new AvailableMonitor(50, 500, false)));
+        when(confirmations.availableMonitors(WORKSPACE))
+                .thenReturn(List.of(new AvailableMonitor(50, 500, false, 7L, 1L, NOW, NOW)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
         verify(collaborators, never()).findReadByAll(any(), anyLong(), any(), any(), anyLong());

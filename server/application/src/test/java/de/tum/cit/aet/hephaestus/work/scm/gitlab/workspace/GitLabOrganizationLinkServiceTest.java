@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,7 +22,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -30,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -67,7 +70,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     private OrganizationService organizations;
 
     @Mock
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Mock
     private WorkspaceRepositoryMonitors monitors;
@@ -77,6 +80,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Mock
     private ConnectionLocks locks;
+
+    @Mock
+    private RepositorySourceLocks sourceLocks;
 
     private GitLabOrganizationLinkService service;
     private Organization group;
@@ -90,10 +96,11 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 providerAccounts,
                 organizationRepository,
                 organizations,
-                actorSelector,
+                repositorySources,
                 monitors,
                 sources,
                 locks,
+                sourceLocks,
                 mock());
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
@@ -106,17 +113,25 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         project.setNameWithOwner(PROJECT);
         project.setProviderId(Objects.requireNonNull(gitLab.getId()));
 
+        var source = withAccountPath(gitLab(7L, 42L, "https://gitlab.example.test"), GROUP);
+        lenient().when(sources.findActive(OWNER, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
+        lenient().when(sources.findActive(SECOND, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
+        lenient().when(sources.findActive(OWNER, 7L)).thenReturn(Optional.of(source));
         Workspace owner = workspace(OWNER);
-        lenient().when(providerAccounts.organizationId(OWNER)).thenReturn(Optional.of(group.getId()));
+        lenient().when(providerAccounts.organizationId(OWNER, 7L)).thenReturn(Optional.of(group.getId()));
         Workspace second = workspace(SECOND);
         lenient().when(workspaceLookup.find(OWNER)).thenReturn(Optional.of(owner));
         lenient().when(workspaceLookup.find(SECOND)).thenReturn(Optional.of(second));
         lenient().when(providerAccounts.organizationBound(5L)).thenReturn(true);
         lenient()
-                .when(providerAccounts.providerAccount(OWNER))
+                .when(providerAccounts.providerAccount(OWNER, 7L))
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount(GROUP)));
-        lenient().when(actorSelector.connectedProviderId(OWNER)).thenReturn(Optional.of(PROVIDER_ID));
-        lenient().when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID));
+        lenient()
+                .when(repositorySources.providerId(OWNER, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID));
+        lenient()
+                .when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
                 .when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID))
                 .thenReturn(Optional.of(group));
@@ -125,9 +140,16 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldLetOnlyTheGroupsOwnerRewriteAProjectBothMonitor() {
         when(organizationRepository.findById(5L)).thenReturn(Optional.of(group));
-        when(monitors.monitorsOfRepository(OWNER, 701L)).thenReturn(List.of(monitor(700L)));
+        var other = monitor(700L);
+        other.setConnectionId(8L);
+        when(monitors.monitorsOfRepository(OWNER, 701L))
+                .thenReturn(List.of(other))
+                .thenReturn(List.of(monitor(700L)));
         when(monitors.monitorsOfRepository(SECOND, 701L)).thenReturn(List.of(monitor(700L)));
 
+        assertThat(service.mayWriteRepository(OWNER, project))
+                .as("a monitor of another connection does not authorize the write")
+                .isFalse();
         assertThat(service.mayWriteRepository(OWNER, project)).isTrue();
         assertThat(service.mayWriteRepository(SECOND, project))
                 .as("a second workspace on the same group reads it with its own, possibly" + " narrower, credentials")
@@ -147,43 +169,45 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         onOtherInstance.setId(6L);
         onOtherInstance.setLogin(GROUP);
         onOtherInstance.setProviderId(PROVIDER_ID + 1);
-        when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID + 1));
+        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID + 1));
         when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID + 1))
                 .thenReturn(Optional.of(onOtherInstance));
-        when(locks.holdActive(SECOND, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
-        when(workspaces.linkOrganization(SECOND, 6L)).thenReturn(true, false);
+        when(locks.hold(SECOND, FENCING_TOKEN)).thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
+        when(workspaces.linkOrganization(SECOND, 7L, 6L)).thenReturn(true, false);
         Workspace second = workspace(SECOND);
         Workspace refused = workspace(SECOND);
 
         service.link(second);
         service.link(refused);
 
-        verify(workspaces, org.mockito.Mockito.times(2)).linkOrganization(SECOND, 6L);
+        verify(workspaces, times(2)).linkOrganization(SECOND, 7L, 6L);
     }
 
     @Test
     void shouldLinkNothingWithoutAnActiveConnection() {
-        when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.empty());
+        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.empty());
         Workspace second = workspace(SECOND);
 
         service.link(second);
 
-        verify(workspaces, never()).linkOrganization(anyLong(), anyLong());
+        verify(workspaces, never()).linkOrganization(anyLong(), anyLong(), anyLong());
         verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), anyLong());
     }
 
     @Test
     void shouldStoreThePathThatTheConnectedGroupHasNow() {
-        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.of(42L));
+        when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .thenReturn(Optional.of(42L));
 
         assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isTrue();
 
         // Every writer of the two rows locks the workspace first.
-        var order = inOrder(workspaces, locks, organizations);
-        order.verify(workspaces).renameAccount(OWNER, "course/renamed");
-        order.verify(locks).recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
+        var order = inOrder(workspaces, sourceLocks, organizations);
+        order.verify(workspaces).renameAccount(OWNER, 7L, "course/renamed");
+        order.verify(sourceLocks).recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
         order.verify(organizations).upsertIdentity(42L, "course/renamed", PROVIDER_ID);
     }
 
@@ -191,12 +215,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void shouldStoreNothingWhenTheGroupKeptItsPath() {
         assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, GROUP)).isFalse();
 
-        verifyNoInteractions(workspaces, locks, organizations);
+        verifyNoInteractions(workspaces, locks, sourceLocks, organizations);
     }
 
     @Test
     void shouldFailWhenTheConnectionEndedAfterThePathWasRead() {
-        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.empty());
+        when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isInstanceOf(ConnectionEndedException.class);
@@ -212,6 +237,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     private static RepositoryToMonitor monitor(long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setConnectionId(7L);
         monitor.setNameWithOwner(PROJECT);
         monitor.setNativeId(nativeId);
         return monitor;

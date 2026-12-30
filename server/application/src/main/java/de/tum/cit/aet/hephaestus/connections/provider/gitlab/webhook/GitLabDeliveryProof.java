@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -40,8 +42,9 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
-    private record Reference(long workspaceId, long connectionId, long groupId, long lifecycle)
-            implements Event.Connection {
+    private record Reference(long workspaceId, long connectionId, long groupId, long lifecycle) {}
+
+    private record Verified(Reference reference, String content, JsonNode payload) implements VerifiedJson {
         @Override
         public String toString() {
             return "GitLab delivery reference";
@@ -72,9 +75,10 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
                 sender.hook(),
                 sender.projectId());
         try {
-            var root = mapper.readTree(event.contentAsText());
+            String content = event.contentAsText();
+            var root = mapper.readTree(content);
             if (!root.isObject()) throw new PayloadParsingException("GitLab webhook payload cannot be parsed");
-            return route.covers(root) ? reference : null;
+            return route.covers(root) ? new Verified(reference, content, root) : null;
         } catch (JacksonException failure) {
             throw new PayloadParsingException("GitLab webhook payload cannot be parsed", failure);
         }
@@ -83,15 +87,14 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holds(Event.Connection connection) {
-        if (!(connection instanceof Reference reference))
+        if (!(connection instanceof Verified verified))
             throw new IllegalArgumentException("Expected a proved delivery");
-        return stillActive(reference);
+        return stillActive(verified.reference());
     }
 
     private boolean stillActive(Reference sender) {
         long workspaceId = sender.workspaceId();
-        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
-                .filter(row -> row.fencingToken().connectionId() == sender.connectionId());
+        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB, sender.connectionId());
         if (held.isEmpty()) return false;
         var workspace = workspaces.findState(workspaceId).orElseThrow();
         if (WorkspaceStatus.SUSPENDED.name().equals(workspace.status())) throw new WorkspacePaused(workspaceId);
@@ -99,7 +102,7 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
         return workspace.active()
                 && scope.admitted(workspaceId).isPresent()
                 && held.get().fencingToken().lifecycleGeneration() == sender.lifecycle()
-                && sources.findActive(workspaceId, IntegrationKind.GITLAB)
+                && sources.findActive(workspaceId, sender.connectionId())
                         .filter(source -> source.isAt(instance.defaultServerUrl()))
                         .flatMap(GroupFacts::groupOf)
                         .filter(group -> group == sender.groupId())

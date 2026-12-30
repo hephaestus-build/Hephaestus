@@ -4,6 +4,8 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoField;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +34,12 @@ final class ContextTimes {
     private static final DateTimeFormatter LOCAL =
             DateTimeFormatter.ofPattern("EEE yyyy-MM-dd HH:mm xxx", Locale.ENGLISH);
 
+    private static final DateTimeFormatter PERIOD_BOUND = new DateTimeFormatterBuilder()
+            .appendPattern("EEE yyyy-MM-dd HH:mm:ss")
+            .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
+            .appendPattern(" xxx")
+            .toFormatter(Locale.ENGLISH);
+
     private ContextTimes() {}
 
     /** A time as Hephaestus reads it in {@code zone}. */
@@ -48,8 +56,11 @@ final class ContextTimes {
             for (Map.Entry<String, JsonNode> field : object.properties()) {
                 JsonNode value = field.getValue();
                 if (value.isString()) {
-                    if (isTimeField(field.getKey())) {
-                        rewritten(value.asString(), zone).ifPresent(time -> object.put(field.getKey(), time));
+                    String name = field.getKey();
+                    if (isTimeField(name)) {
+                        DateTimeFormatter format =
+                                name.equals("periodStartAt") || name.equals("periodEndAt") ? PERIOD_BOUND : LOCAL;
+                        rewritten(value.asString(), zone, format).ifPresent(time -> object.put(name, time));
                     }
                 } else {
                     local(value, zone);
@@ -65,12 +76,12 @@ final class ContextTimes {
         return name.endsWith("At") || TIME_FIELDS.contains(name);
     }
 
-    private static Optional<String> rewritten(String text, ZoneId zone) {
+    private static Optional<String> rewritten(String text, ZoneId zone, DateTimeFormatter format) {
         if (!INSTANT.matcher(text).matches()) {
             return Optional.empty();
         }
         try {
-            return Optional.of(local(Instant.parse(text), zone));
+            return Optional.of(format.format(Instant.parse(text).atZone(zone)));
         } catch (DateTimeException notAnInstant) {
             return Optional.empty();
         }

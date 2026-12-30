@@ -1,20 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.MonitoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
-import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositorySyncSessions;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.time.Duration;
@@ -28,8 +30,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sync targets of the monitored repositories: the sync scope of the workspace, with the active connection of
- * the workspace. Each read resolves the connection in the caller's transaction.
+ * Resolves the job's source and its monitors in the caller's transaction.
  */
 @Component
 public class RepositorySyncTargets implements SyncTargetProvider {
@@ -37,38 +38,32 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
+    private final RepositorySyncSessions sessions;
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
     private final SyncRunWriteCheck writeCheck;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources, SyncRunWriteCheck writeCheck) {
+    public RepositorySyncTargets(
+            RepositorySyncScope scope,
+            ActiveConnections sources,
+            ConnectionStatus connectionStatus,
+            SyncRunWriteCheck writeCheck) {
         this.writeCheck = writeCheck;
         this.scope = scope;
+        this.sessions = new RepositorySyncSessions(scope, sources, connectionStatus);
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncTarget> getSyncTargetsForScope(Long scopeId) {
-        return scope.workspace(scopeId)
-                .map(ws -> {
-                    List<RepositoryToMonitor> monitors = scope.monitorsForSync(scopeId);
-                    List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
-                            .toList();
-                    if (targets.isEmpty() && !monitors.isEmpty()) {
-                        log.info(
-                                "Skipped sync targets: reason=noActiveConnection, workspaceId={}, monitorCount={}",
-                                scopeId,
-                                monitors.size());
-                    }
-                    return targets;
-                })
-                .orElse(List.of());
+    public List<SyncTarget> getSyncTargetsForScope(Long scopeId, IntegrationKind kind) {
+        return scope.syncScope(scopeId, kind, null).map(sessions::targets).orElse(List.of());
     }
 
     @Override
-    public boolean isScopeActiveForSync(Long scopeId) {
-        return scope.activeForSync(scopeId);
+    public boolean isScopeActiveForSync(Long scopeId, IntegrationKind kind) {
+        return scope.activeForSync(scopeId, kind);
     }
 
     @Override
@@ -91,8 +86,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
-    public RepositoryReads beginRepositoryReads(Long scopeId, long providerId) {
-        return scope.beginRepositoryReads(scopeId, providerId);
+    public RepositoryReads beginRepositoryReads(Long scopeId, long providerId, long connectionId) {
+        return scope.beginRepositoryReads(scopeId, providerId, connectionId);
     }
 
     @Override
@@ -141,18 +136,29 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     @Override
+    public ConnectionFencingToken beginListing(long workspaceId, IntegrationKind kind) {
+        var source = scope.source(workspaceId, kind).orElseThrow(() -> new ConnectionEndedException(workspaceId));
+        SyncRunFence.requireSource(workspaceId, source.fencingToken());
+        return source.fencingToken();
+    }
+
+    @Override
     @Transactional(readOnly = true)
-    public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
+    public Optional<SyncMetadata> getSyncMetadata(Long scopeId, ConnectionFencingToken source) {
+        SyncRunFence.requireSource(scopeId, source);
+        var active = sources.findActive(scopeId, source.connectionId())
+                .filter(connection -> connection.fencingToken().equals(source))
+                .orElseThrow(() -> new ConnectionEndedException(scopeId));
         return scope.workspace(scopeId)
-                .flatMap(workspace -> Optional.ofNullable(workspace.accountLogin())
-                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId))));
+                .flatMap(workspace -> Optional.ofNullable(active.accountPath())
+                        .map(login -> toSyncMetadata(workspace, login, scope.scopeTimes(scopeId, source))));
     }
 
     @Override
     @Transactional
-    public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
-        writeCheck.checkWithConnection();
-        scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
+    public void updateScopeSyncTimestamp(
+            Long scopeId, ConnectionFencingToken source, SyncType syncType, Instant syncedAt) {
+        scope.recordScopeSynced(scopeId, source, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
     /**
@@ -165,7 +171,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 workspace.id(),
                 workspace.displayName(),
                 orgLogin,
-                workspace.organizationId(),
+                times.organizationId(),
                 times.issueTypes(),
                 times.issueDependencies(),
                 times.subIssues());
@@ -173,9 +179,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     @Override
     @Transactional
-    public void updateTeamsSyncTimestamp(Long scopeId, Instant syncedAt) {
-        writeCheck.checkWithConnection();
-        scope.recordTeamsSynced(scopeId, syncedAt);
+    public void updateTeamsSyncTimestamp(Long scopeId, ConnectionFencingToken source, Instant syncedAt) {
+        scope.recordTeamsSynced(scopeId, source, syncedAt);
     }
 
     @Override
@@ -185,7 +190,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
-        return scope.monitor(syncTargetId).flatMap(rtm -> SyncTargetFactory.create(rtm, sources));
+        return scope.monitor(syncTargetId).flatMap(rtm -> SyncTargetFactory.create(rtm, sources, connectionStatus));
     }
 
     @Override
@@ -278,16 +283,16 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Transactional(readOnly = true)
     public List<SyncSession> getSyncSessions(IntegrationKind kind) {
         return scope.syncScopes(kind).stream()
-                .<SyncSession>mapMulti((ws, sessions) -> {
+                .<SyncSession>mapMulti((selected, result) -> {
                     try {
-                        toSyncSession(ws).ifPresent(sessions);
-                    } catch (CredentialUnreadableException e) {
+                        sessions.session(selected).ifPresent(result);
+                    } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
                         log.error(
-                                "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
+                                "Skipping connection from sync enumeration: reason=credentialUnreadable,"
                                         + " workspaceId={}, connectionId={}, kind={}",
-                                ws.id(),
-                                e.connectionId(),
-                                e.kind());
+                                selected.workspace().id(),
+                                selected.source().connectionId(),
+                                kind);
                     }
                 })
                 .toList();
@@ -296,32 +301,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind).flatMap(this::toSyncSession);
-    }
-
-    private Optional<SyncSession> toSyncSession(SyncedWorkspace workspace) {
-        String login = workspace.accountLogin();
-        if (login == null) return Optional.empty();
-        List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
-                .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
-                .toList();
-
-        long workspaceId = workspace.id();
-        var source = sources.findActive(workspaceId);
-        Long installationId = source.flatMap(InstallationFacts::installationOf).orElse(null);
-        String serverUrl = source.map(ActiveConnection::serverUrl).orElse(null);
-
-        SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
-                workspaceId, workspace.slug(), workspace.displayName(), installationId);
-
-        return Optional.of(new SyncSession(
-                workspaceId,
-                workspace.slug(),
-                workspace.displayName(),
-                login,
-                installationId,
-                serverUrl,
-                syncTargets,
-                syncContext));
+        return scope.syncScope(scopeId, kind, null).flatMap(sessions::session);
     }
 }

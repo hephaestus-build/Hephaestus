@@ -96,8 +96,8 @@ public class WebhookRegistrar {
      * <p>While the provider refuses the credential, or while the server cannot read it, no request can help. The
      * connection shows that problem, and its end makes the check due.
      */
-    boolean isDue(long workspaceId, WebhookSetup setup) {
-        Connection connection = findActive(workspaceId, setup).orElse(null);
+    boolean isDue(long workspaceId, long connectionId, WebhookSetup setup) {
+        Connection connection = findActive(workspaceId, connectionId, setup).orElse(null);
         if (connection == null || !hasUsableCredential(connection)) return false;
         Binding binding = bind(connection);
         return questionOf(binding)
@@ -117,23 +117,25 @@ public class WebhookRegistrar {
      * <p>With webhooks of projects, each new credential makes the check due, because it can allow one webhook for the
      * whole account.
      */
-    boolean isDueAgain(long workspaceId, WebhookSetup setup) {
-        Connection connection = findActive(workspaceId, setup).orElse(null);
+    boolean isDueAgain(long workspaceId, long connectionId, WebhookSetup setup) {
+        Connection connection = findActive(workspaceId, connectionId, setup).orElse(null);
         if (connection == null) return false;
         WebhookSet stored = registrations.hooks(workspaceId, connection.getId());
         if (!stored.projectHooks().isEmpty()) return hasUsableCredential(connection);
         return (connection.webhookWait() != null
                         || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                         || !stored.hooks().isEmpty())
-                && isDue(workspaceId, setup);
+                && isDue(workspaceId, connectionId, setup);
     }
 
     /** A suspended or purged workspace must not call the provider, so it has no active connection here. */
-    private Optional<Connection> findActive(long workspaceId, WebhookSetup setup) {
+    private Optional<Connection> findActive(long workspaceId, long connectionId, WebhookSetup setup) {
         return workspaces
                 .find(workspaceId)
                 .filter(WorkspaceFacts::active)
-                .flatMap(ignored -> connections.findActive(workspaceId, setup.kind()));
+                .flatMap(ignored -> connections.findInWorkspace(workspaceId, connectionId))
+                .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && row.getKind().equals(setup.kind()));
     }
 
     private static boolean hasUsableCredential(Connection connection) {
@@ -161,6 +163,14 @@ public class WebhookRegistrar {
                 .collect(Collectors.toSet());
     }
 
+    /** Checks an unambiguous connection of this tool. */
+    public Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
+        return connections
+                .findActive(workspaceId, setup.kind())
+                .map(connection -> check(workspaceId, connection.getId(), setup, readBack, wait))
+                .orElse(Outcome.NOT_USABLE);
+    }
+
     /**
      * Creates what is missing and removes what is no longer needed. Checks of one connection run one after the other on
      * every server, because each reads the stored webhooks and then writes them back.
@@ -168,8 +178,13 @@ public class WebhookRegistrar {
      * @param readBack whether to read each stored webhook at the provider, and its last delivery
      * @param wait     how long to wait for another check of the same connection
      */
-    public Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
-        return lockAndCheck(workspaceId, setup, wait, () -> checkLocked(workspaceId, setup, readBack, false));
+    public Outcome check(long workspaceId, long connectionId, WebhookSetup setup, boolean readBack, Duration wait) {
+        return lockAndCheck(
+                workspaceId,
+                connectionId,
+                setup,
+                wait,
+                () -> checkLocked(workspaceId, connectionId, setup, readBack, false));
     }
 
     /**
@@ -180,23 +195,28 @@ public class WebhookRegistrar {
      *                    did not deliver, so the check starts none for it
      */
     Outcome checkAfterNewCredential(
-            long workspaceId, WebhookSetup setup, boolean readBack, Duration wait, boolean syncFollows) {
+            long workspaceId,
+            long connectionId,
+            WebhookSetup setup,
+            boolean readBack,
+            Duration wait,
+            boolean syncFollows) {
         return lockAndCheck(
                 workspaceId,
+                connectionId,
                 setup,
                 wait,
-                () -> replacesProjectWebhooks(workspaceId, setup, syncFollows)
+                () -> replacesProjectWebhooks(workspaceId, connectionId, setup, syncFollows)
                         ? Outcome.COMPLETE
-                        : checkLocked(workspaceId, setup, readBack, syncFollows));
+                        : checkLocked(workspaceId, connectionId, setup, readBack, syncFollows));
     }
 
-    private Outcome lockAndCheck(long workspaceId, WebhookSetup setup, Duration wait, Supplier<Outcome> check) {
+    private Outcome lockAndCheck(
+            long workspaceId, long connectionId, WebhookSetup setup, Duration wait, Supplier<Outcome> check) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
-        Long connectionId =
-                findActive(workspaceId, setup).map(Connection::getId).orElse(null);
-        if (connectionId == null) return Outcome.NOT_USABLE;
+        if (findActive(workspaceId, connectionId, setup).isEmpty()) return Outcome.NOT_USABLE;
         return locks.call("connection-webhooks:" + connectionId, wait, check).orElse(Outcome.IN_PROGRESS);
     }
 
@@ -204,15 +224,16 @@ public class WebhookRegistrar {
      * As in {@link #checkLocked}, a change by another writer repeats the try at once. Otherwise, the next try
      * would wait for the next credential.
      */
-    private boolean replacesProjectWebhooks(long workspaceId, WebhookSetup setup, boolean syncFollows) {
-        Outcome first = replaceOnce(workspaceId, setup, syncFollows);
-        Outcome last = first == Outcome.SUPERSEDED ? replaceOnce(workspaceId, setup, syncFollows) : first;
+    private boolean replacesProjectWebhooks(
+            long workspaceId, long connectionId, WebhookSetup setup, boolean syncFollows) {
+        Outcome first = replaceOnce(workspaceId, connectionId, setup, syncFollows);
+        Outcome last = first == Outcome.SUPERSEDED ? replaceOnce(workspaceId, connectionId, setup, syncFollows) : first;
         return last == Outcome.COMPLETE;
     }
 
     /** A try that fails shows no problem, because the project webhooks still deliver. */
-    private Outcome replaceOnce(long workspaceId, WebhookSetup setup, boolean syncFollows) {
-        Connection connection = findActive(workspaceId, setup).orElse(null);
+    private Outcome replaceOnce(long workspaceId, long connectionId, WebhookSetup setup, boolean syncFollows) {
+        Connection connection = findActive(workspaceId, connectionId, setup).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
         if (binding.stored().projectHooks().isEmpty()) return Outcome.LEFT_ALONE;
@@ -237,15 +258,23 @@ public class WebhookRegistrar {
      * webhook, so the check runs once more at once. A new connection would otherwise wait for its first webhook, and
      * nothing would read what happened meanwhile.
      */
-    private Outcome checkLocked(long workspaceId, WebhookSetup setup, boolean readBack, boolean syncFollows) {
-        Outcome first = checkOnce(workspaceId, setup, readBack, syncFollows, false);
-        return first == Outcome.SUPERSEDED ? checkOnce(workspaceId, setup, readBack, syncFollows, true) : first;
+    private Outcome checkLocked(
+            long workspaceId, long connectionId, WebhookSetup setup, boolean readBack, boolean syncFollows) {
+        Outcome first = checkOnce(workspaceId, connectionId, setup, readBack, syncFollows, false);
+        return first == Outcome.SUPERSEDED
+                ? checkOnce(workspaceId, connectionId, setup, readBack, syncFollows, true)
+                : first;
     }
 
     /** @param last whether nothing repeats this check at once, so a change by another writer leaves it for later */
     private Outcome checkOnce(
-            long workspaceId, WebhookSetup setup, boolean readBack, boolean syncFollows, boolean last) {
-        Connection connection = findActive(workspaceId, setup).orElse(null);
+            long workspaceId,
+            long connectionId,
+            WebhookSetup setup,
+            boolean readBack,
+            boolean syncFollows,
+            boolean last) {
+        Connection connection = findActive(workspaceId, connectionId, setup).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
         // A stored address does not show that the provider still has the webhook, so an open question is asked there.
@@ -267,7 +296,7 @@ public class WebhookRegistrar {
         }
         if (outcome == Outcome.SUPERSEDED && last) postpone(connection, binding);
         if (readBack && (outcome == Outcome.COMPLETE || outcome == Outcome.PARTLY_REFUSED)) {
-            readDeliveries(workspaceId, setup, connection.getId());
+            readDeliveries(workspaceId, connectionId, setup);
         }
         return outcome;
     }
@@ -293,12 +322,14 @@ public class WebhookRegistrar {
                 connection.getLifecycleGeneration(),
                 connection.getCredentialsGeneration(),
                 connection.getConfig(),
-                source
-                        ? accounts.providerAccount(ref.workspaceId())
-                                .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
-                                .orElse(null)
-                        : null,
-                source ? repositories.followedIds(ref.workspaceId()) : Set.of(),
+                connection.getRoot() != null
+                        ? connection.getRoot().path()
+                        : source
+                                ? accounts.providerAccount(ref.workspaceId(), ref.connectionId())
+                                        .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
+                                        .orElse(null)
+                                : null,
+                source ? repositories.followedIds(ref.workspaceId(), ref.connectionId()) : Set.of(),
                 registrations.hooks(ref.workspaceId(), ref.connectionId()));
     }
 
@@ -374,11 +405,9 @@ public class WebhookRegistrar {
         }
     }
 
-    private void readDeliveries(long workspaceId, WebhookSetup setup, long connectionId) {
-        Binding binding = findActive(workspaceId, setup)
-                .filter(connection -> connection.getId() == connectionId)
-                .map(this::bind)
-                .orElse(null);
+    private void readDeliveries(long workspaceId, long connectionId, WebhookSetup setup) {
+        Binding binding =
+                findActive(workspaceId, connectionId, setup).map(this::bind).orElse(null);
         if (binding == null || binding.stored().hooks().isEmpty()) return;
         try {
             setup.readDeliveries(binding)

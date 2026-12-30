@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -71,7 +72,12 @@ public class ReviewContextController {
             @Parameter(description = "The provider page's address, as the browser shows it")
                     @RequestParam
                     @Size(max = 2048)
-                    String url) {
-        return ResponseEntity.ok(reviewContextService.resolve(workspaceContext.id(), url));
+                    String url,
+            @Parameter(description = "Repository source key from this workspace")
+                    @RequestParam(required = false)
+                    @Nullable
+                    @Size(min = 1, max = 64)
+                    String source) {
+        return ResponseEntity.ok(reviewContextService.resolve(workspaceContext.id(), url, source));
     }
 }

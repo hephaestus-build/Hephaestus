@@ -6,9 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -51,6 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -58,6 +56,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -125,9 +124,6 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     private List<ConnectionStrategy> strategies;
 
     @Autowired
-    private IdentityProviderRepository providers;
-
-    @Autowired
     private OutlineDocumentRepository documents;
 
     @Autowired
@@ -164,10 +160,6 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outline);
-        // The permission check names the document's people through the instance's identity provider.
-        if (providers
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
-                .isEmpty()) providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER));
         sandboxes = SandboxOwnerFixtures.owner(
                 beans,
                 new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
@@ -312,11 +304,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationTurn first = claims.claim(ask("How do we release?"));
         String prompt =
                 paths.forTurn(workspace.getId(), first.getId(), ZoneOffset.UTC).prompt();
-        transactions.executeWithoutResult(status -> contextStore.bindSources(
-                workspace.getId(),
-                first.getId(),
-                List.of(new ConversationBasis.Source(
-                        SourceKind.OUTLINE_DOCUMENT, document.getId(), "inputs/context/outline_docs.json"))));
+        transactions.executeWithoutResult(status -> assertThat(contextStore.bindSources(
+                        workspace.getId(),
+                        first.getId(),
+                        List.of(new ConversationBasis.Source(
+                                SourceKind.OUTLINE_DOCUMENT, document.getId(), "inputs/context/outline_docs.json"))))
+                .isTrue());
         turns.end(
                 workspace.getId(),
                 first.getId(),
@@ -366,11 +359,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         review(document);
         TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
         Conversation other = colleagueConversation();
+        var shared = document("Release checklist", other.getAccountId());
         ConversationTurn before = ask(other, "How do we release?");
         SandboxRun earlier = claim(kind, other);
         kind.context(earlier);
         assertThat(sources(before.getId()))
-                .anyMatch(source -> Objects.requireNonNull(source).startsWith("OUTLINE_DOCUMENT"));
+                .contains("OUTLINE_DOCUMENT " + shared.getId() + " ARCHIVE outline_docs.json");
 
         lifecycle.disconnect(
                 connections.findById(connection.getId()).orElseThrow(),
@@ -389,7 +383,13 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void review(OutlineDocument document) {
-        var work = reviews.work(workspace, "on-document", "docs.document", document.getId());
+        var work = reviews.work(
+                workspace,
+                "on-document",
+                "docs.document",
+                document.getId(),
+                ReviewAudience.PERSONAL,
+                connection.getId());
         reviews.result(work, conversation.getAccountId(), "The guide names each step.");
         // The review names whose work it read, so the attempts list it for this person.
         ReviewPeopleFixtures.author(jdbc, work.review().getId(), conversation.getAccountId());
@@ -424,6 +424,10 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private OutlineDocument document(String title) {
+        return document(title, conversation.getAccountId());
+    }
+
+    private OutlineDocument document(String title, long reader) {
         var document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
         document.setConnectionId(connection.getId());
@@ -431,7 +435,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         document.setCollectionId(UUID.randomUUID().toString());
         document.setTitle(title);
         document.setBodyMarkdown("Tag the release, then publish it.");
-        return documents.saveAndFlush(document);
+        return OutlineTestFixtures.listed(beans, connection, reader, document);
     }
 
     private ConversationTurn ask(String question) {

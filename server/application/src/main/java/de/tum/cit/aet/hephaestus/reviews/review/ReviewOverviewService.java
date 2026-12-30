@@ -73,16 +73,7 @@ public class ReviewOverviewService {
         var feedback =
                 figures.states().stream().filter(row -> row.state() != null).toList();
         var incorrect = counts.incorrect(ws, range.from(), range.to());
-        var cells = counts.cellReviews(
-                ws,
-                range.from(),
-                range.to(),
-                figures.practices().stream()
-                        .map(ReviewFeedbackCounts.PracticeReview::practiceId)
-                        .toArray(Long[]::new),
-                figures.practices().stream()
-                        .map(ReviewFeedbackCounts.PracticeReview::reviewId)
-                        .toArray(UUID[]::new));
+        int resultReviews = counts.resultReviews(ws, range.from(), range.to());
         var status = counts.statuses(ws, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
@@ -144,11 +135,7 @@ public class ReviewOverviewService {
                         piecesByBucket.getOrDefault(i + 1, 0),
                         withheldBreakdowns))
                 .toList();
-        var reviewsByPractice = cells.stream()
-                .filter(cell -> cell.getPracticeId() != null)
-                .collect(Collectors.toMap(
-                        cell -> Objects.requireNonNull(cell.getPracticeId()),
-                        ReviewOverviewRepository.CellReviews::getReviews));
+        var reviewsByPractice = figures.reviewsByPractice();
         var byPractice = practices.inUse(ws).stream()
                 .filter(p -> reviewsByPractice.containsKey(p.id()))
                 .map(p -> {
@@ -169,10 +156,6 @@ public class ReviewOverviewService {
                 .sorted(PRACTICE_ORDER)
                 .map(RankedRow::row)
                 .toList();
-        int resultReviews = cells.stream()
-                .filter(row -> row.getPracticeId() == null)
-                .mapToInt(ReviewOverviewRepository.CellReviews::getReviews)
-                .sum();
         int feedbackReviews = figures.states().stream()
                 .filter(row -> row.practiceId() == null && row.state() == null)
                 .mapToInt(ReviewFeedbackCounts.StateCount::reviews)

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * How the FigJam index reads text, in one place, so it reads text exactly as the plugin's preview shows it
@@ -43,6 +44,22 @@ final class FigmaText {
         // A final break ends the last line and starts none, as in String.lines().
         if (!line.isEmpty() || !isLineBreak(text.charAt(text.length() - 1))) lines.add(line.toString());
         return List.copyOf(lines);
+    }
+
+    /** One citable line for each line of the text, each with its name; empty text is one line that says so. */
+    static List<String> prefixed(String name, String text) {
+        var lines = lines(text);
+        if (lines.isEmpty()) return List.of(name + ": " + EMPTY);
+        return lines.stream().map(line -> name + ": " + line).toList();
+    }
+
+    static String shown(String text) {
+        return text.isEmpty() ? EMPTY : text;
+    }
+
+    static String plural(int count, String noun) {
+        // Grouped, as the preview writes it: "1,000 rows".
+        return String.format(Locale.ROOT, "%,d", count) + " " + noun + (count == 1 ? "" : "s");
     }
 
     /** The first line, or nothing. */

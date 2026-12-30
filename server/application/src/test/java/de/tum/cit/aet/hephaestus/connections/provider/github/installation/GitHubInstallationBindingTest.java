@@ -199,7 +199,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         "install-" + INSTALLATION + "-acme",
                         null,
                         organization ? null : new PersonIdentity(PROVIDER, Long.toString(ACCOUNT), null));
-        order.verify(accountWorkspaces).renameAccount(WORKSPACE, "acme");
         verifyBound(order.verify(provisioning));
         order.verify(repositories)
                 .follow(
@@ -457,7 +456,6 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, GitHubAccountType.ORGANIZATION);
         order.verify(workspaces).findStateForUpdate(WORKSPACE);
         order.verify(connections).findAll(WORKSPACE, IntegrationKind.GITHUB);
-        order.verify(accountWorkspaces).renameAccount(WORKSPACE, "acme");
         order.verify(connection).get();
         order.verify(repositories).follow(eq(INSTALLATION), any(), eq(WORKSPACE), eq(false), eq(List.of()));
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))
@@ -551,6 +549,18 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheWorkspaceOpenWhenAnotherSourceRemains() {
+        known("ACTIVE");
+        when(uninstalls.record(eq(WORKSPACE), any(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(true);
+        when(connections.hasActiveSource(WORKSPACE)).thenReturn(true);
+
+        binding.end(INSTALLATION);
+
+        verify(accountWorkspaces, never()).close(WORKSPACE);
+    }
+
+    @Test
     void shouldEndNothingWhenNoWorkspaceKnowsTheUninstalledInstallation() {
         binding.end(INSTALLATION);
 
@@ -596,8 +606,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     private void activeConnectionOf(long installationId) {
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new StoredConnection(
+        when(connections.active(WORKSPACE, IntegrationKind.GITHUB))
+                .thenReturn(List.of(new StoredConnection(
                         WORKSPACE,
                         new ConnectionFencingToken(CONNECTION, IntegrationKind.GITHUB, 1L, 1L),
                         true,
@@ -609,8 +619,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     /** The workspace of the organization reads GitHub with a stored token. */
     private void readsWithAToken() {
         lenient()
-                .when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new StoredConnection(
+                .when(connections.active(WORKSPACE, IntegrationKind.GITHUB))
+                .thenReturn(List.of(new StoredConnection(
                         WORKSPACE,
                         new ConnectionFencingToken(CONNECTION, IntegrationKind.GITHUB, 1L, 1L),
                         true,

@@ -159,6 +159,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         Long providerId = Objects.requireNonNull(context.providerId(), "Pull request processing requires a provider");
+        if (!providerId.equals(repository.getProviderId())) return null;
         var relocation = misfiledWork.relocate(
                 repository, providerId, dbId, dto.number(), "PULL_REQUEST", ScmItemEvents.PULL_REQUEST);
         if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
@@ -285,7 +286,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 : dto.body();
         Instant now = Instant.now();
         var change = new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(providerId, dbId, repository.getId(), dto.number()),
+                new PullRequestWriter.Identity(repository, dbId, dto.number()),
                 dto.title(),
                 body,
                 convertState(dto.state()),
@@ -299,7 +300,14 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 milestone != null ? milestone.getId() : null,
                 dto.isDraft(),
                 new PullRequestWriter.Merge(
-                        dto.isMerged(), dto.mergedAt(), mergedBy != null ? mergedBy.getId() : null, null),
+                        dto.isMerged(),
+                        dto.mergedAt(),
+                        mergedBy != null ? mergedBy.getId() : null,
+                        dto.isMerged()
+                                        && dto.mergeCommitSha() != null
+                                        && dto.mergeCommitSha().matches("[0-9a-f]{40}")
+                                ? dto.mergeCommitSha()
+                                : null),
                 new PullRequestWriter.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
                 new PullRequestWriter.Counts(
                         dto.commentsCount(), dto.commits(), dto.additions(), dto.deletions(), dto.changedFiles()),

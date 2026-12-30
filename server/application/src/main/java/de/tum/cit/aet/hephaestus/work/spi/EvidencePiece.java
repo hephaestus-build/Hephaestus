@@ -46,7 +46,8 @@ public sealed interface EvidencePiece {
             @NonNull ProviderReference message,
             @NonNull ProviderReference author,
             @NonNull String text,
-            @Nullable Instant sentAt) {}
+            @Nullable Instant sentAt,
+            @Nullable Boolean edited) {}
 
     @Schema(name = "EvidenceNodeDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -71,6 +72,14 @@ public sealed interface EvidencePiece {
             @NonNull List<String> omissions)
             implements EvidencePiece {}
 
+    @Schema(name = "EvidenceLineDTO")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Line(
+            @Nullable Integer oldLine,
+            @Nullable Integer newLine,
+            @NonNull String text,
+            @Nullable String url) {}
+
     @Schema(name = "EvidenceDiffDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Diff(
@@ -85,8 +94,30 @@ public sealed interface EvidencePiece {
             @NonNull Integer startLine,
             @NonNull Integer endLine,
             @Nullable Turn comment,
-            @Nullable String suggestion)
-            implements EvidencePiece {}
+            @Nullable String suggestion,
+            @NonNull List<Line> lines,
+            @Nullable ReviewThread thread,
+            @Nullable String url)
+            implements EvidencePiece {
+        public Diff withThread(ReviewThread discussion) {
+            return new Diff(
+                    kind,
+                    source,
+                    version,
+                    observedAt,
+                    omissions,
+                    path,
+                    hunk,
+                    side,
+                    startLine,
+                    endLine,
+                    comment,
+                    suggestion,
+                    lines,
+                    discussion,
+                    url);
+        }
+    }
 
     @Schema(name = "EvidenceMessageDTO")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -110,7 +141,10 @@ public sealed interface EvidencePiece {
             @NonNull List<String> omissions,
             @NonNull List<Turn> turns,
             @NonNull Integer selected,
-            @Nullable Boolean resolved)
+            @Nullable Boolean resolved,
+            @Nullable String path,
+            @Nullable CitationSide side,
+            @Nullable Integer line)
             implements EvidencePiece {}
 
     @Schema(name = "EvidencePassageDTO")

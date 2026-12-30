@@ -268,7 +268,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(slug + "-group/my-repo");
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
 
         // Add slug history entry
@@ -442,8 +442,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace removed = createGitLabWorkspaceWithData("purge-stops");
         Workspace kept = createGitLabWorkspaceWithData("keep-stops");
         for (var workspace : List.of(removed, kept)) {
-            assertThat(gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID()))
-                    .isTrue();
+            assertThat(stopProject(workspace)).isTrue();
             WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
         }
 
@@ -477,12 +476,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldStoreNoSyncTimeWhenTheSyncEndsDuringThePurge() {
         Workspace workspace = createGitLabWorkspaceWithData("purge-then-sync-time");
         long workspaceId = workspace.getId();
+        var source = sourceConnections.findActive(workspaceId).orElseThrow().fencingToken();
         var syncWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()),
                         "delete from workspace_sync_state wss1_0 where"),
                 Tx.running(() -> {
-                    syncStates.recordSynced(workspaceId, WorkspaceSyncStates.Part.TEAMS, Instant.now());
+                    syncStates.recordSynced(workspaceId, source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
                     return true;
                 }));
 
@@ -547,7 +547,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean stopProject(Workspace workspace) {
-        return gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID());
+        return gitLabStops.stop(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), 7001L, UUID.randomUUID());
     }
 
     /** Discovery shares the connection, reads what is stopped, and follows a project that is new. */
@@ -557,10 +558,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
             if (source.isEmpty()
                     || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
-            assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L))
+            long connectionId = source.get().connectionId();
+            assertThat(gitLabStops.find(workspaceId, connectionId).orElseThrow().excludes(7002L))
                     .isFalse();
-            repositoryMonitors.add(
-                    workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), "my-group/new-project", 7002L);
+            repositoryMonitors.add(workspaceId, connectionId, "my-group/new-project", 7002L);
             return true;
         }));
     }
@@ -587,6 +588,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long workspaceId = workspace.getId();
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspaceId);
+        thread.setSlackTeamId("T1");
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);
         slackThreadRepository.save(thread);
@@ -602,7 +604,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Conversation dm = conversations.findOrCreateMain(workspaceId, accountId(owner));
         conversations.bindSlackIdentity(workspaceId, dm.getId(), "T1", "U1", "D" + channelId);
 
-        slackParticipantConsentRepository.decide(workspaceId, "U1", true, Instant.now());
+        slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
     }
 
     private UUID seedProductFeedback(long workspaceId, long accountId) {
@@ -837,7 +839,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             monitor.setNativeId(1L);
             monitor.setNameWithOwner("cleanup-group/repo");
             monitor.setWorkspaceId(workspace.getId());
-            monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
             repositoryToMonitorRepository.save(monitor);
 
             // Add slug history
@@ -1135,6 +1137,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
             SlackThread thread = new SlackThread();
             thread.setWorkspaceId(workspaceId);
+            thread.setSlackTeamId("T1");
             thread.setSlackChannelId(slackChannelId);
             thread.setSlackThreadTs(slackThreadTs);
             thread.setFirstTs(lastTs);

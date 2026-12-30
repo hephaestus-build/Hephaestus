@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -20,6 +23,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -78,10 +84,28 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         verify(ended).notStarted(11L, 22L, COMMAND, told);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemCaptureCode.class,
+            names = {"CAPTURE_FAILED", "SOURCE_NOT_READY", "CHECKOUT_UNVERIFIED"})
+    void shouldRetryAnInterruptedCaptureWithoutSendingARefusal(ItemCaptureCode code) {
+        var failure = new ItemCaptureException(code, "not available");
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(failure);
+
+        var thrown = catchThrowable(() -> listener.on(EVENT));
+        assertThat(thrown).hasCause(failure);
+        assertThat(TransientFailures.isTransient(thrown)).isTrue();
+        verify(ended, never()).notStarted(anyLong(), anyLong(), any(), any());
+    }
+
     static Stream<Arguments> shouldTellWhyTheRequestFailed() {
         return Stream.of(
                 Arguments.of(new AccessForbiddenException("not linked"), NotStarted.NOT_ALLOWED),
                 Arguments.of(new EntityNotFoundException("Item", "22"), NotStarted.WORK_UNREADABLE),
+                Arguments.of(
+                        new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "private"),
+                        NotStarted.WORK_UNREADABLE),
                 Arguments.of(new InvalidInputException("private detail"), NotStarted.OTHER),
                 Arguments.of(
                         new ReviewRequestRejected(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "No model."),

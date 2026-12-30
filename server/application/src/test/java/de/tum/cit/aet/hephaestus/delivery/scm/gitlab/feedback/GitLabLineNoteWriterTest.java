@@ -699,7 +699,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
-            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 5L), "group/project!42", REVIEWED);
 
     private static CommentTarget target() {
         return TARGET;

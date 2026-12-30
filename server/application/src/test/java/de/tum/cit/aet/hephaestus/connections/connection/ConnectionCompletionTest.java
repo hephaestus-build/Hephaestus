@@ -415,6 +415,27 @@ class ConnectionCompletionTest extends BaseUnitTest {
                 .isInstanceOf(ConnectionDataKeptException.class);
     }
 
+    @Test
+    void shouldAllowTheNewInstallationButRejectAStaleAttemptEvenWithAnActivePeer() {
+        var peer = newConnection(7L, 42L, IntegrationKind.GITHUB, "71", ConnectionState.ACTIVE);
+        var selected = newConnection(8L, 42L, IntegrationKind.GITHUB, "81", ConnectionState.ACTIVE);
+        when(connectionRepository.findByWorkspaceIdAndKind(42L, IntegrationKind.GITHUB))
+                .thenReturn(List.of(peer))
+                .thenReturn(List.of(peer, selected));
+        var attempts = new ConnectAttempts(connectionRepository);
+        var attempt = attempts.start(42L, IntegrationKind.GITHUB, Instant.now(), 42L);
+
+        assertThat(attempt.connectionId()).isNull();
+        assertThat(service.findAttemptConnection(attempt)).isNull();
+
+        ConnectionFixtures.reachState(selected, ConnectionState.DISCONNECTED);
+        assertThatThrownBy(() -> service.findAttemptConnection(attempt)).isInstanceOf(IllegalStateException.class);
+        ConnectionFixtures.reachState(selected, ConnectionState.ACTIVE);
+        assertThatThrownBy(() -> service.findAttemptConnection(attempt)).isInstanceOf(IllegalStateException.class);
+        var fresh = attempts.start(42L, IntegrationKind.GITHUB, Instant.now(), 42L);
+        assertThat(service.findAttemptConnection(fresh)).isNull();
+    }
+
     private static ConnectAttempt attempt(IntegrationKind kind) {
         return new ConnectAttempt(42L, kind, Instant.now(), 42L);
     }

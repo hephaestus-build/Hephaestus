@@ -215,8 +215,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         ExchangeFilterFunction github = (request, _) -> request.url().getPath().endsWith("/installations")
                 ? answer(status, installations)
                 : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
     }
 
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {

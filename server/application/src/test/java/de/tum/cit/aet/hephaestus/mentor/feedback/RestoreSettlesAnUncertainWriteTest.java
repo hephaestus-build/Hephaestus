@@ -201,12 +201,14 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
     @ValueSource(strings = {"GITLAB", "GITHUB"})
     void shouldShowAFileNoteWhenRestoreFindsTheStartedLineMarkerOnTheOverview(IntegrationKind kind) {
         int number = ThreadLocalRandom.current().nextInt(1_000_000, Integer.MAX_VALUE);
-        String project = monitorRestoreProject(kind, number);
+        var monitored = monitorRestoreProject(kind, number);
+        String project = monitored.path();
         String providerTarget = IntegrationKind.GITLAB.equals(kind)
                 ? "gitlab:" + number + "!" + number
                 : "github:" + number + "#" + number;
         workIs(
                 itemId,
+                monitored.connectionId(),
                 providerTarget,
                 IntegrationKind.GITLAB.equals(kind) ? ScriptedGitLabNotes.SERVER : "https://github.com",
                 project);
@@ -266,7 +268,9 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                 .isEqualTo("FILE_NOTE");
     }
 
-    private String monitorRestoreProject(IntegrationKind kind, int number) {
+    private record Project(String path, long connectionId) {}
+
+    private Project monitorRestoreProject(IntegrationKind kind, int number) {
         boolean isGitLab = IntegrationKind.GITLAB.equals(kind);
         String origin = isGitLab ? ScriptedGitLabNotes.SERVER : "https://github.com";
         var provider = isGitLab
@@ -296,7 +300,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         repository.setPushedAt(AT);
         repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, project, number));
-        return project;
+        return new Project(project, connection.getId());
     }
 
     private String postOverview(

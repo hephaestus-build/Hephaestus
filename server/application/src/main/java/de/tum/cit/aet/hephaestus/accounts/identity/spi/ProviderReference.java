@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
@@ -94,15 +95,35 @@ public sealed interface ProviderReference {
             return new Origin(key, kind.name(), kind.displayName(), host);
         }
 
+        /** A published link names one import without exposing its database key or account path. */
+        public Origin published(SystemSecrets secrets) {
+            var key = secrets.mac("public-activity-source", provider + ":" + host + ":" + sourceKey);
+            return new Origin("public:" + key, provider, name, host);
+        }
+
+        /** Members can resolve a public link to their private source key without a second request. */
+        public Visible activityTool(@Nullable String title, SystemSecrets secrets) {
+            return tool(published(secrets).sourceKey(), title, false, null, null);
+        }
+
         public Visible tool(@Nullable String title, boolean disconnected) {
             return tool(title, disconnected, null, null);
         }
 
         public Visible tool(
                 @Nullable String title, boolean disconnected, @Nullable Place place, @Nullable String managementUrl) {
+            return tool(sourceKey, title, disconnected, place, managementUrl);
+        }
+
+        private Visible tool(
+                String id,
+                @Nullable String title,
+                boolean disconnected,
+                @Nullable Place place,
+                @Nullable String managementUrl) {
             return new Visible(
                     disconnected ? "REMOVED" : "AVAILABLE",
-                    sourceKey,
+                    id,
                     "tool",
                     this,
                     new Noun("tool", "tools"),
@@ -117,6 +138,10 @@ public sealed interface ProviderReference {
         }
 
         public Visible channel(String id, @Nullable String title) {
+            return channel(id, title, null);
+        }
+
+        public Visible channel(String id, @Nullable String title, @Nullable String url) {
             return new Visible(
                     "AVAILABLE",
                     id,
@@ -126,7 +151,7 @@ public sealed interface ProviderReference {
                     null,
                     title,
                     null,
-                    null,
+                    url,
                     null,
                     null,
                     null,
@@ -206,12 +231,64 @@ public sealed interface ProviderReference {
             @Nullable String avatarUrl,
             @Nullable State state,
             @Nullable List<Fact> traits,
-            @Nullable Place place)
+            @Nullable Place place,
+            @Nullable String itemId)
             implements ProviderReference {
+        public Visible(
+                String availability,
+                String id,
+                String kind,
+                Origin origin,
+                Noun noun,
+                @Nullable String nativeLabel,
+                @Nullable String title,
+                @Nullable String path,
+                @Nullable String url,
+                @Nullable String avatarUrl,
+                @Nullable State state,
+                @Nullable List<Fact> traits,
+                @Nullable Place place) {
+            this(
+                    availability,
+                    id,
+                    kind,
+                    origin,
+                    noun,
+                    nativeLabel,
+                    title,
+                    path,
+                    url,
+                    avatarUrl,
+                    state,
+                    traits,
+                    place,
+                    null);
+        }
+
+        /** Call only after Work admits this exact item for the reader of a member response. */
+        public Visible withItemId(String admittedId) {
+            return new Visible(
+                    availability,
+                    id,
+                    kind,
+                    origin,
+                    noun,
+                    nativeLabel,
+                    title,
+                    path,
+                    url,
+                    avatarUrl,
+                    state,
+                    traits,
+                    place,
+                    admittedId);
+        }
+
         public Visible {
             if (removed(availability)) {
                 url = null;
                 avatarUrl = null;
+                itemId = null;
             }
             if (traits != null) traits = List.copyOf(traits);
         }

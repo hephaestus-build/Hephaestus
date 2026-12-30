@@ -63,7 +63,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
@@ -98,10 +98,10 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
 
         assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isNull();
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThat(policy.suppressedAssignment(job.getWorkspaceId(), job.getReviewId(), assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
         assertThat(policy.permitsReview(job, assigned)).isFalse();
@@ -119,7 +119,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var unattributed = RuntimeReviewTestData.assignment(null, null);
         var restricted = RuntimeReviewTestData.assignment(5L, null);
         // Lenient, because the policy asks about the people first and then reads no source.
-        lenient().when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        lenient().when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         when(removals.removedAccounts(Set.of(5L))).thenReturn(Set.of(5L));
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
@@ -163,10 +163,10 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 (workspaceId, reviewId) -> true,
                 mock(BoardReviewRequesters.class));
 
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
                 .isInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
-        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
         verifyNoInteractions(routing);
     }
@@ -380,7 +380,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     /** The source question, answered with no suppression until a test says so. */
     private static SourceSuppressions noSourceSuppression() {
         var sources = mock(SourceSuppressions.class);
-        lenient().when(sources.cause(anyLong(), any(), anyLong())).thenReturn(SourceSuppression.NONE);
+        lenient().when(sources.document(RuntimeReviewTestData.ITEM)).thenReturn(SourceSuppression.NONE);
         return sources;
     }
 }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,26 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipByLink {
     private final MembershipRepository memberships;
-    private final WorkspaceRepository workspaces;
     private final ConnectedProvider provider;
     private final MembershipAudit audit;
 
-    /**
-     * Whether provider roster sync decides who is a member: an organization or group account with a source-control
-     * connection that is active. Each source-control adapter syncs the organization's or group's members, and
-     * sync departs every member whom the roster lacks, whatever the role source.
-     */
-    @Transactional(readOnly = true)
-    public boolean membersFollowProviderRoster(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .filter(workspace -> membersFollowProviderRoster(workspace, false))
-                .isPresent();
+    boolean membersFollowProviderRoster(Workspace workspace) {
+        return membersFollowProviderRoster(workspace, provider.activeSources(workspace.getId()));
     }
 
-    boolean membersFollowProviderRoster(Workspace workspace, boolean hasActiveSource) {
+    static boolean membersFollowProviderRoster(Workspace workspace, List<ConnectedProvider.Provider> sources) {
+        Long roster = workspace.getMembershipConnectionId();
         return workspace.getAccountType() == AccountType.ORG
-                && (hasActiveSource || provider.syncsMembers(workspace.getId()));
+                && roster != null
+                && sources.stream().anyMatch(source -> source.connectionId() == roster);
     }
 
     /** The caller holds the workspace for update. Existing members keep their roles. */

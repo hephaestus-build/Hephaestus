@@ -42,7 +42,7 @@ public class SlackRetentionPurger {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public long purgeWorkspaceBefore(long workspaceId, Instant cutoff) {
         String cutoffTs = SlackTs.ofInstant(cutoff);
-        if (!slackThreadRepository.existsByWorkspaceIdAndLastTsLessThan(workspaceId, cutoffTs)) return 0;
+        if (!slackThreadRepository.hasAgedThreads(workspaceId, cutoffTs)) return 0;
 
         // A review request locks the workspace. Ingestion shares the channel until it advances last_ts.
         channelLocks.holdAll(workspaceId);

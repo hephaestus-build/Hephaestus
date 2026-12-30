@@ -1,14 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +42,31 @@ class GitHubCredentials {
                 .connection()
                 .fencingToken();
         return follow(workspaceId, began, purpose, workspaceId);
+    }
+
+    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose) {
+        var began = connections
+                .require(workspaceId, connectionId, IntegrationKind.GITHUB, purpose)
+                .connection()
+                .fencingToken();
+        return left -> current(
+                purpose.recordsReadability() ? workspaceId : null,
+                connections.require(workspaceId, began, purpose),
+                left);
+    }
+
+    /** Every attempt must use the credential that also authorizes the write of the complete list. */
+    Function<Duration, GitHubCredential> granted(Grant grant) {
+        var account = grant.connection().providerAccountId();
+        return left -> {
+            var stored = connections.require(
+                    grant,
+                    IntegrationKind.GITHUB,
+                    ConnectionPurpose.WORK,
+                    connection -> accessOf(connection).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
+                            && Objects.equals(connection.config().providerAccountId(), account));
+            return current(grant.connection().workspaceId(), stored, left);
+        };
     }
 
     /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */
@@ -76,11 +106,19 @@ class GitHubCredentials {
     Optional<String> limitOf(long workspaceId) {
         return connections
                 .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
-                .flatMap(stored -> {
-                    Long installationId = accessOf(stored).installationId();
-                    if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
-                    return Optional.ofNullable(stored.token()).map(token -> GitHubLimits.user(token.token()));
-                });
+                .flatMap(GitHubCredentials::limitOf);
+    }
+
+    Optional<String> limitOf(long workspaceId, long connectionId) {
+        return connections
+                .find(workspaceId, connectionId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
+                .flatMap(GitHubCredentials::limitOf);
+    }
+
+    private static Optional<String> limitOf(StoredCredential stored) {
+        Long installationId = accessOf(stored.connection()).installationId();
+        if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
+        return Optional.ofNullable(stored.token()).map(token -> GitHubLimits.user(token.token()));
     }
 
     /** GitHub refused {@code credential} itself. It writes down what a person must repair, and never throws. */
@@ -88,14 +126,15 @@ class GitHubCredentials {
         if (credential.installationId() != null) {
             log.warn("GitHub refused the token of an installation: installationId={}", credential.installationId());
             tokens.dropToken(credential.installationId(), credential.token());
-        } else if (credential.workspaceId() != null) {
+        } else if (credential.observation() != null) {
+            var observation = credential.observation();
             try {
-                problems.observeCredential(IntegrationKind.GITHUB, credential.workspaceId(), credential.token(), true);
+                problems.observeCredential(observation.workspaceId(), observation.fence(), observation.askedAt(), true);
             } catch (RuntimeException failure) {
                 // The caller must see GitHub's refusal, not that this server could not write it down.
                 log.warn(
                         "Could not record GitHub credential refusal: workspaceId={}",
-                        credential.workspaceId(),
+                        observation.workspaceId(),
                         failure);
             }
         }
@@ -109,12 +148,12 @@ class GitHubCredentials {
                 null);
     }
 
-    private static SourceAccess accessOf(StoredCredential stored) {
-        return stored.connection().config().sourceAccess().orElseThrow();
+    private static SourceAccess accessOf(StoredConnection connection) {
+        return connection.config().sourceAccess().orElseThrow();
     }
 
     private GitHubCredential current(@Nullable Long recordedOn, StoredCredential stored, Duration left) {
-        var access = accessOf(stored);
+        var access = accessOf(stored.connection());
         long connectionId = stored.connection().id();
         if (access.mode() == AuthMode.INSTALLATION_APP) {
             Long installationId = access.installationId();
@@ -129,6 +168,10 @@ class GitHubCredentials {
                     "Connection " + connectionId + " uses a personal access token but none is stored.");
         }
         String token = bearer.token();
-        return new GitHubCredential(token, GitHubLimits.user(token), null, recordedOn);
+        var observation = recordedOn == null
+                ? null
+                : new GitHubCredential.Observation(
+                        recordedOn, stored.connection().fencingToken(), Instant.now());
+        return new GitHubCredential(token, GitHubLimits.user(token), null, observation);
     }
 }

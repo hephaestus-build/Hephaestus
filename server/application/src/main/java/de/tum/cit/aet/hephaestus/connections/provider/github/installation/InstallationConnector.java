@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,13 +36,16 @@ public class InstallationConnector {
      */
     @Transactional
     public void recordApp(long workspaceId, long installationId, long appId) {
-        if (connections
-                .findActive(workspaceId, IntegrationKind.GITHUB)
+        var matches = connections.active(workspaceId, IntegrationKind.GITHUB).stream()
                 .filter(active -> lacksApp(active.config(), installationId))
-                .isEmpty()) return;
+                .toList();
+        if (matches.size() != 1) return;
         connectionSettings.update(
-                workspaceId,
-                IntegrationKind.GITHUB,
+                new WorkspaceConnectionRef(
+                        IntegrationKind.GITHUB,
+                        workspaceId,
+                        Long.toString(installationId),
+                        matches.getFirst().id()),
                 current -> current instanceof GitHubAppConfig app && lacksApp(app, installationId)
                         ? new GitHubAppConfig(installationId, appId, app.serverUrl())
                         : current);
@@ -54,8 +58,7 @@ public class InstallationConnector {
     @Transactional(readOnly = true)
     public Optional<Long> installationOfApp(long workspaceId, long connectionId, long appId) {
         return connections
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .filter(connection -> connection.id() == connectionId)
+                .findActive(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, connectionId))
                 .map(StoredConnection::config)
                 .flatMap(config -> config instanceof GitHubAppConfig app && Objects.equals(app.appId(), appId)
                         ? Optional.ofNullable(app.installationId())

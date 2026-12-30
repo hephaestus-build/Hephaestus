@@ -15,5 +15,5 @@ public record Message(String key, long workspaceId, Place place, String text) {
      * @param address the place on the work, as the tool names it
      * @param repliesTo the comment of the tool that the message answers; without this comment nothing is posted
      */
-    public record Place(String tool, long itemId, String address, String repliesTo) {}
+    public record Place(String tool, long connectionId, long itemId, String address, String repliesTo) {}
 }

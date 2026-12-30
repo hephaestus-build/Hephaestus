@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,6 +31,7 @@ class StoppedRepository {
 
     /** An explicit inclusion on this connection overrides an unassigned stop. */
     @Column(nullable = false)
+    @ColumnDefault("false")
     private boolean included;
 
     /** Null when the removal of the kept work spent it, or when the stop is older than receipts. */

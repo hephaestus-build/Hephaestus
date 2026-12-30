@@ -38,6 +38,8 @@ public record ConversationContextRequest(
          */
         default void outlineDocument(long documentId, String file) {}
 
+        default void documentItem(long itemId, String file) {}
+
         /** A mirrored repository ({@code repository.id}) whose words the document at {@code file} holds. */
         default void repository(long repositoryId, String file) {}
 

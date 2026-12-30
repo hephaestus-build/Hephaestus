@@ -24,12 +24,7 @@ public interface RecordedConnections {
     /** Every connection of the workspace in any state, the last activated one first. */
     List<RecordedConnection> findAll(long workspaceId);
 
-    /**
-     * The active connection of the workspace, or the one activated last when all are disconnected: what a disconnected
-     * workspace still monitors comes from it.
-     *
-     * @throws IllegalStateException when two are active, which the database refuses
-     */
+    /** The sole active source, or the last activated source if all are disconnected. Empty for multiple active sources. */
     Optional<RecordedConnection> findLastActive(long workspaceId);
 
     /**

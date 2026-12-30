@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Checks what Slack sends: the events of a team at {@code /webhooks/slack}, and a click on a button of Hephaestus at
@@ -74,7 +75,96 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                     "text/plain; charset=utf-8",
                     root.path("challenge").asString("").getBytes(StandardCharsets.UTF_8));
         }
+        // The inbox derives its subject and any failure record from this envelope, even when ingest is disabled.
+        var event = root.path("event");
+        String type = event.path("type").asString("");
+        if ("message".equals(type)) {
+            var reduced = messageEnvelope(root, event);
+            return new VerificationResult.Verified(
+                    () -> deriver.deriveDedupKey(body),
+                    deriver::read,
+                    () -> objectMapper.writeValueAsBytes(reduced),
+                    false);
+        }
+        if (type.startsWith("reaction_") || type.startsWith("file_")) {
+            var reduced = objectMapper.createObjectNode().put("team_id", SlackSubjectKeyDeriver.teamId(root));
+            var notice = reduced.putObject("event").put("type", type);
+            var item = event.path("item");
+            if (type.startsWith("reaction_")
+                    && "message".equals(item.path("type").asString(""))) {
+                notice.putObject("item")
+                        .put("channel", item.path("channel").asString(""))
+                        .put("ts", item.path("ts").asString(""));
+            } else if (type.startsWith("file_")) {
+                notice.put(
+                        "file_id",
+                        event.path("file_id")
+                                .asString(event.path("file").path("id").asString("")));
+            }
+            return new VerificationResult.Verified(
+                    () -> deriver.deriveDedupKey(body),
+                    deriver::read,
+                    () -> objectMapper.writeValueAsBytes(reduced),
+                    false);
+        }
         return verified(body);
+    }
+
+    /** Keep routing and the current message. Slack can include another person's words and files in each nested copy. */
+    private ObjectNode messageEnvelope(JsonNode root, JsonNode event) {
+        var kept = objectMapper.createObjectNode();
+        scalars(root, kept, "type", "event_id", "team_id");
+        if (!root.has("team_id")) kept.put("team_id", SlackSubjectKeyDeriver.teamId(root));
+        var delivery = kept.putObject("event");
+        scalars(
+                event,
+                delivery,
+                "type",
+                "channel",
+                "channel_type",
+                "subtype",
+                "ts",
+                "thread_ts",
+                "event_ts",
+                "user",
+                "bot_id");
+        switch (event.path("subtype").asString("")) {
+            case "message_deleted" -> {
+                scalars(event, delivery, "deleted_ts");
+                var previous = event.path("previous_message");
+                var old = delivery.putObject("previous_message");
+                scalars(previous, old, "ts", "channel", "thread_ts", "user", "bot_id");
+                // Admission matches deletions of the app's own answers before it acknowledges Slack.
+                if (previous.has("metadata")
+                        && event.path("channel").asString("").startsWith("D")) {
+                    var metadata = previous.path("metadata");
+                    var marker = old.putObject("metadata");
+                    scalars(metadata, marker, "event_type");
+                    scalars(metadata.path("event_payload"), marker.putObject("event_payload"), "v", "kind", "key");
+                }
+            }
+            case "message_changed" -> {
+                var current = event.path("message");
+                var changed = delivery.putObject("message");
+                scalars(current, changed, "subtype", "ts", "thread_ts", "user", "bot_id");
+                if (!current.has("bot_id")) scalars(current, changed, "text");
+                if (current.has("edited")) scalars(current.path("edited"), changed.putObject("edited"), "ts");
+            }
+            default -> {
+                if (!event.has("bot_id")) scalars(event, delivery, "text");
+                if ("im".equals(event.path("channel_type").asString(""))
+                        && !event.path("files").isEmpty()) delivery.put("has_files", true);
+            }
+        }
+        return kept;
+    }
+
+    private static void scalars(JsonNode source, ObjectNode kept, String... names) {
+        for (String name : names) {
+            var field = source.path(name);
+            if (field.isValueNode()) kept.set(name, field);
+            else if (!field.isMissingNode()) kept.putNull(name);
+        }
     }
 
     /** Slack sends a click as a form with the JSON in the field {@code payload}, and wants 200. */

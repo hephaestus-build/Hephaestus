@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -20,11 +22,17 @@ import org.springframework.transaction.annotation.Transactional;
 class RepositoryRecentReads implements RecentRepositoryReads {
     private final RepositorySyncScope scope;
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
     private final SyncRunWriteCheck writeCheck;
 
-    RepositoryRecentReads(RepositorySyncScope scope, ActiveConnections sources, SyncRunWriteCheck writeCheck) {
+    RepositoryRecentReads(
+            RepositorySyncScope scope,
+            ActiveConnections sources,
+            ConnectionStatus connectionStatus,
+            SyncRunWriteCheck writeCheck) {
         this.scope = scope;
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
         this.writeCheck = writeCheck;
     }
 
@@ -32,13 +40,11 @@ class RepositoryRecentReads implements RecentRepositoryReads {
     @Transactional(readOnly = true)
     public List<SyncTarget> waitingRepositories(
             long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt) {
-        if (sources.findActive(workspaceId, kind)
-                .filter(source -> source.connectionId() == connectionId)
-                .isEmpty()) return List.of();
-        return scope.syncScope(workspaceId, kind).stream()
-                .flatMap(workspace -> scope.allowedMonitors(workspace).stream())
+        SyncRunFence.requireTarget(workspaceId, connectionId);
+        return scope.syncScope(workspaceId, kind, connectionId).stream()
+                .flatMap(source -> scope.allowedMonitors(source).stream())
                 .filter(monitor -> waitsForRead(monitor, jobStartedAt))
-                .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
+                .flatMap(monitor -> SyncTargetFactory.create(monitor, sources, connectionStatus).stream())
                 .toList();
     }
 

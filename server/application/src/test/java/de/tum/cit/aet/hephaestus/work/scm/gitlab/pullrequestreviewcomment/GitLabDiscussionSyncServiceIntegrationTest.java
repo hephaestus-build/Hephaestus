@@ -296,8 +296,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(reviewActivity(reviewId)).isEqualTo(2);
         assertThat(actors("REVIEW_COMMENT_CREATED", noteId)).containsExactly(authorId, authorId);
         assertThat(jdbc.queryForList(
-                        "SELECT actor_id FROM activity_event WHERE event_type='REVIEW_APPROVED' AND target_type='review'"
-                                + " AND target_id=?",
+                        "SELECT actor_id FROM activity_event WHERE event_type='REVIEW_APPROVED' AND"
+                                + " target_type='review' AND target_id=?",
                         Long.class,
                         noteId))
                 .as("the move takes only the note's facts")
@@ -306,7 +306,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         write.executeWithoutResult(status -> correct(comments, threads, thread, prId, 41L));
 
         assertThat(jdbc.queryForList(
-                        "SELECT author_id FROM pull_request_review_comment WHERE pull_request_id=? AND review_id IS NULL",
+                        "SELECT author_id FROM pull_request_review_comment WHERE pull_request_id=? AND review_id IS"
+                                + " NULL",
                         Long.class,
                         prId))
                 .containsExactly(authorId, authorId);
@@ -506,6 +507,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspaceId), any(), any())).thenReturn(client);
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         Map<String, Object> node = Map.of(
                 "id",
@@ -692,7 +694,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(threads(prId)).isOne();
         assertThat(jdbc.queryForList(
-                        "SELECT native_id FROM pull_request_review_comment WHERE pull_request_id=? AND in_reply_to_id IS NULL",
+                        "SELECT native_id FROM pull_request_review_comment WHERE pull_request_id=? AND in_reply_to_id"
+                                + " IS NULL",
                         Long.class,
                         prId))
                 .containsExactly(31L);
@@ -944,6 +947,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 "notes",
                 Map.of("nodes", notes, "pageInfo", Map.of("hasNextPage", false)));
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspaceId), any(), any())).thenReturn(client);
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

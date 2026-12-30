@@ -76,6 +76,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
         commands.publish(new Command(
                 command.kind(),
                 command.workspaceId(),
+                command.connectionId(),
                 command.providerId(),
                 command.pullRequestId(),
                 command.authorId(),
@@ -150,8 +151,10 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
         // entity (Issue or PR) doesn't exist yet. This creates a minimal
         // entity from the webhook data instead of failing.
         String storedBody = commentProcessor.storeDelivery(commentDto, issueDto, context);
-        if (action == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
-            publishReviewCommand(commentDto, storedBody, issueDto, context, attempt);
+        if (action == GitHubEventAction.IssueComment.CREATED
+                && issueDto.isPullRequest()
+                && delivery.connectionId() != null) {
+            publishReviewCommand(commentDto, storedBody, issueDto, context, delivery.connectionId(), attempt);
         }
     }
 
@@ -167,6 +170,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
             @Nullable String storedBody,
             GitHubIssueDTO pullRequest,
             ProcessingContext context,
+            long connectionId,
             EventSteps attempt) {
         if (!ReviewCommand.matches(comment.body())) {
             return;
@@ -200,6 +204,7 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
                 .ifPresent(pull -> commands.publish(new Command(
                         IntegrationKind.GITHUB,
                         scopeId,
+                        connectionId,
                         providerId,
                         pull.getId(),
                         authorId,

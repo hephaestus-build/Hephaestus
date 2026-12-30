@@ -10,7 +10,7 @@ import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
 public final class DocumentEvents {
-    public static final ItemKind DOCUMENT = new ItemKind("docs.document");
+    public static final ItemKind DOCUMENT = new ItemKind(ItemKind.DOCUMENT);
     public static final ItemEventName PUBLISHED = new ItemEventName("docs.document.published");
     public static final ItemEventName UPDATED = new ItemEventName("docs.document.updated");
     public static final ItemEventName ARCHIVED = new ItemEventName("docs.document.archived");

@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface RepositoryReadersProvider {
     interface Observations {
-        RepositoryReads capture(long workspace, long provider, @Nullable Long monitor);
+        RepositoryReads capture(long workspace, long provider, long connectionId, @Nullable Long monitor);
 
         void recordLoss(ReadersRead read);
     }
@@ -77,7 +77,7 @@ public interface RepositoryReadersProvider {
     /** Captures the monitor's generation and database time before the provider read. */
     ReadersRead beginReadersProof(Long scopeId, Long syncTargetId, long repositoryNativeId, long providerId);
 
-    RepositoryReads beginRepositoryReads(Long scopeId, long providerId);
+    RepositoryReads beginRepositoryReads(Long scopeId, long providerId, long connectionId);
 
     void recordRepositoryLoss(ReadersRead read);
 

@@ -76,6 +76,16 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             "SELECT COUNT(p) > 0 FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL AND (p.discussionReadWhole = FALSE OR p.discussionReadWhole IS NULL)")
     boolean existsUnfinishedDiscussionRead(@Param("repositoryId") long repositoryId);
 
+    @WorkspaceAgnostic("GitHub backfill reads shared discussions of the monitored repository")
+    @Query("""
+            SELECT p FROM PullRequest p JOIN FETCH p.repository
+            WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+                AND p.discussionReadWhole = FALSE AND p.number <= :checkpoint
+            ORDER BY p.number DESC
+            """)
+    List<PullRequest> findPartialDiscussions(
+            @Param("repositoryId") long repositoryId, @Param("checkpoint") int checkpoint, Limit limit);
+
     /** The same, among work this workspace monitors that a sync wrote since {@code since}. */
     @Query("""
             SELECT COUNT(p) > 0 FROM PullRequest p
@@ -85,7 +95,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
                     WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
+                        AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(
@@ -202,12 +212,29 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
-     * Live pull requests of a repository whose counts are unknown ({@link PullRequest#countsKnown}), chosen at random. A
-     * read that fails leaves no trace in the row, so in a fixed order the rows that always fail would hide the others.
+     * Choose live pull requests with unknown counts. For open or recently closed or merged work, also select
+     * missing checks, checks of another head and checks that are pending, failed or canceled.
+     * Random order keeps repeated failures from hiding other rows.
      */
-    @Query("SELECT p.number FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL"
-            + " AND p.readWholeAt IS NULL AND p.commits = 0 ORDER BY function('random')")
-    List<Integer> findNumbersWithUnknownCounts(@Param("repositoryId") long repositoryId, Limit limit);
+    @Query("""
+        SELECT p.number FROM PullRequest p
+        WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+          AND ((p.readWholeAt IS NULL AND p.commits = 0)
+            OR ((p.state = OPEN OR p.closedAt >= :since OR p.mergedAt >= :since)
+                AND (p.headCheckSha IS NULL OR p.headCheckSha IS DISTINCT FROM p.headRefOid
+                  OR p.headCheckState IS NULL OR p.headCheckState IN (PENDING, FAILURE, CANCELLED))))
+          AND EXISTS (
+              SELECT 1 FROM RepositoryToMonitor m
+              WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
+          )
+        ORDER BY function('random')
+        """)
+    List<Integer> findNumbersToReread(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("since") Instant since,
+            Limit limit);
 
     /**
      * SQL for the live pull requests of a repository whose commit list was not read for their present head and target.
@@ -290,7 +317,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merge_commit_sha,
             issue_type
         )
-        SELECT
+        VALUES (
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
             COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
@@ -311,7 +338,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             :headRefName, :baseRefName, :headRefOid, :baseRefOid, :mergedById,
             :mergeCommitSha,
             'PULL_REQUEST'
-        WHERE EXISTS (SELECT 1 FROM repository r WHERE r.id=:repositoryId AND r.provider_id=:providerId)
+        )
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,

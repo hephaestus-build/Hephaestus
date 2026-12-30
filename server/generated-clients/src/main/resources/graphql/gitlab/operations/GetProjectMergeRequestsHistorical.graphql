@@ -51,6 +51,26 @@ query GetProjectMergeRequestsHistorical($fullPath: ID!, $first: Int!, $after: St
                     status
                     sha
                 }
+                workPipeline: headPipeline {
+                    sha
+                    status
+                    path
+                    jobs(first: 20, retried: false) {
+                        pageInfo {
+                            hasNextPage
+                        }
+                        nodes {
+                            name
+                            status
+                            stage {
+                                name
+                            }
+                            webPath
+                            startedAt
+                            finishedAt
+                        }
+                    }
+                }
                 author {
                     ...GitLabUserFields
                 }

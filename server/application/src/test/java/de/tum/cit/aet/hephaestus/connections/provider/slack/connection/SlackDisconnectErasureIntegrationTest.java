@@ -73,6 +73,8 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -407,7 +409,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        new SlackThreadTestSupport(jdbcTemplate).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
+        new SlackThreadTestSupport(jdbcTemplate, connection.getId()).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         jdbcTemplate.update("""
                 UPDATE slack_monitored_channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
                 WHERE workspace_id = ?
@@ -760,7 +762,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldApplyAQueuedDeletionOrEditToTheDataThatAReconnectKeeps(boolean deleted) {
         seedConversation();
-        new SlackThreadTestSupport(jdbcTemplate).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         jdbcTemplate.update(
                 "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         String change = deleted
@@ -918,7 +919,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
         botTokenRevocationService.onUninstall(
-                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null),
+                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
                 team,
                 eventType,
                 eventId,
@@ -986,7 +987,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private BoundConversation seedConversation() {
-        var seed = new SlackThreadTestSupport(jdbcTemplate);
+        var seed = new SlackThreadTestSupport(jdbcTemplate, connection.getId());
+        seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
         Long threadId = jdbcTemplate.queryForObject(
@@ -995,18 +997,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 CHANNEL);
         assertNotNull(threadId);
+        var item = items.importRoot(
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null), connection.getId());
         BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
-                reviews,
-                assignments,
-                reviewItems,
-                items,
-                results,
-                feedbacks,
-                bases,
-                workspaceId,
-                practice,
-                threadId,
-                memberId);
+                reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, memberId);
         assertThat(results.findById(conversation.resultId())).isPresent();
         assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
         return conversation;

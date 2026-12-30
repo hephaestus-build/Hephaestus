@@ -76,7 +76,7 @@ class GitLabMrResolverTest extends BaseUnitTest {
     @Test
     void resolve_nullResponseThrows() {
         stubExecute(Mono.empty());
-        assertThatThrownBy(() -> resolver().resolve(1L, "group/project", 42))
+        assertThatThrownBy(() -> resolver().resolve(1L, 5L, "group/project", 42))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("returned no response");
     }
@@ -88,7 +88,7 @@ class GitLabMrResolverTest extends BaseUnitTest {
         when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
         stubExecute(Mono.just(response));
 
-        assertThatThrownBy(() -> resolver().resolve(1L, "group/project", 42))
+        assertThatThrownBy(() -> resolver().resolve(1L, 5L, "group/project", 42))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("MR not found")
                 .hasMessageContaining("errors=");
@@ -104,7 +104,7 @@ class GitLabMrResolverTest extends BaseUnitTest {
         stubField(response, "project.mergeRequest.diffRefs.startSha", null);
         stubExecute(Mono.just(response));
 
-        MrInfo info = resolver().resolve(1L, "group/project", 42);
+        MrInfo info = resolver().resolve(1L, 5L, "group/project", 42);
 
         assertThat(info.globalId()).isEqualTo("gid://gitlab/MergeRequest/9");
         assertThat(info.baseSha()).isNull();
@@ -116,7 +116,7 @@ class GitLabMrResolverTest extends BaseUnitTest {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
         var access = mock(GitLabCalls.Access.class);
-        when(gitlab.ofWorkspace(1L)).thenReturn(access);
+        when(gitlab.ofWorkspace(1L, 5L)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);

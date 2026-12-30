@@ -18,7 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/** Who opted out of Slack message use, for the admins of the workspace. */
+/** People whose Slack messages are excluded in this workspace. */
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/slack/channels")
@@ -35,8 +35,8 @@ public class SlackOptOutController {
     private final SlackOptOuts optOuts;
 
     @GetMapping("/opt-outs")
-    @Operation(operationId = "listSlackOptOuts", summary = "List the people who opted out of Slack message use")
-    @ApiResponse(responseCode = "200", description = "Each person who opted out, the latest first")
+    @Operation(operationId = "listSlackOptOuts", summary = "List people whose Slack messages Hephaestus excludes")
+    @ApiResponse(responseCode = "200", description = "Excluded senders, most recent exclusion first")
     @ApiResponse(
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",

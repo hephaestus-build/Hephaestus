@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
@@ -112,7 +113,7 @@ public class GitHubRepositorySyncService {
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
     public String resolveRepositoryNameById(Long scopeId, long nativeId) {
-        var github = calls.ofWorkspace(scopeId);
+        var github = GitHubReadTarget.access(calls, scopeId);
         try {
             var identity = github.read(
                             syncProperties.graphqlTimeout(), RepositoryIdentity.class, "/repositories/{id}", nativeId)

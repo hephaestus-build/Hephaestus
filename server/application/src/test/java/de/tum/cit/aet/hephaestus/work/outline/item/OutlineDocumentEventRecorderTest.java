@@ -84,6 +84,8 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
                 null,
                 contentHash == null ? null : 128,
                 1L,
-                null);
+                null,
+                2L,
+                AT);
     }
 }

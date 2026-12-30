@@ -16,9 +16,9 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class BoardElementsAdapter implements BoardElements {
+public class BoardElementsAdapter implements BoardElements {
     /** The path that a citation names: where the text is staged, without the {@code inputs/} of the sandbox. */
-    private static final String CITED_PATH =
+    public static final String CITED_PATH =
             CapturedWorkSource.SNAPSHOT_PREFIX.substring("inputs/".length()) + CapturedWorkSource.SNAPSHOT_KEY + ".txt";
 
     private final CapturedWorkSource source;

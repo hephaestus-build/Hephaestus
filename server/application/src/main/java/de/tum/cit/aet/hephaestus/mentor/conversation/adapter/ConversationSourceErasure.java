@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
@@ -31,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(2) // After Reviews: the reviews come before the conversation rows.
 @RequiredArgsConstructor
 public class ConversationSourceErasure implements ItemErasure {
-    private static final ItemKind DOCUMENT = new ItemKind("docs.document");
+    private final ItemIndexService items;
+    private final OutlineDocumentStates documents;
     private static final ItemKind THREAD = new ItemKind("chat.thread");
 
     private final ConversationBasis basis;
@@ -48,15 +52,34 @@ public class ConversationSourceErasure implements ItemErasure {
         // when no thread survives. Source ids alone cannot decide which of those answers to remove.
         if (kind.equals(THREAD) && reason == Reason.REMOVED_HERE) return;
         // Refuse unknown sources so a new kind cannot silently keep its answers.
-        if (!kind.equals(DOCUMENT))
-            throw new IllegalArgumentException("Cannot find the answers that read an item of the kind " + kind.value());
-        fence.exclude(List.of(workspaceId));
-        var source = SourceKind.OUTLINE_DOCUMENT;
-        Set<Long> accounts = new HashSet<>(
-                redaction.redactWithReaders(basis.entriesThatReadSources(workspaceId, source, sourceIds)));
-        accounts.addAll(basis.accountsStillReading(workspaceId, source, sourceIds));
-        // Only these accounts' conversations hold the words: a turn whose build read a document after this commits is
-        // refused at its bind (ConversationBasis#bindSources), and every other turn runs on.
+        throw new IllegalArgumentException("Cannot find the answers that read an item of the kind " + kind.value());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> ids, Reason reason) {
+        if (reason == Reason.TOO_OLD || ids.isEmpty()) return;
+        fence.exclude(List.of(source.workspaceId()));
+        redact(source, items.documentImports(source, ids), documents.matching(source, ids));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void disconnected(WorkspaceConnectionRef source) {
+        redact(source, items.imports(source), documents.stored(source));
+    }
+
+    private void redact(WorkspaceConnectionRef source, Collection<Long> itemIds, Collection<Long> mirrorIds) {
+        long workspaceId = source.workspaceId();
+        if (itemIds.isEmpty() && mirrorIds.isEmpty()) return;
+        Set<Long> accounts = new HashSet<>();
+        redact(workspaceId, SourceKind.DOCUMENT_ITEM, itemIds, accounts);
+        redact(workspaceId, SourceKind.OUTLINE_DOCUMENT, mirrorIds, accounts);
         changes.changed(workspaceId, accounts);
+    }
+
+    private void redact(long workspaceId, SourceKind kind, Collection<Long> ids, Set<Long> accounts) {
+        if (ids.isEmpty()) return;
+        accounts.addAll(redaction.redactWithReaders(basis.entriesThatReadSources(workspaceId, kind, ids)));
+        accounts.addAll(basis.accountsStillReading(workspaceId, kind, ids));
     }
 }

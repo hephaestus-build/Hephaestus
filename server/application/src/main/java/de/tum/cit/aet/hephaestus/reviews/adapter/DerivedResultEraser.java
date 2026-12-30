@@ -83,7 +83,7 @@ class DerivedResultEraser {
         String kinds = work.kinds();
         rows.eraseCases(
                 ws,
-                kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,
+                kinds.equals("%") ? null : kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,
                 work.everySource() ? null : ids);
     }
 
@@ -117,6 +117,12 @@ class DerivedResultEraser {
 
     private Long[] itemIds(long ws, ErasedWork work) {
         var sources = work.sources();
+        var origin = work.origin();
+        if (origin != null) {
+            if (ws != origin.workspaceId()) throw new IllegalArgumentException("Source belongs to another workspace");
+            return (sources == null ? items.imports(origin) : items.documentImports(origin, sources))
+                    .toArray(Long[]::new);
+        }
         if (sources == null || sources.isEmpty()) return new Long[0];
         return items.idsOfSources(
                         ws,

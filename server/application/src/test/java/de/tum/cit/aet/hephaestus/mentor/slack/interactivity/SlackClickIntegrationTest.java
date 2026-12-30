@@ -196,9 +196,10 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void storeAnotherChoice() {
         jdbc.update(
-                "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
-                        + " VALUES (?, ?, false, '2026-01-01T00:00:00Z')",
+                "INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id,"
+                        + " ingestion_opted_out, decided_at) VALUES (?, ?, ?, false, '2026-01-01T00:00:00Z')",
                 workspaceId,
+                TEAM,
                 PERSON);
     }
 
@@ -209,7 +210,8 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<@Nullable Boolean> withdrawn() {
         return jdbc.queryForList(
-                "SELECT ingestion_opted_out FROM slack_participant_consent WHERE workspace_id = ? AND slack_user_id = ?",
+                "SELECT ingestion_opted_out FROM slack_participant_consent WHERE workspace_id = ? AND slack_user_id ="
+                        + " ?",
                 Boolean.class,
                 workspaceId,
                 PERSON);
@@ -217,17 +219,17 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<Map<String, @Nullable Object>> rows() {
         return jdbc.queryForList("""
-                SELECT subject, scope_key, delivery_key, state, source_server_url, about::text AS resources, sender::text AS sender,
-                       convert_from(payload, 'UTF8') AS payload
-                FROM provider_event WHERE workspace_id = ?
-                """, workspaceId);
+            SELECT subject, scope_key, delivery_key, state, source_server_url, about::text AS resources, sender::text AS sender,
+                   convert_from(payload, 'UTF8') AS payload
+            FROM provider_event WHERE workspace_id = ?
+            """, workspaceId);
     }
 
     private static String withdrawal(String trigger) {
         return """
-                {"type":"block_actions","trigger_id":"%s","team":{"id":"%s"},"user":{"id":"%s"},
-                 "actions":[{"action_id":"%s","action_ts":"%s"}]}
-                """.formatted(trigger, TEAM, PERSON, SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT, CHOSEN_AT);
+            {"type":"block_actions","trigger_id":"%s","team":{"id":"%s"},"user":{"id":"%s"},
+             "actions":[{"action_id":"%s","action_ts":"%s"}]}
+            """.formatted(trigger, TEAM, PERSON, SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT, CHOSEN_AT);
     }
 
     private HttpStatusCode send(String click) {

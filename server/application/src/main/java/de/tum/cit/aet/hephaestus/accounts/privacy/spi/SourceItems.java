@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -12,6 +13,11 @@ public interface SourceItems {
      * its own source ids. Include its immediate children. An item that is also a source appears once, as direct.
      */
     List<Match> find(List<Long> issuesAndPullRequests, List<Long> threads, List<Long> documents);
+
+    /** Imported items of the document mirrors in a person's scope, including removed work. */
+    interface DocumentImports {
+        List<Long> itemIds(Collection<Long> documentIds);
+    }
 
     record Match(long workspaceId, long itemId, boolean direct) {}
 }

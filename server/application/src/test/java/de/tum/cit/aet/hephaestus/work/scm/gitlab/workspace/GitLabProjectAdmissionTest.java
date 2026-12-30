@@ -2,14 +2,24 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ConnectionRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +27,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 
 /** The other rules of the class need rows and locks, so the integration tier has them. */
 class GitLabProjectAdmissionTest extends BaseUnitTest {
@@ -36,8 +47,52 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     @Mock
     private ActiveGitLabStops stops;
 
+    @Mock
+    private RepositoryRepository repositories;
+
+    @Mock
+    private RepositoryMonitorSources monitors;
+
+    @Mock
+    private ConnectionLocks locks;
+
+    @Mock
+    private SyncRunFence fence;
+
+    @Spy
+    private PassThroughTransactionTemplate transactions = new PassThroughTransactionTemplate();
+
     @InjectMocks
     private GitLabProjectAdmission admission;
+
+    @Test
+    void shouldKeepTheProjectGrantForEventsAndRepairInsideTheWrite() {
+        var connection = START.connection();
+        connected(connection.fencingToken());
+        when(locks.share(WORKSPACE_ID, connection.fencingToken())).thenReturn(true);
+        var project = new Repository();
+        project.setNameWithOwner("acme/repo");
+        project.setNativeId(START.nativeId());
+        project.setProviderId(connection.providerId());
+        when(repositories.findById(START.repositoryId())).thenReturn(Optional.of(project));
+        when(monitors.sourceRepositoryIds(START.monitorId())).thenReturn(List.of(START.repositoryId()));
+
+        doAnswer(invocation -> {
+                    var value = invocation.callRealMethod();
+                    // A transaction listener can still ask for the source after the write returns.
+                    assertThat(WorkReadTarget.connectionId(WORKSPACE_ID)).isEqualTo(connection.connectionId());
+                    return value;
+                })
+                .when(transactions)
+                .execute(any());
+        assertThat(admission.write(START, () -> WorkReadTarget.connectionId(WORKSPACE_ID)))
+                .contains(connection.connectionId());
+        verify(fence).check();
+        assertThat(WorkReadTarget.connectionId(WORKSPACE_ID)).isNull();
+        assertThatThrownBy(() ->
+                        WorkReadTarget.withConnection(WORKSPACE_ID, 11L, () -> admission.write(START, () -> true)))
+                .isInstanceOf(ConnectionEndedException.class);
+    }
 
     @Test
     void shouldGoOnWithARenewedToken() {
@@ -66,9 +121,9 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     }
 
     private void connected(ConnectionFencingToken token) {
-        when(stops.find(WORKSPACE_ID))
-                .thenReturn(
-                        Optional.of(new ActiveGitLabStops.StoppedProjects(token, "https://gitlab.example", List.of())));
+        when(stops.find(WORKSPACE_ID, 10L))
+                .thenReturn(Optional.of(
+                        new ActiveGitLabStops.StoppedProjects(token, "https://gitlab.example", "acme", List.of())));
     }
 
     private static ConnectionFencingToken token(long connectionId, long lifecycle, long credential) {

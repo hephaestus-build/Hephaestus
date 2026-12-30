@@ -64,6 +64,29 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
 
+    /** All of the reader's results of the latest completed item review per item, in one batch. */
+    @Query(value = """
+        SELECT ranked.id FROM (
+          SELECT r.id, dense_rank() OVER (PARTITION BY r.item_id ORDER BY v.ordered_at DESC, v.id DESC) AS position
+          FROM result r JOIN review v ON (v.workspace_id,v.id,v.item_id)=(r.workspace_id,r.review_id,r.item_id)
+          WHERE r.workspace_id=:workspaceId AND r.item_id IN (:items) AND r.person_account_id=:reader
+            AND v.kind='ITEM' AND v.status='COMPLETE' AND\s""" + BoardAudience.RESULT + ") ranked WHERE ranked.position=1", nativeQuery = true)
+    List<UUID> latestOwnActivityResults(long workspaceId, long reader, Collection<Long> items);
+
+    /** Select a whole operational review, including any result whose subject is absent or different. */
+    @Query(value = """
+        WITH latest AS (
+          SELECT DISTINCT ON (v.item_id) v.id, v.item_id FROM review v
+          WHERE v.workspace_id=:workspaceId AND v.item_id IN (:items)
+            AND v.kind='ITEM' AND v.status='COMPLETE' AND v.audience='OPERATIONAL'
+            AND EXISTS (SELECT 1 FROM result subject WHERE subject.workspace_id=:workspaceId
+              AND subject.review_id=v.id AND subject.item_id=v.item_id AND subject.person_account_id<>:reader)
+          ORDER BY v.item_id, v.ordered_at DESC, v.id DESC
+        )
+        SELECT r.* FROM result r JOIN latest v ON v.id=r.review_id AND v.item_id=r.item_id
+        WHERE r.workspace_id=:workspaceId AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
+    List<Result> latestStaffActivityResults(long workspaceId, long reader, Collection<Long> items);
+
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId
@@ -384,6 +407,16 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("itemId") long itemId,
             @Param("reason") ResultEndReason reason,
             @Param("at") Instant at);
+
+    /** Paths to look up before admission. A later citation at an unselected path cannot prove absence. */
+    @Query(value = """
+        SELECT DISTINCT citation->>'path'
+        FROM result r JOIN problem p ON p.result_id=r.id AND p.workspace_id=r.workspace_id
+        CROSS JOIN LATERAL jsonb_array_elements(p.citations) citation
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
+          AND citation->>'path' IS NOT NULL
+        """, nativeQuery = true)
+    Set<String> earlierProblemPaths(long workspaceId, long itemId, long practiceId);
 
     /**
      * The earlier results that result {@code :resultId} can compare its problems with: of the same practice, item,

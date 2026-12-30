@@ -1,0 +1,1016 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { cn } from "cn";
+import { ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, ExpandIcon } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import type { WorkspaceMembership } from "@/api/types.gen";
+import {
+	detailStackSchema,
+	parseDetailStack,
+	type DetailStackEntry,
+} from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PersonAvatar } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
+import { DrawerBody } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { SearchInput } from "@/components/ui/input-group";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+	TableSkeleton,
+} from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
+import type { LibraryAdapter } from "@/integrations/define-integration";
+import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
+import { Where, PlacePicture } from "@/integrations/places/Where";
+import { settingsLink } from "@/lib/commands/settings-pages";
+import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
+import type { LoadState } from "@/lib/panel-state";
+import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+
+export interface DirectoryEntry {
+	id: string;
+	name: string;
+	avatarUrl?: string;
+	accountId?: string;
+	accounts: {
+		key: string;
+		tool: LibraryAdapter;
+		login: string;
+		host?: string;
+		automated?: boolean;
+		href?: string;
+		places: string[];
+	}[];
+}
+export interface DirectoryData {
+	places: PeoplePlace[];
+	people: DirectoryEntry[];
+	linkAccount?: LibraryAdapter;
+}
+export interface DirectoryView {
+	where?: string;
+	person?: string;
+	q?: string;
+	changesOnly?: boolean;
+}
+interface Props {
+	visiblePeople?: DirectoryEntry[];
+	state?: LoadState;
+	data: DirectoryData;
+	more?: MorePages;
+	view: DirectoryView;
+	onChange: (view: DirectoryView) => void;
+	workspaceName: string;
+	workspaceSlug: string;
+	workHref: (view: DirectoryView) => string;
+	readerAccountId?: string;
+	manage?: (place: PeoplePlace) => ReactNode;
+	membershipRule?: (place: PeoplePlace) => ReactNode;
+	access?: (entry: DirectoryEntry) => ReactNode;
+	syncChanges?: ReadonlyMap<string, "add" | "remove">;
+	workspaceAccess?: (accountId: string) =>
+		| (Pick<WorkspaceMembership, "role" | "roleSource" | "leftAt"> & {
+				through?: readonly string[];
+		  })
+		| undefined;
+}
+
+function Accounts({ entry, offer }: { entry: DirectoryEntry; offer?: LibraryAdapter }) {
+	return (
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+			{entry.accounts.map(({ tool, key, login, href, host, automated }) => (
+				<InlineLink
+					key={key}
+					href={href}
+					external={href !== undefined}
+					tone="muted"
+					size="sm"
+					revealArrowOnIntent
+					className="inline-flex min-w-0 items-center"
+				>
+					<tool.mark aria-hidden size={14} className="me-1" />
+					<span className="me-1 font-medium text-foreground">{tool.name}</span>
+					<bdi className="wrap-anywhere">
+						{login}
+						{host !== undefined && <> on {host}</>}
+						{automated === true && " (automated)"}
+					</bdi>
+				</InlineLink>
+			))}
+			{offer && (
+				<Link
+					{...settingsLink("account", "connected-accounts")}
+					className="underline-offset-2 hover:underline"
+				>
+					Link your {offer.name} account
+				</Link>
+			)}
+		</div>
+	);
+}
+
+function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntry }) {
+	const shown = places.slice(0, 4);
+	return (
+		<div className="@container/places flex min-w-0 items-center gap-2">
+			{shown.map((place, index) => {
+				const membership = place.members.find((member) => member.person === entry.id);
+				const child = place.children.find((candidate) =>
+					entry.accounts.some((account) => account.places.includes(candidate.key)),
+				);
+				const secondary = membership?.roleName ?? child?.name;
+				return (
+					<InlineLink
+						key={place.key}
+						tone="action"
+						render={<DetailStackLink entry={{ kind: "place", id: place.key }} />}
+
+						className={cn(
+							"min-w-0 flex-1 items-center",
+							[
+								"inline-flex",
+								"hidden @min-[18rem]/places:inline-flex",
+								"hidden @min-[29rem]/places:inline-flex",
+								"hidden @min-[39rem]/places:inline-flex",
+							][index],
+						)}
+					>
+						<span className="hidden @min-[8rem]/places:inline-flex">
+							<PlacePicture place={place} />
+						</span>
+						<span className="sr-only">{place.tool.name}</span>
+						<span className="min-w-0 @min-[8rem]/places:ms-1">
+							<span className="block truncate">{place.name}</span>
+							{secondary !== undefined && (
+								<span className="block truncate text-xs font-normal text-muted-foreground">
+									{secondary}
+								</span>
+							)}
+						</span>
+					</InlineLink>
+				);
+			})}
+			{places.length > 1 && (
+				<InlineLink
+					tone="muted"
+					size="xs"
+					render={<DetailStackLink entry={{ kind: "person", id: entry.id }} />}
+					className={cn(
+						"shrink-0",
+						places.length === 2 && "@min-[18rem]/places:hidden",
+						places.length === 3 && "@min-[29rem]/places:hidden",
+						places.length === 4 && "@min-[39rem]/places:hidden",
+					)}
+				>
+					<span className="@min-[18rem]/places:hidden">+{places.length - 1}</span>
+					{places.length > 2 && (
+						<span className="hidden @min-[18rem]/places:inline @min-[29rem]/places:hidden">
+							+{places.length - 2}
+						</span>
+					)}
+					{places.length > 3 && (
+						<span className="hidden @min-[29rem]/places:inline @min-[39rem]/places:hidden">
+							+{places.length - 3}
+						</span>
+					)}
+					{places.length > 4 && (
+						<span className="hidden @min-[39rem]/places:inline">+{places.length - 4}</span>
+					)}
+					<span className="sr-only"> more places for {entry.name}</span>
+				</InlineLink>
+			)}
+		</div>
+	);
+}
+
+function details(place: PeoplePlace, member: PlaceMembership) {
+	const columns = place.tool.people?.places.get(place.kind)?.columns ?? [];
+	return columns.map((column) => {
+		const value = column.text(member, place);
+		return (
+			value !== undefined && (
+				<span className="text-sm text-muted-foreground" key={column.title}>
+					{column.detail?.(value) ?? value}
+				</span>
+			)
+		);
+	});
+}
+
+function PersonPlace({
+	root,
+	selected,
+	single,
+	person,
+}: {
+	root: PeoplePlace;
+	selected?: PeoplePlace;
+	single: boolean;
+	person: string;
+}) {
+	const membership = root.members.find((row) => row.person === person);
+	const children = allPlaces(root.children).flatMap((place) => {
+		const member = place.members.find((row) => row.person === person);
+		return member ? [{ place, member }] : [];
+	});
+	children.sort((a, b) => Number(b.place === selected) - Number(a.place === selected));
+	const view = root.tool.people?.places.get(root.kind);
+	const noun = view?.children;
+	const role = children[0]?.member.roleName;
+	const shared =
+		children.length > 1 &&
+		role !== undefined &&
+		noun !== undefined &&
+		children.every(({ member }) => member.roleName === role);
+	const first = children[0]?.member;
+	const commonSource =
+		first?.origin !== undefined &&
+		children.length > 1 &&
+		children.every(({ member }) => member.origin === first.origin && member.from === first.from);
+	return (
+		<section className={single ? "space-y-4 py-6" : "space-y-2 py-3"}>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<h2 className="flex min-w-0 items-center gap-2">
+					<InlineLink
+						tone="action"
+						render={<DetailStackLink entry={{ kind: "place", id: root.key }} />}
+					>
+						<PlacePicture place={root} size={single ? "lg" : "default"} />
+						<span className="ms-1 font-semibold wrap-anywhere">
+							{root.name}
+							{single && view && (
+								<span className="block text-xs font-normal text-muted-foreground">
+									{root.tool.name} {view.name.toLowerCase()}
+								</span>
+							)}
+						</span>
+					</InlineLink>
+					{root.href !== undefined && (
+						<InlineLink external href={root.href} tone="muted">
+							<span className="sr-only">
+								Open {root.name} in {root.tool.name}
+							</span>
+						</InlineLink>
+					)}
+				</h2>
+				{membership && details(root, membership)}
+			</div>
+			{children.length > 0 && (
+				<div
+					className={
+						single
+							? "flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm sm:ps-12"
+							: "flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm sm:ps-11"
+					}
+				>
+					{single && !shared && <span className="text-muted-foreground">{noun}</span>}
+					{shared && (
+						<span className="text-muted-foreground">
+							{role} in {children.length} {noun.toLowerCase()}
+						</span>
+					)}
+					{commonSource &&
+						children[0] &&
+						details(children[0].place, { person, origin: first.origin, from: first.from })}
+					<ul className="flex flex-wrap gap-x-4 gap-y-1">
+						{children.map(({ place, member }) => (
+							<li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" key={place.key}>
+								<InlineLink
+									tone="action"
+									render={<DetailStackLink entry={{ kind: "place", id: place.key }} />}
+								>
+									{place.name}
+								</InlineLink>
+								{details(place, {
+									...member,
+									roleName: shared ? undefined : member.roleName,
+									origin: commonSource ? undefined : member.origin,
+								})}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+		</section>
+	);
+}
+
+const peopleCount = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+function syncLabel(additions: number, removals: number) {
+	if (removals === 0) {
+		return `Next sync adds ${peopleCount(additions)}`;
+	}
+	if (additions === 0) {
+		return `Next sync removes ${peopleCount(removals)}`;
+	}
+	return `Next sync adds ${peopleCount(additions)} and removes ${removals}`;
+}
+
+function personTitle(subject: DirectoryEntry) {
+	return (
+		<span className="flex items-center gap-3">
+			<PersonAvatar person={subject} size="lg" />
+			<bdi className="min-w-0 wrap-anywhere">{subject.name}</bdi>
+		</span>
+	);
+}
+
+function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: PeoplePlace) {
+	const groups = places.filter((root) =>
+		allPlaces([root]).some((place) => place.members.some((member) => member.person === person.id)),
+	);
+	if (selected) {
+		groups.sort(
+			(a, b) =>
+				Number(allPlaces([b]).includes(selected)) - Number(allPlaces([a]).includes(selected)),
+		);
+	}
+
+	return groups;
+}
+
+function PersonProfile({
+	person,
+	places,
+	selected,
+
+	offer,
+	workspaceName,
+	workspaceAccess,
+	change,
+	access,
+}: Pick<Props, "workspaceName" | "workspaceAccess" | "access"> & {
+	person: DirectoryEntry;
+	places: PeoplePlace[];
+	selected?: PeoplePlace;
+
+	offer?: LibraryAdapter;
+	change?: "add" | "remove";
+}) {
+	function workspaceRole(entry: DirectoryEntry) {
+		if (entry.accountId === undefined) {
+			return "No linked workspace account";
+		}
+		const membership = workspaceAccess?.(entry.accountId);
+		if (!membership) {
+			return "Role unavailable";
+		}
+		if (membership.leftAt !== null) {
+			return "No access";
+		}
+		const role = WORKSPACE_ROLE_LABELS[membership.role];
+		if (membership.roleSource === "PERSON") {
+			return (
+				<>
+					{role} <span className="text-muted-foreground">· Set manually</span>
+				</>
+			);
+		}
+		if (membership.through && membership.through.length > 0) {
+			return (
+				<span>
+					{role} through {membership.through.join(", ")}
+				</span>
+			);
+		}
+		return <span className="text-muted-foreground">{role}</span>;
+	}
+	const groups = personGroups(places, person, selected);
+	const single = groups.length === 1;
+	return (
+		<div className="space-y-5" data-agent-hidden>
+			{person.accounts.length > 0 || offer ? (
+				<section className="space-y-2">
+					<h2 className="font-semibold">Accounts</h2>
+					<Accounts entry={person} offer={offer} />
+				</section>
+			) : (
+				<p className="text-sm text-muted-foreground">No accounts to show</p>
+			)}
+			{groups.length > 0 && (
+				<div className="divide-y border-t">
+					{groups.map((root) => (
+						<PersonPlace
+							single={single}
+							key={root.key}
+							root={root}
+							selected={selected}
+							person={person.id}
+						/>
+					))}
+				</div>
+			)}
+			{workspaceAccess && (
+				<section className="space-y-2 border-t pt-4">
+					<h2 className="font-semibold">Workspace access</h2>
+					<p className="text-sm">
+						<span className="text-muted-foreground">{workspaceName} · </span>
+						{workspaceRole(person)}
+					</p>
+					{change && (
+						<p className="text-sm">
+							{change === "add"
+								? "Next sync adds this person as a member"
+								: "Next sync removes access"}
+						</p>
+					)}
+					{person.accountId !== undefined && access?.(person)}
+				</section>
+			)}
+		</div>
+	);
+}
+
+const levelKinds = ["person", "place"] as const;
+export const peopleDetailSearch = detailStackSchema(levelKinds);
+type PeopleEntry = DetailStackEntry<(typeof levelKinds)[number]>;
+
+function PlaceContents({
+	place,
+	people,
+	work,
+}: {
+	place: PeoplePlace;
+	people: DirectoryEntry[];
+	work: (entry: DirectoryEntry) => ReactNode;
+}) {
+	const definition = place.tool.people?.places.get(place.kind);
+	const members = new Set(place.members.map((member) => member.person));
+	const rows = people.filter((person) => members.has(person.id));
+	return (
+		<div className="space-y-6">
+			{place.children.length > 0 && (
+				<section className="space-y-2">
+					<h3 className="font-semibold">{definition?.children ?? "Places"}</h3>
+					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
+						{place.children.map((child) => (
+							<li key={child.key} className="min-w-0">
+								<InlineLink
+									className="inline-flex min-h-9 items-center"
+									tone="action"
+									render={<DetailStackLink entry={{ kind: "place", id: child.key }} />}
+								>
+									<PlacePicture place={child} />
+									<bdi className="min-w-0 wrap-anywhere">{child.name}</bdi>
+								</InlineLink>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			<section className="@container/people space-y-2">
+				<h3 className="font-semibold">People</h3>
+				<PeopleTable rows={rows} places={place.children} selected={place} work={work} />
+			</section>
+		</div>
+	);
+}
+
+function PersonLevel({
+	person,
+	path,
+	nested,
+	children,
+	actions,
+	previous,
+	next,
+}: {
+	person: DirectoryEntry;
+	path: LevelPath;
+	nested: boolean;
+	children: ReactNode;
+	actions: ReactNode;
+	previous?: DirectoryEntry;
+	next?: DirectoryEntry;
+}) {
+	const region = useRef<HTMLDivElement>(null);
+	const up = useRef<HTMLAnchorElement>(null);
+	const down = useRef<HTMLAnchorElement>(null);
+	useFocusedShortcut(region, previous ? "ArrowUp" : null, () => up.current?.click(), {
+		allowInInput: false,
+	});
+	useFocusedShortcut(region, next ? "ArrowDown" : null, () => down.current?.click(), {
+		allowInInput: false,
+	});
+	return (
+		<div className="contents" data-agent-hidden ref={region}>
+			<LevelHeader
+				path={path}
+				nested={nested}
+				current="Person"
+				title={person.name}
+				mark={<PersonAvatar person={person} size="lg" />}
+				aside={
+					<div className="flex items-center gap-2">
+						{previous && (
+							<DetailStackLink
+								ref={up}
+								entry={{ kind: "person", id: previous.id }}
+								swap
+								aria-label="Previous person"
+								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+							>
+								<ChevronUpIcon aria-hidden />
+							</DetailStackLink>
+						)}
+						{next && (
+							<DetailStackLink
+								ref={down}
+								entry={{ kind: "person", id: next.id }}
+								swap
+								aria-label="Next person"
+								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+							>
+								<ChevronDownIcon aria-hidden />
+							</DetailStackLink>
+						)}
+						{actions}
+					</div>
+				}
+			/>
+			<DrawerBody className="pt-2">{children}</DrawerBody>
+		</div>
+	);
+}
+
+export function PeopleDirectory({
+	visiblePeople,
+	state,
+	data,
+	more,
+	view,
+	onChange,
+	workHref,
+	workspaceName,
+	workspaceSlug,
+	membershipRule,
+	readerAccountId,
+	manage,
+	access,
+	syncChanges,
+	workspaceAccess,
+}: Props) {
+	const places = allPlaces(data.places);
+	const selected = places.find((place) => place.key === view.where);
+	const subject = data.people.find((entry) => entry.id === view.person);
+	const definition = selected?.tool.people?.places.get(selected.kind);
+	const choose = (where?: string) => onChange({ where });
+	const work = (entry?: DirectoryEntry, where?: string) => (
+		<InlineLink
+			tone="action"
+			href={workHref({ where: where ?? view.where, person: entry?.id })}
+			aria-label={entry ? `Work by ${entry.name}` : undefined}
+		>
+			Work
+			<ChevronRightIcon size={14} aria-hidden />
+		</InlineLink>
+	);
+	const missing = (entry: DirectoryEntry) =>
+		readerAccountId !== undefined && readerAccountId === entry.accountId
+			? data.linkAccount
+			: undefined;
+	const back = () => onChange({ ...view, person: undefined });
+	const changeFor = (entry: DirectoryEntry) => workspaceAccess && syncChanges?.get(entry.id);
+	function profile(person: DirectoryEntry, context?: PeoplePlace) {
+		return (
+			<PersonProfile
+				person={person}
+				places={data.places}
+				selected={context ?? selected}
+				offer={missing(person)}
+				workspaceName={workspaceName}
+				workspaceAccess={workspaceAccess}
+				change={changeFor(person)}
+				access={access}
+			/>
+		);
+	}
+	const matches = visiblePeople ?? data.people;
+	const additions = matches.filter((entry) => changeFor(entry) === "add").length;
+	const removals = matches.filter((entry) => changeFor(entry) === "remove").length;
+	const hasChanges = additions + removals > 0;
+	const changesOnly =
+		view.changesOnly === true && workspaceAccess !== undefined && syncChanges !== undefined;
+	const rows = changesOnly ? matches.filter((entry) => changeFor(entry) !== undefined) : matches;
+	const invalid = view.where !== undefined && !selected;
+	const path = selected && places.find((place) => place.children.includes(selected));
+	const destination = (
+		entry: DirectoryEntry,
+		where?: string,
+	): { to: string; search: Record<string, unknown> } => ({
+		to: `/w/${encodeURIComponent(workspaceSlug)}/people/${encodeURIComponent(entry.id)}`,
+		search: { where: where ?? view.where },
+	});
+	const search = useSearch({ strict: false });
+	const stack = parseDetailStack(peopleDetailSearch.parse(search).detail, levelKinds);
+	const controls = useDetailStack();
+	const current = stack[0]?.kind === "person" ? stack[0].id : undefined;
+	const peopleById = new Map(data.people.map((person) => [person.id, person]));
+	const placeByKey = new Map(places.map((place) => [place.key, place]));
+	const labelOf = (entry: PeopleEntry) =>
+		entry.kind === "person"
+			? (peopleById.get(entry.id)?.name ?? "Person unavailable")
+			: (placeByKey.get(entry.id)?.name ?? "Place unavailable");
+	const pathAt = levelPathAt(stack, { pageLabel: subject?.name ?? "People", labelOf });
+	const levels = (
+		<DetailDrawerStack stack={stack} onClose={controls.close}>
+			{(entry, level) => {
+				const at = { nested: level.nested, path: pathAt(level) };
+				if (entry.kind === "place") {
+					const place = placeByKey.get(entry.id);
+					if (!place) {
+						return (
+							<div className="contents" data-agent-hidden>
+								<LevelHeader {...at} current="Place unavailable" />
+							</div>
+						);
+					}
+					const kind = place.tool.people?.places.get(place.kind)?.name ?? "Place";
+					return (
+						<div className="contents" data-agent-hidden>
+							<LevelHeader
+								{...at}
+								current={kind}
+								title={place.name}
+								mark={<PlacePicture place={place} size="lg" />}
+								description={place.tool.name}
+								aside={
+									<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+										{work(undefined, place.key)}
+										<InlineLink onClick={() => choose(place.key)}>Show only this place</InlineLink>
+										{place.href !== undefined && (
+											<InlineLink href={place.href} external>
+												Open in {place.tool.name}
+											</InlineLink>
+										)}
+									</div>
+								}
+							/>
+							<DrawerBody className="@container/drawer-body pt-2">
+								<PlaceContents
+									people={data.people}
+									place={place}
+									work={(person) => work(person, place.key)}
+								/>
+							</DrawerBody>
+						</div>
+					);
+				}
+				const person = peopleById.get(entry.id);
+				if (!person) {
+					return (
+						<div className="contents" data-agent-hidden>
+							<LevelHeader {...at} current="Person unavailable" />
+						</div>
+					);
+				}
+				const parent = stack
+					.slice(0, level.depth)
+					.reverse()
+					.find((item) => item.kind === "place");
+				const context = parent && placeByKey.get(parent.id);
+				const index = level.nested || subject ? -1 : rows.findIndex((row) => row.id === person.id);
+				return (
+					<PersonLevel
+						{...at}
+						person={person}
+						previous={rows[index - 1]}
+						next={index >= 0 ? rows[index + 1] : undefined}
+						actions={
+							<>
+								{work(person, context?.key)}
+								<Link
+									{...destination(person, context?.key)}
+									aria-label="Open as page"
+									className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+								>
+									<ExpandIcon aria-hidden />
+								</Link>
+							</>
+						}
+					>
+						{profile(person, context)}
+					</PersonLevel>
+				);
+			}}
+		</DetailDrawerStack>
+	);
+	if (subject) {
+		const single = personGroups(data.places, subject, selected).length === 1;
+		return (
+			<div
+				data-agent-hidden
+				className={
+					single ? "mx-auto w-full max-w-xl space-y-8" : "mx-auto w-full max-w-3xl space-y-5"
+				}
+			>
+				<PageHeader
+					back={<PageBackLink onClick={back}>Back to People</PageBackLink>}
+					title={personTitle(subject)}
+					actions={work(subject)}
+				/>
+				{profile(subject)}
+				{levels}
+			</div>
+		);
+	}
+	if (view.person !== undefined) {
+		return (
+			<PageHeader
+				title="Person unavailable"
+				back={<PageBackLink onClick={back}>Back to People</PageBackLink>}
+			/>
+		);
+	}
+	return (
+		<>
+			<div className="@container/where space-y-4">
+				<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9">
+					<Where places={data.places} value={view.where} onChange={choose} />
+					{invalid ? (
+						<div className="space-y-3">
+							<p>Place unavailable</p>
+							<InlineLink onClick={() => choose()}>Back to People</InlineLink>
+						</div>
+					) : (
+						<div className="@container/people min-w-0 space-y-4">
+							{selected && (
+								<div className="space-y-3">
+									{path && (
+										<InlineLink
+											render={<DetailStackLink entry={{ kind: "place", id: path.key }} />}
+										>
+											{path.name}
+										</InlineLink>
+									)}
+									<div className="flex flex-wrap items-center gap-3">
+										<PlacePicture place={selected} size="lg" />
+										<div className="min-w-0 flex-1">
+											<h2 className="text-lg font-semibold wrap-anywhere">
+												<InlineLink
+													tone="inherit"
+													render={<DetailStackLink entry={{ kind: "place", id: selected.key }} />}
+												>
+													{selected.name}
+												</InlineLink>
+											</h2>
+											<div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+												<selected.tool.mark aria-hidden size={14} />
+												{selected.tool.name} {definition?.name.toLowerCase()}
+											</div>
+										</div>
+										{work()}
+										{manage?.(selected)}
+										{selected.href !== undefined && (
+											<InlineLink href={selected.href} external>
+												Open in {selected.tool.name}
+											</InlineLink>
+										)}
+									</div>
+									{selected.children.length > 0 && (
+										<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm @3xl/where:hidden">
+											<span className="text-muted-foreground">{definition?.children}</span>
+											{selected.children.map((child) => (
+												<InlineLink
+													key={child.key}
+													render={<DetailStackLink entry={{ kind: "place", id: child.key }} />}
+												>
+													{child.name}
+												</InlineLink>
+											))}
+										</div>
+									)}
+								</div>
+							)}
+							{selected && membershipRule?.(selected)}
+							<SearchInput
+								aria-label="Search people"
+								placeholder="Search names and accounts"
+								className="max-w-sm"
+								value={view.q ?? ""}
+								maxLength={200}
+								onValueChange={(q) => onChange({ ...view, person: undefined, q: q || undefined })}
+							/>
+							{(changesOnly || hasChanges) && (
+								<div data-agent-hidden>
+									<Toggle
+										variant="quiet"
+										size="sm"
+										pressed={changesOnly}
+										onPressedChange={(pressed) =>
+											onChange({ ...view, changesOnly: pressed || undefined })
+										}
+									>
+										{hasChanges ? syncLabel(additions, removals) : "Next sync changes"}
+									</Toggle>
+								</div>
+							)}
+							<PeopleTable
+								state={state}
+								query={view.q}
+								rows={rows}
+								places={data.places}
+								selected={selected}
+								current={current}
+								work={work}
+								more={more}
+							/>
+						</div>
+					)}
+				</div>
+			</div>
+			{levels}
+		</>
+	);
+}
+
+function PeopleTable({
+	state,
+	query,
+	rows,
+	places,
+	selected,
+	current,
+	work,
+	more,
+}: {
+	state?: LoadState;
+	query?: string;
+	rows: DirectoryEntry[];
+	places: PeoplePlace[];
+	selected?: PeoplePlace;
+	current?: string;
+	work: (entry: DirectoryEntry) => ReactNode;
+	more?: MorePages;
+}) {
+	if (state?.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load people"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	if (state?.status === "loading") {
+		return (
+			<Table aria-label="People" aria-busy>
+				<TableSkeleton columns={["w-36", "w-28", null]} lines={2} rows={8} />
+			</Table>
+		);
+	}
+	const refresh = more?.refreshFailure && (
+		<QueryErrorAlert title="We could not refresh people" {...more.refreshFailure} />
+	);
+	if (rows.length === 0) {
+		return (
+			<>
+				{refresh}
+				<p className="text-sm text-muted-foreground">
+					{(query?.trim() ?? "") === "" ? "No people to show" : "No matching people"}
+				</p>
+			</>
+		);
+	}
+	const view = selected?.tool.people?.places.get(selected.kind);
+	const columns =
+		selected && view
+			? view.columns.filter((column) =>
+					selected.members.some((member) => column.text(member, selected) !== undefined),
+				)
+			: [];
+	const hasPlaces = !selected || selected.children.length > 0;
+	const membership = columns.length > 0;
+	return (
+		<>
+			{refresh}
+			<Table aria-label="People" aria-busy={more?.isLoadingMore} className="table-fixed">
+				<TableHeader>
+					<TableRow>
+						<TableHead scope="col" className={cn("ps-0", membership && "@2xl/people:w-[30%]")}>
+							Person<span className="hidden @md/people:inline"> and accounts</span>
+						</TableHead>
+						{columns.map((column) => (
+							<TableHead key={column.title} scope="col" className="hidden @2xl/people:table-cell">
+								{column.title}
+							</TableHead>
+						))}
+						{(hasPlaces || membership) && (
+							<TableHead
+								scope="col"
+								className={cn(
+									"w-[38%] px-1 @md/people:w-[52%]",
+									!hasPlaces && "@2xl/people:hidden",
+									!membership && "@2xl/people:w-[60%] @4xl/people:w-[65%]",
+									membership && hasPlaces && "@2xl/people:w-[29%]",
+								)}
+							>
+								{hasPlaces ? (view?.children ?? "Places") : "Membership"}
+							</TableHead>
+						)}
+						<TableHead scope="col" className="w-14 px-0 @md/people:w-20">
+							<span className="sr-only">Links</span>
+						</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody data-agent-hidden>
+					{rows.map((entry) => {
+						const member = selected?.members.find((candidate) => candidate.person === entry.id);
+						const visible = (place: PeoplePlace): PeoplePlace[] =>
+							entry.accounts.some((account) => account.places.includes(place.key))
+								? [place]
+								: place.children.flatMap(visible);
+						const roots = (selected?.children ?? places).flatMap(visible);
+						const providers = new Set<string>();
+						const first = roots.filter((place) => {
+							if (providers.has(place.tool.provider)) {
+								return false;
+							}
+							providers.add(place.tool.provider);
+							return true;
+						});
+						const ordered = [...first, ...roots.filter((place) => !first.includes(place))];
+						const accounts = entry.accounts.filter(
+							(account) => !selected || account.places.includes(selected.key),
+						);
+						return (
+							<TableRow key={entry.id} variant={entry.id === current ? "highlighted" : "default"}>
+								<TableHead scope="row" variant="body" className="ps-0 pe-1 @sm/people:py-2">
+									<div className="flex min-w-0 items-center gap-2">
+										<PersonAvatar person={entry} size="lg" className="hidden @sm/people:flex" />
+										<InlineLink
+											className="block min-w-0"
+											tone="action"
+											render={<DetailStackLink entry={{ kind: "person", id: entry.id }} />}
+										>
+											<bdi className="block truncate">{entry.name}</bdi>
+											<span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+												{accounts.slice(0, 4).map(({ key, login, tool, host, automated }) => (
+													<span key={key} className="inline-flex min-w-0 items-center gap-1">
+														<tool.mark aria-hidden size={14} className="shrink-0" />
+														<span className="sr-only">{tool.name}</span>
+														<span className={login === entry.name ? "sr-only" : "truncate"}>
+															{login !== entry.name && login}
+															{host !== undefined && <> on {host}</>}
+															{automated === true && " (automated)"}
+														</span>
+													</span>
+												))}
+												{accounts.length > 4 && <span>+{accounts.length - 4}</span>}
+											</span>
+										</InlineLink>
+									</div>
+								</TableHead>
+								{columns.map((column) => (
+									<TableCell
+										key={column.title}
+										className="hidden wrap-anywhere whitespace-normal @2xl/people:table-cell"
+									>
+										{member && selected && column.text(member, selected)}
+									</TableCell>
+								))}
+								{(hasPlaces || membership) && (
+									<TableCell className={cn("px-1", !hasPlaces && "@2xl/people:hidden")}>
+										{selected && member && (
+											<div className="flex flex-wrap gap-x-3 wrap-anywhere whitespace-normal empty:hidden @2xl/people:hidden">
+												{details(selected, member)}
+											</div>
+										)}
+										{hasPlaces && <Places places={ordered} entry={entry} />}
+									</TableCell>
+								)}
+								<TableCell className="px-0 text-end">{work(entry)}</TableCell>
+							</TableRow>
+						);
+					})}
+				</TableBody>
+				{more?.isLoadingMore === true && (
+					<TableSkeleton
+						columns={["w-36", ...columns.map(() => "w-20"), ...(hasPlaces ? ["w-28"] : []), null]}
+						rows={LOADING_MORE_ROWS}
+						lines={2}
+						continues
+					/>
+				)}
+			</Table>
+			{more && <LoadMore {...more} items="more people" loadOnPress />}
+		</>
+	);
+}

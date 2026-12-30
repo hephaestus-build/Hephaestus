@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
@@ -21,32 +23,32 @@ import org.jspecify.annotations.Nullable;
  */
 public interface RepositorySyncScope {
 
-    /** The workspace's monitors that the scope filter allows. None for an unknown workspace. */
-    List<RepositoryToMonitor> monitorsForSync(Long workspaceId);
+    record SourceScope(SyncedWorkspace workspace, ActiveConnection source) {}
 
-    /** Whether the workspace is active and its source credential was not refused. */
-    boolean activeForSync(Long workspaceId);
+    /** Resolve the job's source, or the only active source of this kind outside a job. */
+    Optional<ActiveConnection> source(long workspaceId, IntegrationKind kind);
+
+    boolean activeForSync(long workspaceId, IntegrationKind kind);
 
     Optional<RepositoryToMonitor> monitor(Long monitorId);
 
     Optional<SyncedWorkspace> workspace(Long workspaceId);
 
-    /** The active, allowed team workspaces whose source is {@code kind} and that may sync now. */
-    List<SyncedWorkspace> syncScopes(IntegrationKind kind);
+    /** One entry per eligible connection of the requested kind. */
+    List<SourceScope> syncScopes(IntegrationKind kind);
 
-    Optional<SyncedWorkspace> syncScope(Long workspaceId, IntegrationKind kind);
+    Optional<SourceScope> syncScope(long workspaceId, IntegrationKind kind, @Nullable Long connectionId);
 
-    /** The workspace's monitors that the scope filter allows. */
-    List<RepositoryToMonitor> allowedMonitors(SyncedWorkspace workspace);
+    List<RepositoryToMonitor> allowedMonitors(SourceScope scope);
 
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
 
     /** When the sync last read the parts that belong to the whole account of the workspace. */
-    WorkspaceSyncStates.Times scopeTimes(Long workspaceId);
+    WorkspaceSyncStates.Times scopeTimes(Long workspaceId, ConnectionFencingToken source);
 
-    void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
+    void recordScopeSynced(Long workspaceId, ConnectionFencingToken source, SyncedPart part, Instant syncedAt);
 
-    void recordTeamsSynced(Long workspaceId, Instant syncedAt);
+    void recordTeamsSynced(Long workspaceId, ConnectionFencingToken source, Instant syncedAt);
 
     void recordSyncError(Long monitorId, ErrorPass pass, @Nullable String error);
 
@@ -85,7 +87,7 @@ public interface RepositorySyncScope {
 
     ReadersRead beginReadersProof(Long workspaceId, Long monitorId, long repositoryNativeId, long providerId);
 
-    RepositoryReads beginRepositoryReads(Long workspaceId, long providerId);
+    RepositoryReads beginRepositoryReads(Long workspaceId, long providerId, long connectionId);
 
     void recordRepositoryLoss(ReadersRead read);
 

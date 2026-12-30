@@ -34,6 +34,7 @@ class SavedCasesService implements SavedCases {
     private final CaseFiles files;
     private final CaseRows rows;
     private final CaseAccess access;
+    private final AvailableCases cases;
 
     /** Pin and capture outside the write transaction, as for a review. */
     @Override
@@ -56,7 +57,7 @@ class SavedCasesService implements SavedCases {
                             "The work or the practice changed. Save the case again.");
                 rows.insert(capture, note);
                 files.store(ws, owner, capture.id(), taken.frozen());
-                return rows.saved(capture).orElseThrow(CaseHold::unknown);
+                return cases.saved(capture).orElseThrow(CaseHold::unknown);
             });
         }
     }
@@ -65,14 +66,14 @@ class SavedCasesService implements SavedCases {
     @Transactional(readOnly = true)
     public CursorPageDTO<SavedCaseDTO> list(PersonAct act, long workspaceId, @Nullable String cursor, int size) {
         var page = rows.list(workspaceId, owners.fromPrincipal(act), TimeUuidCursor.decode(cursor), size + 1);
-        var visible = page.stream()
+        var admitted = page.stream()
                 .limit(size)
                 .filter(r -> {
                     var capture = r.data();
                     return capture != null && access.check(capture, false) == Access.AVAILABLE;
                 })
-                .map(CaseRows.Listed::dto)
                 .toList();
+        var visible = cases.shown(workspaceId, admitted);
         if (page.size() <= size) return new CursorPageDTO<>(visible, null);
         var last = page.get(size - 1);
         return new CursorPageDTO<>(visible, new TimeUuidCursor(last.capturedAt(), last.id()).encode());
@@ -83,7 +84,7 @@ class SavedCasesService implements SavedCases {
     public SavedCaseDTO editNote(PersonAct act, long ws, UUID id, String note) {
         var capture = editable(ws, hold.hold(act, ws), id);
         rows.editNote(capture, note);
-        return rows.saved(capture).orElseThrow(CaseHold::unknown);
+        return cases.saved(capture).orElseThrow(CaseHold::unknown);
     }
 
     @Override
@@ -91,7 +92,7 @@ class SavedCasesService implements SavedCases {
     public SavedCaseDTO editExpected(PersonAct act, long ws, UUID id, @Nullable ResultOutcome outcome) {
         var capture = editable(ws, hold.hold(act, ws), id);
         rows.editExpected(capture, outcome);
-        return rows.saved(capture).orElseThrow(CaseHold::unknown);
+        return cases.saved(capture).orElseThrow(CaseHold::unknown);
     }
 
     private CaseAccess.Capture editable(long ws, long owner, UUID id) {

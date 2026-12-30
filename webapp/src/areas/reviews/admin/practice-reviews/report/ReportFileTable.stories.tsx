@@ -66,7 +66,7 @@ export const Default = meta.story({
 			within(notReviewed).getByText(/Earlier evidence, not from this review/u),
 		).toBeVisible();
 		await expect(
-			within(removed).getByText("Removed", { selector: "[data-slot=badge]" }),
+			within(removed).getByText("Removed", { selector: "[data-slot=badge] span" }),
 		).toBeVisible();
 
 		// A row with this review's result opens it over Practice reviews; earlier evidence opens nothing.

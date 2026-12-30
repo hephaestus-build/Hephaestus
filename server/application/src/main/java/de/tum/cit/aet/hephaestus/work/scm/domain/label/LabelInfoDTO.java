@@ -17,26 +17,30 @@ public record LabelInfoDTO(
         @Nullable RepositoryInfoDTO repository) {
     public static LabelInfoDTO fromLabel(Label label, ScmReferences.Page page, boolean includeRepository) {
         var repository = label.getRepository();
+        var info = repository != null && repository.getProviderId().equals(label.getProviderId())
+                ? RepositoryInfoDTO.from(repository, page, false, false)
+                : null;
+        return of(label.getId(), label.getName(), label.getColor(), info, includeRepository);
+    }
+
+    public static LabelInfoDTO of(
+            long id, String name, String color, @Nullable RepositoryInfoDTO info, boolean includeRepository) {
         ProviderReference reference = ProviderReference.UNAVAILABLE;
-        RepositoryInfoDTO info = null;
-        if (repository != null && repository.getProviderId().equals(label.getProviderId())) {
-            info = RepositoryInfoDTO.from(repository, page, false, false);
-            if (info.reference() instanceof ProviderReference.Visible place)
-                reference = new ProviderReference.Visible(
-                        "AVAILABLE",
-                        label.getId().toString(),
-                        "scm.label",
-                        place.origin(),
-                        new ProviderReference.Noun("label", "labels"),
-                        null,
-                        label.getName(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        place.asPlace());
-        }
-        return new LabelInfoDTO(label.getId(), reference, label.getColor(), includeRepository ? info : null);
+        if (info != null && info.reference() instanceof ProviderReference.Visible place)
+            reference = new ProviderReference.Visible(
+                    "AVAILABLE",
+                    Long.toString(id),
+                    "scm.label",
+                    place.origin(),
+                    new ProviderReference.Noun("label", "labels"),
+                    null,
+                    name,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    place.asPlace());
+        return new LabelInfoDTO(id, reference, color, includeRepository ? info : null);
     }
 }

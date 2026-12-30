@@ -171,6 +171,7 @@ await test("the fake lists a posted message with its channel, its text and wheth
 					blocksText: null,
 					ts: null,
 					error: "invalid_auth",
+					peer: "127.0.0.1",
 				},
 				{
 					at: "",

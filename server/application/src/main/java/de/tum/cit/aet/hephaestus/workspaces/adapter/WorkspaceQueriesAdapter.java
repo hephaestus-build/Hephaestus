@@ -78,6 +78,19 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public Optional<ProviderAccount> providerAccount(long workspaceId, long connectionId) {
+        return workspaces.findRosterLogin(workspaceId, connectionId).map(ProviderAccount::new);
+    }
+
+    @Override
+    public Optional<Long> organizationId(long workspaceId, long connectionId) {
+        return workspaces
+                .findRosterConnection(workspaceId)
+                .filter(roster -> roster == connectionId)
+                .flatMap(roster -> links.organizationOf(workspaceId, roster));
+    }
+
+    @Override
     public boolean organizationBound(long organizationId) {
         return links.workspaceOf(organizationId).isPresent();
     }

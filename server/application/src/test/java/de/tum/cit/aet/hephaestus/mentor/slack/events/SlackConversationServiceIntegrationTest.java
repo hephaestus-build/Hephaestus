@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -86,6 +87,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -589,19 +591,27 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        ProviderEvents.details(verified.about().toArray(String[]::new)),
+                        new ProviderEvent.Details(
+                                null,
+                                null,
+                                verified.about(),
+                                Map.of(),
+                                activeConnection().getId()),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
     }
 
-    private void markTokenRefused(boolean refused) {
-        var connection = connectionRepository
+    private Connection activeConnection() {
+        return connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.SLACK)
                 .orElseThrow();
+    }
+
+    private void markTokenRefused(boolean refused) {
         problems.report(
-                connection.getId(),
+                activeConnection().getId(),
                 workspace.getId(),
                 ConnectionProblemType.CREDENTIAL_REFUSED, /* recovered */
                 !refused);

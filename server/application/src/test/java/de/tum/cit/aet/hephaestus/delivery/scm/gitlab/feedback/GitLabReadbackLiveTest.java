@@ -81,7 +81,7 @@ class GitLabReadbackLiveTest {
                 .block(TIMEOUT));
         Map<?, ?> refs = (Map<?, ?>) Objects.requireNonNull(details.get("diff_refs"));
         CommentTarget target = ScmFeedbackFixtures.target(
-                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 5L),
                 mergeRequest,
                 String.valueOf(refs.get("base_sha")),
                 String.valueOf(refs.get("head_sha")));

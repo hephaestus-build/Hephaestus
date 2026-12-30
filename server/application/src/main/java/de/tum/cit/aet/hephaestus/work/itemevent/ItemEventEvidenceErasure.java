@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,9 +27,11 @@ public class ItemEventEvidenceErasure implements WorkspacePurgeContributor {
         items.deleteAllByWorkspaceId(workspaceId);
     }
 
+    // Record erasure before the index retires repository items and marks their evidence as removed.
     @EventListener
+    @Order(0)
     @Transactional
     public void onScmMirrorErased(ScmMirrorErasedEvent event) {
-        repository.forgetWorkspaceEvidence(event.workspaceId(), "scm.%", ItemEventInput.ERASED);
+        repository.forgetScmEvidence(event.workspaceId(), event.connectionId(), ItemEventInput.ERASED);
     }
 }

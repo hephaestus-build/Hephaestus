@@ -16,6 +16,11 @@ import java.util.Optional;
 public enum IdentityProviderType implements ProviderReference.Tool {
     GITHUB("GitHub", ProviderTeamId.NONE) {
         @Override
+        public Optional<String> installationOrigin() {
+            return Optional.of("https://github.com");
+        }
+
+        @Override
         public boolean keepsSecretTeamsFromMembers() {
             return true;
         }
@@ -50,6 +55,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
     IdentityProviderType(String displayName, ProviderTeamId providerTeamId) {
         this.displayName = displayName;
         this.providerTeamId = providerTeamId;
+    }
+
+    /** The fixed origin of an app installation, when the provider offers this connection flow. */
+    public Optional<String> installationOrigin() {
+        return Optional.empty();
     }
 
     /** False where a secret team is only a private group, which the members of the workspace may see. */

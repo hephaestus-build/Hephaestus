@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -21,10 +20,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.json.JsonMapper;
 
 class CapturedEvidenceTest extends BaseUnitTest {
-    private final JsonMapper mapper = new JsonMapper();
     private static final SourceKind CONTENT = new SourceKind("docs.document.core");
     private static final SourceKind COMMENTS = new SourceKind("scm.pull-request.comments");
 
@@ -54,9 +51,7 @@ class CapturedEvidenceTest extends BaseUnitTest {
                 List.of(),
                 List.of(new FolderSource(CONTENT, file)),
                 List.of());
-        var capture = mapper.createObjectNode();
-        capture.set("manifest", mapper.valueToTree(manifest));
-        var evidence = CapturedEvidence.of(capture, mapper);
+        var evidence = CapturedEvidence.of(manifest);
         assertThat(evidence.availableSources()).containsExactly(CONTENT);
         assertThat(evidence.files())
                 .containsOnlyKeys(file.path())
@@ -83,12 +78,5 @@ class CapturedEvidenceTest extends BaseUnitTest {
     @Test
     void anUnexplainedPartialCaptureCannotProveThatAllEntriesArePresent() {
         assertThat(CapturedEvidence.entriesCutOff(List.of())).isTrue();
-    }
-
-    @Test
-    void refusesAnAttemptWithoutItsCapturedManifest() {
-        assertThatThrownBy(() -> CapturedEvidence.of(null, mapper)).isInstanceOf(JobDeliveryException.class);
-        assertThatThrownBy(() -> CapturedEvidence.of(mapper.createObjectNode().put("manifest", "invalid"), mapper))
-                .isInstanceOf(JobDeliveryException.class);
     }
 }

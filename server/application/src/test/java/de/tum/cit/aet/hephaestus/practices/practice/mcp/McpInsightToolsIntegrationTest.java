@@ -139,7 +139,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
             assertThat(row.propertyNames())
                     .containsExactlyInAnyOrder(
                             "jobId", "reviewId", "status", "heldForBudget", "item", "since", "progress");
-            assertThat(row.path("item").path("label").asString()).isNotBlank();
+            var reference = row.path("item").path("reference");
+            assertThat(reference.propertyNames()).containsExactly("availability");
+            assertThat(reference.path("availability").asString()).isEqualTo("UNAVAILABLE");
             assertThat(row.path("heldForBudget").asBoolean())
                     .isEqualTo(row.path("reviewId")
                             .asString()

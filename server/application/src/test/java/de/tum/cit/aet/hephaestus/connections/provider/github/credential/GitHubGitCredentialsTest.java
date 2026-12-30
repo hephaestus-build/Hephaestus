@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -69,9 +68,9 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         credentials.connect(
                 1L, new Row(gitHubToken(10L, "https://github.example.test"), new BearerToken("personal", null)));
 
-        assertThat(sentToken(granted(source().find(1L, "https://github.example.test/owner/repo.git"))))
+        assertThat(sentToken(granted(source().find(1L, 10L, "https://github.example.test/owner/repo.git"))))
                 .isEqualTo("personal");
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     @Test
@@ -80,14 +79,14 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.installationToken(77L)).thenReturn("installation");
 
-        assertThat(sentToken(granted(source().find(1L, CLONE_URL)))).isEqualTo("installation");
+        assertThat(sentToken(granted(source().find(1L, 10L, CLONE_URL)))).isEqualTo("installation");
     }
 
     @Test
     void shouldSignInWithNothingWhenTheServerHasNoAppConfigured() {
         credentials.connect(1L, appConnection());
 
-        assertThat(sentToken(granted(source().find(1L, CLONE_URL)))).isNull();
+        assertThat(sentToken(granted(source().find(1L, 10L, CLONE_URL)))).isNull();
     }
 
     @Test
@@ -112,7 +111,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNothingWhenTheWorkspaceHasNoAccess(Optional<Row> access) {
         access.ifPresent(row -> credentials.connect(1L, row));
 
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     @Test
@@ -120,7 +119,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         credentials.connect(1L, new Row(gitHubApp(10L, null), null));
         when(appTokens.isAppConfigured()).thenReturn(true);
 
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     static Stream<RuntimeException> refusals() {
@@ -136,7 +135,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNothingWhenGitHubRefusesTheInstallationOrTheApp(RuntimeException refusal) {
         failToMint(refusal);
 
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     @Test
@@ -146,7 +145,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         when(appTokens.installationToken(77L)).thenReturn("installation");
         var missing = new InstallationNotFoundException(77L);
         when(appTokens.installationToken(eq(77L), any())).thenThrow(missing);
-        var credential = granted(source().findForSync(1L, CLONE_URL));
+        var credential = granted(source().findForSync(1L, 10L, CLONE_URL));
 
         assertThatThrownBy(credential::afterRefusal).isSameAs(missing);
         verify(appTokens).installationToken(77L);
@@ -157,8 +156,8 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         var refused = new InstallationSuspendedException(77L, new IllegalStateException("fixture"));
         failToMint(refused);
 
-        assertThatThrownBy(() -> source().findForSync(1L, CLONE_URL)).isSameAs(refused);
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThatThrownBy(() -> source().findForSync(1L, 10L, CLONE_URL)).isSameAs(refused);
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     static Stream<RuntimeException> outages() {
@@ -174,7 +173,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldSayThatGitHubGivesNoTokenNow(RuntimeException outage) {
         failToMint(outage);
 
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.Unavailable(outage));
+        assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.Unavailable(outage));
     }
 
     /** A credential reaches log lines and error texts of the callers, so no text of it may show the token. */
@@ -182,7 +181,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldShowTheTokenInNoTextOfTheCredential() {
         credentials.connect(1L, new Row(gitHubToken(10L, "https://github.com"), new BearerToken("personal", null)));
 
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 10L, CLONE_URL));
 
         assertThat(credential.toString()).doesNotContain("personal");
         assertThat(String.valueOf(credential.signIn())).doesNotContain("personal");
@@ -202,14 +201,19 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     @MethodSource("answersOfTheApi")
     void shouldAskTheApiForTheRepositoryAfterGitWasRefused(HttpStatus answer, GitRefusal.Reason reason) {
         storedToken("personal");
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 10L, CLONE_URL));
         this.answer = answer;
 
         assertThat(credential.afterRefusal()).isEqualTo(reason);
 
         assertThat(reads).containsOnly("https://api.github.com/repos/owner/repo Bearer personal");
         if (reason == GitRefusal.Reason.CREDENTIAL) {
-            verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "personal", true);
+            verify(problems)
+                    .observeCredential(
+                            eq(1L),
+                            eq(gitHubToken(10L, "https://github.com").fencingToken()),
+                            any(Instant.class),
+                            eq(true));
         }
         verifyNoMoreInteractions(problems);
     }
@@ -217,7 +221,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     @Test
     void shouldNotBlameATokenThatWasReplacedDuringTheFetch() {
         storedToken("old");
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 10L, CLONE_URL));
         storedToken("new");
 
         assertThat(credential.afterRefusal())
@@ -241,7 +245,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
                 })
                 .when(appTokens)
                 .dropToken(77L, "ended");
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 10L, CLONE_URL));
         answer = HttpStatus.UNAUTHORIZED;
 
         assertThat(credential.afterRefusal())
@@ -254,7 +258,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     @Test
     void shouldGiveNoReasonWhenTheConnectionEndedDuringTheFetch() {
         storedToken("personal");
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 10L, CLONE_URL));
         credentials.disconnect(1L);
 
         assertThat(credential.afterRefusal()).isEqualTo(GitRefusal.Reason.UNKNOWN);
@@ -265,7 +269,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
     void shouldNotAskTheApiWithoutACredential() {
         credentials.connect(1L, appConnection());
 
-        assertThat(granted(source().find(1L, CLONE_URL)).afterRefusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
+        assertThat(granted(source().find(1L, 10L, CLONE_URL)).afterRefusal()).isEqualTo(GitRefusal.Reason.REPOSITORY);
         assertThat(reads).isEmpty();
     }
 

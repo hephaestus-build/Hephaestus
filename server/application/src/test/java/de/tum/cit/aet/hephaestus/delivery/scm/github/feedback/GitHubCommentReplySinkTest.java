@@ -53,9 +53,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(pullRequestNodes.resolve(1L, ConnectionPurpose.STARTED_WRITE, "acme", "widgets", 7))
-                .thenReturn("PR_node");
-        when(gitHub.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
+        when(pullRequestNodes.resolve(access, "acme", "widgets", 7)).thenReturn("PR_node");
+        when(gitHub.ofWorkspace(1L, 8L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -91,7 +90,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                                         "answer\nmarker",
                                         "viewerDidAuthor",
                                         true))));
-        assertThat(sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "5000000000", "marker"))
+        assertThat(sink().read(1L, 8L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "5000000000", "marker"))
                 .isEqualTo(new Target("PR_node", null, true, "reply"));
         verify(spec).variable("after", "next");
         verifyNoInteractions(egressGuard);
@@ -104,9 +103,8 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(pullRequestNodes.resolve(1L, ConnectionPurpose.STARTED_WRITE, "acme", "widgets", 7))
-                .thenReturn("PR_node");
-        when(gitHub.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
+        when(pullRequestNodes.resolve(access, "acme", "widgets", 7)).thenReturn("PR_node");
+        when(gitHub.ofWorkspace(1L, 8L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -123,7 +121,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                                 comment("command", 44, "/review", false),
                                 comment("reply", 77, "answer\nmarker", false))));
 
-        assertThatThrownBy(() -> sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
+        assertThatThrownBy(() -> sink().read(1L, 8L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
                 .isInstanceOf(ForeignAnswerException.class);
     }
 
@@ -137,7 +135,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(1L, 8L)).thenReturn(access);
         when(access.graphQl(any(), any())).thenReturn(client);
         when(client.documentName("AddPullRequestComment")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
@@ -147,7 +145,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         when(response.field("addComment.commentEdge.node.id")).thenReturn(field);
         when(field.getValue()).thenReturn("IC_node");
 
-        assertThat(sink().reply(1L, new Target("PR_node", null, true, null), "Nothing changed.\nmarker"))
+        assertThat(sink().reply(1L, 8L, new Target("PR_node", null, true, null), "Nothing changed.\nmarker"))
                 .isEqualTo("IC_node");
 
         verify(spec).variable("subjectId", "PR_node");
@@ -158,6 +156,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
     void shouldPostNothingForAnAddressItCannotRead() {
         assertThatThrownBy(() -> sink().read(
                                 1L,
+                                8L,
                                 ConnectionPurpose.STARTED_WRITE,
                                 "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc",
                                 "44",
@@ -173,7 +172,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
                 .when(egressGuard)
                 .requireDeliveryAllowed("github.answer-request-comment");
 
-        assertThatThrownBy(() -> sink().reply(1L, new Target("PR_node", null, true, null), "text"))
+        assertThatThrownBy(() -> sink().reply(1L, 8L, new Target("PR_node", null, true, null), "text"))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
 
         verifyNoInteractions(gitHub, pullRequestNodes);

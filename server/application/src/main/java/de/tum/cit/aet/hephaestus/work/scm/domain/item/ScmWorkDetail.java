@@ -1,0 +1,270 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+
+import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
+import de.tum.cit.aet.hephaestus.work.activity.overview.OpenWorkService;
+import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ScmWorkDetail {
+    private static final int LIMIT = 100;
+    private final ScmItemReferences items;
+    private final ScmReferences references;
+    private final ScmWorkDetailRepository rows;
+    private final ReviewedDiff diffs;
+
+    public record Summary(@Nullable Integer approvalCount, List<LabelInfoDTO> labels) {}
+
+    /** Use the detail queries on the exact set of imports that still admit the page. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, Summary> summaries(long workspaceId, long accountId, Map<ItemRef, WorkItemDTO> roots) {
+        var current = items.preview(workspaceId, accountId, roots.keySet());
+        var admitted = roots.keySet().stream()
+                .filter(item -> {
+                    var preview = current.get(item.itemId());
+                    var work = Objects.requireNonNull(roots.get(item));
+                    return preview != null
+                            && item.connectionId() != null
+                            && work.id().equals(item.sourceId())
+                            && preview.reference().equals(work.reference())
+                            && work.reference() instanceof Visible;
+                })
+                .toList();
+        if (admitted.isEmpty()) return Map.of();
+        var ids = admitted.stream().map(ItemRef::itemId).toList();
+        var connections =
+                admitted.stream().map(ItemRef::connectionId).distinct().toList();
+        var labels = rows.labels(workspaceId, ids, connections).stream()
+                .collect(Collectors.groupingBy(ScmWorkDetailRepository.Tag::itemId));
+        var reviews = rows.reviews(workspaceId, ids, connections).stream()
+                .collect(Collectors.groupingBy(WorkItemQueryRepository.StandingReview::getPullRequestId));
+        var requests = rows.requests(workspaceId, ids, connections).stream()
+                .collect(Collectors.groupingBy(WorkItemQueryRepository.ReviewRequest::getPullRequestId));
+        var result = new HashMap<Long, Summary>();
+        var page = references.page(workspaceId);
+        for (var item : admitted) {
+            var work = Objects.requireNonNull(roots.get(item));
+            var tags = labels.getOrDefault(item.itemId(), List.of()).stream()
+                    .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository(), false))
+                    .toList();
+            Integer approvals = null;
+            if (work.type() == WorkItemDTO.WorkItemType.PULL_REQUEST) {
+                var reviewers = OpenWorkService.reviewersOf(
+                        page.onConnection(Objects.requireNonNull(item.connectionId())),
+                        null,
+                        reviews.getOrDefault(work.id(), List.of()),
+                        requests.getOrDefault(work.id(), List.of()),
+                        "GITLAB".equals(item.sourceTool()));
+                approvals = Math.toIntExact(reviewers.stream()
+                        .filter(reviewer -> reviewer.state() == ReviewerDTO.ReviewerState.APPROVED)
+                        .count());
+            }
+            result.put(item.itemId(), new Summary(approvals, tags));
+        }
+        return result;
+    }
+
+    public record Read(
+            WorkItemDTO work,
+            @Nullable String body,
+            List<LabelInfoDTO> labels,
+            @Nullable String sourceBranch,
+            @Nullable String targetBranch,
+            List<SourceOccurrenceDTO> history,
+            int omitted,
+            @Nullable WorkCheckRunsDTO checkRuns,
+            @Nullable Integer changedFiles,
+            @Nullable Integer additions,
+            @Nullable Integer deletions,
+            @Nullable String headSha,
+            @Nullable String commitUrl,
+            @Nullable String pipelineUrl,
+            @Nullable WorkChangesDTO changes) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Read> read(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+        boolean pull = item.kind().equals(ScmItemEvents.PULL_REQUEST);
+        if (!pull && !item.kind().equals(ScmItemEvents.ISSUE)) return Optional.empty();
+        var source = item.sourceId();
+        var connection = item.connectionId();
+        var current =
+                items.preview(item.workspaceId(), accountId, List.of(item)).get(item.itemId());
+        if (source == null
+                || connection == null
+                || current == null
+                || !reference.id().equals(source.toString())
+                || !reference.equals(current.reference())
+                || !Objects.equals(revision, current.revision())) throw unavailable();
+        var row = rows.work(item.workspaceId(), item.itemId(), connection, source)
+                .orElseThrow(ScmWorkDetail::unavailable);
+        var page = references.page(item.workspaceId()).onConnection(connection);
+        var place = page.repository(row.providerId(), row.repositoryId(), row.path(), row.url());
+        if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();
+        var repository = new RepositoryInfoDTO(row.repositoryId(), repo, null, null, false);
+        var author = row.authorId() == null || row.login() == null
+                ? null
+                : new UserInfoDTO(
+                        row.authorId(),
+                        row.login(),
+                        page.person(
+                                row.providerId(),
+                                row.authorId(),
+                                row.login(),
+                                row.name(),
+                                row.avatar(),
+                                row.profile()));
+        var work = new WorkItemDTO(
+                source,
+                pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
+                row.state(),
+                Boolean.TRUE.equals(row.draft()),
+                row.decision(),
+                row.currentChecks(),
+                repository,
+                author,
+                row.createdAt(),
+                row.updatedAt(),
+                pull
+                        ? OpenWorkService.reviewersOf(
+                                page,
+                                null,
+                                rows.reviews(item.workspaceId(), List.of(item.itemId()), List.of(connection)),
+                                rows.requests(item.workspaceId(), List.of(item.itemId()), List.of(connection)),
+                                "GITLAB".equals(item.sourceTool()))
+                        : null,
+                null,
+                reference);
+        var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
+                .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository, false))
+                .toList();
+        var events = rows.history(
+                item.workspaceId(), connection, source, row.providerId(), ActivityKind.storedEventTypes(), LIMIT);
+        var history = events.stream()
+                .map(event -> {
+                    ProviderReference actor = event.actorId() == null || event.login() == null
+                            ? null
+                            : page.person(
+                                    row.providerId(),
+                                    event.actorId(),
+                                    event.login(),
+                                    event.name(),
+                                    event.avatar(),
+                                    event.profile());
+                    var kind = ActivityKind.of(ActivityEventType.valueOf(event.kind()))
+                            .orElseThrow();
+                    return new SourceOccurrenceDTO(
+                            kind.name(),
+                            event.at(),
+                            actor instanceof Visible visible ? visible : null,
+                            event.body(),
+                            event.path() == null ? null : plain(event.path()),
+                            event.line(),
+                            event.threadId(),
+                            event.decision(),
+                            ScmLinks.comment(reference, event.url()));
+                })
+                .toList();
+        int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
+        return Optional.of(new Read(
+                work,
+                row.body(),
+                labels,
+                row.head(),
+                row.base(),
+                history,
+                omitted,
+                checks(row, reference),
+                row.changedFiles(),
+                row.additions(),
+                row.deletions(),
+                row.sha(),
+                ScmLinks.commit(reference, row.sha()),
+                pipeline(row, reference),
+                pull && revision != null && revision.equals(row.sha())
+                        ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
+                        : null));
+    }
+
+    private static @Nullable String pipeline(ScmWorkDetailRepository.Work row, Visible reference) {
+        var pipeline = row.pipeline();
+        if (pipeline == null
+                || row.sha() == null
+                || !row.sha().equals(row.checked())
+                || !row.sha().equals(pipeline.sha())
+                || row.checksAt() == null) return null;
+        return ScmLinks.pipeline(reference, pipeline.path());
+    }
+
+    private static @Nullable WorkCheckRunsDTO checks(ScmWorkDetailRepository.Work row, Visible reference) {
+        var pipeline = row.pipeline();
+        if (pipeline != null && row.checksAt() != null && pipeline(row, reference) != null) {
+            return new WorkCheckRunsDTO(
+                    pipeline.sha(),
+                    row.checksAt(),
+                    pipeline.complete(),
+                    pipeline.jobs().stream()
+                            .map(job -> new WorkCheckRunsDTO.WorkCheckRunDTO(
+                                    plain(job.name()),
+                                    job.stage() == null ? null : plain(job.stage()),
+                                    job.status(),
+                                    job.finishedAt() != null,
+                                    job.startedAt(),
+                                    job.finishedAt(),
+                                    ScmLinks.pipeline(reference, job.path())))
+                            .toList());
+        }
+        var runs = row.runs();
+        if (runs == null
+                || row.sha() == null
+                || !row.sha().equals(row.checked())
+                || !row.sha().equals(runs.sha())
+                || runs.observedAt() == null) return null;
+        return new WorkCheckRunsDTO(
+                row.sha(),
+                runs.observedAt(),
+                runs.complete(),
+                runs.runs().stream()
+                        .map(run -> new WorkCheckRunsDTO.WorkCheckRunDTO(
+                                plain(run.name()),
+                                run.group() == null ? null : plain(run.group()),
+                                plain(run.state()),
+                                run.finished(),
+                                run.startedAt(),
+                                run.finishedAt(),
+                                ScmLinks.check(reference, run.url())))
+                        .toList());
+    }
+
+    private static EntityNotFoundException unavailable() {
+        return new EntityNotFoundException("This work is unavailable.");
+    }
+}

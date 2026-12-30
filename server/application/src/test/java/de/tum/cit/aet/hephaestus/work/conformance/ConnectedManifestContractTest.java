@@ -44,7 +44,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
         var settings = mock(ConnectionSettingsType.class);
         when(settings.kind()).thenReturn(kind);
         var query = new ConnectionQuery(rows, new IntegrationCatalog(List.of(), List.of(settings)));
-        var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, config());
+        var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, null, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE), Set.of(kind))).thenReturn(List.of(row));
 
         assertThat(query.activeSources(WORKSPACE)).singleElement().satisfies(source -> {

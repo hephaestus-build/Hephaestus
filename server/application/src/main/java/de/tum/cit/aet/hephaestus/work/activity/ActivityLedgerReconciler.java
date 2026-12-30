@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -22,17 +21,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final ActivityLedgerRepository repository;
     private final ActivityPersonWriteAdmission admission;
     private final PlatformTransactionManager transactionManager;
-    private final WorkspaceActorSelector actors;
     private final IdentityProviderLookup providers;
     private final WorkspaceLocks workspaceLocks;
     private final SyncRunWriteCheck writeCheck;
 
     @Override
     public int reconcileRepository(long workspaceId, long repositoryId) {
-        var connectedProvider = actors.connectedProviderId(workspaceId).flatMap(providers::findById);
+        var owner = repository.owner(workspaceId, repositoryId).orElse(null);
+        if (owner == null) return 0;
+        var connectedProvider = providers.findById(owner.providerId());
         if (connectedProvider.isEmpty()) return 0;
         var provider = connectedProvider.get();
-        if (!repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
         var transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         int inserted = 0;
@@ -47,7 +46,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             // transaction could deadlock with an erasure that locks them in the other order.
             for (Source source : Source.values()) {
                 inserted += Objects.requireNonNull(transaction.execute(
-                        status -> reconcileSource(workspaceId, repositoryId, provider, source, lower, last)));
+                        status -> reconcileSource(workspaceId, repositoryId, owner, provider, source, lower, last)));
             }
             after = last;
         }
@@ -64,36 +63,38 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private int reconcileSource(
             long workspaceId,
             long repositoryId,
+            ActivityOwnership.Owner owner,
             IdentityProviderLookup.Provider provider,
             Source source,
             long after,
             long last) {
         var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
-        if (source == Source.REPLY_REVIEW) {
-            writeCheck.checkWithConnection();
-            repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
-            return 0;
+        switch (source) {
+            case REPLY_REVIEW -> {
+                if (holdWorkspace(workspaceId)) repository.deleteReplyEvents(workspaceId, owner, repositoryId, chunk);
+            }
+            case INVALID_ISSUE -> {
+                if (holdWorkspace(workspaceId))
+                    repository.deleteInvalidIssueEvents(workspaceId, owner, repositoryId, chunk);
+            }
+            case MERGED_WORK -> {
+                if (holdWorkspace(workspaceId))
+                    repository.deleteClosesOfMergedWork(workspaceId, owner, repositoryId, after, last);
+            }
+            case ISSUE, REVIEW, COMMENT, REVIEW_COMMENT -> {
+                var admitted = admission.holdActors(repository.findChunkActors(repositoryId, chunk));
+                if (admitted.isEmpty() || !holdWorkspace(workspaceId)) return 0;
+                return repository.insertChunk(workspaceId, repositoryId, chunk, admitted, owner);
+            }
         }
-        if (source == Source.INVALID_ISSUE) {
-            writeCheck.checkWithConnection();
-            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
-            return 0;
-        }
-        if (source == Source.MERGED_WORK) {
-            writeCheck.checkWithConnection();
-            repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
-            return 0;
-        }
-        var candidates = repository.findChunkActors(repositoryId, chunk);
-        var admitted = admission.holdActors(candidates);
-        if (admitted.isEmpty()) return 0;
-        // An erasure of the workspace's mirror locks the workspace first and deletes the activity before the monitors.
-        // The other workspaces of the repository keep its rows, so only this check keeps the repair from restoring
-        // them.
-        if (!workspaceLocks.holdActive(workspaceId)
-                || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
+        return 0;
+    }
+
+    private boolean holdWorkspace(long workspaceId) {
+        // Workspace erasure removes the ledger before the monitors. Wait for it before checking the captured monitor.
+        if (!workspaceLocks.holdActive(workspaceId)) return false;
         writeCheck.checkWithConnection();
-        return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
+        return true;
     }
 
     private enum Source {

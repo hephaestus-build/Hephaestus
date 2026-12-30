@@ -33,9 +33,7 @@ import org.jspecify.annotations.Nullable;
  * noise here.
  *
  * <p>Small, mutable row: {@link #status} + coarse {@link #itemsProcessed}/{@link #itemsTotal} +
- * free-form {@link #progress} JSONB + {@link #errorSummary}. The full execution template (creation,
- * one-active-job guard, lease heartbeat, zombie reaping, retention) lives in {@link SyncJobService} —
- * this class is intentionally a thin record, not a state machine.
+ * free-form {@link #progress} JSONB + {@link #errorSummary}. A request waits here until a server takes it through {@link SyncRuns}.
  *
  * <p>Retention: only the newest 50 rows per connection are kept (pruned by {@link SyncJobService}
  * after execution); this is a live-operations dashboard, not an audit trail.

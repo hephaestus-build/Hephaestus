@@ -190,7 +190,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"The server of this suite runs without Outline.": ["collectionId"],
+	"The server of this suite runs without Outline.": [
+		"collectionId",
+		"GET /work/outline/{itemId}/comparison from",
+		"GET /work/outline/{itemId}/comparison to",
+	],
 	"No test connects a Slack channel yet.": ["slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",

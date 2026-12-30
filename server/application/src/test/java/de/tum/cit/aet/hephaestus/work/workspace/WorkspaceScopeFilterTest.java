@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -7,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
 import java.util.Optional;
@@ -75,26 +77,51 @@ class WorkspaceScopeFilterTest {
     void shouldKeepAnExcludedRepositoryOutUnlessTheSourceIsAnotherTool() {
         WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
 
-        assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/renamed", 5L)))
+        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), monitor("acme/renamed", 5L)))
                 .isFalse();
-        assertThat(filter.mayMonitor("acme", null, monitor("Acme/Reports", 5L))).isFalse();
-        assertThat(filter.mayMonitor("acme", IntegrationKind.GITLAB, monitor("Acme/Reports", 5L)))
+        assertThat(filter.mayMonitor("acme", gitLab(2, 42, "https://gitlab.example.test"), monitor("Acme/Reports", 5L)))
                 .isTrue();
-        assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/product", 6L)))
+        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), monitor("acme/product", 6L)))
                 .isTrue();
+    }
+
+    @Test
+    void shouldApplyAnExclusionOnlyOnItsServerWhenNamesAndIdsCollide() {
+        var properties = new SyncSchedulerProperties(
+                7, "0 0 3 * * *", 15, null, new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
+        var excluded = new ExcludedRepository(IntegrationKind.GITLAB, "https://one.example.test", "acme/api", 7L);
+        var filter = new WorkspaceScopeFilter(
+                properties, new ConfiguredOrganizationFilter(properties), List.of(() -> Optional.of(excluded)));
+        var one = gitLab(11, 42, "https://ONE.example.test:443/");
+        var two = gitLab(12, 42, "https://two.example.test");
+        var monitor = monitor("acme/api", 7L);
+
+        assertThat(filter.mayMonitor("acme", one, monitor)).isFalse();
+        assertThat(filter.mayMonitor("acme", two, monitor)).isTrue();
+        assertThat(filter.refusesNew("acme/api", null, one)).isTrue();
+        assertThat(filter.refusesNew("acme/api", 7L, two)).isFalse();
+        assertThat(filter.refusesNew("acme/api", 7L)).isFalse();
+        assertThat(filter.excludesGitHubId(7L)).isFalse();
+        assertThat(filter.isGitHubRepositoryAllowed("acme/api", 7L)).isTrue();
     }
 
     @Test
     void shouldJudgeARepositoryByItsWorkspaceAccountOnlyWhenItLiesInside() {
         WorkspaceScopeFilter filter = filter(Set.of("Acme/Platform", "partner"), Set.of());
 
-        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITLAB, monitor("Acme/platform/team/api", 6L)))
+        assertThat(filter.mayMonitor(
+                        "acme/platform",
+                        gitLab(2, 42, "https://gitlab.example.test"),
+                        monitor("Acme/platform/team/api", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITHUB, monitor("partner/moved", 6L)))
+        assertThat(filter.mayMonitor(
+                        "acme/platform", gitHubToken(1, "https://github.com"), monitor("partner/moved", 6L)))
                 .isTrue();
-        assertThat(filter.mayMonitor("acme/platform", IntegrationKind.GITHUB, monitor("acme/platform-two", 6L)))
+        assertThat(filter.mayMonitor(
+                        "acme/platform", gitHubToken(1, "https://github.com"), monitor("acme/platform-two", 6L)))
                 .isFalse();
-        assertThat(filter.mayMonitor("acme", IntegrationKind.GITLAB, monitor("acme/platform/api", 6L)))
+        assertThat(filter.mayMonitor(
+                        "acme", gitLab(2, 42, "https://gitlab.example.test"), monitor("acme/platform/api", 6L)))
                 .isFalse();
     }
 

@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -42,6 +44,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabUserService users;
     private final Removals removals;
     private final ActiveConnections connections;
+    private final ConnectionStatus connectionStatus;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -73,17 +76,18 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, ActiveConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = asked.serverUrl();
         CommitIdentityStop outage = null;
         HttpGraphQlClient client;
         try {
-            // Before the connection is compared below, so that a later connection answers nothing.
-            client = clients.forScope(scopeId, properties.graphqlTimeout());
-        } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
+            client = clients.forConnection(scopeId, asked.fencingToken(), properties.graphqlTimeout());
+        } catch (ConnectionEndedException
+                | IllegalStateException
+                | CredentialUnreadableException
+                | MissingCredentialKeyException unusable) {
             return new Batch(answers, CommitIdentityStop.credentialLost());
         }
         for (var question : questions) {
-            var current = current(scopeId, serverUrl);
+            var current = current(scopeId, asked);
             if (current.isEmpty()) {
                 return new Batch(answers, CommitIdentityStop.credentialLost());
             }
@@ -169,13 +173,13 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     /** The scope's connection to this server, if it still has one with a token that reads. */
-    private Optional<ActiveConnection> current(long scopeId, String serverUrl) {
+    private Optional<ActiveConnection> current(long scopeId, ActiveConnection asked) {
         try {
             return connections
-                    .findForRequests(scopeId)
+                    .findForRequests(scopeId, asked.connectionId())
                     .filter(source -> IntegrationKind.GITLAB.equals(source.kind())
-                            && serverUrl.equals(source.serverUrl())
-                            && connections.hasToken(scopeId, IntegrationKind.GITLAB));
+                            && asked.fencingToken().equals(source.fencingToken())
+                            && connectionStatus.hasToken(scopeId, asked.connectionId()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

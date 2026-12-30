@@ -128,7 +128,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 .repositoryNameWithOwner("org/good")
                 .build();
         var handle = mock(SyncExecutionHandle.class);
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(first, second));
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(List.of(first, second));
         when(backfillRepair.inspect(first, true)).thenThrow(new IllegalStateException("Repository unavailable"));
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
@@ -176,7 +177,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         assertThat(service.backfillRepository(target, 50, BackfillPageObserver.NOOP))
                 .isFalse();
-        verify(graphQlClientProvider, never()).forScope(any(), any());
+        verify(graphQlClientProvider, never()).forConnection(anyLong(), any(), any());
         verify(backfillRepair, never()).findRepository(any());
     }
 
@@ -288,7 +289,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 INSTALLATION_ID,
                 null, // serverUrl — GitHub flow doesn't use it; GitLab tests pass the workspace URL
                 targets,
-                new SyncContextProvider.SyncContext(SCOPE_ID, "test-workspace", "Test Workspace", INSTALLATION_ID));
+                new SyncContextProvider.SyncContext(SCOPE_ID, "test-workspace", "Test Workspace", INSTALLATION_ID),
+                1L);
     }
 
     @Nested
@@ -433,7 +435,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                     201L,
                     null,
                     List.of(other),
-                    new SyncContextProvider.SyncContext(101L, "other", "Other", 201L));
+                    new SyncContextProvider.SyncContext(101L, "other", "Other", 201L),
+                    1L);
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB))
                     .thenReturn(List.of(createSession(List.of(first, next)), another));
             when(graphQlClientProvider.getRateLimitRemaining(anyLong())).thenReturn(5000);
@@ -461,7 +464,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                     .thenReturn(5000)
                     .thenReturn(5000)
                     .thenReturn(50);
-            // Note: forScope is NOT called because backfillRepository returns false
+            // Note: forConnection is NOT called because backfillRepository returns false
             // (repo not in DB) before reaching the GraphQL client
             when(backfillRepair.findRepository(any())).thenReturn(Optional.empty());
 
@@ -517,7 +520,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             boolean result = service.backfillRepository(target, 50, BackfillPageObserver.NOOP);
 
             assertThat(result).isFalse();
-            verify(graphQlClientProvider, never()).forScope(anyLong(), any());
+            verify(graphQlClientProvider, never()).forConnection(anyLong(), any(), any());
         }
     }
 
@@ -839,7 +842,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
 
         @Test
         @DisplayName(
-                "gates apply even when isEnabled()=false — a manual trigger is the point when the scheduled cycle is off")
+                "gates apply even when isEnabled()=false — a manual trigger is the point when the scheduled cycle is"
+                        + " off")
         void backfillDisabledGlobally_completeGateStillShortCircuits() {
             service = createService(disabledSchedulerProperties);
             SyncTarget target = createTargetWithBackfillComplete(SYNC_TARGET_ID_A, "org/repo-a");
@@ -877,7 +881,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                     installationId2,
                     null,
                     List.of(targetInScope2),
-                    new SyncContextProvider.SyncContext(scopeId2, "workspace-2", "Workspace 2", installationId2));
+                    new SyncContextProvider.SyncContext(scopeId2, "workspace-2", "Workspace 2", installationId2),
+                    1L);
 
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session1, session2));
             // Rate limit is always checked per scope; stub above threshold to reach per-repo iteration

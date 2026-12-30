@@ -9,6 +9,11 @@ public interface WorkspaceProviderAccounts {
     /** The source account that the workspace mirrors, as stored now, never from an entity loaded before. */
     Optional<ProviderAccount> providerAccount(long workspaceId);
 
+    /** The account of the designated roster. Other connections use their own verified root. */
+    Optional<ProviderAccount> providerAccount(long workspaceId, long connectionId);
+
+    Optional<Long> organizationId(long workspaceId, long connectionId);
+
     /** The source identities of active teams, without handing workspace rows to a provider. */
     List<SourceAccount> activeSourceAccounts();
 

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDT
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -66,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -473,17 +475,60 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         ensureAdminMembership(workspaceAlpha);
         ensureAdminMembership(workspaceBeta);
+        connect.withToken(workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token", "alpha");
+        connect.withToken(workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token", "beta");
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
-        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
+        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
         repositoryToMonitorRepository.save(repository);
 
+        for (String invalid : List.of("", "?connectionId=wrong", "?connectionId=9223372036854775808")) {
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{workspaceSlug}/repositories" + invalid, workspaceAlpha.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
+        webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
+                        workspaceAlpha.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
+
+        for (var method : List.of(HttpMethod.POST, HttpMethod.DELETE)) {
+            webTestClient
+                    .method(method)
+                    .uri(
+                            "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
+                            workspaceAlpha.getWorkspaceSlug(),
+                            repository.getNameWithOwner(),
+                            WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(HttpStatus.CONFLICT)
+                    .expectBody(Void.class);
+        }
         String[] alphaRepositories = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories", workspaceAlpha.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
+                        workspaceAlpha.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -497,7 +542,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories", workspaceAlpha.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
+                        workspaceAlpha.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
                 .exchange()
                 .expectStatus()
@@ -508,7 +556,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         String[] betaRepositories = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories", workspaceBeta.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
+                        workspaceBeta.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -522,9 +573,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
                         workspaceBeta.getWorkspaceSlug(),
-                        "acme/unsynced-repo")
+                        "acme/unsynced-repo",
+                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -534,9 +586,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
                         workspaceAlpha.getWorkspaceSlug(),
-                        "acme/unsynced-repo")
+                        "acme/unsynced-repo",
+                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -630,6 +683,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         ensureAdminMembership(workspaceAlpha);
         ensureAdminMembership(workspaceBeta);
+        connect.withToken(workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token", "alpha");
+        connect.withToken(workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token", "beta");
 
         workspaceMembershipService.createMembership(
                 workspaceAlpha, accountId(contributor), Membership.WorkspaceRole.MEMBER);
@@ -695,15 +750,16 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspaceId(workspace.getId());
-        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
                 .post()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
                         workspace.getWorkspaceSlug(),
-                        "acme/test-repo")
+                        "acme/test-repo",
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -721,12 +777,72 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
+    void shouldKeepTheOtherGitLabHostsSelectionAndMonitorWhenTheSameProjectNumberIsStopped() {
+        Workspace workspace = seedActiveGitLabWorkspace("two-hosts", 7101L);
+        long id = workspace.getId();
+        long first = WorkspaceTestFixtures.sourceId(id);
+        var other = new Connection(id, IntegrationKind.GITLAB, new GitLabConfig("https://peer.example.org", 42L, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
+        long second = connectionRepository.saveAndFlush(other).getId();
+        String path = "two-hosts/kept-project";
+        var peer = new RepositoryToMonitor();
+        peer.setNameWithOwner(path);
+        peer.setNativeId(7101L);
+        peer.setWorkspaceId(id);
+        WorkspaceTestFixtures.bindMonitor(peer, second);
+        repositoryToMonitorRepository.saveAndFlush(peer);
+
+        String selection = "/workspaces/two-hosts/repositories/selection?connectionId={connectionId}";
+        webTestClient
+                .patch()
+                .uri(selection, first)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("repositorySelection", "SELECTED"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repositorySelection")
+                .isEqualTo("SELECTED");
+        webTestClient
+                .get()
+                .uri(selection, second)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repositorySelection")
+                .isEqualTo("ALL");
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/two-hosts/repositories?connectionId={id}&nameWithOwner={path}", first, path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        id, first, path))
+                .isEmpty();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
+                        id, second, path))
+                .isPresent();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldReadAllProjectsWhenAnActiveGitLabWorkspaceFollowsItsWholeGroup() {
         Workspace workspace = seedActiveGitLabWorkspace("selection-read", 7101L);
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -749,7 +865,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         webTestClient
                 .patch()
-                .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("repositorySelection", "SELECTED"))
@@ -762,7 +881,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -781,7 +903,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         String[] monitored = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories?connectionId={connectionId}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -802,7 +927,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         for (String selection : List.of("SELECTED", "SELECTED", "ALL")) {
             webTestClient
                     .patch()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            workspace.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("repositorySelection", selection))
@@ -816,7 +944,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -894,8 +1025,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "practiceReviewRequestEnabled",
                         "boardReviewsEnabled",
                         "hasRoster",
-                        "hasScmIdentity")
-                .containsEntry("hasRoster", true)
+                        "hasScmIdentity",
+                        "ownActivitySources")
+                .containsEntry("hasRoster", false)
                 .hasEntrySatisfying("hasScmIdentity", value -> assertThat(value).isInstanceOf(Boolean.class));
     }
 
@@ -917,7 +1049,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             HttpStatus expected = refusal.getValue();
             webTestClient
                     .get()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            refused.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(refused.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -925,7 +1060,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectBody(Void.class);
             webTestClient
                     .patch()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            refused.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(refused.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("repositorySelection", "SELECTED"))
@@ -939,7 +1077,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         webTestClient
                 .patch()
-                .uri("/workspaces/{workspaceSlug}/repositories/selection", administered.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                        administered.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(administered.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("repositorySelection", "SELECTED"))
@@ -973,7 +1114,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         for (Workspace refused : List.of(gitHub, disconnected)) {
             webTestClient
                     .get()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            refused.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(refused.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -981,7 +1125,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectBody(Void.class);
             ProblemDetail problem = webTestClient
                     .patch()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            refused.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(refused.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("repositorySelection", "SELECTED"))
@@ -995,7 +1142,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .getResponseBody();
 
             assertThat(problem).isNotNull();
-            assertThat(problem.getDetail()).contains("no active GitLab connection");
+            assertThat(problem.getDetail()).contains("This GitLab connection is unavailable");
             assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isNotEqualTo(RepositorySelection.SELECTED);
         }
     }
@@ -1008,7 +1155,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         for (String body : List.of("{}", "{\"repositorySelection\":null}", "{\"repositorySelection\":\"SOME\"}")) {
             webTestClient
                     .patch()
-                    .uri("/workspaces/{workspaceSlug}/repositories/selection", workspace.getWorkspaceSlug())
+                    .uri(
+                            "/workspaces/{workspaceSlug}/repositories/selection?connectionId={connectionId}",
+                            workspace.getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(body)
@@ -1034,19 +1184,23 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long administeredRoot = stopKeptProject(administered, 7702L);
         String workspaceRef = administered.getId().toString();
         assertThat(jdbc.queryForList(
-                        "SELECT entry_id FROM privacy_journal WHERE kind='REPOSITORY_REMOVED' AND refs->>'workspaceId'=?",
+                        "SELECT entry_id FROM privacy_journal WHERE kind='REPOSITORY_REMOVED' AND"
+                                + " refs->>'workspaceId'=?",
                         UUID.class,
                         workspaceRef))
                 .isEmpty();
         Long repositoryId = jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, administeredRoot);
         UUID joinedReceipt = gitLabStoppedProjectService
-                .getStoppedProjects(joined.getId())
+                .getStoppedProjects(joined.getId(), WorkspaceTestFixtures.sourceId(joined.getId()))
                 .getFirst()
                 .stopReceipt();
 
         webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories/stopped", joined.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/stopped?connectionId={connectionId}",
+                        joined.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(joined.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1055,10 +1209,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
+                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
                         joined.getWorkspaceSlug(),
                         joinedRoot,
-                        joinedReceipt)
+                        joinedReceipt,
+                        WorkspaceTestFixtures.sourceId(joined.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1068,10 +1223,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
+                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
                         administered.getWorkspaceSlug(),
                         joinedRoot,
-                        joinedReceipt)
+                        joinedReceipt,
+                        WorkspaceTestFixtures.sourceId(administered.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1081,7 +1237,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         List<GitLabStoppedProjectDTO> listed = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories/stopped", administered.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{workspaceSlug}/repositories/stopped?connectionId={connectionId}",
+                        administered.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(administered.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1097,10 +1256,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
+                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
                         administered.getWorkspaceSlug(),
                         administeredRoot,
-                        listed.getFirst().stopReceipt())
+                        listed.getFirst().stopReceipt(),
+                        WorkspaceTestFixtures.sourceId(administered.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1150,10 +1310,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
             ProblemDetail problem = webTestClient
                     .delete()
                     .uri(
-                            "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
+                            "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
                             workspace.getWorkspaceSlug(),
                             root,
-                            receipt)
+                            receipt,
+                            WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -1180,10 +1341,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
+                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}&connectionId={connectionId}",
                         workspace.getWorkspaceSlug(),
                         root,
-                        receipt)
+                        receipt,
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1213,10 +1375,15 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
         long root = itemRepository
-                .findSource(workspace.getId(), "scm.repository", Objects.requireNonNull(repository.getId()))
+                .findOnConnection(
+                        workspace.getId(),
+                        "scm.repository",
+                        Objects.requireNonNull(repository.getId()),
+                        monitor.getConnectionId())
                 .orElseThrow()
                 .getId();
-        workspaceRepositoryMonitorService.removeRepositoryFromMonitor(workspace.getWorkspaceSlug(), name);
+        workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
+                workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
         return root;
     }
 
@@ -1229,7 +1396,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private UUID listedReceipt(Workspace workspace, long root) {
-        return gitLabStoppedProjectService.getStoppedProjects(workspace.getId()).stream()
+        return gitLabStoppedProjectService
+                .getStoppedProjects(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()))
+                .stream()
                 .filter(project -> project.repositoryItemId().equals(String.valueOf(root)))
                 .findFirst()
                 .orElseThrow()
@@ -1249,17 +1418,17 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Selection " + slug, slug, AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
+        connectActivitySource(workspace, ensureGitLabProvider());
         WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
 
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 
-        connectActivitySource(workspace, ensureGitLabProvider());
         return workspace;
     }
 
@@ -1379,7 +1548,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         ProblemDetail hidden = webTestClient
                 .get()
-                .uri("/workspaces/{workspaceSlug}/repositories", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{workspaceSlug}/repositories?connectionId=1", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

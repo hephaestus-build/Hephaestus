@@ -386,6 +386,7 @@ public class GitLabPullRequestReviewCommentProcessor {
             eventPublisher.publishEvent(new SyncedReviewCommand(
                     IntegrationKind.GITLAB,
                     context.scopeId(),
+                    read.connectionId(),
                     context.pr().getId(),
                     context.providerId(),
                     authorId,

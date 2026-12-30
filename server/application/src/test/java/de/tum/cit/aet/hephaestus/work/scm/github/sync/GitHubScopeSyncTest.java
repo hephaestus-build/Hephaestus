@@ -134,7 +134,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                 100L,
                 null,
                 List.of(),
-                new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L));
+                new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L),
+                CONNECTION_ID);
     }
 
     @Test
@@ -255,7 +256,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                             100L,
                             null,
                             targets,
-                            new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L))));
+                            new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L),
+                            CONNECTION_ID)));
         }
 
         private static SyncTarget target(long id, String repositoryNameWithOwner) {
@@ -264,6 +266,31 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                     .scopeId(WORKSPACE_ID)
                     .repositoryNameWithOwner(repositoryNameWithOwner)
                     .build();
+        }
+
+        @Test
+        void shouldCancelWhenAnotherConnectionReplacesTheInstallationDuringDiscovery() {
+            SyncTarget added = target(2L, "acme/added");
+            var replacement = new SyncSession(
+                    WORKSPACE_ID,
+                    "acme-workspace",
+                    "Acme",
+                    "",
+                    101L,
+                    null,
+                    List.of(added),
+                    new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 101L),
+                    CONNECTION_ID + 1);
+            when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(Optional.of(session()))
+                    .thenReturn(Optional.of(replacement));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportCancelled();
+            verify(dataSyncService, never()).syncSyncTarget(added);
         }
 
         @Test
@@ -363,6 +390,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
         @Test
         void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+            when(syncTargetProvider.beginListing(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(connection);
             stubSession("acme", List.of());
             when(deletionSweepService.sweepScope(WORKSPACE_ID, handle))
                     .thenReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0));
@@ -370,10 +399,10 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                     .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any());
+            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any(), any());
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), any());
+            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), eq(connection), any());
         }
 
         @Test

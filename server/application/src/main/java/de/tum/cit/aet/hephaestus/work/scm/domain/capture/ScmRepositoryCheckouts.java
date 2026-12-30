@@ -66,7 +66,20 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     @Override
     public Checkout checkout(
             long workspaceId, String repository, String ref, @Nullable String base, BooleanSupplier abandoned) {
-        var remote = remote(workspaceId, repository);
+        var matches = preparer.permittedRepositories(workspaceId).stream()
+                .filter(row -> row.path().equals(repository))
+                .toList();
+        if (matches.size() != 1) throw notVisible();
+        return checkoutProject(workspaceId, matches.getFirst(), ref, base, abandoned);
+    }
+
+    Checkout checkoutProject(
+            long workspaceId,
+            ReviewRepositoryPreparer.CheckoutRepository project,
+            String ref,
+            @Nullable String base,
+            BooleanSupplier abandoned) {
+        var remote = remote(workspaceId, project);
         try {
             // Checked again once the mirror's lock is taken: a reader that stopped waiting fetches nothing.
             git.ensureRepository(remote.key(), remote.cloneUrl(), remote.credential(), abandoned);
@@ -88,30 +101,26 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
                 snapshot.close();
                 throw e;
             }
-            return new ScmCheckout(repository, head, baseSha, snapshot);
+            return new ScmCheckout(project.path(), head, baseSha, snapshot);
         } catch (GitRepositoryManager.GitOperationException e) {
             throw new RepositoryCheckoutException(
                     RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "Repository mirror is unavailable", e);
         }
     }
 
-    private Remote remote(long workspaceId, String path) {
-        var permitted = preparer.permittedRepositories(workspaceId).orElseThrow(ScmRepositoryCheckouts::notVisible);
-        var repository = permitted.repositories().stream()
-                .filter(candidate -> candidate.path().equals(path))
-                .findFirst()
-                .filter(candidate -> !teamRepositorySettings
+    private Remote remote(long workspaceId, ReviewRepositoryPreparer.CheckoutRepository repository) {
+        if (!preparer.permittedRepositories(workspaceId).contains(repository)
+                || teamRepositorySettings
                         .findHiddenRepositoryIdsByWorkspace(workspaceId)
-                        .contains(candidate.id()))
-                .orElseThrow(ScmRepositoryCheckouts::notVisible);
+                        .contains(repository.id())) throw notVisible();
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
-        String cloneUrl =
-                GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
+        String cloneUrl = GitCloneUrl.of(repository.serverUrl(), repository.path())
+                .orElseThrow(() -> unavailable("SCM server is unavailable"));
         try {
             var credential = credentials
-                    .find(workspaceId, permitted.kind(), cloneUrl)
+                    .find(workspaceId, repository.connectionId(), repository.kind(), cloneUrl)
                     .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
-            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, permitted.kind(), credential);
+            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, repository.kind(), credential);
         } catch (RepositoryFetchException e) {
             throw new RepositoryCheckoutException(
                     RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "The SCM gave no access token now", e);

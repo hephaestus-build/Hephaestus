@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
@@ -103,10 +105,11 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 false);
         when(pullRequests.findReviewRepository(3L))
                 .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
-        when(repositories.isMonitored(1L, 2L)).thenReturn(true);
-        when(connections.findActive(1L))
+        when(repositories.monitors(1L, ScmCaptureFixtures.CONNECTION_ID, 2L)).thenReturn(true);
+        when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
-        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.find(1L, ScmCaptureFixtures.CONNECTION_ID, IntegrationKind.GITHUB, CLONE_URL))
+                .thenReturn(Optional.of(CREDENTIAL));
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
@@ -156,7 +159,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 Files.write(file, entry.getValue());
             }
             var verdict = new ScmCitationVerifier(mapper)
-                    .verify(new CitationCheck(
+                    .prepare(context.pinned().item(), version)
+                    .apply(new CitationCheck(
                             1,
                             context.pinned().item(),
                             version,
@@ -355,7 +359,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     void shouldCallTheSourceNotReadyWhenTheProviderGivesNoTokenNow() {
         var remote = preparer.remote(context.pinned(), context.work());
         var outage = GitFetchFailures.outage();
-        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenThrow(outage);
+        when(credentials.find(1L, ScmCaptureFixtures.CONNECTION_ID, IntegrationKind.GITHUB, CLONE_URL))
+                .thenThrow(outage);
 
         assertThatThrownBy(() -> preparer.fetch(remote))
                 .isInstanceOfSatisfying(
@@ -369,7 +374,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     @CsvSource({"false, true", "false, false", "true, true", "true, false"})
     void shouldCallTheSourceNotReadyOnlyDuringASuspensionWhenAFetchFails(boolean reviewRef, boolean suspended) {
         var remote = preparer.remote(context.pinned(), context.work());
-        when(connections.providerSuspended(1L)).thenReturn(suspended);
+        if (suspended)
+            when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
+                    .thenReturn(Optional.of(gitHubApp(
+                            ScmCaptureFixtures.CONNECTION_ID, 22L, ConnectionProblemType.PROVIDER_SUSPENDED)));
         var refused = GitFetchFailures.refused(GitRefusal.Reason.UNKNOWN);
         if (reviewRef) {
             when(credentials.reviewHead(IntegrationKind.GITHUB, 1)).thenReturn(Optional.of("refs/pull/1/head"));
@@ -392,9 +400,13 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     @Test
     void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
         var own = mock(RepositoryRepository.MonitoredRepositoryRow.class);
+        when(connections.activeSources(1L))
+                .thenReturn(List.of(gitHubToken(7L, "https://scm.example"), gitHubToken(8L, "https://scm.example")));
+        when(own.getConnectionId()).thenReturn(8L);
         when(own.getProviderId()).thenReturn(4L);
         when(own.getNameWithOwner()).thenReturn("owner/repo");
         var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
+        when(foreign.getConnectionId()).thenReturn(7L);
         when(foreign.getProviderId()).thenReturn(5L);
         when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
         when(providers.requireByIds(Set.of(4L, 5L)))
@@ -404,7 +416,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         5L,
                         new IdentityProviderLookup.Provider(5L, IdentityProviderType.GITHUB, "https://other.example")));
 
-        assertThat(preparer.permittedRepositories(1L).orElseThrow().repositories())
+        assertThat(preparer.permittedRepositories(1L))
                 .extracting(ReviewRepositoryPreparer.CheckoutRepository::path)
                 .containsExactly("owner/repo");
     }
@@ -420,7 +432,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseWorkOutsideWorkspaceMonitors() {
-        when(repositories.isMonitored(1L, 2L)).thenReturn(false);
+        when(repositories.monitors(1L, ScmCaptureFixtures.CONNECTION_ID, 2L)).thenReturn(false);
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("does not monitor");
@@ -447,7 +459,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseCredentialsForAnotherOrigin() {
-        when(connections.findActive(1L))
+        when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://other.example")));
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)

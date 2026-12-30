@@ -124,7 +124,12 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         long account = developer.account();
         Conversation main = developer.main();
 
-        var support = new SlackThreadTestSupport(jdbc)
+        var support = new SlackThreadTestSupport(
+                        jdbc,
+                        connections
+                                .findByProviderAccount(workspace.getId(), IntegrationKind.SLACK, developer.team())
+                                .orElseThrow()
+                                .getId())
                 .readableFeedbackSupport(practiceRows, workspace, developer.team(), account, "Clear tradeoff.");
         var piece = practiceRows.feedback(
                 support, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Explain the tradeoff.");

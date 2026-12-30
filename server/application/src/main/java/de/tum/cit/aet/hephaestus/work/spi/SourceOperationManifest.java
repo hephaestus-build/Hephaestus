@@ -13,11 +13,14 @@ public interface SourceOperationManifest extends IntegrationManifest {
     interface Reader {
         /**
          * Prove the current selection, audience, consent and field permissions for this exact revision. Return
-         * empty if any proof is missing. This check also runs on retained evidence, without reading its contents.
+         * empty if any proof is missing. This check also runs on retained evidence, under a lock. Use local facts only.
          */
         Optional<Proof> authorize(Access access, ItemRef item, String revision);
 
-        /** Read only the permitted fields of the pinned occurrence. Include omissions on partial sections. */
+        /**
+         * Called outside transactions so a reader can check live access before opening the pinned occurrence.
+         * Read only the permitted fields. Include omissions on partial sections.
+         */
         List<Section> read(Access access, ItemSnapshot pinned);
     }
 

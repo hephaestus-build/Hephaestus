@@ -174,7 +174,8 @@ class ScmWorkItemListerTest extends BaseUnitTest {
                         ScmItemQueryRepository.WorkRow.class, Map.of("sourceId", id, "repositoryId", 10L)))
                 .toList();
         when(queries.owners(List.of(21L, 22L, 23L), true)).thenReturn(owners);
-        when(queries.reviewParents(any(Long.class), any(), any(Long.class))).thenReturn(List.of(300L));
+        when(queries.reviewParents(any(Long.class), any(Long.class), any(), any(Long.class)))
+                .thenReturn(List.of(300L));
         when(workLookup.unattributable(List.of(22L, 23L))).thenReturn(Set.of(22L));
         var cursor = Base64.getUrlEncoder()
                 .withoutPadding()

@@ -53,7 +53,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(calls.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
+        when(calls.ofWorkspace(1L, 8L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -74,7 +74,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                                 note("DiscussionNote", "45", thread, "viewer"),
                                 note("Note", "46", thread, "person"),
                                 note("Note", "47", "other", "viewer"))));
-        assertThat(sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
+        assertThat(sink().read(1L, 8L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
                 .isEqualTo(new Target("gid://gitlab/MergeRequest/7", thread, true, "gid://gitlab/DiscussionNote/45"));
         verifyNoInteractions(egressGuard);
     }
@@ -87,7 +87,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(calls.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
+        when(calls.ofWorkspace(1L, 8L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -104,7 +104,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                         "nodes",
                         List.of(note("Note", "45", "gid://gitlab/Discussion/abc123", "earlier-account"))));
 
-        assertThatThrownBy(() -> sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
+        assertThatThrownBy(() -> sink().read(1L, 8L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
                 .isInstanceOf(ForeignAnswerException.class);
     }
 
@@ -134,7 +134,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(calls.ofWorkspace(1L)).thenReturn(access);
+        when(calls.ofWorkspace(1L, 8L)).thenReturn(access);
         when(access.graphQl(any(), any())).thenReturn(client);
         when(client.documentName("CreateMergeRequestDiscussionReply")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
@@ -146,6 +146,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
         assertThat(sink().reply(
                                 1L,
+                                8L,
                                 new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
                                 "Nothing changed.\nmarker"))
                 .isEqualTo("gid://gitlab/Note/9");
@@ -157,8 +158,8 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
     @Test
     void shouldPostNothingForAnAddressItCannotRead() {
-        assertThatThrownBy(
-                        () -> sink().read(1L, ConnectionPurpose.STARTED_WRITE, "gid://github/Thread/1", "44", "marker"))
+        assertThatThrownBy(() ->
+                        sink().read(1L, 8L, ConnectionPurpose.STARTED_WRITE, "gid://github/Thread/1", "44", "marker"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(calls, egressGuard);
@@ -172,6 +173,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> sink().reply(
                                 1L,
+                                8L,
                                 new Target("gid://gitlab/MergeRequest/7", "gid://gitlab/Discussion/abc123", true, null),
                                 "text"))
                 .isInstanceOf(OutboundEgressSuppressedException.class);

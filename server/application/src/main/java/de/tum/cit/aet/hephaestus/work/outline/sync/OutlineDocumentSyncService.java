@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Mode;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
 import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead;
-import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Document;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -20,10 +20,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineCollectionSync.CollectionOutcome;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
@@ -37,8 +37,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -108,6 +109,8 @@ public class OutlineDocumentSyncService {
      */
     private final OutlineDocumentEventRecorder eventRecorder;
 
+    private final OutlineReaderSync readerSync;
+
     /**
      * Full reconcile of the workspace's mirror against upstream Outline, for a delivery that names no document. A
      * no-op when the connection of the grant is not usable any more, or has no registered collections.
@@ -134,14 +137,15 @@ public class OutlineDocumentSyncService {
             Access grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         SyncContext ctx = resolveContext(grant, Mode.JOB).orElse(null);
         if (ctx == null) {
-            reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
+            OutlineCollectionSync.reportWarning(
+                    handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
         try {
             syncWorkspace(ctx, handle, type, attempt);
         } catch (DeferredUntilException e) {
             logRateLimited(grant.workspaceId(), e);
-            reportWarning(
+            OutlineCollectionSync.reportWarning(
                     handle,
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
@@ -153,20 +157,20 @@ public class OutlineDocumentSyncService {
             SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventSteps attempt) {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
-        BooleanSupplier cancelled = cancellationOf(handle);
+        BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         Map<String, Entry> live = refreshCatalog(ctx, now, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.mode(), live.keySet(), attempt);
         List<OutlineCollection> collections =
                 collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-        int synced = syncCollections(handle, collections, cancelled, collection -> {
+        int synced = OutlineCollectionSync.syncCollections(handle, collections, cancelled, collection -> {
             if (!live.containsKey(collection.getCollectionId())) {
                 // Outline did not say that it is deleted, and visibility loss ≠ deletion: never tombstone documents we
                 // merely cannot see.
                 recordCollectionError(
                         ctx, collection, "Collection is no longer visible to the Outline API key", attempt);
-                reportWarning(
+                OutlineCollectionSync.reportWarning(
                         handle,
                         SyncPhase.COLLECTIONS,
                         "Collection is no longer visible to the Outline API key.",
@@ -174,10 +178,14 @@ public class OutlineDocumentSyncService {
                 return CollectionOutcome.INVISIBLE;
             }
             // The stalest come first, so what this job read before its server stopped is at the end.
-            if (readInJob(handle, collection)) return CollectionOutcome.SYNCED;
+            if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
-        retention.enforceSizeCap(ctx.grant());
+        try {
+            syncActivity(ctx, pass, cancelled);
+        } finally {
+            retention.enforceSizeCap(ctx.grant());
+        }
         long stale = mirrorWriter.dropStaleTombstones(
                 ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
         log.info(
@@ -200,7 +208,8 @@ public class OutlineDocumentSyncService {
         long workspaceId = grant.workspaceId();
         SyncContext ctx = resolveContext(grant, Mode.JOB).orElse(null);
         if (ctx == null) {
-            reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
+            OutlineCollectionSync.reportWarning(
+                    handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
         List<OutlineCollection> pending =
@@ -213,12 +222,12 @@ public class OutlineDocumentSyncService {
             return;
         }
         Instant now = collectionRepository.databaseNow();
-        BooleanSupplier cancelled = cancellationOf(handle);
+        BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         try {
             // Each of these is a full enumeration of its collection, so a clean pass here may sweep.
-            syncCollections(
+            OutlineCollectionSync.syncCollections(
                     handle,
                     pending,
                     cancelled,
@@ -231,9 +240,10 @@ public class OutlineDocumentSyncService {
                             SyncJobType.RECONCILIATION,
                             cancelled,
                             EventSteps.untracked()));
+            syncActivity(ctx, pass, cancelled);
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
-            reportWarning(
+            OutlineCollectionSync.reportWarning(
                     handle,
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
@@ -245,95 +255,11 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Syncs {@code collections} one after the other. A collection that lost a document to a lock is tried again after
-     * all others: the lock of a workspace or a connection is short, and Outline is asked again only for the listings,
-     * for what was lost, and for the documents that no listing gives a time of change. A collection that loses again
-     * stays PENDING for the next job of the waiting collections.
-     *
-     * @return how many collections were synced
-     */
-    private static int syncCollections(
-            @Nullable SyncExecutionHandle handle,
-            List<OutlineCollection> collections,
-            BooleanSupplier cancelled,
-            Function<OutlineCollection, CollectionOutcome> sync) {
-        int synced = 0;
-        int done = 0;
-        List<OutlineCollection> locked = new ArrayList<>();
-        for (int i = 0; i < collections.size() + locked.size() && !cancelled.getAsBoolean(); i++) {
-            boolean again = i >= collections.size();
-            OutlineCollection collection = again ? locked.get(i - collections.size()) : collections.get(i);
-            CollectionOutcome outcome = sync.apply(collection);
-            if (outcome == CollectionOutcome.LOCKED && !again) {
-                locked.add(collection);
-                continue;
-            }
-            if (outcome == CollectionOutcome.SYNCED) {
-                synced++;
-            } else if (outcome != CollectionOutcome.INVISIBLE) {
-                reportWarning(
-                        handle,
-                        SyncPhase.COLLECTIONS,
-                        "Collection synchronization did not complete.",
-                        collection.getName());
-            }
-            done++;
-            reportCollectionDone(handle, done, collections.size(), collection.getName());
-        }
-        return synced;
-    }
-
-    /** Both times are of the database, so the clock of a server cannot hide a change that Outline had since. */
-    private static boolean readInJob(@Nullable SyncExecutionHandle handle, OutlineCollection collection) {
-        Instant startedAt = handle == null ? null : handle.startedAt();
-        Instant syncedAt = collection.getDocumentsSyncedAt();
-        return startedAt != null
-                && syncedAt != null
-                && syncedAt.isAfter(startedAt)
-                && collection.getSyncStatus() == SyncStatus.COMPLETE;
-    }
-
-    /**
-     * The cooperative-cancellation port for the document-level loops, derived from the enclosing job's
-     * handle. The unhandled (webhook) path gets a supplier that never trips.
-     */
-    private static BooleanSupplier cancellationOf(@Nullable SyncExecutionHandle handle) {
-        return handle == null ? () -> false : handle::isCancellationRequested;
-    }
-
-    /** Marks the enclosing job partially successful; no-op on the unhandled (webhook) path. */
-    private static void reportWarning(
-            @Nullable SyncExecutionHandle handle, SyncPhase phase, String step, @Nullable String resource) {
-        if (handle != null) {
-            handle.reportWarnings(SyncProgress.ofResource(phase, step, resource, null, null));
-        }
-    }
-
-    /** Reports one collection's finished sync attempt (success or recorded error) to the enclosing job. */
-    private static void reportCollectionDone(
-            @Nullable SyncExecutionHandle handle, int done, int total, @Nullable String collectionName) {
-        if (handle != null) {
-            handle.progress(
-                    done,
-                    total,
-                    // Just the collection — "N of M" is already the progress bar's own reading
-                    // (unitsCompleted/unitsTotal travel on the same record).
-                    SyncProgress.ofResource(
-                            SyncPhase.COLLECTIONS,
-                            collectionName == null ? "Syncing collection" : "Syncing " + collectionName,
-                            collectionName,
-                            done,
-                            total));
-        }
-    }
-
-    /**
      * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
      * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
      * else reads the document from Outline and upserts it if its collection is mirrored. A document that Outline
      * does not have or that is not published tombstones. If Outline refuses the document to the key, only
-     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A notice from another collection, or about a new
-     * document in none, asks Outline nothing.
+     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A move can revoke a previously mirrored document even on a timestamp tie.
      */
     public void refreshDocument(
             Access grant, String eventName, String documentId, OutlineDocumentNotice notice, EventSteps attempt) {
@@ -417,6 +343,8 @@ public class OutlineDocumentSyncService {
         }
         if (payloadUpdatedAt != null
                 && mirrored.isPresent()
+                && !"documents.move".equals(eventName)
+                && mirrored.get().collectionId().equals(notice.collectionId())
                 && ProviderStateVersion.cannotReplace(
                         payloadUpdatedAt, mirrored.get().outlineUpdatedAt())
                 && (mirrored.get().hasBody() || archives)) {
@@ -446,7 +374,9 @@ public class OutlineDocumentSyncService {
                         documentId,
                         payloadUpdatedAt,
                         doc -> {
+                            doc.withdrawListing();
                             doc.setArchivedAt(archivedAt);
+                            doc.setOutlineRevision(null);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         },
                         attempt);
@@ -456,12 +386,17 @@ public class OutlineDocumentSyncService {
         }
         String noticedCollectionId = notice.collectionId();
         // Not ours to ingest: the document is in a collection that nobody selected, or, as a draft, in none.
-        if (noticedCollectionId == null
-                ? payloadUpdatedAt != null && mirrored.isEmpty()
-                : mirroredCollection(ctx, noticedCollectionId).isEmpty()) {
+        if (mirrored.isEmpty()
+                && (noticedCollectionId == null
+                        ? payloadUpdatedAt != null
+                        : mirroredCollection(ctx, noticedCollectionId).isEmpty())) {
             return;
         }
-        Document meta = MirrorRead.document(ctx.read(Part.DOCUMENT, documentId))
+        boolean moving = mirrored.isPresent()
+                && ("documents.move".equals(eventName)
+                        || (noticedCollectionId != null
+                                && !mirrored.get().collectionId().equals(noticedCollectionId)));
+        Document meta = MirrorRead.document(ctx.read(moving ? Part.READABLE_DOCUMENT : Part.DOCUMENT, documentId))
                 .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {
@@ -470,12 +405,14 @@ public class OutlineDocumentSyncService {
                             ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
             return;
         }
-        if (meta.collectionId() == null) {
-            return;
-        }
-        Optional<OutlineCollection> collection = mirroredCollection(ctx, meta.collectionId());
+        if (!documentId.equals(meta.id())) return;
+        Optional<OutlineCollection> collection =
+                Optional.ofNullable(meta.collectionId()).flatMap(id -> mirroredCollection(ctx, id));
         if (collection.isEmpty()) {
-            return; // it moved out of the mirrored collections after the event
+            mirrored.filter(d -> !d.isDeleted() && !d.collectionId().equals(meta.collectionId()))
+                    .ifPresent(d -> retention.tombstone(
+                            ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
+            return;
         }
         Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
         mirrored.ifPresent(d -> existing.put(documentId, d));
@@ -487,8 +424,13 @@ public class OutlineDocumentSyncService {
         // the document's hash, and this event records a content change.
         documentRepository
                 .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                .ifPresent(refreshed ->
-                        eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK, attempt));
+                .ifPresent(refreshed -> eventRecorder.record(
+                        ctx.grant(),
+                        refreshed,
+                        eventName,
+                        Objects.requireNonNullElseGet(attempt.eventReceipt(), () -> now),
+                        FoundBy.WEBHOOK,
+                        attempt));
     }
 
     private static boolean isPublished(Document document) {
@@ -657,7 +599,9 @@ public class OutlineDocumentSyncService {
             }
         }
 
-        OptionalInt archived = syncArchivedDocuments(ctx, collection, existing, seen, pass, now, cancelled, attempt);
+        var archivedRows = MirrorRead.documents(ctx.read(Part.ARCHIVE, collectionId));
+        OptionalInt archived =
+                syncArchivedDocuments(ctx, collection, archivedRows, existing, seen, pass, now, cancelled, attempt);
         if (archived.isEmpty()) {
             abortIncomplete(ctx, collectionId, attempt);
             return false;
@@ -713,6 +657,36 @@ public class OutlineDocumentSyncService {
                     target.setLastSyncError(null);
                 },
                 attempt);
+        if (collection.getReaders().getReadersSyncedAt() != null) {
+            if (!pass.checkedReader) {
+                pass.reader = content.reader(ctx.grant(), ctx.mode());
+                pass.checkedReader = true;
+            }
+            if (pass.reader.isPresent()) {
+                var subject = pass.reader.get();
+                var listed = Stream.concat(metas.stream(), archivedRows.stream())
+                        .filter(meta -> meta.id() != null
+                                && isPublished(meta)
+                                && collectionId.equals(meta.collectionId())
+                                && observedRevision(meta) != null)
+                        .map(meta -> {
+                            var observed = existing.get(meta.id());
+                            return observed != null
+                                            && Objects.equals(observed.outlineRevision(), observedRevision(meta))
+                                            && Objects.equals(observed.outlineUpdatedAt(), meta.updatedAt())
+                                    ? observed
+                                    : null;
+                        })
+                        .filter(Objects::nonNull)
+                        .toList();
+                var selection = collection.selection();
+                var stamped = readerSync.confirm(ctx.grant(), selection, subject, listed);
+                for (var doc : listed) {
+                    if (doc.hasBody() && stamped.contains(doc.id()))
+                        pass.activity.put(doc.id(), new Listed(selection, doc));
+                }
+            }
+        }
         // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
         return access.accepts(ctx.grant(), Outline.Check.CURRENT);
     }
@@ -777,7 +751,8 @@ public class OutlineDocumentSyncService {
                 && existingRow.contentHash() != null
                 && existingRow.outlineUpdatedAt() != null
                 && upstreamUpdatedAt != null
-                && existingRow.outlineUpdatedAt().equals(upstreamUpdatedAt);
+                && existingRow.outlineUpdatedAt().equals(upstreamUpdatedAt)
+                && (meta == null || Objects.equals(existingRow.outlineRevision(), observedRevision(meta)));
 
         // Nothing to persist: skip the write transaction and the full-entity load it would incur.
         if (bodyUnchanged
@@ -796,14 +771,15 @@ public class OutlineDocumentSyncService {
         Document authored = bodyUnchanged || meta != null
                 ? meta
                 : MirrorRead.document(ctx.read(Part.DOCUMENT, documentId)).orElse(null);
-        if (!bodyUnchanged && authored == null) {
-            return UpsertOutcome.UNCHANGED;
-        }
+        if (authored == null
+                || !documentId.equals(authored.id())
+                || !isPublished(authored)
+                || !desiredCollectionId.equals(authored.collectionId())) return UpsertOutcome.INCOMPLETE;
         if (!bodyUnchanged && pass != null && !pass.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
 
-        String body = bodyUnchanged ? null : MirrorRead.text(ctx.read(Part.MARKDOWN, documentId));
+        String body = bodyUnchanged ? null : markdown(ctx, authored, documentId);
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -816,6 +792,7 @@ public class OutlineDocumentSyncService {
                     if (existingRow != null
                             && ProviderStateVersion.cannotReplace(upstreamUpdatedAt, doc.getOutlineUpdatedAt())
                             && !Objects.equals(existingRow.version(), doc.getVersion())) return;
+                    doc.withdrawListing();
                     doc.setCollectionId(desiredCollectionId);
                     doc.setCollectionSlug(desiredCollectionSlug);
                     doc.setParentDocumentId(desiredParentDocumentId);
@@ -831,9 +808,9 @@ public class OutlineDocumentSyncService {
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null); // the body is back in the mirror — the eviction marker must not linger
                     doc.setOutlineUpdatedAt(upstreamUpdatedAt);
-                    if (authored != null) {
-                        OutlineSyncMapping.applyAuthorship(doc, authored);
-                    }
+                    doc.setOutlineRevision(observedRevision(authored));
+                    doc.setPublishedAt(authored.publishedAt());
+                    OutlineSyncMapping.applyAuthorship(doc, authored);
                     doc.setDeletedAt(null); // revive a previously tombstoned document that reappeared upstream
                     doc.setLastMaterializedAt(now);
                 },
@@ -841,6 +818,15 @@ public class OutlineDocumentSyncService {
         if (written == null) return UpsertOutcome.INCOMPLETE;
         existing.put(documentId, written);
         return bodyUnchanged ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
+    }
+
+    // A separate export can race an edit. It is never proof of a numbered revision.
+    private static @Nullable Long observedRevision(Document meta) {
+        return meta.text() == null ? null : meta.number();
+    }
+
+    private static @Nullable String markdown(SyncContext ctx, Document meta, String id) {
+        return meta.text() != null ? meta.text() : MirrorRead.text(ctx.read(Part.MARKDOWN, id));
     }
 
     /**
@@ -856,6 +842,7 @@ public class OutlineDocumentSyncService {
     private OptionalInt syncArchivedDocuments(
             SyncContext ctx,
             OutlineCollection collection,
+            List<Document> archived,
             Map<String, OutlineDocumentSnapshot> existing,
             Set<String> seen,
             SyncPass pass,
@@ -863,7 +850,6 @@ public class OutlineDocumentSyncService {
             BooleanSupplier cancelled,
             EventSteps attempt) {
         int skipped = 0;
-        List<Document> archived = MirrorRead.documents(ctx.read(Part.ARCHIVE, collection.getCollectionId()));
         archived.stream().map(Document::id).filter(Objects::nonNull).forEach(pass.listed::add);
         for (Document meta : archived) {
             if (cancelled.getAsBoolean()) {
@@ -898,11 +884,16 @@ public class OutlineDocumentSyncService {
             EventSteps attempt) {
         String documentId = Objects.requireNonNull(meta.id(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
-        boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
+        if (!isPublished(meta) || !collection.getCollectionId().equals(meta.collectionId()))
+            return UpsertOutcome.INCOMPLETE;
+        boolean needsExport = snapshot == null
+                || snapshot.isDeleted()
+                || !snapshot.hasBody()
+                || !Objects.equals(snapshot.outlineRevision(), observedRevision(meta));
         if (needsExport && !pass.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
-        String body = needsExport ? MirrorRead.text(ctx.read(Part.MARKDOWN, documentId)) : null;
+        String body = needsExport ? markdown(ctx, meta, documentId) : null;
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -916,6 +907,7 @@ public class OutlineDocumentSyncService {
                             && ProviderStateVersion.cannotReplace(meta.updatedAt(), doc.getOutlineUpdatedAt())
                             && !Objects.equals(snapshot.version(), doc.getVersion())) return;
                     doc.setOutlineUpdatedAt(meta.updatedAt());
+                    doc.withdrawListing();
                     doc.setCollectionId(collection.getCollectionId());
                     doc.setCollectionSlug(OutlineSyncMapping.collectionSlug(collection));
                     doc.setParentDocumentId(meta.parentDocumentId());
@@ -928,6 +920,8 @@ public class OutlineDocumentSyncService {
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null);
                     doc.setOutlineUpdatedAt(meta.updatedAt());
+                    doc.setOutlineRevision(observedRevision(meta));
+                    doc.setPublishedAt(meta.publishedAt());
                     OutlineSyncMapping.applyAuthorship(doc, meta);
                     doc.setLastMaterializedAt(now);
                 },
@@ -1004,15 +998,6 @@ public class OutlineDocumentSyncService {
         }
     }
 
-    private enum CollectionOutcome {
-        SYNCED,
-        FAILED,
-        /** A document lost its write to a lock twice, and a later try in the same pass can store it. */
-        LOCKED,
-        /** Not readable with this key, and reported as that. */
-        INVISIBLE,
-    }
-
     private enum UpsertOutcome {
         EXPORTED,
         UNCHANGED,
@@ -1020,10 +1005,31 @@ public class OutlineDocumentSyncService {
         INCOMPLETE,
     }
 
+    private record Listed(OutlineCollection.Selection selection, OutlineDocumentSnapshot document) {}
+
+    /** A rotation over the whole connection keeps a large first collection from taking every call. */
+    private void syncActivity(SyncContext ctx, SyncPass pass, BooleanSupplier cancelled) {
+        if (pass.activity.isEmpty() || pass.reader.isEmpty()) return;
+        var listed = List.copyOf(pass.activity.values());
+        int limit = 16;
+        int offset = Math.floorMod((listed.getFirst().selection().generation() - 1) * limit, listed.size());
+        for (int i = 0; i < Math.min(limit, listed.size()) && !cancelled.getAsBoolean(); i++) {
+            var next = listed.get((offset + i) % listed.size());
+            var doc = next.document();
+            var comments = content.comments(ctx.grant(), doc.documentId(), ctx.mode());
+            var revisions = content.revisions(ctx.grant(), doc.documentId(), ctx.mode());
+            readerSync.activity(ctx.grant(), next.selection(), pass.reader.get(), doc, comments, revisions);
+        }
+    }
+
     /** Export allowance, and the documents listed so far, across this pass's collections. */
     private static final class SyncPass {
 
         private final Set<String> listed = new HashSet<>();
+        // Limit independent comment and revision calls even on an unchanged, very large collection.
+        private final Map<Long, Listed> activity = new TreeMap<>();
+        private boolean checkedReader;
+        private Optional<String> reader = Optional.empty();
         private int remaining;
 
         SyncPass(int budget) {

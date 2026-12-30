@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.Co
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -48,6 +49,18 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                 false);
     }
 
+    @Override
+    public MessageUse findUse(long workspaceId, long connectionId) {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, null, connectionId);
+        if (stored.credentialRefused(ref)) return new MessageUse(null, true);
+        return new MessageUse(
+                stored.findActive(ref)
+                        .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
+                        .flatMap(SlackConnectionResolver::teamOf)
+                        .orElse(null),
+                false);
+    }
+
     private Optional<Instant> refusedSince(long workspaceId) {
         return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK);
     }
@@ -65,7 +78,8 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                                 teamId,
                                 config.botUserId(),
                                 connection.fencingToken(),
-                                connection.activatedAt())));
+                                connection.activatedAt(),
+                                config.teamUrl())));
     }
 
     @Override

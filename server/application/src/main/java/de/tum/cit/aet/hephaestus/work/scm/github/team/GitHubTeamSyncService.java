@@ -203,6 +203,8 @@ public class GitHubTeamSyncService {
                     break;
                 }
 
+                if (!graphQlResponse.getErrors().isEmpty()) break;
+
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(scopeId, "team sync", "scopeId", logScopeId, log)) {
@@ -263,6 +265,7 @@ public class GitHubTeamSyncService {
                 }
                 hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo.getEndCursor();
+                if (hasNextPage && (cursor == null || cursor.isBlank())) break;
                 retryAttempt = 0;
             }
 
@@ -272,7 +275,9 @@ public class GitHubTeamSyncService {
                         "teams", teamsReceived, reportedTotalCount, hasNextPage, "scopeId=" + logScopeId);
             }
 
-            complete = !hasNextPage;
+            complete = !hasNextPage
+                    && teamsReceived == reportedTotalCount
+                    && !Thread.currentThread().isInterrupted();
             pagesProcessed = pageCount;
         } catch (Exception e) {
             rethrowIfStopped(e);
