@@ -1,7 +1,7 @@
 import type { MyProductFeedback } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { InlineLink } from "@/components/ui/inline-link";
 import { GitHubReference } from "@/integrations/github/components/Reference";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { hasText } from "@/lib/text";
 
 import { closedAs } from "./sharing-copy";
@@ -39,13 +39,7 @@ export function ReportStatusLine({ report }: ReportStatusLineProps) {
 			{filed && (
 				<>
 					{" · Filed as "}
-					{hasText(report.issueUrl) ? (
-						<InlineLink href={report.issueUrl} external tone="prose">
-							{issue}
-						</InlineLink>
-					) : (
-						issue
-					)}
+					<ProviderLink href={report.issueUrl}>{issue}</ProviderLink>
 				</>
 			)}
 			{filed && hasText(report.issueClosedAs) && ` · Closed as ${closedAs(report.issueClosedAs)}`}

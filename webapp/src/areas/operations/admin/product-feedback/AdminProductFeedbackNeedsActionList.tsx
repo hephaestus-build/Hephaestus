@@ -2,6 +2,7 @@ import { CircleCheck } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 
 import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -168,11 +169,12 @@ function CleanupRow({
 	);
 	const issue =
 		cleanup.issueNumber === undefined ? undefined : (
-			<GitHubReference
-				place={{ kind: "number", repository: cleanup.repository, number: cleanup.issueNumber }}
-				href={cleanup.issueUrl}
-				register="compact"
-			/>
+			<ProviderLink href={cleanup.issueUrl}>
+				<GitHubReference
+					place={{ kind: "number", repository: cleanup.repository, number: cleanup.issueNumber }}
+					register="compact"
+				/>
+			</ProviderLink>
 		);
 	let task: ReactNode;
 	if (cleanup.step === "EDIT_HISTORY") {

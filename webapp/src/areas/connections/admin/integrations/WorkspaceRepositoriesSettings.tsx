@@ -2,6 +2,7 @@ import { CircleStopIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionScope, scmSettings, type ScmSettings } from "@/areas/connections/lib/settings";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { useScopeGlyph } from "@/integrations/registry";
 
@@ -27,14 +28,7 @@ import {
 	InputGroupButton,
 	InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemGroup,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -66,13 +60,11 @@ function StopDescription({ settings }: { settings: ScmSettings }) {
 
 function RepositoryRow({
 	repo,
-	icon,
 	settings,
 	pending,
 	onRemove,
 }: {
 	repo: RepositoryItem;
-	icon: ReactNode;
 	settings: ScmSettings;
 	pending: boolean;
 	onRemove: (nameWithOwner: string) => void;
@@ -86,13 +78,13 @@ function RepositoryRow({
 		onRemove(repo.nameWithOwner);
 	};
 
+	const reference = (
+		<AccountRef kind="repository" provider={settings.kind} name={repo.nameWithOwner} />
+	);
 	return (
 		<Item variant="outline" size="sm" role="listitem">
-			<ItemMedia variant="icon">{icon}</ItemMedia>
 			<ItemContent>
-				<ItemTitle className="truncate font-mono" title={repo.nameWithOwner}>
-					{repo.nameWithOwner}
-				</ItemTitle>
+				<ItemTitle className="font-mono wrap-anywhere">{reference}</ItemTitle>
 			</ItemContent>
 			<ItemActions>
 				<AlertDialog
@@ -116,7 +108,7 @@ function RepositoryRow({
 					/>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Stop monitoring {repo.nameWithOwner}?</AlertDialogTitle>
+							<AlertDialogTitle>Stop monitoring {reference}?</AlertDialogTitle>
 							<AlertDialogDescription>
 								<StopDescription settings={settings} />
 							</AlertDialogDescription>
@@ -217,7 +209,6 @@ export function WorkspaceRepositoriesSettings({
 						<RepositoryRow
 							key={repo.nameWithOwner}
 							repo={repo}
-							icon={<ScopeIcon aria-hidden />}
 							settings={settings}
 							pending={removingRepository === repo.nameWithOwner}
 							onRemove={onRemoveRepository}

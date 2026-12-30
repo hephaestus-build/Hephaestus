@@ -666,12 +666,12 @@ describe("GitLab", () => {
 			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
 			await user.type(screen.getByLabelText("New access token"), "draft");
 			await press(user, "Stop monitoring acme/api");
-			await screen.findByRole("alertdialog", { name: "Stop monitoring acme/api?" });
+			await screen.findByRole("alertdialog", { name: /Stop monitoring GitLab acme\/api\s*\?/u });
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
 			await screen.findByText("We could not load the GitLab connection");
-			screen.getByRole("alertdialog", { name: "Stop monitoring acme/api?" });
+			screen.getByRole("alertdialog", { name: /Stop monitoring GitLab acme\/api\s*\?/u });
 			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "acme/web");
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft");
 

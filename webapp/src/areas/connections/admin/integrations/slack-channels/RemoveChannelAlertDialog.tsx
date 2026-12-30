@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { refText } from "@/integrations/items/sentence";
+import { ItemReference } from "@/integrations/items/ItemReference";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import {
@@ -49,7 +49,9 @@ export function RemoveChannelAlertDialog({
 	const [submitting, setSubmitting] = useState(false);
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
-	const label = channel ? refText(channel.reference) : "";
+	const reference = channel && (
+		<ItemReference to={channel.reference} level="short" interactive={false} />
+	);
 	const channelId = channel?.slackChannelId ?? "";
 	// Reading starts only after the announcement is confirmed and the channel becomes active.
 	const nothingCollected =
@@ -118,7 +120,8 @@ export function RemoveChannelAlertDialog({
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
-						{nothingCollected ? `Remove ${label}?` : `Remove ${label} and erase its data?`}
+						Remove {reference}
+						{nothingCollected ? "?" : " and erase its data?"}
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						{nothingCollected ? (

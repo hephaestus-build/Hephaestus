@@ -20,7 +20,6 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,6 +31,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -161,9 +161,7 @@ function CopyLocator({ locator }: { locator: string }) {
 	return address === undefined ? (
 		<code>{unchecked?.copy ?? locator}</code>
 	) : (
-		<InlineLink href={address} external>
-			{address}
-		</InlineLink>
+		<ProviderLink href={address}>{address}</ProviderLink>
 	);
 }
 
