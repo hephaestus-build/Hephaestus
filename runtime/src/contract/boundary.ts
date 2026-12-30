@@ -115,7 +115,17 @@ export interface Java {
 	context: Pair<
 		{
 			owner: Owner;
-			op: "workflow" | "practice" | "run" | "step" | "diff" | "case" | "result" | "plan" | "goal";
+			op:
+				| "workflow"
+				| "practice"
+				| "run"
+				| "step"
+				| "earlier"
+				| "diff"
+				| "case"
+				| "result"
+				| "plan"
+				| "goal";
 			id: string;
 			cursor?: string;
 		},

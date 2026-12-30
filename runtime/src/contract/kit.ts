@@ -54,6 +54,9 @@ export interface Kit {
 			schema: Schema<T>;
 			target?: Target;
 			evidence?: readonly Read[];
+			// Continue the same step of the earlier run on this item: the step gets what it read and
+			// concluded then. Without an earlier run, or when its text is gone, the step starts from zero.
+			continues?: boolean;
 			focus?: readonly Quote[];
 			check?: (answer: T) => string | undefined;
 			tools?:

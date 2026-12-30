@@ -55,7 +55,11 @@ const failFirstCall = fault === "known" || fault === "truncated" || fault === "t
 const rounds = new Map([
 	["rounds", 3],
 	["stuck", 2],
+	["continues", 1],
 ]).get(fault ?? "");
+// The step of the earlier run, as Java kept it. Only its first round exists.
+const earlierQuestions: unknown[] = [];
+let remembered = false;
 const waiting = fault === "wait" || fault === "timeout";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,read})=>{
@@ -113,7 +117,8 @@ function workflow() {
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
  ${fault === "limit" ? "tools:{maxInputTokens:1}," : ""}
  ${fault === "rounds" ? 'check:()=>(round+=1)<3?"Again "+round:undefined,' : ""}
- ${fault === "stuck" ? 'check:()=>"Again.",' : ""}})
+ ${fault === "stuck" ? 'check:()=>"Again.",' : ""}
+ ${fault === "continues" ? "continues:true," : ""}})
 })`;
 }
 await using server = createServer((req, res) => {
@@ -145,6 +150,9 @@ const targets = ids.map((id) => ({
 	},
 	about: { kind: "work" },
 	problems: [],
+	...(fault === "continues"
+		? { earlier: { run: "earlier", target: `old-${id}`, revision: "before", problems: [] } }
+		: {}),
 }));
 const assignment = {
 	run,
@@ -201,6 +209,24 @@ const kept = new Map<string, string[]>();
 // Larger than the old limit of a stored detail, and than one part.
 const long = "One long line. ".repeat(50_000);
 
+function earlierStep() {
+	if (earlierQuestions.length > 1) {
+		return { state: "unavailable" };
+	}
+	const text = JSON.stringify({
+		kind: "agent",
+		path: ["targets", "old-a", "judge"],
+		role: "judge",
+		prompt: "Check.",
+		input: null,
+		output: "EARLIER-ANSWER",
+		round: 1,
+		target: "old-a",
+		tools: [{ op: "source", scope: "record" }],
+		turns: [],
+	});
+	return { state: "available", value: { text } };
+}
 function packageFor(body: object) {
 	assert.ok("id" in body);
 	if (body.id === "child") {
@@ -266,6 +292,8 @@ async function awaitFirstWave() {
 }
 async function completion(raw: string, res: ServerResponse) {
 	calls.push("model");
+	remembered ||=
+		raw.includes("Your earlier look at revision before") && raw.includes("EARLIER-ANSWER");
 	await awaitFirstWave();
 	if (await interrupt("provider")) {
 		return;
@@ -375,6 +403,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "context": {
+			if ("op" in body && body.op === "earlier") {
+				earlierQuestions.push(body);
+				return ok(earlierStep());
+			}
 			return ok({ state: "available", value: packageFor(body) });
 		}
 		case "read": {
@@ -893,6 +925,9 @@ function assertCalls() {
 			...Array.from({ length: rounds }, () => ["reserve", "dispatch", "model", "usable"]).flat(),
 			fault === "stuck" ? "a=INVALID_ANSWER" : "a=MET",
 		]);
+		// The step asked Java for round one and round two of the same step in the earlier run.
+		assert.equal(earlierQuestions.length, fault === "continues" ? 2 : 0);
+		assert.equal(remembered, fault === "continues");
 	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
 		assert.ok(!records.some((r) => r.includes("sample detail")));

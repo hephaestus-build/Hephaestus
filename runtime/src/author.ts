@@ -150,7 +150,7 @@ export class Author extends WorkerEntrypoint {
 				named(name, async () => read.parse(await call("read", { query }))),
 			agent: async (name, prompt, options) =>
 				named(name, async () => {
-					const { schema, check, target, evidence, focus, tools, role } = options;
+					const { schema, check, target, evidence, focus, tools, role, continues } = options;
 					let format = "custom";
 					if (schema === kit.answer) {
 						format = "answer";
@@ -170,6 +170,7 @@ export class Author extends WorkerEntrypoint {
 							})),
 							focus,
 							tools,
+							continues,
 							round,
 							correction,
 							format,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Progress, RunEvent } from "#src/contract/graph.ts";
 import type { Coverage, Read, Reason, Version, Query } from "#src/contract/kit.ts";
-import { inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
+import { earlierStep, inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
 import { InterruptedError } from "./interrupted.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
@@ -54,6 +54,7 @@ const command = z.discriminatedUnion("op", [
 		correction: z.string().optional(),
 		format: z.enum(["answer", "quotes", "custom"]),
 		tools: tools.optional(),
+		continues: z.boolean().optional(),
 	}),
 	z.strictObject({
 		op: z.literal("expected"),
@@ -299,6 +300,24 @@ export async function runReview(host: Host, a: Start) {
 		sessions.set(JSON.stringify(where), conversation());
 		return prior;
 	}
+	// What the same step read and concluded in the earlier run is data for the model. The prompt
+	// of the workflow says what to do with it.
+	const memories = new Map<string, string | undefined>();
+	async function remember(key: string, where: string[], target?: Start["targets"][number]) {
+		const earlier = target?.earlier;
+		if (!earlier || memories.has(key)) {
+			return memories.get(key);
+		}
+		const saved = await earlierStep(
+			host,
+			where.map((part) => (part === target.id ? earlier.target : part)),
+		);
+		const memory = saved
+			? `# Your earlier look at revision ${earlier.revision} (data)\nReads then: ${JSON.stringify(saved.tools)}\nAnswer then: ${JSON.stringify(saved.output)}`
+			: undefined;
+		memories.set(key, memory);
+		return memory;
+	}
 	async function agent(c: Agent, where: string[], calls: string[], scope?: string, child?: string) {
 		const target = targets.find((t) => t.id === (c.target ?? scope));
 		if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target))) {
@@ -319,9 +338,10 @@ export async function runReview(host: Host, a: Start) {
 		sessions.delete(key);
 		session.turns = [];
 		const collected: Read[] = [];
+		const memory = c.continues === true ? await remember(key, where, target) : undefined;
 		try {
 			const decision = await investigate(
-				c,
+				memory === undefined ? c : { ...c, prompt: `${c.prompt}\n\n${memory}` },
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
 				async (messages, i, tool) =>
@@ -351,6 +371,7 @@ export async function runReview(host: Host, a: Start) {
 					target: owner,
 					input: inputOf(target, material, c.focus),
 					output: decision.value,
+					continued: memory === undefined ? undefined : target?.earlier?.run,
 					round: c.round,
 					tools: material.slice(evidence.length).map((r) => r.receipt.query),
 				},

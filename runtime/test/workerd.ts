@@ -25,6 +25,7 @@ for (const scenario of [
 	"throttled-correction",
 	"rounds",
 	"stuck",
+	"continues",
 	"limit",
 	"reject",
 	"conflict",

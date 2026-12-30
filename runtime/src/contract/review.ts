@@ -36,8 +36,9 @@ export interface Target {
 	};
 	about: About;
 	problems: readonly KnownProblem[];
-	// The last run of this workflow on this item. A diff from `revision` gives the changes since then.
-	earlier?: { run: string; revision: string; problems: readonly string[] };
+	// The last run of this workflow on this item, and this target in it. A diff from `revision` gives
+	// the changes since then.
+	earlier?: { run: string; target: string; revision: string; problems: readonly string[] };
 }
 // Why a run started: the event, schedule, person or session, and when.
 export interface Cause {

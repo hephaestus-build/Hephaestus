@@ -24,11 +24,51 @@ const packet = z.strictObject({
 		)
 		.optional(),
 	turns: z.array(z.unknown()),
+	// The earlier run whose step this step continued.
+	continued: z.string().optional(),
 });
-const original = z.strictObject({
-	state: z.literal("available"),
-	value: z.strictObject({ text: z.string().min(1), cursor: z.string().optional() }),
-});
+const original = z.union([
+	z.strictObject({
+		state: z.literal("available"),
+		value: z.strictObject({ text: z.string().min(1), cursor: z.string().optional() }),
+	}),
+	z.strictObject({ state: z.enum(["expired", "deleted", "unavailable"]) }),
+]);
+// The complete text of a step that Java keeps. `earlier` reads a step of the run that this run continues.
+async function kept(host: Host, op: "step" | "earlier", id: string) {
+	let raw = "";
+	let cursor: string | undefined;
+	do {
+		const page = await host.java(
+			"context",
+			`${op === "step" ? "" : "earlier/"}${id}/${cursor ?? ""}`,
+			{ owner: host.owner, op, id, cursor },
+			original,
+		);
+		if (page.state !== "available") {
+			return;
+		}
+		raw += page.value.text;
+		({ cursor } = page.value);
+	} while (cursor !== undefined);
+	return raw;
+}
+// What a step of the earlier run read and concluded. A text that is gone gives nothing, and the step starts from zero.
+export async function earlierStep(host: Host, path: string[]) {
+	let found: z.infer<typeof packet> | undefined;
+	for (let round = 1; ; round += 1) {
+		const raw = await kept(
+			host,
+			"earlier",
+			await sha(JSON.stringify(["agent", ...path, String(round)])),
+		);
+		const saved = raw === undefined ? undefined : packet.safeParse(JSON.parse(raw)).data;
+		if (!saved) {
+			return found;
+		}
+		found = saved;
+	}
+}
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {
 	return {
 		practice: target?.practice,
@@ -80,19 +120,8 @@ export async function replay(host: Host, a: Start) {
 		return;
 	}
 	const { sourceRun, originalOutput: ref, path } = a.trial;
-	let raw = "";
-	let cursor: string | undefined;
-	do {
-		const page = await host.java(
-			"context",
-			`${ref.id}/${cursor ?? ""}`,
-			{ owner: host.owner, op: "step", id: ref.id, cursor },
-			original,
-		);
-		raw += page.value.text;
-		({ cursor } = page.value);
-	} while (cursor !== undefined);
-	if ((await sha(raw)) !== ref.digest) {
+	const raw = await kept(host, "step", ref.id);
+	if (raw === undefined || (await sha(raw)) !== ref.digest) {
 		throw new WorkflowError("UNAVAILABLE");
 	}
 	const saved = packet.parse(JSON.parse(raw));
