@@ -49,8 +49,8 @@ public class GitLabStoppedProjectService {
     private final PrivacyJournal journal;
 
     @Transactional(readOnly = true)
-    public List<GitLabStoppedProjectDTO> getStoppedProjects(long workspaceId) {
-        return stops.find(workspaceId)
+    public List<GitLabStoppedProjectDTO> getStoppedProjects(long workspaceId, long connectionId) {
+        return stops.find(workspaceId, connectionId)
                 .map(stopped -> stoppedProjects(workspaceId, stopped).stream()
                         .map(project -> new GitLabStoppedProjectDTO(
                                 String.valueOf(project.itemId()), project.nameWithOwner(), project.receipt()))
@@ -59,13 +59,15 @@ public class GitLabStoppedProjectService {
     }
 
     @Transactional
-    public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt) {
+    public void removeStoppedProject(long workspaceId, long connectionId, long repositoryItemId, UUID stopReceipt) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
-        var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
+        var current = stops.find(workspaceId, connectionId)
+                .flatMap(source -> locks.hold(workspaceId, source.fencingToken()))
+                .flatMap(held -> stops.find(workspaceId, connectionId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
-                Map.of("workspaceId", workspaceId, "itemId", repositoryItemId))) {
+                Map.of("workspaceId", workspaceId, "itemId", repositoryItemId, "connectionId", connectionId))) {
             return;
         }
         StoppedProjects stopped = current.orElseThrow(() -> new ResponseStatusException(
@@ -82,7 +84,10 @@ public class GitLabStoppedProjectService {
         }
         unusedRepositories.lockForRemoval(List.of(project.repositoryId()));
         // The project stays stopped, and the receipt is spent.
-        stops.stop(workspaceId, project.nativeId(), null);
+        if (!stops.stop(workspaceId, connectionId, project.nativeId(), null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "The project connection changed. Reload and try again.");
+        }
         // The workspace no longer monitors the source, so this unindexes its repository item.
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(project.repositoryId())));
         unusedRepositories.deleteIfUnused(project.repositoryId());

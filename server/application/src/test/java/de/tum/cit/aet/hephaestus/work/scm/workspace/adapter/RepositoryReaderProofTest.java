@@ -51,6 +51,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(repositories.findMonitoredRepositories(1)).thenReturn(List.of(row));
         when(row.getId()).thenReturn(2L);
         when(row.getMonitorId()).thenReturn(5L);
+        when(row.getConnectionId()).thenReturn(7L);
         when(row.getProviderId()).thenReturn(4L);
         when(confirmations.availableMonitors(1))
                 .thenReturn(List.of(new AvailableMonitor(5L, 3L, false, 7L, 1L, null, NOW.minusSeconds(12))));

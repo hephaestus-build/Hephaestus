@@ -143,13 +143,10 @@ public class WorkspaceRepositoryMonitorService {
         this.readTransactionTemplate.setReadOnly(true);
     }
 
-    public void addRepositoryToMonitor(String slug, String nameWithOwner)
+    public void addRepositoryToMonitor(String slug, long connectionId, String nameWithOwner)
             throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
         SyncedWorkspace workspace = requireWorkspace(slug);
-        if (isGitHubAppWorkspace(workspace)) {
-            throw new RepositoryManagementNotAllowedException(slug);
-        }
-        RepositoryToMonitor monitor = manualAdds.add(workspace, nameWithOwner);
+        RepositoryToMonitor monitor = manualAdds.add(workspace, connectionId, nameWithOwner);
         log.info(
                 "Added repository to monitor: nameWithOwner={}, workspaceId={}",
                 LoggingUtils.sanitizeForLog(nameWithOwner),
@@ -157,22 +154,23 @@ public class WorkspaceRepositoryMonitorService {
         announceRepositoryMonitor(workspace, monitor, false);
     }
 
-    public void addRepositoryToMonitor(WorkspaceContext workspaceContext, String nameWithOwner)
+    public void addRepositoryToMonitor(WorkspaceContext workspaceContext, long connectionId, String nameWithOwner)
             throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
-        addRepositoryToMonitor(requireSlug(workspaceContext), nameWithOwner);
+        addRepositoryToMonitor(requireSlug(workspaceContext), connectionId, nameWithOwner);
     }
 
-    public void removeRepositoryFromMonitor(String slug, String nameWithOwner) throws EntityNotFoundException {
+    public void removeRepositoryFromMonitor(String slug, long connectionId, String nameWithOwner)
+            throws EntityNotFoundException {
         transactionTemplate.executeWithoutResult(status -> {
             SyncedWorkspace workspace = requireWorkspace(slug);
 
-            var source = sources.findActive(workspace.id())
+            var source = sources.findActive(workspace.id(), connectionId)
                     .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
             if (locks.hold(workspace.id(), source.fencingToken()).isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(slug);
             }
             boolean gitLab = IntegrationKind.GITLAB.equals(source.kind());
-            if (isGitHubAppWorkspace(workspace)) {
+            if (source.authMode() == AuthMode.INSTALLATION_APP) {
                 throw new RepositoryManagementNotAllowedException(slug);
             }
 
@@ -198,7 +196,7 @@ public class WorkspaceRepositoryMonitorService {
             MonitorRemoval removal = removalOf(repositoryToMonitor, false);
             unusedRepositories.lockForRemoval(removal.repositoryIds());
             if (gitLab) {
-                if (!stops.stop(workspace.id(), repositoryToMonitor.getNativeId(), UUID.randomUUID())) {
+                if (!stops.stop(workspace.id(), connectionId, repositoryToMonitor.getNativeId(), UUID.randomUUID())) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
@@ -208,9 +206,9 @@ public class WorkspaceRepositoryMonitorService {
         });
     }
 
-    public void removeRepositoryFromMonitor(WorkspaceContext workspaceContext, String nameWithOwner)
+    public void removeRepositoryFromMonitor(WorkspaceContext workspaceContext, long connectionId, String nameWithOwner)
             throws EntityNotFoundException {
-        removeRepositoryFromMonitor(requireSlug(workspaceContext), nameWithOwner);
+        removeRepositoryFromMonitor(requireSlug(workspaceContext), connectionId, nameWithOwner);
     }
 
     /**
@@ -220,13 +218,12 @@ public class WorkspaceRepositoryMonitorService {
      * @param providerId the server of the repository, or null if none is stored, and then no words of it are stored
      */
     @Transactional
-    public void removeDeletedRepository(
-            long workspaceId, IntegrationKind tool, @Nullable Long providerId, long nativeId) {
+    public void removeDeletedRepository(long workspaceId, long connectionId, @Nullable Long providerId, long nativeId) {
         // Another tool can have a repository with the same ID.
         if (providerId == null || workspaceLocks.lock(workspaceId).isEmpty()) return;
-        var source = sources.findActive(workspaceId, tool)
+        var source = sources.findActive(workspaceId, connectionId)
                 .filter(active -> identityProviders
-                        .findId(tool.scmProviderType(), active.serverUrl())
+                        .findId(active.kind().scmProviderType(), active.serverUrl())
                         .filter(providerId::equals)
                         .isPresent())
                 .orElse(null);
@@ -425,7 +422,7 @@ public class WorkspaceRepositoryMonitorService {
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
-        var reads = observations.capture(workspaceId, providerId, null);
+        var reads = observations.capture(workspaceId, providerId, authority.connectionId(), null);
         var snapshots = installationRepositories.enumerate(installationId);
         if (snapshots.isEmpty()) {
             log.warn(
@@ -440,12 +437,9 @@ public class WorkspaceRepositoryMonitorService {
                 discardedEnumeration(installationId, workspaceId, authority, "workspaceChanged");
                 return false;
             }
-            boolean unchanged = locks.holdActive(workspaceId, IntegrationKind.GITHUB)
-                    .filter(held -> held.fencingToken().connectionId() == authority.connectionId())
-                    .filter(held -> held.fencingToken().lifecycleGeneration()
-                            == authority.fencingToken().lifecycleGeneration())
+            boolean unchanged = locks.hold(workspaceId, authority.fencingToken())
                     .filter(held -> held.version() == authority.version())
-                    .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITHUB))
+                    .flatMap(held -> sources.findForRequests(workspaceId, authority.connectionId()))
                     .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
                     .isPresent();
             if (!unchanged) {
@@ -469,11 +463,16 @@ public class WorkspaceRepositoryMonitorService {
     private record CapturedInstallation(long workspaceId, ActiveConnection connection) {}
 
     private Optional<CapturedInstallation> captureInstallation(long installationId) {
-        return recorded.findInstallationWorkspaceId(installationId)
-                .flatMap(workspaceId -> sources.findForRequests(workspaceId)
-                        .filter(source ->
-                                InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
-                        .map(source -> new CapturedInstallation(workspaceId, source)));
+        return recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceId -> {
+            var matching = sources.activeSources(workspaceId).stream()
+                    .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
+                    .toList();
+            if (matching.size() != 1) return Optional.empty();
+            var selected = matching.getFirst();
+            return sources.findForRequests(workspaceId, selected.connectionId())
+                    .filter(source -> source.equals(selected))
+                    .map(source -> new CapturedInstallation(workspaceId, source));
+        });
     }
 
     private void discardedEnumeration(
@@ -514,7 +513,7 @@ public class WorkspaceRepositoryMonitorService {
                 .collect(Collectors.toSet());
         // Only its ID takes a monitored repository away. One that has nothing but the excluded name keeps its monitor.
         Set<Long> excludedIds = monitoredIds.stream()
-                .filter(id -> !workspaceScopeFilter.exclusionsOf(id).isEmpty())
+                .filter(workspaceScopeFilter::excludesGitHubId)
                 .collect(Collectors.toSet());
         Set<String> protectedNames = protectedRepositories == null
                 ? Set.of()
@@ -586,12 +585,10 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        var source = sources.findActive(monitor.getWorkspaceId())
-                .filter(active -> active.connectionId() == monitor.getConnectionId());
-        if (workspaceScopeFilter.mayMonitor(
-                workspace.accountLogin(), source.map(ActiveConnection::kind).orElse(null), monitor)) {
-            source.ifPresent(connection -> eventPublisher.publishEvent(
-                    new SyncRuns.SourceAdded(monitor.getWorkspaceId(), connection.connectionId(), connection.kind())));
+        var source = sources.findActive(monitor.getWorkspaceId(), monitor.getConnectionId())
+                .orElse(null);
+        if (source != null && workspaceScopeFilter.mayMonitor(source.accountPath(), source, monitor)) {
+            eventPublisher.publishEvent(new SyncRuns.SourceAdded(workspace.id(), source.connectionId(), source.kind()));
         } else {
             log.debug(
                     "Persisted repository without sync: reason=filteredByScope, repoName={}",
@@ -690,11 +687,5 @@ public class WorkspaceRepositoryMonitorService {
             throw new IllegalArgumentException("Workspace context slug must not be blank.");
         }
         return slug;
-    }
-
-    private boolean isGitHubAppWorkspace(SyncedWorkspace workspace) {
-        return sources.findActive(workspace.id())
-                .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
-                .isPresent();
     }
 }

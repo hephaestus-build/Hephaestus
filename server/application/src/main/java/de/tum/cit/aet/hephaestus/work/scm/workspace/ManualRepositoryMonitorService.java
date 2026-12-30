@@ -33,17 +33,17 @@ public class ManualRepositoryMonitorService {
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
-    public RepositoryToMonitor add(SyncedWorkspace workspace, String nameWithOwner) {
+    public RepositoryToMonitor add(SyncedWorkspace workspace, long connectionId, String nameWithOwner) {
         String slug = workspace.slug();
 
         Long workspaceId = workspace.id();
-        ActiveConnection source =
-                sources.findActive(workspaceId).orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
+        ActiveConnection source = sources.findActive(workspaceId, connectionId)
+                .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (IntegrationKind.GITLAB.equals(source.kind())) {
-            return gitLab.add(workspace, nameWithOwner);
+            return gitLab.add(workspace, source, nameWithOwner);
         }
 
-        if (scopeFilter.refusesNew(nameWithOwner, null)) {
+        if (scopeFilter.refusesNew(nameWithOwner, null, source)) {
             throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
         }
 
@@ -55,20 +55,15 @@ public class ManualRepositoryMonitorService {
         if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
-        RepositoryIdentity reported = grants.confirmWithOwnCredential(IntegrationKind.GITHUB, workspace, nameWithOwner);
+        RepositoryIdentity reported = grants.confirmWithOwnCredential(source.fencingToken(), workspace, nameWithOwner);
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
-            var current =
-                    grants.lockAnsweringConnection(workspaceId, IntegrationKind.GITHUB, source.connectionId(), slug);
-            ActiveConnection currentSource = sources.findActive(workspaceId, IntegrationKind.GITHUB)
-                    .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
-            requireToken(currentSource, slug);
-            if (scopeFilter.refusesNew(nameWithOwner, null)
-                    || scopeFilter.refusesNew(reported.fullPath(), reported.nativeId())) {
+            var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());
+            if (scopeFilter.refusesNew(nameWithOwner, null, source)
+                    || scopeFilter.refusesNew(reported.fullPath(), reported.nativeId(), source)) {
                 throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
             }
-            // A new token or a reconnect keeps the row; only its version shows that GitHub answered an earlier one.
-            if (!current.fencingToken().equals(source.fencingToken()) || current.version() != source.version()) {
+            if (current.version() != source.version()) {
                 throw new RepositorySelectionChangedException();
             }
             if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {

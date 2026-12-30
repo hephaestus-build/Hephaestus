@@ -98,6 +98,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private record Stored(
             long getId,
             long getMonitorId,
+            long getConnectionId,
             long getNativeId,
             long getProviderId,
             String getNameWithOwner,
@@ -111,6 +112,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         return new Stored(
                 row.id(),
                 row.id() * 10,
+                7L,
                 row.id() * 100,
                 row.providerId(),
                 "owner/repo-" + row.id(),
@@ -151,8 +153,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
         when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(List.of(
-                        new Stored(5, 50, 42, 7, "lab/api", null, true, false, null),
-                        new Stored(6, 60, 42, 8, "lab/api", null, true, false, null)));
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(6, 60, 7, 42, 8, "lab/api", null, true, false, null)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
@@ -165,8 +167,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
         when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(List.of(
-                        new Stored(5, 50, 42, 7, "lab/api", null, true, false, null),
-                        new Stored(5, 60, 42, 7, "lab/api", null, true, false, null)));
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(5, 60, 8, 42, 7, "lab/api", null, true, false, null)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),

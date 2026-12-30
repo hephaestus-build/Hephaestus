@@ -159,7 +159,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         List<MonitoredRepository> monitored = new ArrayList<>();
         for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredRepositories(workspaceId)) {
             AvailableMonitor monitor = available.get(row.getMonitorId());
-            if (monitor == null) continue;
+            if (monitor == null || monitor.connectionId() != row.getConnectionId()) continue;
             var facts = new Monitor(
                     row.getProviderId(),
                     row.getPublicOnProvider(),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
@@ -51,24 +52,17 @@ public class ManualMonitorGrants {
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
     public RepositoryIdentity confirmWithOwnCredential(
-            IntegrationKind kind, SyncedWorkspace workspace, String nameWithOwner) {
-        RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(kind);
+            ConnectionFencingToken grant, SyncedWorkspace workspace, String nameWithOwner) {
+        RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(grant.kind());
         if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.slug());
-        return lookup.resolve(workspace.id(), nameWithOwner)
+        return lookup.resolve(workspace.id(), grant, nameWithOwner)
                 .filter(reported -> nameWithOwner.equalsIgnoreCase(reported.fullPath()))
                 .orElseThrow(() -> new EntityNotFoundException("Repository", nameWithOwner));
     }
 
-    /**
-     * Holds the workspace's active {@code kind} connection until the caller's transaction ends; refused unless it is
-     * still the connection that answered the provider lookup.
-     */
-    public LockedConnection lockAnsweringConnection(
-            long workspaceId, IntegrationKind kind, long answeringConnectionId, String slug) {
-        return connections
-                .holdActive(workspaceId, kind)
-                .filter(held -> held.fencingToken().connectionId() == answeringConnectionId)
-                .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
+    /** Reject a reconnect or a changed credential, even if the same row still owns the repository. */
+    public LockedConnection lockAnsweringConnection(long workspaceId, ConnectionFencingToken grant) {
+        return connections.hold(workspaceId, grant).orElseThrow(RepositorySelectionChangedException::new);
     }
 
     /** Adds the monitor inside the caller's transaction and announces what it reads. */

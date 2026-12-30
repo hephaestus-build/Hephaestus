@@ -43,9 +43,13 @@ public class WorkspaceSyncStarter {
         long workspaceId = event.workspaceId();
         try {
             if (scope.admitted(workspaceId).isEmpty()) return;
-            var source = sources.findActive(workspaceId).orElse(null);
-            if (source == null || !hasNeededToken(workspaceId, source)) return;
-            resume(workspaceId, source);
+            for (var source : sources.activeSources(workspaceId)) {
+                try {
+                    if (hasNeededToken(workspaceId, source)) resume(workspaceId, source);
+                } catch (EntityNotFoundException | SyncStateConflictException ended) {
+                    // A connection that ended does not stop another source from resuming.
+                }
+            }
         } catch (SyncJobConflictException
                 | TaskRejectedException
                 | DataAccessException
@@ -90,14 +94,15 @@ public class WorkspaceSyncStarter {
     private boolean hasNeededToken(long workspaceId, ActiveConnection source) {
         if (source.authMode() != AuthMode.ACCESS_TOKEN) return true;
         try {
-            if (sources.hasToken(workspaceId, source.kind())) return true;
+            if (sources.hasToken(workspaceId, source.connectionId())) return true;
             log.info(
                     "Skipped workspace activation: reason=patModeWithoutToken, workspaceId={}, kind={}",
                     workspaceId,
                     source.kind());
         } catch (CredentialUnreadableException e) {
             log.error(
-                    "Skipped workspace activation: reason=credentialUnreadable, workspaceId={}, connectionId={}, kind={}",
+                    "Skipped workspace activation: reason=credentialUnreadable, workspaceId={}, connectionId={},"
+                            + " kind={}",
                     workspaceId,
                     e.connectionId(),
                     e.kind());

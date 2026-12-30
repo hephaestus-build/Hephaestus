@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +65,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     @Test
     void shouldRequestAnInitialReadForAnAppInstallationWithoutAStoredToken() {
         var app = gitHubApp(1L, 7L);
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(app));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(app));
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
 
@@ -84,7 +85,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheResumeWhenTheWorkspaceDisappearsOrPausesBeforeAdmission(CapturedOutput output) {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
         when(runs.request(any(), isNull()))
@@ -100,7 +101,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
 
     @Test
     void shouldLogAFailedRequest(CapturedOutput output) {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
         when(runs.continues(IntegrationKind.GITHUB)).thenThrow(new IllegalStateException("fixture"));
 
         starter.onResumed(RESUME);
@@ -111,8 +112,8 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     @Test
     void shouldStartATokenConnectionOnlyWhileItsTokenIsPresentAndReadable() {
         var connection = gitLab(1L, 3L, "https://gitlab.example.org");
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(connection));
-        when(sources.hasToken(WORKSPACE, IntegrationKind.GITLAB))
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(connection));
+        when(sources.hasToken(WORKSPACE, connection.connectionId()))
                 .thenReturn(false)
                 .thenThrow(new CredentialUnreadableException(1L, IntegrationKind.GITLAB, new IllegalStateException()))
                 .thenReturn(true);
@@ -136,10 +137,34 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                         null);
     }
 
+    @Test
+    void shouldResumeTheOtherHostWhenOneTokenIsMissing() {
+        var first = gitLab(1L, 3L, "https://gitlab.example.org");
+        var second = gitLab(2L, 3L, "https://another.example.org");
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of(first, second));
+        when(sources.hasToken(WORKSPACE, second.connectionId())).thenReturn(true);
+        when(runs.continues(IntegrationKind.GITLAB)).thenReturn(true);
+        when(runs.resumeType(IntegrationKind.GITLAB)).thenReturn(SyncJobType.RECONCILIATION);
+
+        starter.onResumed(RESUME);
+
+        verify(runs)
+                .request(
+                        new SyncJobRequest(
+                                WORKSPACE,
+                                second.connectionId(),
+                                IntegrationKind.GITLAB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.LIFECYCLE,
+                                null),
+                        null);
+        verify(runs, times(1)).request(any(), isNull());
+    }
+
     /** An administrator can disconnect the source after the start found the workspace connected. */
     @Test
     void shouldStartNothingWithoutASource() {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
+        when(sources.activeSources(WORKSPACE)).thenReturn(List.of());
 
         starter.onResumed(RESUME);
 
@@ -148,8 +173,8 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
 
     @Test
     void shouldWaitForTheProviderToEndASuspension() {
-        when(sources.findActive(WORKSPACE))
-                .thenReturn(Optional.of(gitHubApp(1L, 7L, ConnectionProblemType.PROVIDER_SUSPENDED)));
+        when(sources.activeSources(WORKSPACE))
+                .thenReturn(List.of(gitHubApp(1L, 7L, ConnectionProblemType.PROVIDER_SUSPENDED)));
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
 
         starter.onResumed(RESUME);
