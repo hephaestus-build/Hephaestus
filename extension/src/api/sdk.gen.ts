@@ -641,6 +641,9 @@ import type {
 	GetPersonData,
 	GetPersonErrors,
 	GetPersonResponses,
+	GetPlaceData,
+	GetPlaceErrors,
+	GetPlaceResponses,
 	GetPracticeComparisonData,
 	GetPracticeComparisonErrors,
 	GetPracticeComparisonResponses,
@@ -770,9 +773,6 @@ import type {
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
-	GetWorkPlacesData,
-	GetWorkPlacesErrors,
-	GetWorkPlacesResponses,
 	GetWorkSourcesData,
 	GetWorkSourcesErrors,
 	GetWorkSourcesResponses,
@@ -922,6 +922,9 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
+	ListPlacesData,
+	ListPlacesErrors,
+	ListPlacesResponses,
 	ListPracticeCasesData,
 	ListPracticeCasesErrors,
 	ListPracticeCasesResponses,
@@ -1001,6 +1004,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListToolsData,
+	ListToolsErrors,
+	ListToolsResponses,
 	ListWorkItemsData,
 	ListWorkItemsErrors,
 	ListWorkItemsResponses,
@@ -9168,12 +9174,12 @@ export const getPerson = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the places that you can see, with each tool's words for places, roles and activities
+ * List the places that you can see
  */
-export const getWorkPlaces = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkPlacesData, ThrowOnError>,
-): RequestResult<GetWorkPlacesResponses, GetWorkPlacesErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkPlacesResponses, GetWorkPlacesErrors, ThrowOnError>({
+export const listPlaces = <ThrowOnError extends boolean = false>(
+	options: Options<ListPlacesData, ThrowOnError>,
+): RequestResult<ListPlacesResponses, ListPlacesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListPlacesResponses, ListPlacesErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -9182,6 +9188,24 @@ export const getWorkPlaces = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/places",
+		...options,
+	});
+
+/**
+ * Read one place that you can see
+ */
+export const getPlace = <ThrowOnError extends boolean = false>(
+	options: Options<GetPlaceData, ThrowOnError>,
+): RequestResult<GetPlaceResponses, GetPlaceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetPlaceResponses, GetPlaceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/places/{placeKey}",
 		...options,
 	});
 
@@ -12553,6 +12577,24 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List the tools that you can see, with each tool's words for places, roles and activities
+ */
+export const listTools = <ThrowOnError extends boolean = false>(
+	options: Options<ListToolsData, ThrowOnError>,
+): RequestResult<ListToolsResponses, ListToolsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListToolsResponses, ListToolsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/tools",
+		...options,
 	});
 
 /**

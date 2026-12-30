@@ -7624,8 +7624,10 @@ export const zMcpClientGrant = z.object({
  */
 export const zPerson = z.object({
 	accounts: z.array(zPersonAccount),
+	avatarUrl: z.string().optional(),
 	key: z.string(),
 	member: zAccountRef.optional(),
+	name: z.string(),
 });
 
 /**
@@ -8807,12 +8809,6 @@ export const zPlaceKind = z.object({
 	within: z.array(z.string()),
 });
 
-export const zPlaceTool = z.object({
-	activities: z.array(zActivityWord),
-	placeKinds: z.array(zPlaceKind),
-	provider: zIntegrationKind,
-});
-
 export const zWorkAnchorSide = z.enum(["LEFT", "RIGHT"]);
 
 export const zWorkAnchor = z.object({
@@ -8980,26 +8976,34 @@ export const zWorkOption = z.object({
 	sources: z.array(zProviderReference),
 });
 
+/**
+ * A tool of the workspace in its own words for places, roles and activities
+ */
+export const zTool = z.object({
+	activities: z.array(zActivityWord),
+	connected: z.boolean(),
+	key: zIntegrationKind,
+	name: z.string(),
+	placeKinds: z.array(zPlaceKind),
+	workKinds: z.array(zWorkOption),
+});
+
 export const zWorkOptions = z.object({
 	kinds: z.array(zWorkOption),
 });
 
+/**
+ * A place of a connected tool that you can see
+ */
 export const zWorkPlace = z.object({
 	connections: z.array(zProviderOrigin),
 	coverage: zCoverage.optional(),
 	key: z.string(),
 	kind: z.string().optional(),
+	membersVisible: z.boolean(),
 	parentKey: z.string().optional(),
-	peopleVisible: z.boolean(),
 	reference: zVisibleReference,
-});
-
-/**
- * What each tool of the workspace calls its places and activities, and the places that you can see
- */
-export const zPlaces = z.object({
-	places: z.array(zWorkPlace),
-	tools: z.array(zPlaceTool),
+	tool: zIntegrationKind,
 });
 
 export const zWorkRelationKind = z.enum(["PARENT", "CHILD", "CLOSES", "CLOSED_BY"]);

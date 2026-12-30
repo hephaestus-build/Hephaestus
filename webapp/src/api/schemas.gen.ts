@@ -12138,6 +12138,9 @@ export const PersonSchema = {
 				$ref: "#/components/schemas/PersonAccount",
 			},
 		},
+		avatarUrl: {
+			type: "string",
+		},
 		key: {
 			type: "string",
 			description: "Stable for one person. Actors in work and activity carry the same key",
@@ -12146,8 +12149,12 @@ export const PersonSchema = {
 			$ref: "#/components/schemas/AccountRef",
 			description: "Absent if no current member linked this account",
 		},
+		name: {
+			type: "string",
+			description: "The member's name, else the name or handle of the account. It can be empty",
+		},
 	},
-	required: ["accounts", "key"],
+	required: ["accounts", "key", "name"],
 } as const;
 
 export const PersonAccountSchema = {
@@ -12553,49 +12560,6 @@ export const PlaceRoleSchema = {
 		},
 	},
 	required: ["code", "name"],
-} as const;
-
-export const PlaceToolSchema = {
-	type: "object",
-	properties: {
-		activities: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityWord",
-			},
-		},
-		placeKinds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PlaceKind",
-			},
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-	},
-	required: ["activities", "placeKinds", "provider"],
-} as const;
-
-export const PlacesSchema = {
-	type: "object",
-	description:
-		"What each tool of the workspace calls its places and activities, and the places that you can see",
-	properties: {
-		places: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkPlace",
-			},
-		},
-		tools: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PlaceTool",
-			},
-		},
-	},
-	required: ["places", "tools"],
 } as const;
 
 export const PlanAudienceSchema = {
@@ -24071,6 +24035,43 @@ export const TimeBucketSizeSchema = {
 	enum: ["DAY", "WEEK", "MONTH"],
 } as const;
 
+export const ToolSchema = {
+	type: "object",
+	description: "A tool of the workspace in its own words for places, roles and activities",
+	properties: {
+		activities: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityWord",
+			},
+		},
+		connected: {
+			type: "boolean",
+			description: "Whether you can see a place of this tool in the workspace",
+		},
+		key: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		name: {
+			type: "string",
+		},
+		placeKinds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PlaceKind",
+			},
+		},
+		workKinds: {
+			type: "array",
+			description: "The kinds of work that you can see of this tool",
+			items: {
+				$ref: "#/components/schemas/WorkOption",
+			},
+		},
+	},
+	required: ["activities", "connected", "key", "name", "placeKinds", "workKinds"],
+} as const;
+
 export const ToolCallSchema = {
 	type: "object",
 	properties: {
@@ -26168,6 +26169,7 @@ export const WorkOptionsSchema = {
 
 export const WorkPlaceSchema = {
 	type: "object",
+	description: "A place of a connected tool that you can see",
 	properties: {
 		connections: {
 			type: "array",
@@ -26187,19 +26189,22 @@ export const WorkPlaceSchema = {
 			type: "string",
 			description: "A code of the tool's place kinds; absent if the connection is the place",
 		},
+		membersVisible: {
+			type: "boolean",
+			description: "Whether you can see who is in this place",
+		},
 		parentKey: {
 			type: "string",
 			description: "The place that contains this one, if you can see it",
 		},
-		peopleVisible: {
-			type: "boolean",
-			description: "Whether you can see who is in this place",
-		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
 	},
-	required: ["connections", "key", "peopleVisible", "reference"],
+	required: ["connections", "key", "membersVisible", "reference", "tool"],
 } as const;
 
 export const WorkRelationSchema = {

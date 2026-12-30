@@ -580,6 +580,7 @@ export {
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
 } from "./react-query/getPersonalGoal.gen.js";
+export { getPlaceOptions, getPlaceQueryKey } from "./react-query/getPlace.gen.js";
 export { getPracticeOptions, getPracticeQueryKey } from "./react-query/getPractice.gen.js";
 export {
 	getPracticeComparisonOptions,
@@ -724,7 +725,6 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
-export { getWorkPlacesOptions, getWorkPlacesQueryKey } from "./react-query/getWorkPlaces.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
@@ -921,6 +921,7 @@ export {
 	listPersonDataDeliveriesOptions,
 	listPersonDataDeliveriesQueryKey,
 } from "./react-query/listPersonDataDeliveries.gen.js";
+export { listPlacesOptions, listPlacesQueryKey } from "./react-query/listPlaces.gen.js";
 export {
 	listPracticeCasesInfiniteOptions,
 	listPracticeCasesInfiniteQueryKey,
@@ -1037,6 +1038,7 @@ export {
 	listSlackOptOutsOptions,
 	listSlackOptOutsQueryKey,
 } from "./react-query/listSlackOptOuts.gen.js";
+export { listToolsOptions, listToolsQueryKey } from "./react-query/listTools.gen.js";
 export {
 	listWorkItemsInfiniteOptions,
 	listWorkItemsInfiniteQueryKey,
