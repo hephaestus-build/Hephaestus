@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.actions.notification.email;
 
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempts;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LastAttempt;
@@ -25,6 +26,7 @@ public class Emails {
     private final Optional<JavaMailSender> mailSender;
     private final EmailProperties properties;
     private final AgentActions actions;
+    private final ActionAttempts attempts;
     private final EmailDeliveryMetrics metrics;
     private final ObjectMapper mapper;
 
@@ -35,7 +37,7 @@ public class Emails {
 
     /** The newest email that this instance tried to send. */
     Optional<LastAttempt> lastAttempt() {
-        return actions.lastAttempt(EmailAdapter.KIND);
+        return attempts.last(EmailAdapter.KIND);
     }
 
     /** Enqueues the email the event asks for, or records why it is withheld. */

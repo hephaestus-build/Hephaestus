@@ -51,6 +51,7 @@ public class FeedbackReviewController {
     private final FeedbackReadService reader;
     private final FeedbackStoreService store;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/feedback")
     @Operation(operationId = "listReviewFeedback")
     public OffsetPageDTO<ReviewFeedbackDTO> list(

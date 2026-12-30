@@ -34,13 +34,17 @@ class ReviewOccasionAttempts {
             operation.run();
             return true;
         } catch (RuntimeException failure) {
-            failures.increment();
-            log.warn(
-                    "Could not check a review occasion, workspaceId={}, eventId={}, failure={}",
-                    workspaceId,
-                    eventId,
-                    failure.getClass().getSimpleName());
+            failed(workspaceId, eventId, failure);
             return false;
         }
+    }
+
+    void failed(long workspaceId, UUID eventId, RuntimeException failure) {
+        failures.increment();
+        log.warn(
+                "Could not check a review occasion, workspaceId={}, eventId={}, failure={}",
+                workspaceId,
+                eventId,
+                failure.getClass().getSimpleName());
     }
 }

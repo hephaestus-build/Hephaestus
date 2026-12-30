@@ -113,7 +113,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".delivery.provider.";
+    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".actions.integrations.";
 
     /**
      * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the

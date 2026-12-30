@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -316,8 +317,7 @@ public final class StoppedEvidenceImport implements ArchivedEvidence, AutoClosea
                 proof.accounts(),
                 proof.sources(),
                 review);
-        boolean inserted =
-                ArtifactRecords.reserve(jdbc, JSON, workspace, key, id, copy.created(), expiry, details, gap);
+        boolean inserted = reserve(jdbc, JSON, workspace, key, id, copy.created(), expiry, details, gap);
         var saved = jdbc.queryForObject(
                 """
             SELECT a.state,a.object_version,a.metadata->>'requestDigest',a.review_id,
@@ -361,5 +361,47 @@ public final class StoppedEvidenceImport implements ArchivedEvidence, AutoClosea
 
     private static IllegalStateException changed() {
         return new IllegalStateException("Historical evidence changed during import");
+    }
+
+    private static boolean reserve(
+            JdbcTemplate jdbc,
+            JsonMapper mapper,
+            long workspaceId,
+            String request,
+            UUID id,
+            @Nullable Instant created,
+            Instant expires,
+            ArtifactIndex.Metadata metadata,
+            boolean unavailable) {
+        var details = new ArtifactRecords.Details(
+                metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
+        // One statement makes the copy discoverable by all its contributors before the object write can start.
+        return jdbc.update(
+                        """
+                WITH inserted AS (
+                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,erased_at)
+                    VALUES (?,?,?,?,coalesce(?,now()),?,CAST(? AS jsonb),?,CASE WHEN ? THEN now() END)
+                    ON CONFLICT (workspace_id,request_key) DO NOTHING
+                    RETURNING workspace_id,id
+                )
+                INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key,account_id)
+                SELECT i.workspace_id,i.id,s.n,s.source_key,NULL
+                FROM inserted i CROSS JOIN unnest(CAST(? AS text[])) WITH ORDINALITY s(source_key,n)
+                UNION ALL
+                SELECT i.workspace_id,i.id,-p.n,NULL,p.account_id
+                FROM inserted i CROSS JOIN unnest(CAST(? AS bigint[])) WITH ORDINALITY p(account_id,n)
+                """,
+                        workspaceId,
+                        id,
+                        request,
+                        unavailable ? "expired" : "pending",
+                        created == null ? null : Timestamp.from(created),
+                        Timestamp.from(expires),
+                        unavailable ? null : mapper.writeValueAsString(details),
+                        metadata.reviewId(),
+                        unavailable,
+                        new SqlArrayValue("text", metadata.dependencies().toArray()),
+                        new SqlArrayValue("bigint", metadata.accounts().toArray()))
+                > 0;
     }
 }
