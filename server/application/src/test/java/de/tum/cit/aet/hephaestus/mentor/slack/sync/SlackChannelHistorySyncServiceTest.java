@@ -404,7 +404,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         stubChannels(channel(ANNOUNCED, null));
         // A stored message that the unread pages can still hold.
         lenient()
-                .when(messageRepository.findLiveInThreadRange(eq(WS), eq(CHANNEL), anyString(), anyString()))
+                .when(messageRepository.findLiveInThreadRange(eq(WS), eq("T1"), eq(CHANNEL), anyString(), anyString()))
                 .thenReturn(List.of(new SlackLiveMessage("1783000001.000050", null)));
         when(slackMessageService.fetchHistoryPage(
                         eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
@@ -608,7 +608,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         thread.setLastTs(lastTs);
         thread.setMessageCount(messageCount);
         lenient()
-                .when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
+                .when(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        WS, TEAM, CHANNEL, parent.getTs()))
                 .thenReturn(Optional.of(thread));
     }
 
@@ -813,7 +814,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         SlackThread thread = new SlackThread();
         thread.setLastTs("1783000011.000000"); // aggregate already caught up
         thread.setMessageCount(2);
-        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, "1783000010.000000"))
+        when(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        WS, TEAM, CHANNEL, "1783000010.000000"))
                 .thenReturn(Optional.of(thread));
         when(slackMessageService.fetchHistoryPage(
                         eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))

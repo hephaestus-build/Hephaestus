@@ -92,12 +92,13 @@ public class SlackHistoryReconciler {
     }
 
     /** The live rows whose thread root lies in the range. Read this before Slack is read for the same range. */
-    List<SlackLiveMessage> stored(long workspaceId, String channelId, String oldest, String latest) {
+    List<SlackLiveMessage> stored(long workspaceId, String teamId, String channelId, String oldest, String latest) {
         Instant now = clock.instant();
         String visible = SlackTs.ofInstant(now.minus(VISIBLE_HISTORY));
         String settled = SlackTs.ofInstant(now.minus(SETTLING));
         return messageRepository.findLiveInThreadRange(
                 workspaceId,
+                teamId,
                 channelId,
                 SlackTs.compare(oldest, visible) >= 0 ? oldest : visible,
                 SlackTs.compare(latest, settled) <= 0 ? latest : settled);
@@ -204,7 +205,7 @@ public class SlackHistoryReconciler {
         // Stored messages go back before the announcement only where activation read the history. Elsewhere the
         // announcement stays the floor: such a channel was told that earlier history is not read.
         String announced = SlackTs.ofInstant(announcedAt);
-        String first = messageRepository.findOldestLiveTs(workspaceId, channelId);
+        String first = messageRepository.findOldestLiveTs(workspaceId, channel.getSlackTeamId(), channelId);
         if (first == null || SlackTs.compare(announced, first) < 0) {
             first = announced;
         }
@@ -212,7 +213,7 @@ public class SlackHistoryReconciler {
         String cursor = channel.getHistoryCheckCursorTs();
         NavigableMap<Long, List<SlackLiveMessage>> days = new TreeMap<>(Collections.reverseOrder());
         if (SlackTs.compare(oldest, watermark) < 0) {
-            for (SlackLiveMessage row : stored(workspaceId, channelId, oldest, watermark)) {
+            for (SlackLiveMessage row : stored(workspaceId, channel.getSlackTeamId(), channelId, oldest, watermark)) {
                 Long micros = SlackTs.toEpochMicros(row.rootTs());
                 if (micros != null && (cursor == null || SlackTs.compare(row.rootTs(), cursor) < 0)) {
                     days.computeIfAbsent(micros / 1_000_000L / SECONDS_PER_DAY, day -> new ArrayList<>())
@@ -234,7 +235,8 @@ public class SlackHistoryReconciler {
                 if (wholeBudgetLeft && !budget.available() && !cancelled.getAsBoolean()) {
                     // A day that one night's whole budget cannot read would hold the channel forever: pass it.
                     log.warn(
-                            "slack.sync: one day of workspaceId={} channelId={} needs more than the deletion check budget",
+                            "slack.sync: one day of workspaceId={} channelId={} needs more than the deletion check"
+                                    + " budget",
                             workspaceId,
                             channelId);
                     monitoredChannelRepository.recordHistoryCheckCursor(workspaceId, channelId, dayStart);
@@ -270,7 +272,7 @@ public class SlackHistoryReconciler {
             if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
-                refreshEdit(workspaceId, channelId, message);
+                refreshEdit(workspaceId, channel.getSlackTeamId(), channelId, message);
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -306,7 +308,7 @@ public class SlackHistoryReconciler {
             if (cancelled.getAsBoolean()) return false;
             for (Message reply : page.messages()) {
                 present.add(reply.getTs());
-                refreshEdit(workspaceId, channelId, reply);
+                refreshEdit(workspaceId, channel.getSlackTeamId(), channelId, reply);
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -321,10 +323,11 @@ public class SlackHistoryReconciler {
                 == ConsentState.ACTIVE;
     }
 
-    private void refreshEdit(long workspaceId, String channelId, Message message) {
+    private void refreshEdit(long workspaceId, String teamId, String channelId, Message message) {
         if (message.getEdited() != null && !DELETED_ROOT_WITH_REPLIES.equals(message.getSubtype())) {
             ingestService.refreshEdit(
                     workspaceId,
+                    teamId,
                     channelId,
                     message.getTs(),
                     Objects.requireNonNullElse(message.getText(), ""),

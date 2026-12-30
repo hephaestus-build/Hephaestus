@@ -274,7 +274,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         reconciler.removeAbsent(
                 connection,
                 channel,
-                reconciler.stored(workspaceId, CHANNEL, oldest, SlackTs.ofInstant(NOW)),
+                reconciler.stored(workspaceId, "T1", CHANNEL, oldest, SlackTs.ofInstant(NOW)),
                 Map.of(),
                 new SlackSyncBudget(5, Duration.ZERO),
                 () -> false);

@@ -77,6 +77,36 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
 
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void sameChannelAndTimestampOnAnotherTeamCannotChangeTheOriginalThread() {
+        long ws = newWorkspace();
+        String team = "T" + ws;
+        for (String id : List.of(team, "TOTHER")) {
+            assertThat(messageRepository.insertIfAbsent(ws, id, "C1", "100.0", null, "U1", null, "original"))
+                    .isOne();
+            threads.upsertOnMessage(ws, id, "C1", "100.0", "100.0", null);
+        }
+        assertThat(messageRepository.applyEdit(ws, "TOTHER", "C1", "100.0", "edited", Instant.now()))
+                .isOne();
+        messageRepository.tombstone(ws, "TOTHER", "C1", "100.0", Instant.now());
+        long deleted = messageRepository.findIdOf(ws, "TOTHER", "C1", "100.0").orElseThrow();
+        long other = threads.lockForMessage(ws, deleted).orElseThrow();
+        assertThat(threads.recount(ws, other)).isOne();
+        assertThat(threads.findByWorkspaceIdAndId(ws, other).orElseThrow().getMessageCount())
+                .isZero();
+        assertThat(threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", "100.0")
+                        .orElseThrow()
+                        .getMessageCount())
+                .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT text FROM slack_message WHERE workspace_id=? AND slack_team_id=?",
+                        String.class,
+                        ws,
+                        team))
+                .isEqualTo("original");
+    }
+
     private long newWorkspace() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("projector-" + UUID.randomUUID()));
         connect(workspace);
@@ -244,7 +274,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         // The next history read stores Slack's words, and the thread reads again.
-        messageRepository.applyEdit(ws, "C1", "300.5", "Words after the edit", Instant.now());
+        messageRepository.applyEdit(ws, "T" + ws, "C1", "300.5", "Words after the edit", Instant.now());
         assertThat(projector.threadReadability(ws, "T" + ws, "C1", "300.0"))
                 .isEqualTo(ThreadProjection.ThreadReadability.READABLE);
     }
@@ -336,7 +366,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", "100.5", "100.0", "reply will be deleted");
 
         // Edit the root, tombstone the reply (both via the scoped repository writes the ingest path drives).
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.0", "root EDITED", Instant.now()))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.0", "root EDITED", Instant.now()))
                 .isEqualTo(1);
         assertThat(messageRepository.tombstone(ws, "T" + ws, "C1", "100.5", Instant.now()))
                 .isEqualTo(1);
@@ -359,13 +389,13 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         Instant first = Instant.parse("2026-10-26T10:00:00Z");
         Instant second = first.plusSeconds(60);
 
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.0", "first edit", first))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.0", "first edit", first))
                 .isEqualTo(1);
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.0", "second edit", second))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.0", "second edit", second))
                 .isEqualTo(1);
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.0", "first edit", first))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.0", "first edit", first))
                 .isZero();
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.0", "second edit", second))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.0", "second edit", second))
                 .isZero();
 
         assertThat(jdbc.queryForObject(
@@ -416,7 +446,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         // provider inbox reorder: message_changed for ts 100.9 is processed BEFORE its base insert. The scoped UPDATE
         // finds
         // no row (returns 0) and the row is genuinely absent — the durability primitive the service branches on.
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.9", "EDITED body", Instant.now()))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.9", "EDITED body", Instant.now()))
                 .isZero();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, "C1", "100.9"))
                 .isFalse();
@@ -425,7 +455,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         // edited_at.
         assertThat(messageRepository.insertIfAbsent(ws, "T" + ws, "C1", "100.9", "100.0", "U1", null, "EDITED body"))
                 .isEqualTo(1);
-        assertThat(messageRepository.applyEdit(ws, "C1", "100.9", "EDITED body", Instant.now()))
+        assertThat(messageRepository.applyEdit(ws, "T" + ws, "C1", "100.9", "EDITED body", Instant.now()))
                 .isEqualTo(1);
 
         // The reordered base insert now arrives carrying the ORIGINAL text — ON CONFLICT DO NOTHING must NOT clobber
@@ -568,7 +598,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", ws, member);
         seedMessage(ws, "C1", "100.1", null, "Is the release out?");
         seedTurnOf(ws, "U2", member, "100.2", "Tomorrow");
-        messageRepository.applyEdit(ws, "C1", "100.2", "Tomorrow morning.", Instant.now());
+        messageRepository.applyEdit(ws, "T" + ws, "C1", "100.2", "Tomorrow morning.", Instant.now());
 
         assertThat(projector
                         .threadPayload(ws, "T" + ws, "C1", "100.1")

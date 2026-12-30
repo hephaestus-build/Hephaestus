@@ -415,7 +415,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
             support.seedMessage(workspaceId, TEAM, C1, s + ".000000", s == baseSecond ? null : rootTs, "turn");
         }
         long settledThreadId = threadRepository
-                .findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, C1, rootTs)
+                .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(workspaceId, TEAM, C1, rootTs)
                 .orElseThrow()
                 .getId();
         SlackThreadTestSupport.BoundConversation u1Conv = seedBoundConversation(settledThreadId, u1MemberId);
@@ -497,9 +497,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         workspaceId, C1, ConsentState.ACTIVATING, ConsentState.FAILED, null, null))) {
             jdbcTemplate.update(
                     """
-                INSERT INTO slack_channel_consent_event(workspace_id,slack_channel_id,from_state,to_state,created_at)
-                VALUES (?,?,?,?,?)
-                """,
+                    INSERT INTO slack_channel_consent_event(workspace_id,slack_channel_id,from_state,to_state,created_at)
+                    VALUES (?,?,?,?,?)
+                    """,
                     workspaceId,
                     C1,
                     transition.getFromState() == null

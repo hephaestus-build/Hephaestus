@@ -241,7 +241,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> tx.executeWithoutResult(status -> {
                     // The eraser waits for the event without already holding the rows the handler can still write.
                     assertThat(jdbcTemplate.queryForList(
-                                    "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND slack_ts=? FOR UPDATE NOWAIT",
+                                    "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND"
+                                            + " slack_ts=? FOR UPDATE NOWAIT",
                                     Long.class,
                                     workspaceId,
                                     CHANNEL,
@@ -365,7 +366,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
-        assertThat(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, CHANNEL, "100.1"))
+        assertThat(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        workspaceId, TEAM, CHANNEL, "100.1"))
                 .hasValueSatisfying(
                         thread -> assertThat(thread.getParticipantAccountIds()).isEmpty());
     }
@@ -418,7 +420,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 jdbcTemplate,
                 () -> eventStore.claimStep(event, 1, "slack.message.edit"),
                 () -> messageRepository.applyEdit(
-                        workspaceId, CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
+                        workspaceId, "T1", CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
 
         var withdrawal =
                 CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> consent.recordChannelMessageOptOut(
@@ -439,7 +441,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         Instant editedAt = Instant.ofEpochSecond(201);
         doThrow(new IllegalStateException("edit transaction failed"))
                 .when(faultingMessages)
-                .applyEdit(workspaceId, CHANNEL, "200.1", "edited body", editedAt);
+                .applyEdit(workspaceId, "T1", CHANNEL, "200.1", "edited body", editedAt);
         var interrupted = service(faultingMessages);
         var edit = new SlackIngestService.Edit("200.1", null, ALLOWED_USER, "edited body", "201.0");
         long delivery = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
@@ -454,7 +456,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
+                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                                + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
                         CHANNEL,
@@ -464,7 +467,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         StoredEventHandling.dispatch(
                 inbox, delivery, 1, Instant.now(), attempt -> ingestService.editMessage(TEAM, CHANNEL, edit, attempt));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
+                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                                + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
                         CHANNEL,

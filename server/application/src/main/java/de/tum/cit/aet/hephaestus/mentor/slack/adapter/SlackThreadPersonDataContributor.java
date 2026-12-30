@@ -35,7 +35,8 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
         // The key is the thread alone. The participation to remove is the scope's account, so a thread that an earlier
         // pass already left selects with the same key when a resumed erasure selects again (#5258).
         return new PersonDataSelection(jdbc.query(
-                "SELECT t.id FROM slack_thread t WHERE t.id = ANY(:conversations) OR EXISTS(SELECT 1 FROM unnest(t.participant_account_ids) account_id WHERE account_id = :account) ORDER BY t.id",
+                "SELECT t.id FROM slack_thread t WHERE t.id = ANY(:conversations) OR EXISTS(SELECT 1 FROM"
+                        + " unnest(t.participant_account_ids) account_id WHERE account_id = :account) ORDER BY t.id",
                 JdbcPersonDataStore.parameters(person, mapper),
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
     }
@@ -54,7 +55,10 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
         List<JsonNode> rows = new ArrayList<>();
         for (var key : selection.rows())
             rows.addAll(jdbc.query(
-                    "SELECT jsonb_build_object('id',id,'workspaceId',workspace_id,'slackChannelId',slack_channel_id,'slackThreadTs',slack_thread_ts,'participantAccountIds',to_jsonb(ARRAY(SELECT account_id FROM unnest(participant_account_ids) account_id WHERE account_id = :account)))::text FROM slack_thread WHERE id=:id",
+                    "SELECT"
+                        + " jsonb_build_object('id',id,'workspaceId',workspace_id,'slackTeamId',slack_team_id,'slackChannelId',slack_channel_id,'slackThreadTs',slack_thread_ts,'participantAccountIds',to_jsonb(ARRAY(SELECT"
+                        + " account_id FROM unnest(participant_account_ids) account_id WHERE account_id ="
+                        + " :account)))::text FROM slack_thread WHERE id=:id",
                     Map.of("id", Long.valueOf(key.columns().get("id")), "account", account(frozenScope)),
                     (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);
@@ -71,7 +75,20 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
         long rows = 0;
         for (var key : selection.rows()) {
             int affected = jdbc.update(
-                    "UPDATE slack_thread t SET message_count=(SELECT count(*) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),first_ts=(SELECT min(m.slack_ts) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),last_ts=(SELECT max(m.slack_ts) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids, :account) WHERE id=:id",
+                    "UPDATE slack_thread t SET message_count=(SELECT count(*) FROM slack_message m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
+                        + " m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),first_ts=(SELECT min(m.slack_ts) FROM slack_message m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
+                        + " m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),last_ts=(SELECT max(m.slack_ts) FROM slack_message m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
+                        + " m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids,"
+                        + " :account) WHERE id=:id",
                     Map.of("id", Long.valueOf(key.columns().get("id")), "account", account(frozenScope)));
             if (added.isEmpty() || added.contains(key)) rows += affected;
         }

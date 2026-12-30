@@ -184,7 +184,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
         // Tenant isolation: the write carries the resolved workspace id, and the thread projection fires once.
         verify(messageRepository).insertIfAbsent(WORKSPACE, "T1", "C1", "100.1", "100.0", "U1", 7L, "hello");
-        verify(threadRepository).upsertOnMessage(WORKSPACE, "C1", "100.0", "100.1", 7L);
+        verify(threadRepository).upsertOnMessage(WORKSPACE, "T1", "C1", "100.0", "100.1", 7L);
     }
 
     @Test
@@ -201,7 +201,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         // Both deliveries attempt the insert, but the committed effect (thread projection) runs EXACTLY once.
         verify(messageRepository, times(2))
                 .insertIfAbsent(eq(WORKSPACE), any(), any(), any(), any(), any(), any(), any());
-        verify(threadRepository, times(1)).upsertOnMessage(anyLong(), any(), any(), any(), any());
+        verify(threadRepository, times(1)).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -218,11 +218,11 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("transient");
         // No projection on the failed attempt.
-        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());
+        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
 
         // Redelivery succeeds; the effect applies exactly once.
         handle(handler, inboxMessage(PLAIN_MESSAGE));
-        verify(threadRepository, times(1)).upsertOnMessage(WORKSPACE, "C1", "100.0", "100.1", 7L);
+        verify(threadRepository, times(1)).upsertOnMessage(WORKSPACE, "T1", "C1", "100.0", "100.1", 7L);
     }
 
     @Test
@@ -259,14 +259,15 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
             """));
 
         verify(messageRepository).insertIfAbsent(WORKSPACE, "T1", "C1", "100.1", "100.0", "U1", 7L, "broadcast reply");
-        verify(threadRepository).upsertOnMessage(WORKSPACE, "C1", "100.0", "100.1", 7L);
+        verify(threadRepository).upsertOnMessage(WORKSPACE, "T1", "C1", "100.0", "100.1", 7L);
     }
 
     @Test
     void messageChanged_editsStoredText() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         // Row-exists happy path: the scoped UPDATE touches 1 row, so editMessage returns without re-ingesting.
-        when(messageRepository.applyEdit(eq(WORKSPACE), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
+        when(messageRepository.applyEdit(
+                        eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
                 .thenReturn(1);
 
         handle(handler, inboxMessage("""
@@ -276,7 +277,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
             """));
 
         verify(messageRepository)
-                .applyEdit(WORKSPACE, "C1", "100.1", "edited body", Instant.ofEpochSecond(300, 500_000_000));
+                .applyEdit(WORKSPACE, "T1", "C1", "100.1", "edited body", Instant.ofEpochSecond(300, 500_000_000));
         // Row existed → no re-ingest.
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -290,7 +291,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
               "message":{"ts":"100.1","user":"U1","text":"original body","reply_count":2}}}
             """));
 
-        verify(messageRepository, never()).applyEdit(anyLong(), any(), any(), any(), any());
+        verify(messageRepository, never()).applyEdit(anyLong(), any(), any(), any(), any(), any());
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -300,9 +301,11 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         stubActiveConsentedChannel();
         // The base insert has not arrived: the scoped UPDATE touches 0 rows and the row is genuinely absent, so the
         // edited body is routed back through the full consent stack (re-ingest), storing the EDITED text durably.
-        when(messageRepository.applyEdit(eq(WORKSPACE), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
+        when(messageRepository.applyEdit(
+                        eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
                 .thenReturn(0);
-        when(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(WORKSPACE, "C1", "100.1"))
+        when(messageRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackTs(
+                        WORKSPACE, "T1", "C1", "100.1"))
                 .thenReturn(false);
         when(messageRepository.insertIfAbsent(eq(WORKSPACE), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(1);
@@ -322,9 +325,10 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         // The row exists but is tombstoned: applyEdit no-ops (deleted_at IS NULL guard) AND existsBy is true, so the
         // edit must NOT re-ingest — a tombstone is never resurrected by a late edit.
-        when(messageRepository.applyEdit(eq(WORKSPACE), eq("C1"), eq("100.1"), any(), any(Instant.class)))
+        when(messageRepository.applyEdit(eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), any(), any(Instant.class)))
                 .thenReturn(0);
-        when(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(WORKSPACE, "C1", "100.1"))
+        when(messageRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackTs(
+                        WORKSPACE, "T1", "C1", "100.1"))
                 .thenReturn(true);
 
         handle(handler, inboxMessage("""
@@ -348,7 +352,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
         // Kill switch off: the edit path short-circuits before resolving the tenant or touching persistence.
         verifyNoInteractions(consentGate, history);
-        verify(messageRepository, never()).applyEdit(anyLong(), any(), any(), any(), any(Instant.class));
+        verify(messageRepository, never()).applyEdit(anyLong(), any(), any(), any(), any(), any(Instant.class));
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
 

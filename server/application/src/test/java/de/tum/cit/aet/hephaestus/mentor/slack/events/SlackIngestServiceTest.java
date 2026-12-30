@@ -158,12 +158,12 @@ class SlackIngestServiceTest extends BaseUnitTest {
         Logger logger = (Logger) LoggerFactory.getLogger(SlackIngestService.class);
         logger.addAppender(appender);
         try {
-            when(messageRepository.findIdOf(7L, "C1", "100.1")).thenReturn(Optional.of(42L));
-            when(messageRepository.applyEdit(eq(7L), eq("C1"), eq("100.1"), eq("New words"), any()))
+            when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
+            when(messageRepository.applyEdit(eq(7L), eq("T1"), eq("C1"), eq("100.1"), eq("New words"), any()))
                     .thenReturn(1, 0);
 
-            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1", EventSteps.untracked());
-            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1", EventSteps.untracked());
+            service.refreshEdit(7L, "T1", "C1", "100.1", "New words", "200.1", EventSteps.untracked());
+            service.refreshEdit(7L, "T1", "C1", "100.1", "New words", "200.1", EventSteps.untracked());
 
             var changes = appender.list.stream()
                     .filter(event -> event.getKeyValuePairs() != null
@@ -224,7 +224,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // The message and thread are NOT persisted until consent is ACTIVE.
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
-        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());
+        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -267,7 +267,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 EventSteps.untracked());
 
         verify(messageRepository).insertIfAbsent(7L, "T1", "C1", "300.000000", "100.000000", "U1", 42L, "late reply");
-        verify(threadRepository).upsertOnMessage(7L, "C1", "100.000000", "300.000000", 42L);
+        verify(threadRepository).upsertOnMessage(7L, "T1", "C1", "100.000000", "300.000000", 42L);
     }
 
     @Test
@@ -283,7 +283,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // The store does not happen; the identity resolver is never even consulted.
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
-        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());
+        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -351,7 +351,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         verify(messageRepository).insertIfAbsent(7L, "T1", "C1", "100.1", "99.0", "U1", 42L, "hi");
         // thread_ts is the reply's parent (99.0); the new message's own ts (100.1) advances the window.
-        verify(threadRepository).upsertOnMessage(7L, "C1", "99.0", "100.1", 42L);
+        verify(threadRepository).upsertOnMessage(7L, "T1", "C1", "99.0", "100.1", 42L);
     }
 
     @Test
@@ -371,15 +371,15 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventSteps.untracked());
 
         // A root message uses its own timestamp and retains its roster account.
-        verify(threadRepository).upsertOnMessage(7L, "C1", "100.1", "100.1", 42L);
+        verify(threadRepository).upsertOnMessage(7L, "T1", "C1", "100.1", "100.1", 42L);
     }
 
     @Test
     void shouldRecordTheDeletedMessageWhenItsAuthorDeletesAStoredMessage() {
         when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(messageRepository.findIdOf(7L, "C1", "100.1")).thenReturn(Optional.of(42L));
-        when(messageRepository.findIdOf(7L, "C1", "100.2")).thenReturn(Optional.empty());
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.2")).thenReturn(Optional.empty());
 
         service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
         // A message that was never stored has no words to erase again.
@@ -458,6 +458,6 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventSteps.untracked());
 
         // Idempotent retry: the message already existed (0 inserted) → no double thread bookkeeping.
-        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());
+        verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
     }
 }

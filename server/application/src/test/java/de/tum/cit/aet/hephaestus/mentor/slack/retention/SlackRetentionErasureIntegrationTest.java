@@ -153,7 +153,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                     transactions.executeWithoutResult(status -> {
                         assertThat(channels.holdForWrite(ws, "C1")).isPresent();
                         insertMessage(tsOf(reply), root, reply);
-                        slackThreadRepository.upsertOnMessage(ws, "C1", root, tsOf(reply), null);
+                        slackThreadRepository.upsertOnMessage(ws, "T1", "C1", root, tsOf(reply), null);
                     });
                     return true;
                 }));
@@ -257,6 +257,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private long insertThread(String channelId, String threadTs, String lastTs) {
         SlackThread thread = new SlackThread();
+        thread.setSlackTeamId("T1");
         thread.setWorkspaceId(workspace.getId());
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);

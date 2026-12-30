@@ -93,10 +93,13 @@ public final class SlackThreadTestSupport {
             int messageCount,
             String participantArrayLiteral) {
         jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS"
-                        + " bigint[]), now())",
+                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                    + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, (SELECT slack_team_id"
+                    + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?), ?, ?, ?, ?, ?,"
+                    + " CAST(? AS bigint[]), now())",
                 workspaceId,
+                workspaceId,
+                channelId,
                 channelId,
                 threadTs,
                 threadTs,
@@ -137,9 +140,9 @@ public final class SlackThreadTestSupport {
         var work = practiceRows.work(workspace, "slack-feedback-support", ThreadEvents.THREAD.value(), threadId);
         var result = practiceRows.result(work, account, summary);
         jdbc.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
-                """, UUID.randomUUID(), workspaceId, work.job().getId());
+            INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+            VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
+            """, UUID.randomUUID(), workspaceId, work.job().getId());
         return result;
     }
 

@@ -168,13 +168,13 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
     private void storedInWindow(SlackLiveMessage... rows) {
         lenient()
-                .when(messages.findLiveInThreadRange(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString()))
+                .when(messages.findLiveInThreadRange(eq(WS), eq("T1"), eq(CHANNEL), eq(WATERMARK), anyString()))
                 .thenReturn(List.of(rows));
     }
 
     private void storedOlder(String channelId, SlackLiveMessage... rows) {
         lenient()
-                .when(messages.findLiveInThreadRange(WS, channelId, OLDER_FROM, WATERMARK))
+                .when(messages.findLiveInThreadRange(WS, "T1", channelId, OLDER_FROM, WATERMARK))
                 .thenReturn(List.of(rows));
     }
 
@@ -494,8 +494,8 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        verify(ingest).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
-        verify(ingest, never()).refreshEdit(eq(WS), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
+        verify(ingest).refreshEdit(eq(WS), eq("T1"), eq(CHANNEL), eq(DAY_ONE), eq("edited"), eq(DAY_TWO), any());
+        verify(ingest, never()).refreshEdit(eq(WS), eq("T1"), eq(CHANNEL), eq(DAY_TWO), eq("text"), eq(DAY_TWO), any());
     }
 
     @Test
@@ -504,7 +504,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         var summary = service.syncWorkspace(WS);
 
-        verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
+        verify(messages, never()).findLiveInThreadRange(WS, "T1", CHANNEL, OLDER_FROM, WATERMARK);
         assertThat(summary.budgetExhausted()).isFalse();
     }
 
@@ -512,6 +512,6 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     void shouldKeepAConsentKickToItsChannelsWindow() {
         service.syncChannel(WS, 51L, () -> false);
 
-        verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
+        verify(messages, never()).findLiveInThreadRange(WS, "T1", CHANNEL, OLDER_FROM, WATERMARK);
     }
 }

@@ -641,6 +641,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private long seedThread(long workspaceId, String channelId, String threadTs) {
         SlackThread thread = new SlackThread();
+        thread.setSlackTeamId("T1");
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);

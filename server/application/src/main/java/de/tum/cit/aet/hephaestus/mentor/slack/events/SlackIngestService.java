@@ -152,7 +152,7 @@ public class SlackIngestService {
         if (inserted > 0) {
             // thread_ts := the reply's parent, or the message's own ts for a thread root.
             String aggregateThreadTs = (threadTs == null || threadTs.isBlank()) ? ts : threadTs;
-            threadRepository.upsertOnMessage(workspaceId, channelId, aggregateThreadTs, ts, authorAccountId);
+            threadRepository.upsertOnMessage(workspaceId, teamId, channelId, aggregateThreadTs, ts, authorAccountId);
             log.debug("Ingested Slack message workspace={} channel={} ts={}", workspaceId, channelId, ts);
         }
     }
@@ -242,7 +242,7 @@ public class SlackIngestService {
         }
         if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
-            logChange(workspaceId, channelId, deletedTs, MessageChange.DELETED);
+            logChange(workspaceId, teamId, channelId, deletedTs, MessageChange.DELETED);
         }
     }
 
@@ -250,8 +250,13 @@ public class SlackIngestService {
      * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row: a restore
      * brings back the old words. Logged only after commit, by ids alone.
      */
-    private void logChange(long workspaceId, String channelId, String ts, MessageChange change) {
-        messageRepository.findIdOf(workspaceId, channelId, ts).ifPresent(id -> {
+    private void logChange(long workspaceId, String teamId, String channelId, String ts, MessageChange change) {
+        messageRepository.findIdOf(workspaceId, teamId, channelId, ts).ifPresent(id -> {
+            if (change == MessageChange.DELETED) {
+                threadRepository
+                        .lockForMessage(workspaceId, id)
+                        .ifPresent(thread -> threadRepository.recount(workspaceId, thread));
+            }
             journal.record(
                     PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                     Map.of("workspaceId", workspaceId, "messageId", id, "change", change));
@@ -317,12 +322,12 @@ public class SlackIngestService {
         // genuinely-absent one (re-ingest).
         String step = "slack.message.edit";
         boolean absent = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-            boolean present =
-                    messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channelId, ts);
+            boolean present = messageRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackTs(
+                    workspaceId, teamId, channelId, ts);
             if (present
                     && attempt.claim(step)
-                    && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
-                logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+                    && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0) {
+                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
             }
             return !present;
         }));
@@ -336,8 +341,9 @@ public class SlackIngestService {
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {
             // A base insert that won the race stored the old words, which this edit replaces.
-            if (attempt.claim(step) && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
-                logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+            if (attempt.claim(step)
+                    && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0)
+                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
         });
     }
 
@@ -347,13 +353,19 @@ public class SlackIngestService {
      */
     @Transactional
     public void refreshEdit(
-            long workspaceId, String channelId, String ts, String text, @Nullable String editedTs, EventSteps attempt) {
+            long workspaceId,
+            String teamId,
+            String channelId,
+            String ts,
+            String text,
+            @Nullable String editedTs,
+            EventSteps attempt) {
         Instant editedAt = instantOf(editedTs);
         if (conversationIngestEnabled
                 && editedAt != null
                 && attempt.claim("slack.message.refresh")
-                && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
-            logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+                && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0) {
+            logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
         }
     }
 

@@ -937,6 +937,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long first = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U1");
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
         var thread = new SlackThread();
+        thread.setSlackTeamId(teamId);
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");

@@ -127,6 +127,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private void allowCapture() {
         var thread = new SlackThread();
+        thread.setSlackTeamId("T1");
         thread.setWorkspaceId(7L);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");

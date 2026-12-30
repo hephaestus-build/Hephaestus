@@ -185,6 +185,7 @@ public class SlackThreadProjector implements ThreadProjection {
         ArrayNode conversations = root.putArray("conversations");
         for (ThreadKey key : threads) {
             ObjectNode conv = conversations.addObject();
+            conv.put("teamId", team);
             conv.put("channel", key.channelId());
             if (key.channelName() != null) {
                 conv.put("channelName", key.channelName());
