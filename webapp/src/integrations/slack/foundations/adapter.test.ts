@@ -34,3 +34,19 @@ describe("Slack reference glyphs", () => {
 		expect(adapter.state("chat.thread", "SETTLED")).toBeUndefined();
 	});
 });
+
+it("distinguishes the first message from replies in a Slack thread", () => {
+	expect(adapter.activity("CREATED")).toStrictEqual({
+		label: "Posted first message",
+		icon: Message,
+		noun: { one: "first message", many: "first messages" },
+		decisive: true,
+	});
+	expect(adapter.activity("REPLIED")).toStrictEqual({
+		label: "Replied",
+		icon: Thread,
+		noun: { one: "reply", many: "replies" },
+		decisive: false,
+	});
+	expect(adapter.activity("PUBLISHED")).toBeUndefined();
+});

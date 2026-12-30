@@ -65,7 +65,15 @@ export interface LibraryAdapter {
 	mark: Glyph;
 }
 
+export interface NativeActivity {
+	label: string;
+	icon: Glyph;
+	noun: WorkNoun;
+	decisive: boolean;
+}
+
 export interface Artwork {
+	activity?: (kind: string) => NativeActivity | undefined;
 	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;
 	evidence?: ComponentType<NativeProps>;
