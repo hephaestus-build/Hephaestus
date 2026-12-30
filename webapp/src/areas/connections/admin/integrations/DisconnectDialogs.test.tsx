@@ -113,10 +113,10 @@ it.each(pages)(
 				onDisconnect,
 			),
 		);
-		expect(dialog.textContent?.includes("Activity from this connection")).toBe(sharesWork);
-		expect(
-			dialog.textContent?.includes("work that another connection or workspace also uses"),
-		).toBe(sharesWork);
+		expect(dialog.textContent.includes("Activity from this connection")).toBe(sharesWork);
+		expect(dialog.textContent.includes("work that another connection or workspace also uses")).toBe(
+			sharesWork,
+		);
 		expect(dialog.textContent).toContain("old.example.org");
 		expect(dialog.textContent).not.toContain("new.example.org");
 		await user.click(within(dialog).getByRole("button", { name: `Disconnect ${name}` }));
