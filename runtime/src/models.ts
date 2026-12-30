@@ -126,9 +126,11 @@ export async function model(
 	messages: readonly Message[],
 	countRetry: () => void,
 	version?: string,
+	onCall?: (call: string) => void,
 ) {
 	const inputDigest = await sha(JSON.stringify([version, role, messages]));
 	const call = await invocation({ ...host.binding, mode: host.mode }, path);
+	onCall?.(call);
 	const original = await host.step.do(`input-${call}`, policy, async () => inputDigest);
 	if (original !== inputDigest) {
 		throw new WorkflowError("WORKFLOW_FAILED");

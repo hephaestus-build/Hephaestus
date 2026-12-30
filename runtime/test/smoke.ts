@@ -135,6 +135,7 @@ async function interrupt(point: string) {
 const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
+const reservations = new Set<string>();
 const queries: unknown[] = [];
 
 function packageFor(body: object) {
@@ -311,6 +312,8 @@ async function payment(
 	switch (op) {
 		case "reserve": {
 			verifyRole(body);
+			assert.ok("call" in body && typeof body.call === "string");
+			reservations.add(body.call);
 			if (prior === undefined) {
 				calls.push(op);
 			}
@@ -688,6 +691,20 @@ function assertModelCalls() {
 	}
 	const uncertain = fault === "provider" || fault === "after-dispatch";
 	if (fault === undefined) {
+		for (const operation of ["read", "agent"]) {
+			const entry = records.find(
+				(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
+			);
+			assert.ok(entry !== undefined, `missing finished ${operation}`);
+			const { body } = parseRequest(entry);
+			assert.ok("progress" in body && body.progress !== null && typeof body.progress === "object");
+			assert.ok("detail" in body.progress);
+			if (operation === "agent") {
+				assert.ok("calls" in body.progress);
+				assert.deepEqual(body.progress.calls, [...reservations]);
+			}
+			assert.ok(!entry.includes("One."));
+		}
 		assert.deepEqual(queries, [
 			{ op: "source", scope: "record" },
 			{ op: "source", scope: "record", cursor: "other" },

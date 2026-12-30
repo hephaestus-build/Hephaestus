@@ -25,6 +25,8 @@ export interface Graph {
 	sequence: readonly Node[];
 }
 export type Progress = {
+	operation?: Operation | "begin" | "finish" | "fail" | "expected" | "wait" | "group";
+	calls?: readonly string[];
 	node: string;
 	path: readonly string[];
 	attempt: number;

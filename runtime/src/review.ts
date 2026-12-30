@@ -213,19 +213,70 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
+	async function detailOf(where: string[], packet: object) {
+		const raw = JSON.stringify(packet);
+		if (new TextEncoder().encode(raw).length > 120_000) {
+			return;
+		}
+		const key = await sha(JSON.stringify(where));
+		return host.step.do(`detail-${key}`, policy, async () =>
+			z.strictObject({ id, digest: id }).parse(await host.registry.detail(key, raw)),
+		);
+	}
 	const sessions = new Map<string, ReturnType<typeof conversation>>();
-	async function agent(
-		c: Extract<z.infer<typeof command>, { op: "agent" }>,
+	type Agent = Extract<z.infer<typeof command>, { op: "agent" }>;
+	async function reuse(
+		c: Agent,
 		where: string[],
-		scope?: string,
-		child?: string,
+		target: Start["targets"][number] | undefined,
+		selected: Read[],
 	) {
+		const prior = replaying;
+		if (!prior) {
+			return;
+		}
+		if (!samePath(where, prior.saved, target)) {
+			if (prior.mode === "step") {
+				throw new WorkflowError("INCOMPLETE");
+			}
+			return;
+		}
+		if (prior.used || c.round !== 1) {
+			return;
+		}
+		const owner = target?.id;
+		prior.used = true;
+		if (prior.mode !== "from") {
+			const material = [...selected];
+			for (const [index, q] of prior.saved.tools.entries()) {
+				if (c.tools === false || (c.tools?.allow && !c.tools.allow.includes(q.op))) {
+					throw new WorkflowError("UNAVAILABLE");
+				}
+				material.push(await collect([...where, "recheck", String(index)], q, owner));
+			}
+			requireInput(prior.saved, inputOf(target, material, c.focus));
+		}
+
+		if (prior.mode !== "fault") {
+			return;
+		}
+		if (c.role !== prior.saved.role) {
+			throw new WorkflowError("UNAVAILABLE");
+		}
+		sessions.set(JSON.stringify(where), conversation());
+		return prior;
+	}
+	async function agent(c: Agent, where: string[], calls: string[], scope?: string, child?: string) {
 		const target = targets.find((t) => t.id === (c.target ?? scope));
 		if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target))) {
 			throw new WorkflowError("BAD_TARGET");
 		}
 		const owner = target?.id;
 		const evidence = c.evidence.map((selection) => selectPages(reads(owner), selection));
+		const prior = await reuse(c, where, target, evidence);
+		if (prior) {
+			return { prior };
+		}
 		const group = [...where, String(c.round)];
 		const key = JSON.stringify(where);
 		const session = sessions.get(key) ?? conversation();
@@ -240,14 +291,36 @@ export async function runReview(host: Host, a: Start) {
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
 				async (messages, i, countRetry) =>
-					model(host, [...group, "model", String(i)], c.role, messages, countRetry, child),
+					model(
+						host,
+						[...group, "model", String(i)],
+						c.role,
+						messages,
+						countRetry,
+						child,
+						(call) => {
+							calls.push(call);
+						},
+					),
 				target,
 				session,
 			);
 			if (c.round === 1) {
 				sessions.set(key, session);
 			}
-			return decision.value;
+			const material = session.reads;
+			const detail = await detailOf(["agent", ...group], {
+				kind: "agent",
+				path: where,
+				role: c.role,
+				prompt: c.prompt,
+				target: owner,
+				input: inputOf(target, material, c.focus),
+				output: decision.value,
+				round: c.round,
+				tools: material.slice(evidence.length).map((r) => r.receipt.query),
+			});
+			return { value: decision.value, detail };
 		} finally {
 			const material = session.reads;
 			entries.push({
@@ -302,6 +375,7 @@ export async function runReview(host: Host, a: Start) {
 	const packages = new Map<string, z.infer<typeof source>["value"]>();
 	async function invoke(v: Version, prefix: string[], input?: unknown): Promise<unknown> {
 		const pkg = packages.get(v.id);
+		const child = prefix.length > 0 ? v.id : undefined;
 		if (!pkg || prefix.length > 48) {
 			throw new WorkflowError("RESOURCE_LIMIT");
 		}
@@ -327,6 +401,7 @@ export async function runReview(host: Host, a: Start) {
 					return;
 				}
 				const base = {
+					operation: c.op,
 					childRun:
 						c.op === "child" ? await sha(JSON.stringify([run, where, c.version])) : undefined,
 					path: where,
@@ -361,6 +436,8 @@ export async function runReview(host: Host, a: Start) {
 				if (c.op === "begin" || c.op === "expected") {
 					return;
 				}
+				const calls: string[] = [];
+				const attempts = () => (c.op === "agent" ? { calls: [...calls] } : {});
 				try {
 					let value: unknown;
 					let detail;
@@ -378,64 +455,27 @@ export async function runReview(host: Host, a: Start) {
 
 					if (c.op === "read") {
 						value = await collect(where, c.query, scope);
+						detail = await detailOf(["read", ...where], {
+							kind: "read",
+							input: c.query,
+							output: value,
+						});
 					}
 					if (c.op === "agent") {
-						const owner = c.target ?? scope;
-						const target = targets.find((t) => t.id === owner);
-						if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target)))
-							throw new WorkflowError("BAD_TARGET");
-						const selected = c.evidence.map((e) => selectPages(reads(owner), e));
-
-						const prior = replaying;
-						const wanted =
-							prior && !prior.used && samePath(where, prior.saved, target) && c.round === 1;
-						if (prior && wanted) {
-							prior.used = true;
-							if (prior.mode !== "from") {
-								const material = [...selected];
-								for (const [index, q] of prior.saved.tools.entries()) {
-									if (c.tools === false || (c.tools?.allow && !c.tools.allow.includes(q.op)))
-										throw new WorkflowError("UNAVAILABLE");
-									material.push(await collect([...where, "recheck", String(index)], q, owner));
-								}
-								requireInput(prior.saved, inputOf(target, material, c.focus));
-							}
-							if (prior.mode === "fault") {
-								if (c.role !== prior.saved.role) throw new WorkflowError("UNAVAILABLE");
-								await progress({
-									...base,
-									state: "reused",
-									sourceRun: prior.sourceRun,
-									sourcePath: prior.saved.path,
-									detail: prior.ref,
-								});
-								sessions.set(JSON.stringify(where), conversation());
-								return prior.saved.output;
-							}
-						}
-						if (prior?.mode === "step" && !samePath(where, prior.saved, target))
-							throw new WorkflowError("INCOMPLETE");
-						value = await agent(c, where, scope, prefix.length > 0 ? v.id : undefined);
-						if (a.mode === "trial") {
-							const material = sessions.get(JSON.stringify(where))?.reads ?? selected;
-							const raw = JSON.stringify({
-								kind: "agent",
-								path: where,
-								role: c.role,
-								prompt: c.prompt,
-								target: target?.id,
-								input: inputOf(target, material, c.focus),
-								output: value,
-								round: c.round,
-								tools: material.slice(selected.length).map((r) => r.receipt.query),
+						const response = await agent(c, where, calls, scope, child);
+						if (response.prior) {
+							const { prior } = response;
+							await progress({
+								...base,
+								state: "reused",
+								sourceRun: prior.sourceRun,
+								sourcePath: prior.saved.path,
+								detail: prior.ref,
 							});
-							if (new TextEncoder().encode(raw).length <= 120000) {
-								const key = await sha(JSON.stringify(["agent", where, c.round]));
-								detail = await host.step.do(`detail-${key}`, policy, async () =>
-									z.strictObject({ id, digest: id }).parse(await host.registry.detail(key, raw)),
-								);
-							}
+							return prior.saved.output;
 						}
+						value = response.value;
+						detail = response.detail;
 					}
 					if (c.op === "child") {
 						if (!a.dependencies.some((d) => equal(d, c.version))) {
@@ -443,11 +483,18 @@ export async function runReview(host: Host, a: Start) {
 						}
 						value = await invoke(c.version, where, c.input);
 					}
-					await progress({ ...base, detail, state: "finished", at: new Date().toISOString() });
+					await progress({
+						...base,
+						...attempts(),
+						detail,
+						state: "finished",
+						at: new Date().toISOString(),
+					});
 					return value;
 				} catch (error) {
 					await progress({
 						...base,
+						...attempts(),
 						state: "failed",
 						reason: code(error),
 						at: new Date().toISOString(),
@@ -467,17 +514,19 @@ export async function runReview(host: Host, a: Start) {
 		}
 		replaying = await replay(host, a);
 		if (a.mode === "trial" && a.trial.mode === "probe") {
-			const { source, nodes, roles } = a.trial;
+			const { source: draft, nodes, roles } = a.trial;
 			packages.set(a.version.id, {
 				id: a.version.id,
-				digest: await sha(source),
-				source,
+				digest: await sha(draft),
+				source: draft,
 				nodes,
 				roles,
 			});
 		}
 		results = await invoke(a.version, []);
-		if (replaying && !replaying.used) throw new WorkflowError("UNAVAILABLE");
+		if (replaying && !replaying.used) {
+			throw new WorkflowError("UNAVAILABLE");
+		}
 	} catch (error) {
 		failure = code(error);
 	}
