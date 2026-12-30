@@ -1,9 +1,17 @@
 import { defineTool } from "@earendil-works/pi-durable";
-import { arr, bool, obj, opt, str } from "@earendil-works/pi-schema";
+import { arr, obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
 import { profile } from "#src/session/java.ts";
-import { answered, keyed, placed, report, returned, type Desk } from "#src/session/tools.ts";
+import {
+	answered,
+	keyed,
+	placed,
+	report,
+	returned,
+	sending,
+	type Desk,
+} from "#src/session/tools.ts";
 import { delivery } from "#src/session/wire.ts";
 import { quote } from "#src/together/render.ts";
 
@@ -60,7 +68,13 @@ export function tools(desk: Desk) {
 					status = await java
 						.call(
 							"reply",
-							{ key, to, answers: turn.asked?.nativeId, replyTo: turn.asked?.replyTo, text },
+							sending(desk, turn, key, {
+								key,
+								to,
+								answers: turn.asked?.nativeId,
+								replyTo: turn.asked?.replyTo,
+								text,
+							}),
 							delivery,
 							key,
 						)
@@ -78,26 +92,33 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "take",
 			description:
-				'Take the private plan entries of an item before you talk about their problems. The answer holds the evidence, and what must be taken back. Set "asked" only if the person asked you about these points and waits for your answer. Then you may also talk about what Hephaestus already said on the work.',
-			parameters: obj({ item: str(), entries: arr(str()), asked: opt(bool()) }),
+				"Take the private plan entries of an item before you talk about their problems. The answer holds the evidence, and what must be taken back.",
+			parameters: obj({ item: str(), entries: arr(str()) }),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				// The token is the key. The end of the turn frees or settles what it holds.
 				const token = await keyed(desk, turn, "take", a, a.item);
-				const taken = await java.together("take", token, {
-					item: a.item,
-					mentor: java.address,
+				const taken = await java.together(
+					"take",
 					token,
-					entries: a.entries,
-					...(a.asked === true ? { asked: true } : {}),
-				});
+					sending(desk, turn, token, {
+						item: a.item,
+						mentor: java.address,
+						token,
+						entries: a.entries,
+						// The person wrote in this turn, so a second voice on a point is an answer to them.
+						...(turn.asked === undefined ? {} : { asked: true as const }),
+					}),
+				);
 				answered(desk, turn, token, taken);
 				if (!taken.ok) {
 					return report(
-						`Refused (${taken.reason}). Do not talk about these problems now.${
-							taken.reason === "held" ? " Somebody is saying them or has said them." : ""
-						}`,
+						taken.reason === "told"
+							? "Refused (told). It stands on the work already. You may say that it is there, and explain it when the person asks."
+							: `Refused (${taken.reason}). Do not talk about these problems now.${
+									taken.reason === "held" ? " Somebody is saying them or has said them." : ""
+								}`,
 					);
 				}
 				return report(
@@ -123,7 +144,7 @@ export function tools(desk: Desk) {
 				const key = await keyed(desk, turn, "profile", asked);
 				const saved = await java.call(
 					"profile",
-					{
+					sending(desk, turn, key, {
 						key,
 						change:
 							asked.op === "goal"
@@ -133,7 +154,7 @@ export function tools(desk: Desk) {
 										preference: { on: asked.on, words: asked.words },
 										remove: asked.remove,
 									},
-					},
+					}),
 					profile,
 					key,
 				);

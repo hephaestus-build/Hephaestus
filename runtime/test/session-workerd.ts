@@ -122,16 +122,11 @@ function mentorScript(view: View, person: string): Call {
 				one.place === "private" &&
 				one.person === person &&
 				((key.startsWith("p9|") && one.state === "planned") ||
-					(waits && key.startsWith("p4|") && (one.state === "planned" || one.elsewhere === true))),
+					(waits && key.startsWith("p4|") && one.state === "planned")),
 		);
 		return mine.length === 0
 			? call("end", { reason: "Nothing to tell now" })
-			: call("take", {
-					item: "pr1",
-					entries: mine.map(([key]) => key),
-					// She asked for the look, so she gets the answer also when it stands on the work already.
-					...(waits ? { asked: true } : {}),
-				});
+			: call("take", { item: "pr1", entries: mine.map(([key]) => key) });
 	}
 	const earlier = /- retry[^\n]*: "(?<text>[^"]*)"/u.exec(view.now)?.groups?.text;
 	return call("reply", {
@@ -144,8 +139,31 @@ const topics: Record<string, string> = {
 	p3: "the missing case",
 	p4: "request",
 };
+// A model that starts again finds other words.
+let words = 0;
 function workScript(view: View): Call {
 	const { results, input } = view;
+	const thread = /thread:(?<id>late-\d)/u.exec(input)?.groups?.id;
+	if (thread !== undefined) {
+		if (view.now.includes("first had no answer") || results.at(-1)?.startsWith("Saved.") === true) {
+			return call("end", { reason: "Answered" });
+		}
+		words += 1;
+		return call("act", {
+			kind: "tell",
+			covers: [],
+			words: [],
+			dependsOn: [`thread:${thread}`],
+			action: "reply",
+			input: JSON.stringify({ thread, text: `Thank you, in words number ${String(words)}.` }),
+		});
+	}
+	const open = plan().find(([key, one]) => key === "p5|7|work" && one.state === "planned");
+	if (open) {
+		return results.at(-1)?.startsWith("Your turn ended") === true
+			? call("leave", { entry: open[0], reason: "It is repaired in the next commit" })
+			: call("end", { reason: "I wait" });
+	}
 	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(
 		input,
 	)?.groups?.id;
@@ -155,6 +173,7 @@ function workScript(view: View): Call {
 				call("act", {
 					kind: "tell",
 					covers: [],
+					words: [],
 					dependsOn: [],
 					for: "7",
 					action: "comment",
@@ -207,14 +226,17 @@ function workScript(view: View): Call {
 			: call("act", {
 					kind: "tell",
 					covers: [],
+					words: [],
 					dependsOn: ["thread:t1"],
 					action: "reply",
 					input: JSON.stringify({ thread: "t1", text: "Thank you. One point still holds." }),
 				});
 	}
 	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
-	const told = planned.find(([key]) =>
-		["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
+	const told = planned.find(
+		([key, one]) =>
+			db.items.get("pr1")?.problems[one.problem]?.serious !== true &&
+			["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
 	);
 	if (told) {
 		return call("leave", { entry: told[0], reason: "Told in private" });
@@ -230,10 +252,7 @@ function workScript(view: View): Call {
 		dependsOn: ["briefing:7"],
 		action: "comment",
 		input: JSON.stringify({ text }),
-		// Only a problem without a name of its own needs the words that tell it.
-		words: planned
-			.filter(([, one]) => one.problem === "p3")
-			.map(([entry]) => ({ entry, text: "the missing case" })),
+		words: planned.map(([entry, one]) => ({ entry, text: topics[one.problem] })),
 	});
 }
 world.script = (view, owner) =>
@@ -425,8 +444,13 @@ await step("B5", async () => {
 			state: "open",
 			text: "The retry repeats a request that is not safe to repeat.",
 			names: ["request"],
+			// It is told on the work also after the talk in private.
+			serious: true,
 		},
 	]);
+	// The Mentor takes it first. Because it is serious, the work session says it too.
+	world.hold = (session) =>
+		session === work && !["saying", "said"].includes(entry("p4|7|private")?.state ?? "");
 	said += 1;
 	await world.until(
 		"the Mentor explains it",
@@ -440,6 +464,41 @@ await step("B5", async () => {
 	await world.settled("the work session answered on the item", work, maya, jonas);
 	assert.equal(entry("p4|7|work")?.state, "said");
 	assert.equal(entry("p4|7|private")?.state, "said");
+	world.hold = () => false;
+});
+
+await step("an answer that was lost comes again, and the model does not act twice", async () => {
+	// The reply is in the thread. The process goes on, but the tool of the model failed.
+	world.lose("say");
+	db.reply("pr1", "reply-late-1", "late-1");
+	await world.settled("the first late reply", work, maya, jonas);
+	assert.deepEqual(texts().slice(-1), ["Thank you, in words number 1."]);
+	// The reply is in the thread, and the process stops before the tool has its result.
+	world.dieOn("say", "after");
+	db.reply("pr1", "reply-late-2", "late-2");
+	await world.settled("the second late reply", work, maya, jonas);
+	assert.deepEqual(texts().slice(-2), [
+		"Thank you, in words number 1.",
+		"Thank you, in words number 2.",
+	]);
+	assert.equal(words, 2);
+});
+
+await step("a serious finding is not left open in silence", async () => {
+	db.reviewCompleted("pr1", "look-2", "B", [
+		{
+			problem: "p5",
+			people: ["7"],
+			state: "open",
+			text: "The key is in the log.",
+			names: ["key"],
+			serious: true,
+		},
+	]);
+	// The process stops when the plan was read for the reminder. The same call is told again.
+	world.dieOn("look", "after");
+	await world.settled("the work session left it out with a reason", work, maya, jonas);
+	assert.equal(entry("p5|7|work")?.reason, "It is repaired in the next commit");
 });
 
 await step("a text that names a part of Hephaestus goes back once", async () => {
@@ -519,9 +578,9 @@ await step("erasure of a person ends what a session holds about them, with a rec
 
 // Nothing twice: each key reached Java's door once or as a repeat of the same call, and
 // each action is on the item once.
-assert.equal(new Set(db.comments.map((one) => one.key)).size, 4);
-assert.equal(db.comments.length, 4);
-assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 4);
+assert.equal(new Set(db.comments.map((one) => one.key)).size, 6);
+assert.equal(db.comments.length, 6);
+assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 6);
 // A model call carries what started its turn, for the tokens that Java stores per call.
 assert.ok(
 	world.calls.filter((one) => one.op === "reserve").every((one) => one.cause !== undefined),

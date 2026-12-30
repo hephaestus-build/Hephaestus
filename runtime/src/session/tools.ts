@@ -7,11 +7,13 @@ import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Conversation, Source } from "#src/contract/session.ts";
 import { id } from "#src/schema.ts";
-import { internalIds } from "#src/together/render.ts";
+import type { Together } from "#src/together/contract.ts";
+import { unsaid } from "#src/together/protocol.ts";
+import { internalIds, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
-import type { Java } from "./java.ts";
+import { parts, type Java } from "./java.ts";
 import type { Journal, Turn } from "./journal.ts";
 import { history } from "./wire.ts";
 
@@ -51,8 +53,47 @@ export async function keyed(desk: Desk, turn: Turn, op: string, request: object,
 	desk.storage.transactionSync(() => desk.journal.call(turn, op, key, request, item));
 	return key;
 }
+// The request as it leaves, stored before it leaves.
+export function sending<T extends object>(desk: Desk, turn: Turn, key: string, request: T) {
+	desk.storage.transactionSync(() => desk.journal.sending(turn, key, request));
+	return request;
+}
 export function answered(desk: Desk, turn: Turn, key: string, result: unknown) {
 	desk.storage.transactionSync(() => desk.journal.answer(turn, key, result));
+}
+// The refusal of a text for the work carries the news since the number that the turn read.
+// The next text is decided on the refusal's number.
+export function decided(desk: Desk, turn: Turn, item: string, said: Together["say"]["response"]) {
+	if (said.ok) {
+		return;
+	}
+	desk.storage.transactionSync(() => {
+		const news = said.news.some((one) => one.touches.includes("revision"));
+		turn.numbers[item] = {
+			n: said.n,
+			revision: news ? undefined : turn.numbers[item]?.revision,
+		};
+		desk.journal.learn(turn, said.news);
+		desk.journal.save(turn);
+	});
+}
+// Java can have done what a call asked while its answer was lost. Each such call goes out
+// again word for word before the model is asked anything, so it is done once.
+export async function repeat(desk: Desk, turn: Turn) {
+	for (const { op, key, request } of turn.calls.filter(
+		(call) => call.sent === true && call.result === undefined,
+	)) {
+		const result = await desk.java.again(op, key, request);
+		desk.storage.transactionSync(() => desk.journal.answer(turn, key, result, true));
+		if (op === "say") {
+			decided(
+				desk,
+				turn,
+				(request as Together["say"]["request"]).item,
+				result as Together["say"]["response"],
+			);
+		}
+	}
 }
 // A text for a person names no part of Hephaestus and no internal id. The check knows the
 // ids that this turn read or used. A text that fails goes back to its writer once.
@@ -77,12 +118,18 @@ export function returned(desk: Desk, turn: Turn, text: string) {
 }
 // What the tools of working together need from this session.
 export function seat(desk: Desk): Seat {
-	const { java } = desk;
+	const { java, journal } = desk;
+	// The key of each request that the tools are about to send.
+	const keys = new WeakMap<object, string>();
 	return {
 		session: java.address,
 		conversation: async (api) => source(placed(desk, api).room),
 		cause: async (api) => placed(desk, api).turn.cause,
-		key: async (api, operation, request) => keyed(desk, placed(desk, api).turn, operation, request),
+		key: async (api, operation, request) => {
+			const key = await keyed(desk, placed(desk, api).turn, operation, request);
+			keys.set(request, key);
+			return key;
+		},
 		done: async (api, key, answer) => {
 			answered(desk, placed(desk, api).turn, key, answer);
 		},
@@ -91,16 +138,44 @@ export function seat(desk: Desk): Seat {
 			return read?.revision === undefined ? undefined : { n: read.n, revision: read.revision };
 		},
 		call: async (op, request) => {
-			const named = z
-				.object({ key: z.string().optional(), token: z.string().optional() })
-				.parse(request);
+			const key = keys.get(request) ?? z.object({ key: z.string().optional() }).parse(request).key;
+			const turn = key === undefined ? undefined : journal.caller(key);
+			if (key !== undefined && turn) {
+				sending(desk, turn, key, request);
+			}
 			return java.together(
 				op,
-				named.key ?? named.token ?? (await sha(JSON.stringify([java.address, op, request]))),
+				key ?? (await sha(JSON.stringify([java.address, op, request]))),
 				request,
 			);
 		},
 	};
+}
+// A work session does not end its turn over a serious finding that it neither said nor left
+// out. It is told once for each finding, and again only when a review changes the finding.
+async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
+	const { kind, subject } = parts(java.address);
+	if (kind !== "work") {
+		return [];
+	}
+	const { item } = await java.together("look", `end:${callId}`, {
+		session: java.address,
+		matter: { kind: "item", id: subject },
+	});
+	if (item === undefined) {
+		return [];
+	}
+	const open = unsaid({
+		entries: Object.fromEntries(item.entries.map(({ key, ...entry }) => [key, entry])),
+		problems: Object.fromEntries(item.problems.map((problem) => [problem.id, problem])),
+	});
+	const told = storage.transactionSync(() =>
+		journal.remind(
+			open.map((one) => one.key),
+			callId,
+		),
+	);
+	return open.flatMap((one) => (told.includes(one.key) ? [one.entry] : []));
 }
 const ref = obj({ kind: str(), id: str() });
 const recorded = z.strictObject({ recorded: z.literal(true) });
@@ -118,6 +193,10 @@ export function shared(desk: Desk) {
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				const reason = id.parse(a.reason);
+				const open = await unsaidNow(desk, api.callId);
+				if (open.length > 0) {
+					return report(unsaidText(open));
+				}
 				storage.transactionSync(() => journal.finish(turn, { state: "quiet", reason }));
 				return report("The turn ended.", true);
 			},

@@ -88,6 +88,7 @@ export class World extends AsyncDisposableStack {
 	private config = "";
 	private javaPort = 0;
 	private wakes = 0;
+	private readonly lost = new Set<string>();
 	private last = "";
 
 	constructor(facts: Facts, db = new Database(facts)) {
@@ -99,6 +100,10 @@ export class World extends AsyncDisposableStack {
 	// the answer. `then` runs while the process is down.
 	dieOn(op: string, when: "before" | "after", then?: () => void) {
 		this.dies.set(`${op}:${when}`, then);
+	}
+	// Java does the next call of this kind, and its answer is lost. The process stays.
+	lose(op: string) {
+		this.lost.add(op);
 	}
 	get pendingDeaths() {
 		return [...this.dies.keys()];
@@ -284,6 +289,10 @@ export class World extends AsyncDisposableStack {
 		}
 		const value = this.java(owner, op, wire.key, wire.body);
 		if (this.die(`${name}:after`)) {
+			response.destroy();
+			return;
+		}
+		if (this.lost.delete(name)) {
 			response.destroy();
 			return;
 		}

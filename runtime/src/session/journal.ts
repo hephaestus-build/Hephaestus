@@ -29,7 +29,13 @@ interface Call {
 	op: string;
 	key: string;
 	request: unknown;
+	// The request is the one that left, word for word. Without an answer it is sent again as
+	// it is, before the model is asked anything more: the model could ask in other words, and
+	// that would be a second act.
+	sent?: true;
 	result?: unknown;
+	// The answer came after the tool had failed, so the transcript does not hold it.
+	late?: true;
 	// The item whose plan entries a `take` holds under this key.
 	item?: string;
 }
@@ -260,12 +266,36 @@ export class Journal {
 			});
 		}
 	}
-	answer(turn: Turn, callKey: string, result: unknown) {
+	sending(turn: Turn, callKey: string, request: unknown) {
+		const call = turn.calls.find((one) => one.key === callKey);
+		if (call) {
+			call.request = request;
+			call.sent = true;
+			this.save(turn);
+		}
+	}
+	answer(turn: Turn, callKey: string, result: unknown, late?: true) {
 		const call = turn.calls.find((one) => one.key === callKey);
 		if (call) {
 			call.result = result;
+			call.late = late;
 			this.save(turn);
 		}
+	}
+	caller(callKey: string) {
+		const made = this.kv.get<{ turn: string }>(`call:${callKey}`);
+		return made && this.pending().find((turn) => turn.id === made.turn);
+	}
+	// The serious findings that a turn left open, once for each. The call that was told them
+	// is told them again when it runs again.
+	remind(keys: readonly string[], callId: string) {
+		return keys.filter((name) => {
+			const told = this.kv.get<string>(name);
+			if (told === undefined) {
+				this.kv.put(name, callId);
+			}
+			return told === undefined || told === callId;
+		});
 	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));

@@ -29,7 +29,7 @@ import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, parts, profile } from "./java.ts";
 import { Journal, rejected, self, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
-import { character, shared } from "./tools.ts";
+import { character, repeat, shared } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -598,6 +598,7 @@ export class Session extends DurableObject<Env> {
 							if (!turn) {
 								return undefined;
 							}
+							await repeat(desk, turn);
 							const now = {
 								role: "user" as const,
 								content: await this.now(turn, java),
@@ -647,9 +648,16 @@ export class Session extends DurableObject<Env> {
 						java.address,
 					)
 				: profileText(await java.call("profile", {}, profile));
+		const late = turn.calls.filter((call) => call.late === true);
 		return [
 			"Now. This replaces every earlier copy.",
 			rows,
+			...lines(
+				"These calls of this turn first had no answer. They are done, with this answer. Do not repeat them in other words.",
+				late.map(
+					(call) => `${call.op} ${JSON.stringify(call.request)}: ${JSON.stringify(call.result)}`,
+				),
+			),
 			...(notes.length === 0
 				? []
 				: [
@@ -740,9 +748,7 @@ export class Session extends DurableObject<Env> {
 							.map(
 								(one) =>
 									`- ${one.op} ${JSON.stringify(one.request)}: ${
-										one.result === undefined
-											? "no answer yet; the same call again gives it"
-											: JSON.stringify(one.result)
+										one.result === undefined ? "not sent" : JSON.stringify(one.result)
 									}`,
 							)
 							.join("\n")}`,
@@ -789,6 +795,7 @@ export class Session extends DurableObject<Env> {
 				return;
 			}
 			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
+			await repeat({ storage, journal, java }, turn);
 			const content = await this.input(turn, java, sizes);
 			if (content === undefined || !journal.current(turn)) {
 				return;

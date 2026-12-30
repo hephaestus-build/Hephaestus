@@ -2,7 +2,17 @@ import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import { parts } from "#src/session/java.ts";
-import { answered, keyed, placed, report, returned, type Desk } from "#src/session/tools.ts";
+import {
+	answered,
+	decided,
+	keyed,
+	placed,
+	report,
+	returned,
+	sending,
+	type Desk,
+} from "#src/session/tools.ts";
+import type { Together } from "#src/together/contract.ts";
 import { personText } from "#src/together/render.ts";
 
 export const place = `You hold one item of work: its results, its news, the messages about it and its feedback plan. Everybody who can open the item reads what you write on it.
@@ -20,7 +30,7 @@ const anchor = z.object({
 });
 const looked = z.strictObject({ review: z.string().min(1) });
 export function tools(desk: Desk) {
-	const { storage, journal, java } = desk;
+	const { java } = desk;
 	const item = parts(java.address).subject;
 	return [
 		defineTool({
@@ -45,7 +55,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "act",
 			description:
-				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts. The text must be about each entry in "covers": it stands at the lines of the problem, or names something in it. For a problem without a place or a name, give in "words" the exact words of your text that tell it.',
+				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts. The text must be about each entry in "covers": give in "words" for each of them the exact words of your text that tell it.',
 			parameters: obj({
 				kind: oneOf(["tell", "takeBack"]),
 				covers: arr(str()),
@@ -53,18 +63,19 @@ export function tools(desk: Desk) {
 				for: opt(str()),
 				action: str(),
 				input: str(),
-				words: opt(arr(obj({ entry: str(), text: str() }))),
+				words: arr(obj({ entry: str(), text: str() })),
 			}),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				const input = z.record(z.string(), z.string()).parse(JSON.parse(a.input));
-				const back = returned(desk, turn, Object.values(input).join("\n"));
+				const text = input.text ?? Object.values(input).join("\n");
+				const back = returned(desk, turn, text);
 				if (back) {
 					return back;
 				}
 				const key = await keyed(desk, turn, "say", a);
-				const said = await java.together("say", key, {
+				const request = sending(desk, turn, key, {
 					item,
 					key,
 					by: java.address,
@@ -73,29 +84,20 @@ export function tools(desk: Desk) {
 					covers: a.covers,
 					dependsOn: a.dependsOn,
 					seen: turn.numbers[item]?.n ?? 0,
-					text: input.text ?? Object.values(input).join("\n"),
+					text,
 					anchor: anchor.safeParse(input).data,
-					words: Object.fromEntries((a.words ?? []).map((one) => [one.entry, one.text])),
+					words: Object.fromEntries(a.words.map((one) => [one.entry, one.text])),
 					action: { name: a.action, input },
-				});
+				} satisfies Together["say"]["request"]);
+				const said = await java.together("say", key, request);
 				answered(desk, turn, key, said);
 				if (said.ok) {
 					return report("Saved. It is sent once, and the plan shows when it is there.");
 				}
-				// The refusal carries the news since the number that the turn read. The model
-				// reads them here, so the next send is decided on the refusal's number.
-				storage.transactionSync(() => {
-					const news = said.news.some((one) => one.touches.includes("revision"));
-					turn.numbers[item] = {
-						n: said.n,
-						revision: news ? undefined : turn.numbers[item]?.revision,
-					};
-					journal.learn(turn, said.news);
-					journal.save(turn);
-				});
+				decided(desk, turn, item, said);
 				if (said.reason === "notInText") {
 					return report(
-						"Not sent (notInText). The text is not about each entry in covers. Say what is missing, or cover only what the text tells.",
+						"Not sent (notInText). The text is not about each entry in covers. Do one of three things: place the comment at the lines of the finding, name its file and line or a name of it in the text, or take the entry out of covers.",
 					);
 				}
 				return report(
@@ -118,12 +120,16 @@ export function tools(desk: Desk) {
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
 				const key = await keyed(desk, turn, "leave", a);
-				const left = await java.together("leave", key, {
-					item,
-					by: java.address,
-					entry: a.entry,
-					reason: a.reason,
-				});
+				const left = await java.together(
+					"leave",
+					key,
+					sending(desk, turn, key, {
+						item,
+						by: java.address,
+						entry: a.entry,
+						reason: a.reason,
+					}),
+				);
 				answered(desk, turn, key, left);
 				return report(left.ok ? "Left. It is not said on the item." : `Refused (${left.reason}).`);
 			},
@@ -139,7 +145,7 @@ export function tools(desk: Desk) {
 				const key = await keyed(desk, turn, "review", a);
 				const asked = await java.call(
 					"review",
-					{ key, item, ...a, cause: turn.cause },
+					sending(desk, turn, key, { key, item, ...a, cause: turn.cause }),
 					looked,
 					key,
 				);

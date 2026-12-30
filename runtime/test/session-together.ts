@@ -49,6 +49,7 @@ class Script {
 					arguments: {
 						kind: "tell",
 						covers: act.covers,
+						words: act.covers.map((entry) => ({ entry, text: act.say })),
 						dependsOn: [`thread:${act.thread}`],
 						action: "comment",
 						input: JSON.stringify({ text: act.say }),

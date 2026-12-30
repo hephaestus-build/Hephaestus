@@ -86,6 +86,18 @@ export class Java {
 		}
 		return response.value as Together[K]["response"];
 	}
+	// A call whose answer was lost, as it was. A refusal is its answer.
+	async again(op: string, key: string, request: unknown) {
+		const own = ["reply", "review", "profile"].includes(op);
+		const response = await javaRequest(
+			this.env,
+			this.binding,
+			own ? (op as "reply" | "review" | "profile") : "together",
+			key,
+			own ? { owner: this.owner, ...(request as object) } : { owner: this.owner, op, key, request },
+		);
+		return response.ok ? response.value : { refused: response.reason };
+	}
 	async owed({ op, key, body }: Owed) {
 		switch (op) {
 			case "read": {
