@@ -111,11 +111,12 @@ export class Calibration extends DurableObject<Env> {
 	}
 	private async call(
 		binding: SessionBinding,
-		op: "context" | "edit" | "trial" | "read",
+		op: "context" | "edit" | "trial" | "read" | "cancel",
 		key: string,
 		input: object,
 	) {
-		if (!this.allowed(binding) || this.ctx.storage.kv.get("stopped")) throw new Error("Stopped");
+		if (!this.allowed(binding) || (op !== "cancel" && this.ctx.storage.kv.get("stopped")))
+			throw new Error("Stopped");
 		const reply = await javaRequest(this.env, binding, op, key, {
 			owner: { kind: "calibration", id: binding.owner.slice(12) },
 			input,
@@ -144,7 +145,7 @@ export class Calibration extends DurableObject<Env> {
 				],
 				[
 					"trial",
-					"Use {version,practiceVersion,mode} with full, probe with source, or step, from or fault with sourceRun and path. One trial can run at a time.",
+					"Use {version,practiceVersion,mode} with full, probe with source, or step, from or fault with sourceRun and path. To replace a running trial on a new instruction, set replace to its run ID.",
 				],
 			] as const
 		).map(([name, description]) =>
@@ -158,12 +159,39 @@ export class Calibration extends DurableObject<Env> {
 					if (name === "read") query.parse(args.query);
 					const key = await sha(JSON.stringify([binding.owner, api.taskId, api.callId]));
 					const active = kv.get<string>("trial");
-					if (name === "trial" && active && kv.get("trialKey") !== key)
-						throw new Error("Wait for the current trial");
+					if (name === "trial" && active && kv.get("trialKey") !== key) {
+						const steering = kv.get<string>("steering");
+						if (args.replace !== active || !steering) throw new Error("Wait for the current trial");
+						const reply = await this.call(binding, "cancel", key, { run: active });
+						if (kv.get("trial") !== active) throw new Error("Trial changed");
+						if (
+							z.object({ state: z.enum(["stopped", "ended"]) }).parse(reply).state === "stopped"
+						) {
+							kv.put("replacement:" + key, { steering, active });
+						}
+						kv.delete("trial");
+					}
+					if (name === "trial") delete args.replace;
 					const result = await this.call(binding, name, key, args);
 					if (name === "read") read.parse(result);
 					if (name === "trial") {
 						const run = z.object({ run: z.uuid() }).parse(result).run;
+						if (kv.get("stopped")) {
+							await this.call(binding, "cancel", key, { run });
+							throw new Error("Stopped");
+						}
+						const replacement = kv.get<{ steering: string; active: string }>("replacement:" + key);
+						if (replacement) {
+							const entry = kv.get<RequestEntry>("request:" + replacement.steering);
+							if (entry)
+								kv.put("request:" + replacement.steering, {
+									...entry,
+									stoppedRun: replacement.active,
+									newRun: run,
+								});
+							kv.delete("replacement:" + key);
+						}
+						kv.delete("steering");
 						kv.put("trial", run);
 						kv.put("trialKey", key);
 						await storage.setAlarm(Date.now() + 2000);
@@ -228,8 +256,11 @@ export class Calibration extends DurableObject<Env> {
 				kv.put("scope", input);
 			} else if (input.kind === "stop") {
 				kv.put("stopped", true);
-				if (this.session) await (await this.session).room.abort(cx, { background: true });
+				if (kv.get("room")) await (await this.pi(binding)).room.abort(cx, { background: true });
+				const run = kv.get<string>("trial");
+				if (run) await this.call(binding, "cancel", key, { run });
 				kv.delete("trial");
+				kv.delete("steering");
 			} else if (input.kind === "resume") {
 				kv.delete("stopped");
 				await storage.setAlarm(Date.now() + 1);
@@ -241,6 +272,7 @@ export class Calibration extends DurableObject<Env> {
 					{ type: "input", requestId: key, content: input.text, whenBusy: "steer" },
 					cx,
 				);
+				if (kv.get("trial")) kv.put("steering", key);
 				entry.submission = submission.id;
 				entry.text = input.text;
 			}

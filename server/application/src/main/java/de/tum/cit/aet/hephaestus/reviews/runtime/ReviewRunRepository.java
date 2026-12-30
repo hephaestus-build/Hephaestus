@@ -38,6 +38,14 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     List<UUID> latest(
             long workspaceId, long account, List<UUID> cases, String workflow, String version, String revision);
 
+    @Query(value = """
+        SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:account AND r.kind='TRIAL'
+        AND r.status IN ('QUEUED','RUNNING') AND r.checks->'experiment'->>'sessionId'=:session
+        ORDER BY a.run_id
+        """, nativeQuery = true)
+    List<UUID> sessionRuns(long workspaceId, long account, String session);
+
     interface Audience {
         ReviewAudience getAudience();
 

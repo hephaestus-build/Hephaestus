@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -21,6 +24,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CalibrationTrials {
     private final CaseHold hold;
+    private final PinnedEvidence evidence;
+    private final ReviewRequestTransactions transactions;
     private final AvailableCases cases;
     private final CaseRows rows;
     private final ComparisonPlanner planner;
@@ -39,10 +44,15 @@ public class CalibrationTrials {
         return comparisons.recordTrial(ws, selection, key, digest, capture, material, experiment);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public JsonNode pin(long ws, long account, UUID id) {
         var c = cases.forTrial(ws, account, id);
-        return rows.material(c).orElseThrow(AvailableCases::unknown).pin();
+        var pin = rows.material(c).orElseThrow(AvailableCases::unknown).pin();
+        return transactions.writeOfWorkspace(ws, () -> {
+            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            if (!evidence.permitsCase(access, id, pin)) throw AvailableCases.unknown();
+            return pin;
+        });
     }
 
     @Transactional

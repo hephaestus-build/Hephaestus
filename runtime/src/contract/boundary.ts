@@ -110,6 +110,10 @@ export interface Java {
 	>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
 	profile: Pair<{ owner: Mentor }, Profile>;
+	cancel: Pair<
+		{ owner: Session; input: { run: string }; key: string },
+		{ state: "stopped" | "ended" }
+	>;
 	trial: Pair<{ owner: Session; trial: Trial }, { review: string; run: string }>;
 	reserve: Pair<
 		Attempt & { version?: string; role: string; maxInput: number; maxOutput: number },

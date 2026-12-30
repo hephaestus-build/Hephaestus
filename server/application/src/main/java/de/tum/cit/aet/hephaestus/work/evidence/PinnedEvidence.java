@@ -12,6 +12,8 @@ public interface PinnedEvidence {
 
     JsonNode read(PinnedSources.Access access, JsonNode body);
 
+    boolean permitsCase(PinnedSources.Access access, UUID id, JsonNode pin);
+
     JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query);
 
     JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision);

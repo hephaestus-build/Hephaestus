@@ -116,6 +116,16 @@ class EvidenceService implements PinnedEvidence {
     }
 
     @Override
+    public boolean permitsCase(PinnedSources.Access access, UUID id, JsonNode pin) {
+        return access.ownerKind().equals("calibration")
+                && access.ownerId().equals(id.toString())
+                && access.accountId() > 0
+                && access.audience().equals("OPERATIONAL")
+                && access.savedCase() == null
+                && heldPin(access, id, pin);
+    }
+
+    @Override
     public JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query) {
         if (!access.ownerKind().equals("calibration")
                 || !access.ownerId().equals(id.toString())
@@ -265,9 +275,12 @@ class EvidenceService implements PinnedEvidence {
 
     @Override
     public boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
-        if (!access.ownerKind().equals("run")
-                || !access.ownerId().equals(runId.toString())
-                || !TransactionSynchronizationManager.isActualTransactionActive()) return false;
+        if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString())) return false;
+        return heldPin(access, access.evidenceOwner(reviewId), pin);
+    }
+
+    private boolean heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) return false;
         try {
             fence.holdForCapture();
             String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));

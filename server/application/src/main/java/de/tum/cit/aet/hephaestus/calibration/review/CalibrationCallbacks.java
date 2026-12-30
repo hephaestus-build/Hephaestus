@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     private final CalibrationSessions sessions;
     private final CalibrationOperations operations;
     private final WorkflowDrafts drafts;
+    private final Practices practices;
     private final TrialHistory history;
     private final CalibrationTrials trials;
     private final PinnedEvidence evidence;
@@ -95,6 +98,11 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (head.draft() != null) view.put("expectedVersion", head.draft());
                 if (head.active() != null) view.put("active", head.active());
                 view.set("practices", json.valueToTree(head.practices()));
+                var versions =
+                        head.practices().values().stream().map(Long::valueOf).collect(Collectors.toSet());
+                if (!versions.isEmpty())
+                    view.set("practiceDetails", json.valueToTree(practices.versions(ws, versions)));
+                if (row.getSourceRun() != null) view.put("sourceRun", String.valueOf(row.getSourceRun()));
                 view.set("files", json.valueToTree(head.files()));
                 if (saved != null) view.set("pin", trials.pin(ws, account, saved));
                 return view;
@@ -131,8 +139,9 @@ class CalibrationCallbacks implements SessionCallbacks {
                         ws, account, json.treeToValue(trial, CalibrationDTO.TryVersionDTO.class)));
             }
             case "cancel" -> {
-                history.cancel(ws, account, UUID.fromString(data.required("run").asString()), id);
-                return json.createObjectNode().put("state", "stopped");
+                boolean stopped = history.cancel(
+                        ws, account, UUID.fromString(data.required("run").asString()), id);
+                return json.createObjectNode().put("state", stopped ? "stopped" : "ended");
             }
             default -> throw new IllegalArgumentException("unsupported");
         }

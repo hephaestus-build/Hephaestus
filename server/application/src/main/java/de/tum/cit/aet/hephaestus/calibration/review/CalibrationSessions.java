@@ -127,6 +127,7 @@ class CalibrationSessions {
             if (row.getSourceRun() != null) event.put("sourceRun", String.valueOf(row.getSourceRun()));
         }
         post("event", row, key.toString(), body);
+        if (kind.equals("stop")) history.stopSession(ws, account, id);
         return view(ws, account, id);
     }
 

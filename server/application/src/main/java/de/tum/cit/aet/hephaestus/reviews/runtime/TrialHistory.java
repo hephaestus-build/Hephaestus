@@ -151,8 +151,13 @@ public class TrialHistory {
         });
     }
 
-    public void cancel(long ws, long account, UUID run, UUID session) {
-        authority.held(ws, run, locked -> {
+    public void stopSession(long ws, long account, UUID session) {
+        var active = transactions.readOfWorkspace(ws, () -> runs.sessionRuns(ws, account, session.toString()));
+        for (var run : active) cancel(ws, account, run, session);
+    }
+
+    public boolean cancel(long ws, long account, UUID run, UUID session) {
+        return authority.held(ws, run, locked -> {
             check(locked, account);
             if (!session.toString()
                     .equals(locked.review()
