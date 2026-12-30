@@ -74,15 +74,19 @@ class AnswerComparisonTest extends BaseUnitTest {
                     kind: {type: string, examples: [SMALL, LARGE]}
                     labels: {type: object, additionalProperties: {type: string}}
                     parts: {type: array, items: {$ref: "#/components/schemas/Part"}}
-                    shape:
-                      oneOf:
-                      - $ref: "#/components/schemas/Circle"
-                      - $ref: "#/components/schemas/Square"
-                      discriminator:
-                        propertyName: type
-                        mapping:
-                          circle: "#/components/schemas/Circle"
-                          square: "#/components/schemas/Square"
+                    shape: {$ref: "#/components/schemas/TaggedShape"}
+                TaggedShape:
+                  required: [type]
+                  properties:
+                    type: {type: string}
+                  oneOf:
+                  - $ref: "#/components/schemas/Circle"
+                  - $ref: "#/components/schemas/Square"
+                  discriminator:
+                    propertyName: type
+                    mapping:
+                      circle: "#/components/schemas/Circle"
+                      square: "#/components/schemas/Square"
                 Part:
                   type: object
                   properties:
