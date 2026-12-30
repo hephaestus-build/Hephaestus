@@ -11,7 +11,11 @@ export const TEST_ROWS: WorkflowTestRow[] = [
 		practice: "Describe what and why",
 		expected: "NOT_MET",
 		inUse: { ...done, outcome: "NOT_MET" },
-		tested: { ...done, outcome: "MET", summary: "The description names the change and its reason." },
+		tested: {
+			...done,
+			outcome: "MET",
+			summary: "The description names the change and its reason.",
+		},
 		reading: "NOW_WRONG",
 	},
 	{

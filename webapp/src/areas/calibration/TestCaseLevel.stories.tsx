@@ -22,7 +22,10 @@ const meta = preview.meta({
 		description: "Saved 3 days ago",
 		formKey: "case-1~describe-what-and-why~2",
 		form: {
-			answer: { expected: "NOT_MET", reason: "The description repeats the title and gives no reason." },
+			answer: {
+				expected: "NOT_MET",
+				reason: "The description repeats the title and gives no reason.",
+			},
 			sharedWithAdmins: true,
 			onSave: fn(),
 		},
@@ -75,7 +78,9 @@ const meta = preview.meta({
 export const Compared = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: "Add retry to the sync job #412" })).toBeVisible();
+		await expect(
+			panel.getByRole("heading", { name: "Add retry to the sync job #412" }),
+		).toBeVisible();
 		await expect(panel.getByText("Now wrong")).toBeVisible();
 	},
 });
@@ -90,7 +95,12 @@ export const AboutPeople = meta.story({
 				about: "Author · Ada Lovelace",
 				reading: "NOW_RIGHT",
 				inUse: { running: false, incomplete: false, outcome: "MET" },
-				tested: { running: false, incomplete: false, outcome: "NOT_MET", summary: "The new cache path has no test." },
+				tested: {
+					running: false,
+					incomplete: false,
+					outcome: "NOT_MET",
+					summary: "The new cache path has no test.",
+				},
 			},
 			{
 				id: "grace",
@@ -108,7 +118,10 @@ export const NotRunYet = meta.story({ args: { results: [] } });
 export const Conflict = meta.story({
 	args: {
 		form: {
-			answer: { expected: "NOT_MET", reason: "The description repeats the title and gives no reason." },
+			answer: {
+				expected: "NOT_MET",
+				reason: "The description repeats the title and gives no reason.",
+			},
 			conflict: { expected: "MET", reason: "The linked issue gives the reason." },
 			sharedWithAdmins: true,
 			onSave: fn(),

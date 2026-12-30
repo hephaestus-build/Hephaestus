@@ -106,7 +106,9 @@ export function WorkflowTests({
 			{refused.length > 0 && (
 				<Alert variant="warning">
 					<AlertTitle>
-						{refused.length === 1 ? "1 test did not start" : `${refused.length} tests did not start`}
+						{refused.length === 1
+							? "1 test did not start"
+							: `${refused.length} tests did not start`}
 					</AlertTitle>
 					<AlertDescription>
 						<ul>

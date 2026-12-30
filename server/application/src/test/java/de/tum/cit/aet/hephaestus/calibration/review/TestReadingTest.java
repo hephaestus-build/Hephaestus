@@ -37,7 +37,11 @@ class TestReadingTest {
                 "MET, false, -, -, INCOMPLETE",
             })
     void shouldReadATestedVersionBesideTheVersionInUse(
-            @Nullable String expected, boolean inUse, @Nullable String before, @Nullable String after, TestReading reading) {
+            @Nullable String expected,
+            boolean inUse,
+            @Nullable String before,
+            @Nullable String after,
+            TestReading reading) {
         assertThat(TestReading.of(expected, inUse, before, after)).isEqualTo(reading);
     }
 
@@ -59,7 +63,8 @@ class TestReadingTest {
                 null);
     }
 
-    private static Expectations.Expectation expectation(@Nullable Long account, @Nullable String role, ResultOutcome o) {
+    private static Expectations.Expectation expectation(
+            @Nullable Long account, @Nullable String role, ResultOutcome o) {
         return new Expectations.Expectation(
                 new Expectations.Key(CASE, 3, account, role), 30, o, "The reason", "person", 1, 9L, Instant.EPOCH);
     }

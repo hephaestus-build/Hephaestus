@@ -78,7 +78,17 @@ class TestCaseOperationsTest {
     private void workflow(String active, String version) {
         when(drafts.read(WS, ADMIN, "review", version, false))
                 .thenReturn(new WorkflowDrafts.State(
-                        active, "2", 1, 1, Map.of("5", "51"), version, Map.of(), null, List.of(), null, null,
+                        active,
+                        "2",
+                        1,
+                        1,
+                        Map.of("5", "51"),
+                        version,
+                        Map.of(),
+                        null,
+                        List.of(),
+                        null,
+                        null,
                         List.of()));
     }
 
@@ -119,16 +129,14 @@ class TestCaseOperationsTest {
     void shouldTestTheVersionInUseOnlyWhereItHasNoCompleteTest() {
         workflow("1", "2");
         when(history.newest(WS, ADMIN, List.of(FIRST, SECOND), "review", List.of("1")))
-                .thenReturn(List.of(test(FIRST, "1", "MET", List.of()), test(SECOND, "1", "MET", List.of("INCOMPLETE"))));
+                .thenReturn(
+                        List.of(test(FIRST, "1", "MET", List.of()), test(SECOND, "1", "MET", List.of("INCOMPLETE"))));
 
         operations.runTests(WS, ADMIN, run(UUID.randomUUID(), FIRST, SECOND));
 
         assertThat(started(3))
                 .extracting(TryVersionDTO::caseId, TryVersionDTO::version, TryVersionDTO::mode)
-                .containsExactly(
-                        tuple(FIRST, "2", "full"),
-                        tuple(SECOND, "2", "full"),
-                        tuple(SECOND, "1", "full"));
+                .containsExactly(tuple(FIRST, "2", "full"), tuple(SECOND, "2", "full"), tuple(SECOND, "1", "full"));
     }
 
     @Test
@@ -186,13 +194,11 @@ class TestCaseOperationsTest {
         var report = operations.runTests(WS, ADMIN, run(UUID.randomUUID(), FIRST, SECOND));
 
         started(2);
-        assertThat(report.refused())
-                .singleElement()
-                .satisfies(refusal -> {
-                    assertThat(refusal.caseId()).isEqualTo(FIRST);
-                    assertThat(refusal.practice()).isEqualTo("describe-what-and-why");
-                    assertThat(refusal.reason()).isEqualTo("The test did not start.");
-                });
+        assertThat(report.refused()).singleElement().satisfies(refusal -> {
+            assertThat(refusal.caseId()).isEqualTo(FIRST);
+            assertThat(refusal.practice()).isEqualTo("describe-what-and-why");
+            assertThat(refusal.reason()).isEqualTo("The test did not start.");
+        });
     }
 
     @Test
@@ -251,9 +257,11 @@ class TestCaseOperationsTest {
         when(history.newest(WS, ADMIN, List.of(FIRST), "review", List.of("2")))
                 .thenReturn(List.of(test(FIRST, "2", "MET", List.of("INCOMPLETE"))));
 
-        var report =
-                operations.testReport(WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST)));
+        var report = operations.testReport(
+                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST)));
 
-        assertThat(report.rows()).extracting(CalibrationDTO.TestRowDTO::reading).containsExactly(TestReading.INCOMPLETE);
+        assertThat(report.rows())
+                .extracting(CalibrationDTO.TestRowDTO::reading)
+                .containsExactly(TestReading.INCOMPLETE);
     }
 }

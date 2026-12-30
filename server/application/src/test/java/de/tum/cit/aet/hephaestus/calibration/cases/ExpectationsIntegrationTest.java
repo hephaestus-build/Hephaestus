@@ -53,7 +53,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         first = Objects.requireNonNull(scenario.account().getId());
         second = admin(scenario);
         version = versionOf(scenario);
-        work = new Key(savedCase(scenario), Objects.requireNonNull(scenario.practice().getId()), null, null);
+        work = new Key(
+                savedCase(scenario), Objects.requireNonNull(scenario.practice().getId()), null, null);
     }
 
     private long admin(Scenario of) {
@@ -75,12 +76,18 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
 
     private UUID savedCase(Scenario of) {
         var id = UUID.randomUUID();
-        owner.update("""
+        owner.update(
+                """
                 INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies)
                 VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),
                   jsonb_build_object('practiceId',?,'kind','scm.pull_request','identities','[]'::jsonb,
                     'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb))
-                """, id, of.workspace().getId(), of.account().getId(), of.item().getId(), of.practice().getId());
+                """,
+                id,
+                of.workspace().getId(),
+                of.account().getId(),
+                of.item().getId(),
+                of.practice().getId());
         return id;
     }
 
@@ -94,7 +101,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         assertThat(opened.saved()).isTrue();
         long read = Objects.requireNonNull(opened.current()).revision();
 
-        var winner = expectations.write(workspace, first, work, version, ResultOutcome.NOT_MET, "No reason given.", read);
+        var winner =
+                expectations.write(workspace, first, work, version, ResultOutcome.NOT_MET, "No reason given.", read);
         var loser = expectations.write(workspace, second, work, version, ResultOutcome.MET, "The issue has it.", read);
 
         assertThat(winner.saved()).isTrue();
@@ -104,7 +112,13 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         assertThat(loser.current().changedBy()).isEqualTo(first);
 
         var again = expectations.write(
-                workspace, second, work, version, ResultOutcome.MET, "The issue has it.", loser.current().revision());
+                workspace,
+                second,
+                work,
+                version,
+                ResultOutcome.MET,
+                "The issue has it.",
+                loser.current().revision());
         assertThat(again.saved()).isTrue();
         assertThat(Objects.requireNonNull(again.current()).why()).isEqualTo("The issue has it.");
         assertThat(stored()).isEqualTo(1);
@@ -141,14 +155,22 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario();
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
         long otherAdmin = Objects.requireNonNull(other.account().getId());
-        var theirs = new Key(work.caseId(), Objects.requireNonNull(other.practice().getId()), null, null);
+        var theirs =
+                new Key(work.caseId(), Objects.requireNonNull(other.practice().getId()), null, null);
 
         assertThat(expectations.ofCases(otherWorkspace, List.of(work.caseId()))).isEmpty();
         assertThatThrownBy(() -> expectations.write(
                         otherWorkspace, otherAdmin, theirs, versionOf(other), ResultOutcome.NOT_MET, "Theirs.", 0))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(expectations
-                        .write(otherWorkspace, otherAdmin, theirs, versionOf(other), ResultOutcome.NOT_MET, "Theirs.", 1)
+                        .write(
+                                otherWorkspace,
+                                otherAdmin,
+                                theirs,
+                                versionOf(other),
+                                ResultOutcome.NOT_MET,
+                                "Theirs.",
+                                1)
                         .saved())
                 .isFalse();
         assertThatThrownBy(() ->

@@ -100,7 +100,11 @@ export function ExpectedAnswerForm({
 			</AlertRegion>
 			<Field>
 				<FieldLabel>Expected answer</FieldLabel>
-				<Select items={ANSWERS} value={expected} onValueChange={(value) => setExpected(value ?? NOT_DECIDED)}>
+				<Select
+					items={ANSWERS}
+					value={expected}
+					onValueChange={(value) => setExpected(value ?? NOT_DECIDED)}
+				>
 					<SelectTrigger className="w-full">
 						<SelectValue />
 					</SelectTrigger>

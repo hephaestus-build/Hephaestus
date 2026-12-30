@@ -90,7 +90,9 @@ function AddForm({
 								placeholder="https://"
 								autoComplete="off"
 							/>
-							<FieldDescription>A pull request, merge request or issue that you can open.</FieldDescription>
+							<FieldDescription>
+								A pull request, merge request or issue that you can open.
+							</FieldDescription>
 							{missingUrl && <FieldError match>Enter the link to the work.</FieldError>}
 						</Field>
 						<Field invalid={missingPractice}>

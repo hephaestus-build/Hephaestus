@@ -243,15 +243,23 @@ it("keeps the draft beside the answer of another admin and saves over it with th
 	const theirs = { ...expectation, expected: "NOT_MET", why: "Theirs.", revision: 3 };
 	server.use(
 		...testHandlers(),
-		http.put("*/workspaces/acme/calibration/test-cases/:caseId/expectation", async ({ request }) => {
-			const body = z.object({ revision: z.number(), why: z.string() }).parse(await request.json());
-			requests.push(body);
-			return HttpResponse.json(
-				requests.length === 1
-					? { state: "conflict", expectation: theirs }
-					: { state: "saved", expectation: { ...theirs, expected: "MET", why: body.why, revision: 4 } },
-			);
-		}),
+		http.put(
+			"*/workspaces/acme/calibration/test-cases/:caseId/expectation",
+			async ({ request }) => {
+				const body = z
+					.object({ revision: z.number(), why: z.string() })
+					.parse(await request.json());
+				requests.push(body);
+				return HttpResponse.json(
+					requests.length === 1
+						? { state: "conflict", expectation: theirs }
+						: {
+								state: "saved",
+								expectation: { ...theirs, expected: "MET", why: body.why, revision: 4 },
+							},
+				);
+			},
+		),
 	);
 	renderRouteAtWithRouter(`/w/acme/admin/workflows/default?detail=test:${caseId}~72`);
 	const reason = await screen.findByRole("textbox", { name: "Reason" }, ROUTE_RENDER_WAIT);

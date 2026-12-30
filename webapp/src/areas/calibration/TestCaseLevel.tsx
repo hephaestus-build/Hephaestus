@@ -92,7 +92,9 @@ export function TestCaseLevel({
 							{results.map((result) => (
 								<li key={result.id} className="space-y-3">
 									<div className="flex flex-wrap items-center gap-2">
-										{result.about !== undefined && <span className="font-medium">{result.about}</span>}
+										{result.about !== undefined && (
+											<span className="font-medium">{result.about}</span>
+										)}
 										<StatusBadge def={definitionFor(TEST_READING_DEFS, result.reading)} />
 									</div>
 									<div className={comparing ? "grid gap-4 sm:grid-cols-2" : undefined}>

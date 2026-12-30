@@ -14,11 +14,13 @@ final class TestTargets {
 
     /** @param key the target as a test report names it: practice version, role and account */
     record Target(@Nullable String key, @Nullable AboutDTO about) {
-        @Nullable String outcome(@Nullable Report report) {
+        @Nullable
+        String outcome(@Nullable Report report) {
             return report == null || key == null ? null : report.outcomes().get(key);
         }
 
-        @Nullable String summary(@Nullable Report report) {
+        @Nullable
+        String summary(@Nullable Report report) {
             return report == null || key == null ? null : report.summaries().get(key);
         }
     }

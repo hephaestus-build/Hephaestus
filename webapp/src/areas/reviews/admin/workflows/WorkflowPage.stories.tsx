@@ -63,7 +63,10 @@ export const Tests = meta.story({
 export const OpenedOnTests = meta.story({
 	args: { testsOpen: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("tab", { name: "Tests" })).toHaveAttribute("aria-selected", "true");
+		await expect(canvas.getByRole("tab", { name: "Tests" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
 		await expect(canvas.getByText("The tests of this version")).toBeVisible();
 	},
 });

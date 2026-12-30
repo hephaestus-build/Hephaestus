@@ -523,6 +523,7 @@ class CalibrationTools {
             return tools.read(args, value, "workflow", "history");
         }
     }
+
     private static final String CASES = """
         {"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer","minimum":1,"maximum":50},"cursor":{"type":"string"}}}
         """;
@@ -562,7 +563,11 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("list_test_cases", "List the test cases of this workspace that you may open, with each expected answer and its revision", CASES, null);
+            return tools.describe(
+                    "list_test_cases",
+                    "List the test cases of this workspace that you may open, with each expected answer and its revision",
+                    CASES,
+                    null);
         }
 
         @Override
@@ -581,17 +586,18 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "saveTestCase",
-            scope = McpScope.PRACTICES_WRITE)
+    @McpToolFor(controller = CalibrationController.class, method = "saveTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SaveTestCase implements McpTool {
         private final CalibrationTools tools;
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("save_test_case", "Save work as a test case of this workspace. Give the practice version that chooses its sources, and the item ID or its address. No test starts", SAVE_CASE, McpTools.Effect.ADDS);
+            return tools.describe(
+                    "save_test_case",
+                    "Save work as a test case of this workspace. Give the practice version that chooses its sources, and the item ID or its address. No test starts",
+                    SAVE_CASE,
+                    McpTools.Effect.ADDS);
         }
 
         @Override
@@ -599,8 +605,8 @@ class CalibrationTools {
         @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test case changes no workspace settings and no review")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value = tools.testCases.saveTestCase(
-                    workspace(), account(), tools.input(args, StartTrialRequestDTO.class));
+            var value =
+                    tools.testCases.saveTestCase(workspace(), account(), tools.input(args, StartTrialRequestDTO.class));
             return tools.receipt(value, "id", "itemId", "itemVersion", "expiresAt", "expectations");
         }
     }
@@ -609,17 +615,18 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "deleteTestCase",
-            scope = McpScope.PRACTICES_WRITE)
+    @McpToolFor(controller = CalibrationController.class, method = "deleteTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class DeleteTestCase implements McpTool {
         private final CalibrationTools tools;
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("delete_test_case", "Delete a test case with its saved work and expected answers", CASE, McpTools.Effect.REMOVES);
+            return tools.describe(
+                    "delete_test_case",
+                    "Delete a test case with its saved work and expected answers",
+                    CASE,
+                    McpTools.Effect.REMOVES);
         }
 
         @Override
@@ -637,17 +644,18 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "setExpectation",
-            scope = McpScope.PRACTICES_WRITE)
+    @McpToolFor(controller = CalibrationController.class, method = "setExpectation", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SetExpectation implements McpTool {
         private final CalibrationTools tools;
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("set_expected_answer", "Set what a practice must find on a test case, and why. Send the revision that you read, or 0 if there was none. On a conflict nothing changed and the answer carries the other admin's expectation", EXPECTATION, McpTools.Effect.CHANGES);
+            return tools.describe(
+                    "set_expected_answer",
+                    "Set what a practice must find on a test case, and why. Send the revision that you read, or 0 if there was none. On a conflict nothing changed and the answer carries the other admin's expectation",
+                    EXPECTATION,
+                    McpTools.Effect.CHANGES);
         }
 
         @Override
@@ -668,17 +676,18 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "runTests",
-            scope = McpScope.PRACTICES_WRITE)
+    @McpToolFor(controller = CalibrationController.class, method = "runTests", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class RunTests implements McpTool {
         private final CalibrationTools tools;
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("run_workflow_tests", "Run a workflow version on test cases without posting. Each case is tested for each practice it has an expectation for. Read get_workflow_test_report until no test is queued or running", RUN_TESTS, McpTools.Effect.ADDS);
+            return tools.describe(
+                    "run_workflow_tests",
+                    "Run a workflow version on test cases without posting. Each case is tested for each practice it has an expectation for. Read get_workflow_test_report until no test is queued or running",
+                    RUN_TESTS,
+                    McpTools.Effect.ADDS);
         }
 
         @Override
@@ -707,7 +716,11 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("get_workflow_test_report", "Read what the newest tests of a workflow version found beside each expected answer: now right, now wrong, still right or still wrong", TEST_REPORT, null);
+            return tools.describe(
+                    "get_workflow_test_report",
+                    "Read what the newest tests of a workflow version found beside each expected answer: now right, now wrong, still right or still wrong",
+                    TEST_REPORT,
+                    null);
         }
 
         @Override

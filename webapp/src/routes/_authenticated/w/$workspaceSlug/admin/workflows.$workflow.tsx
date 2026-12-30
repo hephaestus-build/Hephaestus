@@ -211,9 +211,7 @@ function WorkspaceWorkflow({
 					{view.setting.mode === "automatic" && (
 						<Alert>
 							<AlertTitle>
-								{view.paused == null
-									? "Automatic adoption is on"
-									: "Automatic adoption is paused"}
+								{view.paused == null ? "Automatic adoption is on" : "Automatic adoption is paused"}
 							</AlertTitle>
 							<AlertDescription>
 								This workflow uses a draft automatically when it passes the selected cases within

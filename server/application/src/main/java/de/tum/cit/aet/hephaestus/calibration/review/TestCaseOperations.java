@@ -2,26 +2,26 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.calibration.cases.Expectations;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.AboutDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.ExpectationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TestReportDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
-import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
+import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -66,7 +66,8 @@ public class TestCaseOperations {
         var page = cases.list(PersonAct.fromPrincipal(), ws, cursor, size);
         var ids = page.content().stream().map(SavedCaseDTO::caseRef).toList();
         var stored = expectations.ofCases(ws, ids);
-        var versions = versions(ws, stored.values().stream().flatMap(List::stream).toList());
+        var versions =
+                versions(ws, stored.values().stream().flatMap(List::stream).toList());
         return new CursorPageDTO<>(
                 page.content().stream()
                         .map(c -> new TestCaseDTO(
@@ -119,10 +120,17 @@ public class TestCaseOperations {
         if (chosen == null) throw CalibrationOperations.invalid();
         long versionId = Long.parseLong(chosen);
         var version = practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (version == null || !version.practiceSlug().equals(body.practiceSlug())) throw CalibrationOperations.invalid();
+        if (version == null || !version.practiceSlug().equals(body.practiceSlug()))
+            throw CalibrationOperations.invalid();
         var saved = work.saveCase(ws, new SaveCaseRequestDTO(body, null));
         expectations.write(
-                ws, account, new Expectations.Key(saved.caseRef(), version.practiceId(), null, null), versionId, null, "", 0);
+                ws,
+                account,
+                new Expectations.Key(saved.caseRef(), version.practiceId(), null, null),
+                versionId,
+                null,
+                "",
+                0);
         return listed(ws, account, saved);
     }
 
@@ -239,7 +247,15 @@ public class TestCaseOperations {
                                 ws,
                                 account,
                                 new CalibrationDTO.TryVersionDTO(
-                                        body.workflow(), version, id, practiceVersion, "full", null, null, null, null,
+                                        body.workflow(),
+                                        version,
+                                        id,
+                                        practiceVersion,
+                                        "full",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
                                         key),
                                 body.requestKey());
                     } catch (ReviewRequestRejected | EntityNotFoundException | InvalidInputException notStarted) {
@@ -253,7 +269,8 @@ public class TestCaseOperations {
     }
 
     private static String reason(RuntimeException notStarted) {
-        if (notStarted instanceof ReviewRequestRejected rejected && rejected.getBody().getDetail() != null)
+        if (notStarted instanceof ReviewRequestRejected rejected
+                && rejected.getBody().getDetail() != null)
             return rejected.getBody().getDetail();
         return "The test did not start.";
     }
@@ -285,7 +302,8 @@ public class TestCaseOperations {
             Map<Long, PracticeVersionFacts> current,
             List<CalibrationDTO.TestRefusalDTO> refused) {
         var stored = expectations.ofCases(ws, open);
-        var decided = versions(ws, stored.values().stream().flatMap(List::stream).toList());
+        var decided =
+                versions(ws, stored.values().stream().flatMap(List::stream).toList());
         // The version in use has no other side: its tests are right or wrong, not still or now.
         boolean comparing = active != null && !active.equals(version);
         var wanted = new ArrayList<String>(List.of(version));

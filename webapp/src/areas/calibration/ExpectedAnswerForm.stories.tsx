@@ -6,7 +6,10 @@ import { ExpectedAnswerForm } from "./ExpectedAnswerForm";
 const meta = preview.meta({
 	component: ExpectedAnswerForm,
 	args: {
-		answer: { expected: "NOT_MET", reason: "The description repeats the title and gives no reason." },
+		answer: {
+			expected: "NOT_MET",
+			reason: "The description repeats the title and gives no reason.",
+		},
 		sharedWithAdmins: true,
 		onSave: fn(),
 		onUseTheirs: fn(),
@@ -24,7 +27,10 @@ export const Decided = meta.story({
 export const NotDecided = meta.story({
 	args: { answer: { reason: "" } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Unclear until the author answers.");
+		await userEvent.type(
+			canvas.getByRole("textbox", { name: "Reason" }),
+			"Unclear until the author answers.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save expected answer" }));
 		await expect(args.onSave).toHaveBeenCalledWith({
 			expected: undefined,

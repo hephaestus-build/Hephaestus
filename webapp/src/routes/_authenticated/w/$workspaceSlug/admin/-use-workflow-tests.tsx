@@ -33,8 +33,8 @@ import { outcome } from "@/areas/reviews/admin/workflows/run-history";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -249,22 +249,19 @@ export function useWorkflowTests({
 						</InlineLink>
 					),
 				};
-	const shown = rows.map(
-		(row): WorkflowTestRow => ({
-			id: [row.caseId, row.practiceVersion, row.about?.account, row.about?.role].join("~"),
-			level: levelOf(row.caseId, row.practiceVersion),
-			testCase: titles.get(row.caseId) ?? "Test case",
-			practice: row.practice,
-			about: aboutText(row.about),
-			expected: outcome(row.expectation?.expected),
-			inUse: open(row.inUse),
-			tested: open(row.tested),
-			reading: row.reading,
-		}),
-	);
+	const shown = rows.map((row): WorkflowTestRow => ({
+		id: [row.caseId, row.practiceVersion, row.about?.account, row.about?.role].join("~"),
+		level: levelOf(row.caseId, row.practiceVersion),
+		testCase: titles.get(row.caseId) ?? "Test case",
+		practice: row.practice,
+		about: aboutText(row.about),
+		expected: outcome(row.expectation?.expected),
+		inUse: open(row.inUse),
+		tested: open(row.tested),
+		reading: row.reading,
+	}));
 	const comparing = active !== undefined && active !== version;
-	const loading =
-		enabled && (saved.isLoading || reports.some((query) => query.isLoading));
+	const loading = enabled && (saved.isLoading || reports.some((query) => query.isLoading));
 	const failed = saved.isError ? saved : reports.find((query) => query.isError);
 	const pathAt = levelPathAt(stack, { pageLabel: "Tests", labelOf: () => "Test case" });
 
@@ -306,7 +303,10 @@ export function useWorkflowTests({
 					rows={shown}
 					version={versionLabel}
 					comparing={comparing}
-					running={run.isPending || shown.some((row) => row.inUse?.running === true || row.tested?.running === true)}
+					running={
+						run.isPending ||
+						shown.some((row) => row.inUse?.running === true || row.tested?.running === true)
+					}
 					refused={run.data?.map((refusal) => ({
 						id: [refusal.caseId, refusal.practice, refusal.version].join("~"),
 						testCase: titles.get(refusal.caseId) ?? "Test case",
@@ -368,8 +368,7 @@ export function useWorkflowTests({
 						(expectation) => expectation.practice === practice.label && expectation.about == null,
 					);
 					const known =
-						written?.level === entry.id &&
-						written.expectation.revision >= (listed?.revision ?? 0)
+						written?.level === entry.id && written.expectation.revision >= (listed?.revision ?? 0)
 							? written.expectation
 							: listed;
 					const held = conflict?.level === entry.id ? conflict : undefined;

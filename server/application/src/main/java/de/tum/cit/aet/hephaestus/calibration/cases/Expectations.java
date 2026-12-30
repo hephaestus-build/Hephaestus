@@ -37,7 +37,11 @@ public class Expectations {
     private final Clock clock;
 
     /** What an expectation is about. No account and no role: the work. */
-    public record Key(UUID caseId, long practiceId, @Nullable Long aboutAccountId, @Nullable String aboutRole) {
+    public record Key(
+            UUID caseId,
+            long practiceId,
+            @Nullable Long aboutAccountId,
+            @Nullable String aboutRole) {
         public Key {
             if ((aboutAccountId == null) != (aboutRole == null))
                 throw new IllegalArgumentException("A contribution has an account and a role");
