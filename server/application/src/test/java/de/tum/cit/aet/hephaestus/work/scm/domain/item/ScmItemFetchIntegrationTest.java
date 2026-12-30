@@ -731,7 +731,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
      * mapper decides which Java type the reader sees.
      */
     @Test
-    void shouldReadTheNotesOfAGitLabIssueWholeFromTheAnswerThatGitLabSends() throws Exception {
+    void shouldReadTheNotesOfAGitLabIssueWholeFromTheAnswersThatGitLabSends() throws Exception {
         var fixture = fixture();
         var item = issueItem(fixture);
         var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -745,11 +745,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(fixture.repository().getId()));
         try (var gitLab = new MockWebServer()) {
             gitLab.start();
-            gitLab.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("""
+            for (boolean more : new boolean[] {true, false})
+                gitLab.enqueue(new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body("""
                         {"data":{"project":{"issue":{"id":"%1$s","notes":{
-                          "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
+                          "count":2,"pageInfo":{"hasNextPage":%4$b,"endCursor":"cursor-%4$b"},
                           "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
                             "internal":false,"url":"https://gitlab.example.test/note/%2$d",
                             "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
@@ -757,8 +758,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                               "publicEmail":"","bot":false},
                             "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
                         """.formatted(
-                            gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
-                    .build());
+                                        gitLabParentId(item),
+                                        ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                                        authorId,
+                                        more))
+                        .build());
             var grant = grant(item);
             var stored = new ConnectedWorkspaces();
             var source =
@@ -774,10 +778,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                             .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
                             .outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+            assertThat(gitLab.getRequestCount()).isEqualTo(2);
+            assertThat(Objects.requireNonNull(gitLab.takeRequest().getBody()).utf8())
+                    .doesNotContain("cursor-true");
+            assertThat(Objects.requireNonNull(gitLab.takeRequest().getBody()).utf8())
+                    .contains("\"after\":\"cursor-true\"");
         }
 
-        assertThat(issueComments.countByIssueId(issueId)).isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isOne();
+        assertThat(issueComments.countByIssueId(issueId)).isEqualTo(2);
+        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isEqualTo(2);
     }
 
     /**
