@@ -189,7 +189,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                 null,
                 List.of(),
                 kind,
-                null));
+                null,
+                List.of()));
         String body = current.getBody();
         if (body != null && !body.isBlank())
             entries.add(new Entry(
@@ -202,7 +203,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                     null,
                     List.of(),
                     kind,
-                    null));
+                    null,
+                    List.of()));
         return List.of(new Section("record", "complete", entries, List.of()));
     }
 }

@@ -113,7 +113,8 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
                 null,
                 List.of(),
                 kind,
-                null);
+                null,
+                List.of());
         var omissions = new ArrayList<String>();
         if (content.extent() == CapturedExtent.PART_OF_PAGE)
             omissions.add(content.extent().name());
