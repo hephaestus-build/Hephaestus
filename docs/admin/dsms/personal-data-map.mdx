@@ -445,7 +445,8 @@ Erasure also removes grants that belong to the account when the step runs. It re
 | `mentoring_plan_person_milestone` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/MentoringPlanPersonDataCatalog.java` (what the person changed about the milestones of a plan, `LiveJdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/MentoringPlanPersonDataCatalog.java` (`erase` policy: delete the person's rows, also those written after the preview, `LiveJdbcPersonDataStore.erase`) |
 
 A `HIDE_PUBLIC` row in `identity_restriction` retains only the provider id and provider user key.
-An earlier release wrote it when a person who was hidden on the public activity pages disconnected an identity or was erased.
+An earlier release wrote it when a person who was hidden on the public activity pages disconnected an identity.
+It also wrote it when any person with a GitHub or GitLab identity was erased.
 Now a disconnect or an erasure writes no such row, and no page reads the stored rows.
 If the same provider is registered under another address, Hephaestus copies the stored rows to that address.
 The person export includes a stored row, and erasure does not delete it.
