@@ -95,7 +95,6 @@ function workspaceDetails(kind: "GITHUB" | "GITLAB") {
 		hasRoster: true,
 		hasScmIdentity: true,
 		ownActivitySources: [],
-		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,

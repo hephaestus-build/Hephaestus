@@ -82,7 +82,6 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		hasRoster: true,
 		hasScmIdentity: true,
 		ownActivitySources: [],
-		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,

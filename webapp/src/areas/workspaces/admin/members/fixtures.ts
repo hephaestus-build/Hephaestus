@@ -46,7 +46,6 @@ export function membership(
 		eligibleForPracticeReview: true,
 		inReviewScope: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }

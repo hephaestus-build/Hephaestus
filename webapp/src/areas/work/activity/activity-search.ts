@@ -155,31 +155,6 @@ const peopleSearchSchema = periodSearchSchema.extend({
 	dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
-/** Public people open only their published code change, review and issue details. */
-export const PUBLIC_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
-
-export function parsePublicActivityStack(raw: string[] | undefined): ActivityStackEntry[] {
-	const stack = activityLevels(raw, PUBLIC_ACTIVITY_LEVEL_KINDS);
-	const unsupported = stack.findIndex(
-		({ target }) => target.kind === "activity" && target.category === "comments",
-	);
-	return unsupported === -1 ? stack : stack.slice(0, unsupported);
-}
-
-export const publicActivitySearchSchema = peopleSearchSchema.extend({
-	...detailStackSchema(PUBLIC_ACTIVITY_LEVEL_KINDS).shape,
-	// The public page has no column for the last work.
-	sort: z
-		.enum(PEOPLE_SORTS)
-		.refine((sort): boolean => sort !== "last-work")
-		.default("contributions")
-		.catch("contributions"),
-});
-
-export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse({});
-
-export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
-
 /** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=name`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	// Each tab supplies its own default when the address omits the list.

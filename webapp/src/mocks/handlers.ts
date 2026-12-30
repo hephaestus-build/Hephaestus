@@ -211,11 +211,6 @@ export const handlers = [
 			: new HttpResponse(null, { status: 400 }),
 	),
 
-	// Nothing is published unless a test or story says so, and an unknown workspace answers as a
-	// private one does.
-	http.get("*/public/workspaces/:slug/activity", () => notFound()),
-	http.get("*/user/public-activity/workspaces/:slug/onboarding", () => notFound()),
-	http.get("*/user/public-activity", () => HttpResponse.json({ visible: true })),
 	// The Statistics page is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: false })),

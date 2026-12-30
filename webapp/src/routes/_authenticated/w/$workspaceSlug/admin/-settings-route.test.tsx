@@ -1,25 +1,18 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
-import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { HttpResponse, http, type JsonBodyType } from "msw";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getWorkspaceQueryKey,
-	getPublicActivityPolicyQueryKey,
 	listWorkspacesQueryKey,
-	getWorkspacePublicActivitySettingsQueryKey,
 	listModelAssignmentsQueryKey,
 	listHiddenContributorsQueryKey,
 	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	ConnectionSyncStatus,
-	SyncJob,
-	UpdateWorkspacePublicActivityRequest,
-	WorkspaceListItem,
-} from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob, WorkspaceListItem } from "@/api/types.gen";
 import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
@@ -28,7 +21,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { apiPathOf } from "@/test/api-path";
-import { deferred, nextFrame } from "@/test/async";
+import { deferred } from "@/test/async";
 import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
@@ -139,13 +132,6 @@ describe("workspace settings route", () => {
 	});
 
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
-		let policyReads = 0;
-		server.use(
-			http.get("*/admin/settings/public-activity", () => {
-				policyReads += 1;
-				return HttpResponse.json({ allowed: true });
-			}),
-		);
 		renderSettingsRoute(true);
 
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
@@ -156,7 +142,6 @@ describe("workspace settings route", () => {
 		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
 			"/w/acme/admin/practices/review",
 		);
-		expect(policyReads).toBe(0);
 	});
 
 	it("saves either value of the board reviews setting and waits for the server", async () => {
@@ -664,259 +649,9 @@ describe("the setup summary", () => {
 	});
 });
 
-describe("the public activity page setting", () => {
-	let settings = { enabled: false, allowSearchEngines: false, contributorsWithoutAccount: false };
-	let changes: unknown[] = [];
-
-	function savePublicActivity(body: UpdateWorkspacePublicActivityRequest) {
-		settings = {
-			enabled: body.publicActivityEnabled ?? settings.enabled,
-			allowSearchEngines: body.allowSearchEngines ?? settings.allowSearchEngines,
-			contributorsWithoutAccount:
-				body.contributorsWithoutAccount ?? settings.contributorsWithoutAccount,
-		};
-		if (!settings.enabled) {
-			settings.allowSearchEngines = false;
-			settings.contributorsWithoutAccount = false;
-		}
-	}
-
-	beforeEach(() => {
-		settings = { enabled: false, allowSearchEngines: false, contributorsWithoutAccount: false };
-		changes = [];
-		server.use(
-			http.get("*/workspaces/acme/public-activity", () => HttpResponse.json(settings)),
-			http.patch<PathParams, UpdateWorkspacePublicActivityRequest>(
-				"*/workspaces/acme/public-activity",
-				async ({ request }) => {
-					const body = await request.json();
-					changes.push(body);
-					savePublicActivity(body);
-					return HttpResponse.json(settings);
-				},
-			),
-		);
-	});
-
-	it("asks first, and turns the page on only once the admin has read what becomes public", async () => {
-		const user = userEvent.setup();
-		const listed = deferred<Response>();
-		renderSettingsRoute(false);
-
-		await user.click(
-			await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT),
-		);
-		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/^When the page is public, anyone can see it without signing in\./u);
-		expect(changes).toStrictEqual([]);
-		// The workspace list, which says whether the page is public, is read again after the save.
-		server.use(http.get("*/workspaces", async () => listed.promise));
-		await user.click(within(dialog).getByRole("button", { name: "Make public" }));
-
-		await waitFor(() => expect(changes).toStrictEqual([{ publicActivityEnabled: true }]));
-		try {
-			// The save is acknowledged at once; the address waits for the list to confirm the page.
-			await screen.findByText("Public activity settings saved");
-			screen.getByText("In workspace acme.");
-			const page = within(screen.getByRole("region", { name: "Public activity page" }));
-			page.getByText("On for this workspace.");
-			expect(page.queryByText(/Anyone can see it/u)).toBeNull();
-			// Search engines stay off until the admin turns them on.
-			await screen.findByRole("switch", { name: "Allow search engines" });
-
-			listed.resolve(
-				HttpResponse.json([workspaceListItem("acme", { publishesPublicActivity: true })]),
-			);
-			await page.findByText("On. Anyone can see it at https://hephaestus.build/w/acme.");
-			expect(page.queryByText(/Public availability is not confirmed/u)).toBeNull();
-		} finally {
-			listed.resolve(HttpResponse.json([workspaceListItem("acme")]));
-		}
-	});
-
-	it("turns the page off at once, and publishing again starts with search engines and contributors without an account off", async () => {
-		const user = userEvent.setup();
-		settings = { enabled: true, allowSearchEngines: true, contributorsWithoutAccount: true };
-		renderSettingsRoute(false);
-
-		await user.click(
-			await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT),
-		);
-		await waitFor(() => expect(changes).toStrictEqual([{ publicActivityEnabled: false }]));
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-
-		await user.click(screen.getByRole("switch", { name: "Publish the page" }));
-		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/Search engines are asked not to list it until you allow that/u);
-		await user.click(within(dialog).getByRole("button", { name: "Make public" }));
-
-		await waitFor(() => expect(changes).toHaveLength(2));
-		expect(changes[1]).toStrictEqual({ publicActivityEnabled: true });
-		const searchEngines = await screen.findByRole("switch", { name: "Allow search engines" });
-		expect(searchEngines.getAttribute("aria-checked")).toBe("false");
-		expect(
-			screen
-				.getByRole("switch", { name: "Show contributors without an account" })
-				.getAttribute("aria-checked"),
-		).toBe("false");
-	});
-
-	it("lets search engines in without turning the page off", async () => {
-		const user = userEvent.setup();
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
-		renderSettingsRoute(false);
-
-		await user.click(
-			await screen.findByRole("switch", { name: "Allow search engines" }, ROUTE_RENDER_WAIT),
-		);
-
-		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-	});
-
-	it("names contributors without an account, and counts them again when turned off", async () => {
-		const user = userEvent.setup();
-		settings = { enabled: true, allowSearchEngines: true, contributorsWithoutAccount: false };
-		renderSettingsRoute(false);
-		const name = "Show contributors without an account";
-
-		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-		const confirmation = await screen.findByRole("alertdialog");
-		within(confirmation).getByText(/These people have not chosen to be named here/u);
-		expect(changes).toStrictEqual([]);
-		await user.click(within(confirmation).getByRole("button", { name: "Cancel" }));
-		expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("false");
-		expect(changes).toStrictEqual([]);
-		await user.click(screen.getByRole("switch", { name }));
-		await user.click(
-			within(await screen.findByRole("alertdialog")).getByRole("button", {
-				name: "Show contributors",
-			}),
-		);
-		await waitFor(() => expect(changes).toStrictEqual([{ contributorsWithoutAccount: true }]));
-		await screen.findByText(
-			"On. People without an account are named on the page until they object.",
-		);
-
-		await user.click(screen.getByRole("switch", { name }));
-		await waitFor(() => expect(changes).toHaveLength(2));
-		expect(changes[1]).toStrictEqual({ contributorsWithoutAccount: false });
-		await screen.findByText("Off. People without an account are counted on the page, not named.");
-	});
-
-	it("keeps contributor names off when search indexing changes before the first save replies", async () => {
-		const user = userEvent.setup();
-		const queryClient = testQueryClient();
-		const firstArrived = deferred();
-		const secondArrived = deferred();
-		const firstReply = deferred();
-		const secondReply = deferred();
-		const flights = [
-			{ arrived: firstArrived, reply: firstReply },
-			{ arrived: secondArrived, reply: secondReply },
-		];
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: true };
-		server.use(
-			http.patch<PathParams, UpdateWorkspacePublicActivityRequest>(
-				"*/workspaces/acme/public-activity",
-				async ({ request }) => {
-					const body = await request.json();
-					const flight = flights.shift();
-					assert(flight, "Unexpected settings write");
-					changes.push(body);
-					savePublicActivity(body);
-					const saved = { ...settings };
-					flight.arrived.resolve();
-					await flight.reply.promise;
-					return HttpResponse.json(saved);
-				},
-			),
-		);
-		renderSettingsRoute(false, [], queryClient);
-		const name = "Show contributors without an account";
-		try {
-			await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-			await firstArrived.promise;
-			await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
-			await secondArrived.promise;
-			expect(changes).toStrictEqual([
-				{ contributorsWithoutAccount: false },
-				{ allowSearchEngines: true },
-			]);
-			secondReply.resolve();
-			await screen.findByText("Off. People without an account are counted on the page, not named.");
-			firstReply.resolve();
-			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-			expect(settings.contributorsWithoutAccount).toBe(false);
-			expect(screen.queryAllByText("The public activity page is off")).toHaveLength(0);
-			expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("false");
-			expect(
-				screen.getByRole("switch", { name: "Allow search engines" }).getAttribute("aria-checked"),
-			).toBe("true");
-		} finally {
-			firstReply.resolve();
-			secondReply.resolve();
-		}
-	});
-
-	it("keeps the changed switch pending when a fresh read already contains its new value", async () => {
-		const user = userEvent.setup();
-		const response = deferred<Response>();
-		const queryClient = testQueryClient();
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
-		server.use(http.patch("*/workspaces/acme/public-activity", async () => response.promise));
-		renderSettingsRoute(false, [], queryClient);
-		const name = "Show contributors without an account";
-		try {
-			await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-			await user.click(
-				within(await screen.findByRole("alertdialog")).getByRole("button", {
-					name: "Show contributors",
-				}),
-			);
-			await waitFor(() =>
-				expect(screen.getByRole("switch", { name }).getAttribute("aria-readonly")).toBe("true"),
-			);
-			settings = { ...settings, contributorsWithoutAccount: true };
-			act(() => {
-				queryClient.setQueryData(getWorkspacePublicActivitySettingsQueryKey(ACME), settings);
-			});
-			await waitFor(() =>
-				expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("true"),
-			);
-			expect(screen.getByRole("switch", { name }).getAttribute("aria-readonly")).toBe("true");
-			expect(
-				screen.getByRole("switch", { name: "Allow search engines" }).getAttribute("aria-readonly"),
-			).not.toBe("true");
-		} finally {
-			await act(async () => response.resolve(HttpResponse.json(settings)));
-		}
-		await waitFor(() =>
-			expect(screen.getByRole("switch", { name }).getAttribute("aria-readonly")).not.toBe("true"),
-		);
-	});
-
-	it.each([false, true])(
-		"does not claim public availability from a saved On preference (search allowed: %s)",
-		async (allowSearchEngines) => {
-			settings = { enabled: true, allowSearchEngines, contributorsWithoutAccount: false };
-			renderSettingsRoute(false);
-			const page = within(
-				await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
-			);
-			const publish = await page.findByRole("switch", { name: "Publish the page" });
-			await waitFor(() => expect(publish.getAttribute("aria-checked")).toBe("true"));
-			expect(page.queryByText(/^On\. Anyone can see it at/u)).toBeNull();
-			expect(page.queryByText(/An instance administrator has not allowed/u)).toBeNull();
-			await page.findByText(/Public availability is not confirmed/u);
-			expect(
-				page.getByRole("switch", { name: "Allow search engines" }).getAttribute("aria-checked"),
-			).toBe(String(allowSearchEngines));
-		},
-	);
-
+describe("hidden people", () => {
 	it("waits for hidden people without saying there are none, and reads them again on retry", async () => {
 		const user = userEvent.setup();
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
 		const first = deferred<Response>();
 		const retry = deferred<Response>();
 		let reads = 0;
@@ -927,12 +662,7 @@ describe("the public activity page setting", () => {
 			}),
 		);
 		renderSettingsRoute(false);
-		const control = await screen.findByRole(
-			"switch",
-			{ name: "Publish the page" },
-			ROUTE_RENDER_WAIT,
-		);
-		const page = screen.getByRole("region", { name: "Hidden people" });
+		const page = await screen.findByRole("region", { name: "Hidden people" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: /^Show again/u })).toBeNull();
@@ -940,10 +670,6 @@ describe("the public activity page setting", () => {
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
 		await within(page).findByText("We could not load hidden people");
-		expect(control.getAttribute("aria-checked")).toBe("true");
-		await user.click(screen.getByRole("switch", { name: "Allow search engines" }));
-		await waitFor(() => expect(changes).toStrictEqual([{ allowSearchEngines: true }]));
-		within(page).getByText("We could not load hidden people");
 		server.use(
 			http.get("*/workspaces/acme/activity/hidden-contributors", async () => {
 				reads += 1;
@@ -987,7 +713,6 @@ describe("the public activity page setting", () => {
 	});
 
 	it("hides refused hidden people, keeps them hidden through an outage, and shows only a fresh read", async () => {
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
 		const contributors = serveRead("*/workspaces/acme/activity/hidden-contributors", {
 			status: 200,
 			body: [HIDDEN_ADA],
@@ -1007,7 +732,6 @@ describe("the public activity page setting", () => {
 		expect(page.queryByText("Ada Lovelace")).toBeNull();
 		expect(page.queryByRole("button", { name: /^Show again/u })).toBeNull();
 		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
-		screen.getByRole("switch", { name: "Publish the page" });
 
 		contributors.answer = { status: 503 };
 		await reread(queryClient, listHiddenContributorsQueryKey(ACME));
@@ -1025,7 +749,6 @@ describe("the public activity page setting", () => {
 	});
 
 	it("keeps hidden people through an outage with a notice, and reads them again", async () => {
-		settings = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
 		const contributors = serveRead("*/workspaces/acme/activity/hidden-contributors", {
 			status: 200,
 			body: [HIDDEN_ADA],
@@ -1057,99 +780,6 @@ describe("the public activity page setting", () => {
 		await page.findByText("Grace Hopper");
 		expect(contributors.count).toBe(3);
 		expect(page.queryByText("Hidden people may be out of date")).toBeNull();
-	});
-
-	it("closes a refused page's publishing confirmation and does not reopen it once the settings read again", async () => {
-		const settingsRead = serveRead("*/workspaces/acme/public-activity", {
-			status: 200,
-			body: { enabled: false, allowSearchEngines: false, contributorsWithoutAccount: false },
-		});
-		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
-		await user.click(
-			await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT),
-		);
-		await screen.findByRole("alertdialog");
-
-		settingsRead.answer = { status: 403 };
-		await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-		expect(settingsRead.count).toBe(2);
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		const page = within(screen.getByRole("region", { name: "Public activity page" }));
-		await page.findByText("You do not have access to the public activity page settings");
-		expect(page.queryByRole("switch")).toBeNull();
-		expect(page.queryByRole("button", { name: "Retry" })).toBeNull();
-
-		settingsRead.answer = { status: 503 };
-		await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-		expect(settingsRead.count).toBe(3);
-		await page.findByText("We could not load the public activity page settings");
-		expect(page.queryByRole("switch")).toBeNull();
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-
-		settingsRead.answer = {
-			status: 200,
-			body: { enabled: false, allowSearchEngines: false, contributorsWithoutAccount: false },
-		};
-		await user.click(page.getByRole("button", { name: "Retry" }));
-		await page.findByRole("switch", { name: "Publish the page" });
-		expect(settingsRead.count).toBe(4);
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		expect(changes).toStrictEqual([]);
-	});
-
-	it("keeps refused settings refused when an earlier change is accepted, and shows only a fresh read", async () => {
-		const settingsRead = serveRead("*/workspaces/acme/public-activity", {
-			status: 200,
-			body: { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false },
-		});
-		const accepted = deferred();
-		const writes: unknown[] = [];
-		server.use(
-			http.patch("*/workspaces/acme/public-activity", async ({ request }) => {
-				writes.push(await request.json());
-				await accepted.promise;
-				return HttpResponse.json({
-					enabled: true,
-					allowSearchEngines: true,
-					contributorsWithoutAccount: false,
-				});
-			}),
-		);
-		const user = userEvent.setup();
-		const queryClient = renderSettingsRoute(false);
-		try {
-			await user.click(
-				await screen.findByRole("switch", { name: "Allow search engines" }, ROUTE_RENDER_WAIT),
-			);
-			await waitFor(() => expect(writes).toStrictEqual([{ allowSearchEngines: true }]));
-
-			settingsRead.answer = { status: 403 };
-			await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-			const page = within(screen.getByRole("region", { name: "Public activity page" }));
-			await page.findByText("You do not have access to the public activity page settings");
-
-			accepted.resolve();
-			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-			settingsRead.answer = { status: 503 };
-			await reread(queryClient, getWorkspacePublicActivitySettingsQueryKey(ACME));
-			await page.findByText("We could not load the public activity page settings");
-			expect(page.queryByRole("switch")).toBeNull();
-			expect(page.queryByText("These settings may be out of date")).toBeNull();
-
-			settingsRead.answer = {
-				status: 200,
-				body: { enabled: true, allowSearchEngines: true, contributorsWithoutAccount: false },
-			};
-			await user.click(page.getByRole("button", { name: "Retry" }));
-			const searchEngines = await page.findByRole("switch", { name: "Allow search engines" });
-			expect(searchEngines.getAttribute("aria-checked")).toBe("true");
-			expect(settingsRead.count).toBe(5);
-			expect(writes).toHaveLength(1);
-			expect(screen.queryByRole("alertdialog")).toBeNull();
-		} finally {
-			accepted.resolve();
-		}
 	});
 });
 
@@ -1195,146 +825,7 @@ function renderTwoWorkspaces() {
 	return renderRouteAtWithRouter("/w/acme/admin/settings");
 }
 
-function publishSwitch(): HTMLElement {
-	return screen.getByRole("switch", { name: "Publish the page" });
-}
-
 describe("workspace settings lifetime", () => {
-	it("keeps a completed public-page write with its workspace after switching to another", async () => {
-		const user = userEvent.setup();
-		const response = deferred<Response>();
-		const requests: string[] = [];
-		const betaSettings = {
-			enabled: true,
-			allowSearchEngines: true,
-			contributorsWithoutAccount: false,
-		};
-		let acmeSettings = {
-			enabled: true,
-			allowSearchEngines: false,
-			contributorsWithoutAccount: false,
-		};
-		server.use(
-			http.get("*/workspaces/acme/public-activity", () => HttpResponse.json(acmeSettings)),
-			http.get("*/workspaces/beta/public-activity", () => HttpResponse.json(betaSettings)),
-			http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-				HttpResponse.json([]),
-			),
-			http.patch("*/workspaces/acme/public-activity", async ({ request }) => {
-				requests.push(apiPathOf(request.url));
-				return response.promise;
-			}),
-		);
-		const { router, queryClient } = renderTwoWorkspaces();
-		try {
-			await user.click(
-				await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT),
-			);
-			await waitFor(() => expect(requests).toStrictEqual(["/workspaces/acme/public-activity"]));
-			// The workspace switcher keeps this portable settings route.
-			await switchWorkspace(user, "acme", "beta");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
-			await screen.findByRole("switch", { name: "Allow search engines" }, ROUTE_RENDER_WAIT);
-			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
-			// The server accepts acme's change, so acme reads it from now on.
-			acmeSettings = {
-				enabled: false,
-				allowSearchEngines: false,
-				contributorsWithoutAccount: false,
-			};
-			await act(async () => {
-				response.resolve(HttpResponse.json(acmeSettings));
-			});
-			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-			// Seen on beta, the notification names the workspace whose page it turned off.
-			await screen.findByText("The public activity page is off");
-			screen.getByText("In workspace acme. Visitors see the change when they load the page again.");
-			expect(screen.queryByText(/In workspace beta/u)).toBeNull();
-			expect(router.state.location.pathname).toBe("/w/beta/admin/settings");
-			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
-			expect(
-				queryClient.getQueryData(
-					getWorkspacePublicActivitySettingsQueryKey({ path: { workspaceSlug: "beta" } }),
-				),
-			).toStrictEqual(betaSettings);
-			await switchWorkspace(user, "beta", "acme");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
-			await waitFor(() => expect(publishSwitch().getAttribute("aria-checked")).toBe("false"));
-			expect(requests).toStrictEqual(["/workspaces/acme/public-activity"]);
-		} finally {
-			response.resolve(
-				HttpResponse.json({
-					enabled: false,
-					allowSearchEngines: false,
-					contributorsWithoutAccount: false,
-				}),
-			);
-		}
-	});
-
-	it("says a failed public-page write once, and leaves the next workspace's switches free", async () => {
-		const user = userEvent.setup();
-		const response = deferred<Response>();
-		const betaSettings = {
-			enabled: false,
-			allowSearchEngines: false,
-			contributorsWithoutAccount: false,
-		};
-		server.use(
-			http.get("*/workspaces/acme/public-activity", () =>
-				HttpResponse.json({
-					enabled: true,
-					allowSearchEngines: false,
-					contributorsWithoutAccount: false,
-				}),
-			),
-			http.get("*/workspaces/beta/public-activity", () => HttpResponse.json(betaSettings)),
-			http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-				HttpResponse.json([]),
-			),
-			http.patch("*/workspaces/acme/public-activity", async () => response.promise),
-		);
-		const { router, queryClient } = renderTwoWorkspaces();
-		try {
-			await user.click(
-				await screen.findByRole("switch", { name: "Allow search engines" }, ROUTE_RENDER_WAIT),
-			);
-			await waitFor(() =>
-				expect(
-					screen
-						.getByRole("switch", { name: "Allow search engines" })
-						.getAttribute("aria-readonly"),
-				).toBe("true"),
-			);
-
-			await switchWorkspace(user, "acme", "beta");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
-			await waitFor(() => expect(publishSwitch().getAttribute("aria-checked")).toBe("false"));
-			expect(publishSwitch().getAttribute("aria-readonly")).not.toBe("true");
-
-			await act(async () => {
-				response.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
-			});
-			await screen.findByText("We could not change the public activity page. Try again.");
-			screen.getByText("In workspace acme.");
-			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-			expect(publishSwitch().getAttribute("aria-checked")).toBe("false");
-			expect(
-				queryClient.getQueryData(
-					getWorkspacePublicActivitySettingsQueryKey({ path: { workspaceSlug: "beta" } }),
-				),
-			).toStrictEqual(betaSettings);
-
-			await switchWorkspace(user, "beta", "acme");
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/settings"));
-			const searchEngines = await screen.findByRole("switch", { name: "Allow search engines" });
-			expect(searchEngines.getAttribute("aria-checked")).toBe("false");
-			expect(publishSwitch().getAttribute("aria-checked")).toBe("true");
-		} finally {
-			response.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
-		}
-	});
-
 	it.each([
 		{
 			outcome: "succeeds",
@@ -1356,13 +847,6 @@ describe("workspace settings lifetime", () => {
 			const shown: string[] = [];
 			let acmeHidden = [HIDDEN_ADA];
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/public-activity", () =>
-					HttpResponse.json({
-						enabled: true,
-						allowSearchEngines: false,
-						contributorsWithoutAccount: false,
-					}),
-				),
 				http.get("*/workspaces/acme/activity/hidden-contributors", () =>
 					HttpResponse.json(acmeHidden),
 				),
@@ -1428,56 +912,14 @@ describe("workspace settings lifetime", () => {
 			}
 		},
 	);
-
-	it("does not carry an open publishing confirmation to the next workspace", async () => {
-		const user = userEvent.setup();
-		const changes: string[] = [];
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/public-activity", () =>
-				HttpResponse.json({
-					enabled: false,
-					allowSearchEngines: false,
-					contributorsWithoutAccount: false,
-				}),
-			),
-			http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-				HttpResponse.json([]),
-			),
-			http.patch("*/workspaces/:workspaceSlug/public-activity", ({ request }) => {
-				changes.push(apiPathOf(request.url));
-				return HttpResponse.json({
-					enabled: true,
-					allowSearchEngines: false,
-					contributorsWithoutAccount: false,
-				});
-			}),
-		);
-		const { router } = renderTwoWorkspaces();
-
-		await user.click(
-			await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT),
-		);
-		await screen.findByRole("alertdialog");
-		// The dialog covers the switcher, so the other workspace's address arrives some other way, such
-		// as from the browser's history.
-		await act(async () => {
-			await router.navigate({
-				to: "/w/$workspaceSlug/admin/settings",
-				params: { workspaceSlug: "beta" },
-			});
-		});
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/admin/settings"));
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		await screen.findByRole("switch", { name: "Publish the page" }, ROUTE_RENDER_WAIT);
-		expect(changes).toStrictEqual([]);
-	});
 });
 
 function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
-	const target = {
-		...workspaceListItem("tutors", { displayName: "Tutors", practicesEnabled: true, status }),
-		publicActivityEnabled: true,
-	};
+	const target = workspaceListItem("tutors", {
+		displayName: "Tutors",
+		practicesEnabled: true,
+		status,
+	});
 	server.use(
 		http.get("*/user", () => HttpResponse.json(currentUser)),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -1486,14 +928,6 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 			HttpResponse.json({ status: 403 }, { status: 403 }),
 		),
 		http.get("*/workspaces/tutors/connections/catalog", () => HttpResponse.json([])),
-		http.get("*/workspaces/tutors/public-activity", () =>
-			HttpResponse.json({
-				enabled: true,
-				allowSearchEngines: false,
-				contributorsWithoutAccount: false,
-			}),
-		),
-		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
 	);
 	return target;
 }
@@ -1528,7 +962,6 @@ describe("instance administrator workspace settings", () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		await screen.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
 			"/w/tutors/admin/practices/review",
 		);
@@ -1576,16 +1009,6 @@ describe("instance administrator workspace settings", () => {
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/settings");
 	});
 
-	it("does not claim public publication when the instance does not allow it", async () => {
-		serveTarget();
-		server.use(
-			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
-		);
-		renderRouteAt("/w/tutors/admin/settings");
-		await screen.findByText("On for this workspace.", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText("On. Anyone can see it at", { exact: false })).toBeNull();
-	});
-
 	it("opens a suspended workspace's administration on its resume, from any address in it", async () => {
 		const target = serveTarget("SUSPENDED");
 		const resumed: unknown[] = [];
@@ -1614,178 +1037,6 @@ describe("instance administrator workspace settings", () => {
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
 
-	it("keeps the publication settings Retry in place until both reads settle", async () => {
-		serveTarget();
-		const policy = serveRead<{ allowed: boolean }>("*/admin/settings/public-activity", {
-			status: 503,
-		});
-		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
-		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		const section = within(
-			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
-		);
-		await section.findByText("We could not load the public activity page settings");
-
-		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
-			path: { workspaceSlug: "tutors" },
-		});
-		const policyKey = getPublicActivityPolicyQueryKey();
-		settings.answer = { status: 503 };
-		await reread(queryClient, settingsKey);
-		const retry = section.getByRole("button", { name: "Retry" });
-		const held = deferred();
-		const recovered = deferred();
-		policy.answer = { status: 200, body: { allowed: true } };
-		policy.hold = recovered.promise;
-		settings.answer = { status: 200, body };
-		settings.hold = held.promise;
-		const user = userEvent.setup();
-		retry.focus();
-		try {
-			await user.keyboard("{Enter}");
-			await waitFor(() => {
-				expect(queryClient.getQueryState(policyKey)?.fetchStatus).toBe("fetching");
-				expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
-			});
-			await act(async () => {
-				const read = queryClient.refetchQueries({ queryKey: policyKey }, { cancelRefetch: false });
-				recovered.resolve();
-				await read;
-			});
-			await act(nextFrame);
-			expect(retry.isConnected).toBe(true);
-			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
-			expect(document.activeElement).toBe(retry);
-			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			section.getByRole("switch", { name: "Publish the page" });
-			section.getByText("These settings may be out of date");
-		} finally {
-			recovered.resolve();
-			held.resolve();
-		}
-
-		await section.findByRole("switch", { name: "Publish the page" });
-		await waitFor(() => expect(retry.isConnected).toBe(false));
-		expect(section.queryByRole("button", { name: /Retry/u })).toBeNull();
-	});
-
-	it("keeps the refresh Retry in place when the policy read is refused", async () => {
-		serveTarget();
-		const policy = serveRead("*/admin/settings/public-activity", {
-			status: 200,
-			body: { allowed: true },
-		});
-		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
-		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		const section = within(
-			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
-		);
-		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
-
-		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
-			path: { workspaceSlug: "tutors" },
-		});
-		const policyKey = getPublicActivityPolicyQueryKey();
-		settings.answer = { status: 503 };
-		await reread(queryClient, settingsKey);
-		await section.findByText("These settings may be out of date");
-		const retry = section.getByRole("button", { name: "Retry" });
-		const held = deferred();
-		settings.hold = held.promise;
-		const expectedReads = { settings: settings.count + 1, policy: policy.count };
-		const user = userEvent.setup();
-		retry.focus();
-		try {
-			await user.keyboard("{Enter}");
-			await waitFor(() => expect(settings.count).toBe(expectedReads.settings));
-			expect({ settings: settings.count, policy: policy.count }).toStrictEqual(expectedReads);
-
-			policy.answer = { status: 403 };
-			await reread(queryClient, policyKey);
-			await waitFor(() => expect(queryClient.getQueryData(policyKey)).toBeUndefined());
-			expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
-			expect(retry.isConnected).toBe(true);
-			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
-			expect(document.activeElement).toBe(retry);
-			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
-		} finally {
-			held.resolve();
-		}
-
-		section.getByText("You do not have access to the public activity page settings");
-		await waitFor(() => expect(retry.isConnected).toBe(false));
-		expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
-	});
-
-	it("keeps a save pending while the settings refresh", async () => {
-		serveTarget();
-		serveRead("*/admin/settings/public-activity", { status: 200, body: { allowed: true } });
-		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
-		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
-		const writes: UpdateWorkspacePublicActivityRequest[] = [];
-		const saved = deferred();
-		server.use(
-			http.patch<PathParams, UpdateWorkspacePublicActivityRequest>(
-				"*/workspaces/tutors/public-activity",
-				async ({ request }) => {
-					writes.push(await request.json());
-					await saved.promise;
-					return HttpResponse.json({ ...body, allowSearchEngines: true });
-				},
-			),
-		);
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		const section = within(
-			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
-		);
-		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
-
-		settings.answer = { status: 503 };
-		await reread(
-			queryClient,
-			getWorkspacePublicActivitySettingsQueryKey({ path: { workspaceSlug: "tutors" } }),
-		);
-		await section.findByText("These settings may be out of date");
-		const held = deferred();
-		settings.hold = held.promise;
-		const user = userEvent.setup();
-		try {
-			await user.click(section.getByRole("button", { name: "Retry" }));
-			await section.findByRole("button", { name: "Retrying…" });
-
-			const searchEngines = section.getByRole("switch", { name: "Allow search engines" });
-			await user.click(searchEngines);
-			await waitFor(() => expect(writes).toHaveLength(1));
-			await user.click(searchEngines);
-			// A second press cannot repeat the save in flight.
-			expect(writes).toStrictEqual([{ allowSearchEngines: true }]);
-		} finally {
-			saved.resolve();
-			held.resolve();
-		}
-	});
-
-	it("withdraws refused instance publication policy instead of showing cached public status", async () => {
-		serveTarget();
-		const policy = serveRead("*/admin/settings/public-activity", {
-			status: 200,
-			body: { allowed: true },
-		});
-		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
-		await screen.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
-		policy.answer = { status: 403 };
-		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
-		});
-		await screen.findByText("You do not have access to the public activity page settings");
-		expect(screen.queryByText("On. Anyone can see it at", { exact: false })).toBeNull();
-		policy.answer = { status: 503 };
-		await reread(queryClient, getPublicActivityPolicyQueryKey());
-		expect(screen.queryByText("On. Anyone can see it at", { exact: false })).toBeNull();
-	});
 	it("keeps a refused administration target separate from a failed member-list refresh", async () => {
 		serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");

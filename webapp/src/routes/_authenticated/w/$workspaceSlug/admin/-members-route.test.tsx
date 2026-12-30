@@ -56,7 +56,6 @@ function member(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }
@@ -1152,53 +1151,6 @@ describe("removing a member", () => {
 		await screen.findByText("Sam Unclaimed is back in this workspace");
 		expect(assigned).toStrictEqual({ accountId: "8", role: "ADMIN" });
 		await waitFor(() => expect(within(rowOf("Sam Unclaimed")).queryByText(/^Left /u)).toBeNull());
-	});
-});
-
-describe("public activity answers", () => {
-	it("shows what each member answered", async () => {
-		mockMembersRoute([
-			member("7", { displayName: "Ada Lovelace" }, { publicActivity: "HIDDEN" }),
-			member(
-				"8",
-				{ displayName: "Sam Unclaimed", status: "UNCLAIMED" },
-				{ publicActivity: "NOT_ANSWERED" },
-			),
-		]);
-		renderRouteAt("/w/acme/admin/members");
-
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("columnheader", { name: "Public activity" });
-		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		within(rowOf("Ada Lovelace")).getByRole("button", { name: "Chose to hide: Ada Lovelace" });
-	});
-
-	it("leaves the column out where the workspace does not publish", async () => {
-		mockMembersRoute();
-		renderRouteAt("/w/acme/admin/members");
-
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("columnheader", { name: "Public activity" })).toBeNull();
-	});
-
-	it("marks pending members for an instance admin who administers the workspace without a membership", async () => {
-		mockMembersRoute();
-		server.use(
-			http.get("*/user", () => HttpResponse.json(currentUser)),
-			http.get("*/workspaces/tutors", () => HttpResponse.json(TUTORS)),
-			http.get("*/workspaces/tutors/members/me", () =>
-				HttpResponse.json({ status: 403 }, { status: 403 }),
-			),
-			http.get("*/workspaces/tutors/members", () =>
-				HttpResponse.json(membershipPage([{ ...SAM, publicActivity: "NOT_ANSWERED" }])),
-			),
-		);
-		renderRouteAt("/w/tutors/admin/members");
-
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
-		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		// The notice asks members only: this admin has no membership to answer with.
-		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});
 });
 

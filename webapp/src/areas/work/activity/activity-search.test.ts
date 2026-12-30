@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import {
 	parseActivityStack,
-	parsePublicActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
 } from "./activity-search";
@@ -15,10 +14,6 @@ it("keeps the person's category behind the item and stops at that item", () => {
 		{ kind: "person", login: "ada" },
 		{ kind: "activity", category: "reviews", person: "ada" },
 		{ kind: "item", itemId: "9007199254740993" },
-	]);
-	expect(parsePublicActivityStack(detail).map(({ kind }) => kind)).toStrictEqual([
-		"person",
-		"activity",
 	]);
 });
 

@@ -164,7 +164,6 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 	}),
 );
 

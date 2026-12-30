@@ -318,7 +318,6 @@ function adaMembership(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 	};
 }
 

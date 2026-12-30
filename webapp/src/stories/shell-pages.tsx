@@ -54,7 +54,6 @@ export const ORBIT = {
 	],
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
-	publishesPublicActivity: false,
 	onlyOwner: false,
 	linkHosts: [],
 } satisfies WorkspaceListItem;

@@ -25,7 +25,6 @@ import type {
 	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
-	PublicActivityWorkspaceSettings,
 	Workspace,
 	WorkspaceOnboardingLink,
 	WorkspaceOnboardingSettings,
@@ -233,9 +232,6 @@ const installation = {
 export const instanceHandlers = [
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
-	),
-	http.get("*/admin/settings/public-activity", () =>
-		HttpResponse.json({ allowed: true, etag: '"1"' }),
 	),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
@@ -477,7 +473,6 @@ const workspace = {
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
-	publicActivityEnabled: true,
 } satisfies Wire<Workspace>;
 
 const integrations = [
@@ -711,12 +706,6 @@ const onboarding = {
 	revision: 1,
 } satisfies WorkspaceOnboardingSettings;
 
-const publicActivity = {
-	enabled: true,
-	allowSearchEngines: false,
-	contributorsWithoutAccount: false,
-} satisfies PublicActivityWorkspaceSettings;
-
 export const DIRECTORY_PERSON = {
 	key: "person.ada",
 	accounts: [{ key: "account.ada", automated: false, places: [], reference: ada.reference }],
@@ -847,9 +836,6 @@ export function workspaceHandlers() {
 			HttpResponse.json({ total: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/public-activity", () =>
-			HttpResponse.json(publicActivity),
-		),
 		http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
 			HttpResponse.json([]),
 		),

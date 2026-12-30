@@ -88,7 +88,7 @@ export interface LibraryAdapter {
 	activityMeasures?: readonly ActivityMeasure[];
 	people?: PeopleAdapter;
 	order?: number;
-	/** Public pages have no workspace options. These labels confer no capabilities. */
+	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
