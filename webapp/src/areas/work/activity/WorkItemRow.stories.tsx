@@ -39,7 +39,10 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// Someone else's work names its author; a failing check and each review are named, not only coloured.
-		await expect(canvas.getByRole("link", { name: /^Bob Brenner/u })).toBeVisible();
+		const author = canvas.getByRole("link", { name: /^Bob Brenner/u });
+		await expect(author).toBeVisible();
+		// The author's preview can render its heading beside the trigger in the top layer.
+		await expect(author.closest("p")).toBeNull();
 		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Pull request.*Open/u })).toBeVisible();
 		await expect(
