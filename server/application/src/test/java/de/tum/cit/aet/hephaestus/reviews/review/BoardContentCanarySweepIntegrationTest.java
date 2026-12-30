@@ -214,6 +214,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/feedback/on-work",
                     "A board has no provider address, and the database refuses feedback of a board review. The route"
                             + " returns no bodies."),
+            Map.entry(W + "/places/{placeKey}", "One place of a tool that the reader sees; no review content."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
