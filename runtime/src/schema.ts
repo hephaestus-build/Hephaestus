@@ -57,12 +57,30 @@ export const start = z
 		base.extend({
 			mode: z.literal("trial"),
 			session: id.optional(),
-			trial: z.strictObject({ mode: z.literal("full"), pin, version, caseId: id.optional() }),
+			trial: z.union([
+				z.strictObject({ mode: z.literal("full"), pin, version, caseId: id.optional() }),
+				z.strictObject({
+					mode: z.literal("probe"),
+					pin,
+					version,
+					source: z.string().min(1).max(1048576),
+					roles: z.array(id),
+					nodes: z.array(id),
+				}),
+				z.strictObject({
+					mode: z.enum(["step", "from", "fault"]),
+					version,
+					sourceRun: id,
+					path: id,
+					originalOutput: ref,
+				}),
+			]),
 		}),
 	])
 	.refine(
 		(x) =>
-			x.mode === "official" || (equal(x.trial.version, x.version) && equal(x.trial.pin, x.pin)),
+			x.mode === "official" ||
+			(equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin))),
 	) satisfies z.ZodType<Runtime["start"]["request"]>;
 export type Start = z.infer<typeof start>;
 export const reason = z.enum([

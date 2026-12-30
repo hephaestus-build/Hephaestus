@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Progress, RunEvent } from "#src/contract/graph.ts";
 import type { Coverage, Read, Reason, Version, Query } from "#src/contract/kit.ts";
+import { inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { model } from "./models.ts";
@@ -80,6 +81,7 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 });
 export async function runReview(host: Host, a: Start) {
 	const { run, pin, review, targets } = a;
+	let replaying: Awaited<ReturnType<typeof replay>>;
 	const ids = targets.map((t) => t.id);
 	const entries: { scope?: string; reads: Read[]; coverage: Coverage }[] = [];
 	const visible = (scope?: string) =>
@@ -378,7 +380,52 @@ export async function runReview(host: Host, a: Start) {
 						value = await collect(where, c.query, scope);
 					}
 					if (c.op === "agent") {
+						const owner = c.target ?? scope;
+						const target = targets.find((t) => t.id === owner);
+						if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target)))
+							throw new WorkflowError("BAD_TARGET");
+						const selected = c.evidence.map((e) => selectPages(reads(owner), e));
+						const input = inputOf(target, selected, c.focus);
+						const prior = replaying;
+						const wanted =
+							prior && !prior.used && samePath(where, prior.saved.path, ids) && c.round === 1;
+						if (prior && wanted) {
+							prior.used = true;
+							if (prior.mode !== "from") requireInput(prior.saved, input);
+							if (prior.mode === "fault") {
+								if (c.role !== prior.saved.role) throw new WorkflowError("UNAVAILABLE");
+								await progress({
+									...base,
+									state: "reused",
+									sourceRun: prior.sourceRun,
+									sourcePath: prior.saved.path,
+									detail: prior.ref,
+								});
+								sessions.set(JSON.stringify(where), conversation());
+								return prior.saved.output;
+							}
+						}
+						if (prior?.mode === "step" && !samePath(where, prior.saved.path, ids))
+							throw new WorkflowError("INCOMPLETE");
 						value = await agent(c, where, scope, prefix.length > 0 ? v.id : undefined);
+						if (a.mode === "trial") {
+							const raw = JSON.stringify({
+								kind: "agent",
+								path: where,
+								role: c.role,
+								prompt: c.prompt,
+								input,
+								output: value,
+								round: c.round,
+								tools: c.tools !== false,
+							});
+							if (new TextEncoder().encode(raw).length <= 120000) {
+								const key = await sha(JSON.stringify(["agent", where, c.round]));
+								detail = await host.step.do(`detail-${key}`, policy, async () =>
+									z.strictObject({ id, digest: id }).parse(await host.registry.detail(key, raw)),
+								);
+							}
+						}
 					}
 					if (c.op === "child") {
 						if (!a.dependencies.some((d) => equal(d, c.version))) {
@@ -408,7 +455,19 @@ export async function runReview(host: Host, a: Start) {
 		for (const v of [a.version, ...a.dependencies]) {
 			packages.set(v.id, await load(v));
 		}
+		replaying = await replay(host, a);
+		if (a.mode === "trial" && a.trial.mode === "probe") {
+			const { source, nodes, roles } = a.trial;
+			packages.set(a.version.id, {
+				id: a.version.id,
+				digest: await sha(source),
+				source,
+				nodes,
+				roles,
+			});
+		}
 		results = await invoke(a.version, []);
+		if (replaying && !replaying.used) throw new WorkflowError("UNAVAILABLE");
 	} catch (error) {
 		failure = code(error);
 	}
