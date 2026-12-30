@@ -35,3 +35,6 @@ for (const scenario of [
 		execFileSync(execPath, ["test/smoke.ts", ...args], { cwd });
 	});
 }
+await test("calibration session", () => {
+	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
+});

@@ -63,7 +63,7 @@ export const start = z
 					mode: z.literal("probe"),
 					pin,
 					version,
-					source: z.string().min(1).max(1048576),
+					source: z.string().min(1).max(1_048_576),
 					roles: z.array(id),
 					nodes: z.array(id),
 				}),

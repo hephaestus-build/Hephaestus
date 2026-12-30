@@ -72,7 +72,7 @@ const saved = {
 	tools: [],
 } as const;
 
-test("trial assignments exclude private expectations and reject another pin", () => {
+await test("trial assignments exclude private expectations and reject another pin", () => {
 	assert.ok(start.safeParse(request).success);
 	for (const extra of [
 		{ expected: "NOT_MET" },
@@ -83,7 +83,7 @@ test("trial assignments exclude private expectations and reject another pin", ()
 	}
 	assert.equal(start.safeParse({ ...request, mode: "official" }).success, false);
 });
-test("a new run may rebind the same target, never a sibling or another path", () => {
+await test("a new run may rebind the same target, never a sibling or another path", () => {
 	const next = { ...practice, id: crypto.randomUUID() };
 	const path = ["group", next.id, "check", "1"];
 	const packet = { ...saved, tools: [], path: [...saved.path] };
@@ -95,7 +95,7 @@ test("a new run may rebind the same target, never a sibling or another path", ()
 	assert.equal(samePath(["group", next.id, "other", "1"], packet, next), false);
 	assert.equal(samePath(["group", next.id, "check", "2"], packet, next), false);
 });
-test("refuse a stale step when gathering changed, including a lost omission", () => {
+await test("refuse a stale step when gathering changed, including a lost omission", () => {
 	const packet = { ...saved, tools: [], path: [...saved.path] };
 	requireInput(packet, inputOf(practice, [evidence], null));
 	for (const changed of [

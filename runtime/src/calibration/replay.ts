@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
-import { WorkflowError } from "../channel.ts";
-import { equal, query, type Start } from "../schema.ts";
-import { ownerKey, policy, sha, type Host } from "../transport.ts";
+import { equal, query, type Start } from "#src/schema.ts";
+import { ownerKey, policy, sha, type Host } from "#src/transport.ts";
 
 const packet = z.strictObject({
 	kind: z.literal("agent"),
@@ -47,9 +47,12 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 				z.object({ practice: z.unknown() }).parse(saved.input).practice,
 			) ||
 			!equal(target.about, z.object({ about: z.unknown() }).parse(saved.input).about))
-	)
+	) {
 		return false;
-	if (saved.target === undefined && target !== undefined) return false;
+	}
+	if (saved.target === undefined && target !== undefined) {
+		return false;
+	}
 	return (
 		path.length === original.length &&
 		path.every(
@@ -59,7 +62,9 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 }
 
 export async function replay(host: Host, a: Start) {
-	if (a.mode !== "trial" || !("originalOutput" in a.trial)) return;
+	if (a.mode !== "trial" || !("originalOutput" in a.trial)) {
+		return;
+	}
 	const { sourceRun, originalOutput: ref, path } = a.trial;
 	const binding = { ...host.binding, run: sourceRun };
 	const source = host.env.RUN.getByName(await ownerKey(binding));
@@ -69,13 +74,18 @@ export async function replay(host: Host, a: Start) {
 			.parse(await source.inspect(binding, ref.id, ref.digest));
 		return result.value;
 	});
-	if ((await sha(raw)) !== ref.digest) throw new WorkflowError("UNAVAILABLE");
-	const saved = packet.parse(JSON.parse(raw));
-	if (JSON.stringify(saved.path) !== path || saved.round !== 1)
+	if ((await sha(raw)) !== ref.digest) {
 		throw new WorkflowError("UNAVAILABLE");
+	}
+	const saved = packet.parse(JSON.parse(raw));
+	if (JSON.stringify(saved.path) !== path || saved.round !== 1) {
+		throw new WorkflowError("UNAVAILABLE");
+	}
 	return { saved, sourceRun, ref, mode: a.trial.mode, used: false };
 }
 
 export function requireInput(saved: z.infer<typeof packet>, input: unknown) {
-	if (!equal(saved.input, input)) throw new WorkflowError("UNAVAILABLE");
+	if (!equal(saved.input, input)) {
+		throw new WorkflowError("UNAVAILABLE");
+	}
 }
