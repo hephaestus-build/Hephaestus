@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -23,6 +24,7 @@ import tools.jackson.databind.node.ObjectNode;
 class PinnedReadTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final JsonNode PIN = JSON.readTree("{\"work\":\"1\",\"revision\":\"head\"}");
+    private static final PersonIdentity WRITER = new PersonIdentity(8, "native-56", "team-T1");
     private static final String TEXT = "line one\n  a.repeat(2);\n  end\n";
 
     private static PinnedRead fixture(int count, String status) {
@@ -41,7 +43,8 @@ class PinnedReadTest {
                         "head",
                         List.of("repeat"),
                         new SourceKind("scm.repository.tree"),
-                        null))
+                        null,
+                        List.of(WRITER)))
                 .toList();
         return new PinnedRead(
                 PIN,
@@ -75,6 +78,21 @@ class PinnedReadTest {
         assertThat(read.at("/receipt/status").asString()).isEqualTo("complete");
     }
 
+    @Test
+    void shouldKeepTheIdentityOfAWriterInTheServer() {
+        for (var query : List.of(
+                "{\"op\":\"source\",\"scope\":\"repository\"}",
+                "{\"op\":\"range\",\"path\":\"src/A0.java\",\"from\":1,\"to\":1}",
+                search().toString())) {
+            var read = fixture(1, "complete").read(JSON.readTree(query));
+            assertThat(read.path("pages")).isNotEmpty();
+            assertThat(read.toString())
+                    .doesNotContain("writers")
+                    .doesNotContain(WRITER.subject())
+                    .doesNotContain("team-T1");
+        }
+    }
+
     private static final class Commit implements SourceOperations.Files {
         private final Map<String, String> texts = new TreeMap<>();
         private final Map<String, String> unreadable = new HashMap<>();
@@ -101,7 +119,17 @@ class PinnedReadTest {
     private static PinnedRead repository(Commit commit) {
         var kind = new SourceKind("scm.repository.tree");
         var changed = new SourceOperations.Entry(
-                "changed", "head", "src/Reader.java", "int read() {}\n", null, "base", null, List.of(), kind, null);
+                "changed",
+                "head",
+                "src/Reader.java",
+                "int read() {}\n",
+                null,
+                "base",
+                null,
+                List.of(),
+                kind,
+                null,
+                List.of());
         commit.texts.put("src/Reader.java", changed.text());
         return new PinnedRead(
                 PIN,
@@ -403,7 +431,8 @@ class PinnedReadTest {
                 null,
                 List.of(),
                 new SourceKind("scm.record"),
-                null);
+                null,
+                List.of());
         assertThat(entry.original(1, 2, "It's fixed.\nSee here.")).isEqualTo("It’s fixed.\n    See here.");
         assertThatThrownBy(() -> entry.original(3, 3, "again")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> entry.original(1, 2, "It's fixed.")).isInstanceOf(IllegalArgumentException.class);
@@ -422,9 +451,20 @@ class PinnedReadTest {
                 null,
                 List.of(),
                 new SourceKind("scm.repository.tree"),
-                null);
+                null,
+                List.of());
         var commit = new SourceOperations.Entry(
-                "h", "older", "src/Q", "history", null, null, null, List.of(), new SourceKind("scm.commit"), null);
+                "h",
+                "older",
+                "src/Q",
+                "history",
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("scm.commit"),
+                null,
+                List.of());
         var work = new PinnedRead(
                 PIN,
                 "binding",

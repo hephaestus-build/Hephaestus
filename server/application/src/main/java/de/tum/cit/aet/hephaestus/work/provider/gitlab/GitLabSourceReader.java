@@ -84,6 +84,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             record.put("commit_sha", parsed.head());
         }
         List<Entry> entries = new ArrayList<>();
+        var writers = List.of(admitted.author());
         entries.add(new Entry(
                 ScmVersion.ofContentDigest(key, "record").value(),
                 revision,
@@ -94,7 +95,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                 null,
                 List.of(),
                 kind,
-                null));
+                null,
+                writers));
         String body = current.getBody();
         if (body != null && !body.isBlank())
             entries.add(new Entry(
@@ -107,7 +109,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                     null,
                     List.of(),
                     kind,
-                    null));
+                    null,
+                    writers));
         var result = new ArrayList<Section>();
         result.add(new Section("record", "complete", entries, List.of()));
         var merged = admitted.merge();
@@ -118,10 +121,11 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         result.add(change.checks(place, merged.checks(), head, "GitLab"));
         result.add(change.discussion(place, merged.said()));
         if (access.ownerKind().equals("mentor")) return result;
+        var authors = merged.changeAuthors();
         result.addAll(
-                merged.changeAvailable()
-                        ? change.change(place, pinned, activity.readsRepository())
-                        : ChangeSections.unavailable(head));
+                authors == null
+                        ? ChangeSections.unavailable(head)
+                        : change.change(place, pinned, activity.readsRepository(), authors));
         return result;
     }
 }

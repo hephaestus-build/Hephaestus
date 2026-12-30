@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.provider.scm;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -35,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
@@ -58,25 +61,29 @@ public class ChangeDiscussion {
     /**
      * The order of each list is the same in every server, because a reader hashes this record.
      *
-     * @param writers the people whose words are in this record
      * @param related the items of the reviews in this record
      */
     public record Said(
-            List<Decision> decisions,
-            List<Inline> inline,
-            List<Comment> general,
-            Gaps gaps,
-            List<PersonIdentity> writers,
-            List<Long> related) {
+            List<Decision> decisions, List<Inline> inline, List<Comment> general, Gaps gaps, List<Long> related) {
         public Said {
             decisions = List.copyOf(decisions);
             inline = List.copyOf(inline);
             general = List.copyOf(general);
-            writers = List.copyOf(writers);
             related = List.copyOf(related);
         }
 
-        public static final Said NOTHING = new Said(List.of(), List.of(), List.of(), Gaps.NONE, List.of(), List.of());
+        /** The people whose words are in this record. */
+        public List<PersonIdentity> writers() {
+            return Stream.of(
+                            decisions.stream().map(Decision::writer),
+                            inline.stream().map(Inline::writer),
+                            general.stream().map(Comment::writer))
+                    .flatMap(Function.identity())
+                    .distinct()
+                    .toList();
+        }
+
+        public static final Said NOTHING = new Said(List.of(), List.of(), List.of(), Gaps.NONE, List.of());
     }
 
     /** A comment on the pull request itself, on no line. */
@@ -85,7 +92,9 @@ public class ChangeDiscussion {
             String author,
             Instant createdAt,
             @Nullable Instant updatedAt,
-            String body) implements Entry {}
+            String body,
+            @JsonIgnore PersonIdentity writer)
+            implements Entry {}
 
     /** What the provider holds and this snapshot does not, each named for a reader. */
     public record Gaps(List<String> decisions, List<String> discussion) {
@@ -103,6 +112,9 @@ public class ChangeDiscussion {
         String author();
 
         Instant createdAt();
+
+        /** Never a part of the text that a reader gets. */
+        PersonIdentity writer();
     }
 
     public record Decision(
@@ -113,7 +125,8 @@ public class ChangeDiscussion {
             @Nullable String commitId,
             PullRequestReview.State state,
             boolean dismissed,
-            @Nullable String body) {}
+            @Nullable String body,
+            @JsonIgnore PersonIdentity writer) {}
 
     public record Position(
             String path,
@@ -133,7 +146,8 @@ public class ChangeDiscussion {
             PullRequestReviewThread.@Nullable State resolution,
             @Nullable Boolean outdated,
             @Nullable Position position,
-            @Nullable Long replyToFeedback)
+            @Nullable Long replyToFeedback,
+            @JsonIgnore PersonIdentity writer)
             implements Entry {}
 
     /** The caller has admitted {@code item} and its connection for this purpose. */
@@ -144,7 +158,6 @@ public class ChangeDiscussion {
             IntegrationKind kind,
             SourceUsePurpose purpose) {
         var posted = deliveries.findForPullRequest(item.workspaceId(), pull.getId(), ScmItemEvents.PULL_REQUEST);
-        Set<PersonIdentity> writers = new LinkedHashSet<>();
         Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();
@@ -176,7 +189,7 @@ public class ChangeDiscussion {
                 if (posted.reviews().contains(review.getNativeId()) || ReviewCommand.matches(review.getBody()))
                     continue;
                 var target = admitted.get(review.getId());
-                Decision value = target == null ? null : decision(review, provider, kind, writers);
+                Decision value = target == null ? null : decision(review, provider, kind);
                 if (target != null && value != null) {
                     decisions.add(value);
                     related.add(target.itemId());
@@ -201,7 +214,8 @@ public class ChangeDiscussion {
                 var at = comment.getCreatedAt();
                 var body = comment.getBody();
                 var author = comment.getAuthor();
-                if (at == null || body == null || comment.isAuthoredTextErased() || !admit(author, provider, writers)) {
+                var writer = admit(author, provider);
+                if (at == null || body == null || comment.isAuthoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
@@ -224,7 +238,8 @@ public class ChangeDiscussion {
                         thread == null ? null : thread.getState(),
                         comment.getOutdated(),
                         position(comment, kind),
-                        reply));
+                        reply,
+                        writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "line comment"));
             leftOut = 0;
@@ -237,22 +252,18 @@ public class ChangeDiscussion {
                 var at = comment.getCreatedAt();
                 var body = comment.getBody();
                 var author = comment.getAuthor();
-                if (at == null || body == null || comment.isAuthoredTextErased() || !admit(author, provider, writers)) {
+                var writer = admit(author, provider);
+                if (at == null || body == null || comment.isAuthoredTextErased() || writer == null) {
                     leftOut++;
                     continue;
                 }
-                stored.add(new Comment(comment.getNativeId(), author.getLogin(), at, comment.getUpdatedAt(), body));
+                stored.add(new Comment(
+                        comment.getNativeId(), author.getLogin(), at, comment.getUpdatedAt(), body, writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "comment"));
             general = List.copyOf(stored);
         }
-        return new Said(
-                decisions,
-                discussion,
-                general,
-                new Gaps(decisionGaps, discussionGaps),
-                List.copyOf(writers),
-                List.copyOf(related));
+        return new Said(decisions, discussion, general, new Gaps(decisionGaps, discussionGaps), List.copyOf(related));
     }
 
     /** A person who declined, whose words were erased or whom the provider no longer names: the count tells no more. */
@@ -307,13 +318,11 @@ public class ChangeDiscussion {
 
     /** Null for a review that may not be read. */
     public @Nullable Decision decision(
-            PullRequestReview review,
-            IdentityProviderLookup.Provider provider,
-            IntegrationKind kind,
-            Set<PersonIdentity> writers) {
+            PullRequestReview review, IdentityProviderLookup.Provider provider, IntegrationKind kind) {
         var submitted = review.getSubmittedAt();
         var commit = review.getCommitId();
         var author = review.getAuthor();
+        var writer = admit(author, provider);
         if (submitted == null
                 // GitLab does not name the commit of an approval.
                 || (IntegrationKind.GITHUB.equals(kind) && (commit == null || commit.isBlank()))
@@ -321,7 +330,7 @@ public class ChangeDiscussion {
                 || review.isAuthoredTextErased()
                 || review.getState() == PullRequestReview.State.PENDING
                 || ReviewCommand.matches(review.getBody())
-                || !admit(author, provider, writers)) return null;
+                || writer == null) return null;
         return new Decision(
                 review.getNativeId(),
                 author.getLogin(),
@@ -333,14 +342,13 @@ public class ChangeDiscussion {
                         ? PullRequestReview.State.APPROVED
                         : review.getState(),
                 review.isDismissed() || review.getState() == PullRequestReview.State.DISMISSED,
-                review.getBody());
+                review.getBody(),
+                writer);
     }
 
-    private boolean admit(
-            @Nullable User author, IdentityProviderLookup.Provider provider, Set<PersonIdentity> writers) {
-        if (author == null || !consent.mayRead(author, provider)) return false;
-        writers.add(new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null));
-        return true;
+    private @Nullable PersonIdentity admit(@Nullable User author, IdentityProviderLookup.Provider provider) {
+        if (author == null || !consent.mayRead(author, provider)) return null;
+        return new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null);
     }
 
     static @Nullable Position position(PullRequestReviewComment comment, IntegrationKind kind) {

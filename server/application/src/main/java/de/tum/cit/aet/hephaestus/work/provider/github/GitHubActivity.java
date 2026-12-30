@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -67,6 +69,11 @@ public class GitHubActivity {
             String repository,
             @Nullable String defaultBranch) {}
 
+    /**
+     * @param contributors everyone in this snapshot, also a person with a role and no words
+     * @param authors who wrote the title and the description
+     * @param changeAuthors the people of the commits, or null when this purpose may not read the change
+     */
     public record Snapshot(
             Origin origin,
             ItemVersion version,
@@ -74,8 +81,9 @@ public class GitHubActivity {
             RepositoryReadAccess.Grant grant,
             String connectionEpoch,
             Set<PersonIdentity> contributors,
+            List<PersonIdentity> authors,
             Set<Long> relatedItems,
-            boolean changeAvailable,
+            @Nullable List<PersonIdentity> changeAuthors,
             @Nullable ClosingCheck closingCheck) {}
 
     public record ClosingCheck(ConnectionFencingToken token, String url, Instant updatedAt) {}
@@ -140,7 +148,12 @@ public class GitHubActivity {
         Set<PersonIdentity> writers = new LinkedHashSet<>();
         pin.roles().forEach(role -> writers.add(role.identity()));
         Set<Long> related = new LinkedHashSet<>();
-        boolean changeAvailable = false;
+        var authors = pin.roles().stream()
+                .filter(role -> role.role() == AboutRole.AUTHOR)
+                .map(RoleHolder::identity)
+                .distinct()
+                .toList();
+        List<PersonIdentity> changeAuthors = null;
         ClosingCheck closingCheck = null;
         Detail detail;
         var id = item.sourceId();
@@ -158,8 +171,9 @@ public class GitHubActivity {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = reviews.findById(id).orElse(null);
                 if (review == null) return Optional.empty();
-                var decision = discussions.decision(review, provider, IntegrationKind.GITHUB, writers);
+                var decision = discussions.decision(review, provider, IntegrationKind.GITHUB);
                 if (decision == null) return Optional.empty();
+                writers.add(decision.writer());
                 detail = new Submitted(decision);
             } else {
                 var pull = pulls.findById(id).orElse(null);
@@ -171,9 +185,8 @@ public class GitHubActivity {
                                 .isEmpty()) return Optional.empty();
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
                         && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
-                    var authors = pins.changeAuthors(pin);
-                    changeAvailable = authors.isPresent();
-                    authors.ifPresent(writers::addAll);
+                    changeAuthors = pins.changeAuthors(pin).map(List::copyOf).orElse(null);
+                    if (changeAuthors != null) writers.addAll(changeAuthors);
                 }
                 detail = pull(item, pull, provider, purpose, writers, related);
                 if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
@@ -193,7 +206,7 @@ public class GitHubActivity {
                         Long.toString(token.credentialGeneration()),
                         Long.toString(active.version()),
                         Long.toString(item.itemId()),
-                        Boolean.toString(changeAvailable),
+                        Boolean.toString(changeAuthors != null),
                         pin.version().value())
                 .value();
         return Optional.of(new Snapshot(
@@ -203,8 +216,9 @@ public class GitHubActivity {
                 capture.grant(),
                 epoch,
                 Set.copyOf(writers),
+                authors,
                 Set.copyOf(related),
-                changeAvailable,
+                changeAuthors,
                 closingCheck));
     }
 

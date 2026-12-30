@@ -100,7 +100,17 @@ class RunOutcomesTest {
     private final RunJudgment evidence = new RunJudgment(Map.of(
             "a",
             new PinnedSources.Entry(
-                    "a", "r1", "text", "exact", null, null, null, List.of(), new SourceKind("scm.issue.core"), null)));
+                    "a",
+                    "r1",
+                    "text",
+                    "exact",
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    new SourceKind("scm.issue.core"),
+                    null,
+                    List.of())));
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -242,7 +252,8 @@ class RunOutcomesTest {
                         null,
                         List.of(),
                         new SourceKind("scm.issue.core"),
-                        null)));
+                        null,
+                        List.of())));
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var result = proof.candidate(target, selected().assignment(target), judgment);

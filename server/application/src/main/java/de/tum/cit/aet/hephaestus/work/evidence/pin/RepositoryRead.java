@@ -114,7 +114,8 @@ final class RepositoryRead {
                 null,
                 List.of(),
                 tree.kind(),
-                null);
+                null,
+                List.of());
     }
 
     private void list(Answer answer, EvidenceQuery request) {
@@ -144,7 +145,8 @@ final class RepositoryRead {
                         null,
                         List.of(),
                         tree.kind(),
-                        null);
+                        null,
+                        List.of());
                 if (!answer.add(page, 1, text)) {
                     answer.stopAt(i);
                     return;
@@ -256,7 +258,8 @@ final class RepositoryRead {
                 entry.index(),
                 entry.symbols(),
                 entry.kind(),
-                entry.side());
+                entry.side(),
+                entry.writers());
     }
 
     /** Null for a file without text. Names a file whose text exists and cannot be read. */
@@ -277,7 +280,17 @@ final class RepositoryRead {
 
     private Entry entry(SourceOperations.TreeFile file, String text) {
         return new Entry(
-                source(file), tree.revision(), file.path(), text, null, null, null, List.of(), tree.kind(), null);
+                source(file),
+                tree.revision(),
+                file.path(),
+                text,
+                null,
+                null,
+                null,
+                List.of(),
+                tree.kind(),
+                null,
+                List.of());
     }
 
     private String source(SourceOperations.TreeFile file) {

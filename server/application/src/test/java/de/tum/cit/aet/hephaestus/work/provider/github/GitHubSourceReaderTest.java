@@ -49,6 +49,9 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
+    private static final PersonIdentity ALICE = new PersonIdentity(9, "22", null);
+    private static final PersonIdentity BOB = new PersonIdentity(9, "23", null);
+    private static final PersonIdentity CAROL = new PersonIdentity(9, "24", null);
     private final GitHubActivity activity = mock();
     private final PersonIdentityResolver identities = mock();
     private final People people = mock();
@@ -104,7 +107,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void preservesTheSubmittedRevisionWithoutDatingTheDismissal() {
         var submitted = Instant.parse("2026-01-02T03:04:05Z");
         var review = new GitHubActivity.Submitted(new ChangeDiscussion.Decision(
-                11, "alice", 22, submitted, "b".repeat(40), PullRequestReview.State.APPROVED, true, "Reviewed"));
+                11, "alice", 22, submitted, "b".repeat(40), PullRequestReview.State.APPROVED, true, "Reviewed", ALICE));
         var snapshot = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 2, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -112,8 +115,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(submitted.plusSeconds(60), "grant"),
                 "epoch",
                 Set.of(),
+                List.of(),
                 Set.of(),
-                false,
+                null,
                 null);
         var section = reader.sections(snapshot).getFirst();
         assertThat(section.scope()).isEqualTo("decisions");
@@ -132,7 +136,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void readsTheWholeDiscussionAndNamesWhatIsMissing() {
         var head = "b".repeat(40);
         var at = Instant.parse("2026-01-02T03:04:05Z");
-        var general = new ChangeDiscussion.Comment(1, "alice", at.plusSeconds(1), null, "Why not reuse the reader?");
+        var general =
+                new ChangeDiscussion.Comment(1, "alice", at.plusSeconds(1), null, "Why not reuse the reader?", ALICE);
         var inline = new ChangeDiscussion.Inline(
                 1,
                 "bob",
@@ -143,7 +148,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 PullRequestReviewThread.State.RESOLVED,
                 false,
                 new ChangeDiscussion.Position("src/A.java", head, null, 7, null, null),
-                null);
+                null,
+                BOB);
         var checks = new HeadCheckRuns(
                 head,
                 List.of(
@@ -180,10 +186,37 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void namesEachPersonWhoseWordsAreInAnEntryAndNeverInItsText() {
+        var head = "b".repeat(40);
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var first = new ChangeDiscussion.Inline(
+                1, "alice", at, null, "Is this safe?", "thread-a", null, false, null, null, ALICE);
+        var answer = new ChangeDiscussion.Inline(
+                2, "bob", at.plusSeconds(1), null, "Yes.", "thread-a", null, false, null, null, BOB);
+        var checks = new HeadCheckRuns(head, List.of(), true, at, null);
+
+        var sections =
+                reader.sections(pull(head, checks, List.of(first, answer), List.of(), ChangeDiscussion.Gaps.NONE));
+
+        assertThat(section(sections, "decisions").entries().getFirst().writers())
+                .containsExactly(ALICE, BOB);
+        assertThat(section(sections, "discussion").entries())
+                .extracting(SourceOperations.Entry::writers)
+                .containsExactly(List.of(ALICE), List.of(BOB));
+        // A check run names no person.
+        assertThat(section(sections, "tests").entries().getFirst().writers()).isEmpty();
+        assertThat(sections)
+                .flatExtracting(SourceOperations.Section::entries)
+                .extracting(SourceOperations.Entry::text)
+                .noneMatch(text -> text.contains("writer") || text.contains("providerId"));
+    }
+
+    @Test
     void namesTheNewestCommentsThatDoNotFit() {
         var at = Instant.parse("2026-01-02T03:04:05Z");
         var comments = IntStream.range(0, 60)
-                .mapToObj(i -> new ChangeDiscussion.Comment(i, "alice", at.plusSeconds(i), null, "a".repeat(60_000)))
+                .mapToObj(i ->
+                        new ChangeDiscussion.Comment(i, "alice", at.plusSeconds(i), null, "a".repeat(60_000), ALICE))
                 .toList();
         var section = section(
                 reader.sections(pull("b".repeat(40), null, List.of(), comments, ChangeDiscussion.Gaps.NONE)),
@@ -229,13 +262,14 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                         null,
                         null,
                         checks,
-                        new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of(), List.of()),
+                        new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of()),
                         List.of()),
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(),
+                List.of(),
                 Set.of(),
-                false,
+                null,
                 null);
     }
 
@@ -270,8 +304,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(),
+                List.of(ALICE),
                 Set.of(),
-                true,
+                List.of(CAROL),
                 null);
         when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(Optional.of(current));
@@ -318,6 +353,11 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .extracting(SourceOperations.Entry::side)
                 .containsExactly(CitationSide.NEW, CitationSide.OLD);
         assertThat(patches.entries()).extracting(SourceOperations.Entry::base).containsOnly(base);
+        assertThat(record.entries().getFirst().writers()).containsExactly(ALICE);
+        assertThat(patches.entries())
+                .extracting(SourceOperations.Entry::writers)
+                .containsOnly(List.of(CAROL));
+        assertThat(sections.getLast().entries().getFirst().writers()).containsExactly(CAROL);
         var repository = sections.getLast();
         assertThat(repository.scope()).isEqualTo("repository");
         assertThat(repository.status()).isEqualTo("partial");
@@ -326,8 +366,17 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .isNotEqualTo(patches.entries().getFirst().source());
         var other = ScmVersion.pullRequest(target, "d".repeat(40), "Title", null);
         var moved = new GitHubActivity.Snapshot(
-                current.origin(), other, pull, current.grant(), "epoch", Set.of(), Set.of(), true, null);
-        assertThat(ChangeFiles.sections(place(moved), capture, mapper))
+                current.origin(),
+                other,
+                pull,
+                current.grant(),
+                "epoch",
+                Set.of(),
+                List.of(),
+                Set.of(),
+                List.of(),
+                null);
+        assertThat(ChangeFiles.sections(place(moved), capture, mapper, List.of()))
                 .extracting(SourceOperations.Section::status)
                 .containsExactly("unavailable");
         var incomplete = new CaptureContribution(
@@ -344,7 +393,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 capture.citableTexts());
-        var partial = ChangeFiles.sections(place(current), incomplete, mapper).getFirst();
+        var partial = ChangeFiles.sections(place(current), incomplete, mapper, List.of())
+                .getFirst();
         assertThat(partial.status()).isEqualTo("partial");
         assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
         file[0] = 0;

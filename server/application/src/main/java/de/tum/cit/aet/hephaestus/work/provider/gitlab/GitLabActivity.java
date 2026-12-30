@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -77,19 +78,26 @@ class GitLabActivity {
     private final ChangeDiscussion discussions;
     private final ClasspathSourceCatalogRegistry catalog;
 
-    /** @param merge null for an issue */
+    /**
+     * @param author who wrote the title and the description
+     * @param merge null for an issue
+     */
     record Snapshot(
             GitLabWorkRepository.Origin origin,
             WorkFacts current,
+            PersonIdentity author,
             Proof proof,
             String grant,
             @Nullable Merge merge) {}
 
     /**
      * @param checks the jobs of the pipeline that ran for the head, or null when none were read
-     * @param changeAvailable whether the people of the change let this purpose read it
+     * @param changeAuthors the people of the commits in a stable order, or null when this purpose may not read the change
      */
-    record Merge(ChangeDiscussion.Said said, @Nullable HeadCheckRuns checks, boolean changeAvailable) {}
+    record Merge(
+            ChangeDiscussion.Said said,
+            @Nullable HeadCheckRuns checks,
+            @Nullable List<PersonIdentity> changeAuthors) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Optional<Snapshot> read(Access access, ItemRef item, String revision) {
@@ -158,6 +166,7 @@ class GitLabActivity {
         Merge merge = null;
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
+        dependencies.add(SourceDependencies.writer(identity));
         if (!issue) {
             var pull = pulls.findById(source).orElse(null);
             if (pull == null) return Optional.empty();
@@ -172,10 +181,11 @@ class GitLabActivity {
                             Set.of(Feature.CHANGES, Feature.FILES))
                     .isPresent();
             merge = merge(item, revision, pull, provider, purpose, code);
-            for (var writer : merge.said().writers()) {
-                var account = identities.accountFor(writer).orElse(null);
-                if (account == null) continue;
-                accounts.add(account);
+            var writers = new LinkedHashSet<>(merge.said().writers());
+            if (merge.changeAuthors() != null) writers.addAll(merge.changeAuthors());
+            for (var writer : writers) {
+                dependencies.add(SourceDependencies.writer(writer));
+                identities.accountFor(writer).ifPresent(accounts::add);
             }
             for (var id : merge.said().related()) dependencies.add(SourceDependencies.item(workspace, id));
             for (var comment : merge.said().inline())
@@ -201,7 +211,7 @@ class GitLabActivity {
                         Long.toString(active.fencingToken().lifecycleGeneration()),
                         Long.toString(active.fencingToken().credentialGeneration()),
                         Long.toString(active.version()),
-                        merge == null ? null : Boolean.toString(merge.changeAvailable()),
+                        merge == null ? null : Boolean.toString(merge.changeAuthors() != null),
                         purpose.name())
                 .value();
         dependencies.add(place);
@@ -211,6 +221,7 @@ class GitLabActivity {
         return Optional.of(new Snapshot(
                 origin,
                 current,
+                identity,
                 new Proof(grant.expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()),
                 grant.dependency(),
                 merge));
@@ -230,20 +241,24 @@ class GitLabActivity {
                         ? checks(pull, provider.serverUrl())
                         : null,
                 review
-                        && code
-                        && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)
-                        && permissions
-                                .partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
-                                .isEmpty()
-                        && changeAuthorsKnown(item, revision));
+                                && code
+                                && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)
+                                && permissions
+                                        .partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
+                                        .isEmpty()
+                        ? changeAuthors(item, revision)
+                        : null);
     }
 
-    private boolean changeAuthorsKnown(ItemRef item, String revision) {
+    private @Nullable List<PersonIdentity> changeAuthors(ItemRef item, String revision) {
         try {
             return items.changeAuthors(items.pin(item, new ItemVersion(revision, null)))
-                    .isPresent();
+                    .map(authors -> authors.stream()
+                            .sorted(Comparator.comparing(PersonIdentity::subject))
+                            .toList())
+                    .orElse(null);
         } catch (ItemCaptureException unavailable) {
-            return false;
+            return null;
         }
     }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
@@ -27,7 +28,11 @@ public final class ChangeFiles {
 
     private ChangeFiles() {}
 
-    public static List<Section> sections(ChangeSections.Place place, CaptureContribution capture, ObjectMapper mapper) {
+    public static List<Section> sections(
+            ChangeSections.Place place,
+            CaptureContribution capture,
+            ObjectMapper mapper,
+            List<PersonIdentity> authors) {
         var range = ScmVersion.parse(place.version()).orElseThrow();
         var bytes = capture.files().get(PullRequestContentSource.CHANGE_FILE);
         if (bytes == null
@@ -78,7 +83,8 @@ public final class ChangeFiles {
                     text,
                     deleted ? base : head,
                     base,
-                    deleted ? CitationSide.OLD : CitationSide.NEW));
+                    deleted ? CitationSide.OLD : CitationSide.NEW,
+                    authors));
         }
         if (!expected.equals(touched)) return List.of(UNAVAILABLE);
         for (var text : capture.citableTexts()) {
@@ -93,7 +99,7 @@ public final class ChangeFiles {
                 omissions.add("UNVERIFIED_ENCODING");
                 continue;
             }
-            files.add(entry(place, "repository", text.path(), original, head, base, CitationSide.NEW));
+            files.add(entry(place, "repository", text.path(), original, head, base, CitationSide.NEW, authors));
         }
         var section = omissions.isEmpty()
                 ? new Section("change", "complete", patches, List.of())
@@ -109,10 +115,11 @@ public final class ChangeFiles {
             String text,
             String revision,
             String base,
-            CitationSide side) {
+            CitationSide side,
+            List<PersonIdentity> authors) {
         var source = ScmVersion.ofContentDigest(
                         place.connection(), place.grant(), scope, path, revision, base, side.name(), text)
                 .value();
-        return new Entry(source, revision, path, text, null, base, null, List.of(), DIFF, side);
+        return new Entry(source, revision, path, text, null, base, null, List.of(), DIFF, side, authors);
     }
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
@@ -201,8 +202,9 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var head = "b".repeat(40);
         var version = ScmVersion.pullRequest("a".repeat(40), head, "A title", null);
         var review = new Access(1, 6, "review", "r", 1, "PERSONAL");
-        when(readers.proof(1, 5, 7, 6))
-                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant")));
+        var grant = Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant"));
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES))).thenReturn(grant);
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(catalog.isSourceUsePermitted(any(), eq(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)))
@@ -212,8 +214,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var writer = new PersonIdentity(8, "56", null);
         when(identities.accountFor(new PersonIdentity(8, "55", null))).thenReturn(Optional.of(10L));
         when(identities.accountFor(writer)).thenReturn(Optional.of(11L));
+        var lee = new People.AccountView(12, Account.Status.ACTIVE, "Lee", AiChoice.CLOUD, NOW, true);
+        var committer = new PersonIdentity(8, "57", null);
+        when(identities.accountFor(committer)).thenReturn(Optional.of(12L));
         when(people.find(10)).thenReturn(Optional.of(sam));
-        when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
+        when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 11L, kim, 12L, lee));
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         var facts = mock(ScmItemQueryRepository.WorkFacts.class);
         when(facts.getBaseRefOid()).thenReturn("a".repeat(40));
@@ -231,7 +236,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
                 true));
         when(pulls.findById(3L)).thenReturn(Optional.of(pull));
-        var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.");
+        var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
         when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
                 .thenReturn(new ChangeDiscussion.Said(
@@ -239,7 +244,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         List.of(),
                         List.of(comment),
                         new ChangeDiscussion.Gaps(List.of(), List.of(gap)),
-                        List.of(writer),
                         List.of()));
         var pinned = new ItemSnapshot(
                 ITEM,
@@ -249,19 +253,27 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 List.of(),
                 new ItemLabel(2, "!18", "A title", "merge request", 18, null, null, IntegrationKind.GITLAB));
         when(items.pin(ITEM, new ItemVersion(version.value(), null))).thenReturn(pinned);
-        when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of()));
+        when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of(committer)));
         when(items.captureChange(any(), any())).thenReturn(CaptureContribution.empty());
         when(items.reviewedFiles(pinned)).thenReturn(mock());
 
         var proof = reader.authorize(review, ITEM, version.value()).orElseThrow();
-        assertThat(proof.accounts()).containsExactlyInAnyOrder(10L, 11L);
-        assertThat(proof.dependencies()).contains(CommentErasure.generalKey(1, 2, 9));
+        assertThat(proof.accounts()).containsExactlyInAnyOrder(10L, 11L, 12L);
+        assertThat(proof.dependencies())
+                .contains(
+                        CommentErasure.generalKey(1, 2, 9),
+                        SourceDependencies.writer(new PersonIdentity(8, "55", null)),
+                        SourceDependencies.writer(writer),
+                        SourceDependencies.writer(committer));
         var read = reader.read(review, pinned);
         Function<String, Section> sections = scope -> read.stream()
                 .filter(section -> section.scope().equals(scope))
                 .findFirst()
                 .orElseThrow();
         assertThat(sections.apply("discussion").entries().getFirst().text()).contains("Please add a test.");
+        assertThat(sections.apply("discussion").entries().getFirst().writers()).containsExactly(writer);
+        assertThat(sections.apply("record").entries().getFirst().writers())
+                .containsExactly(new PersonIdentity(8, "55", null));
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
         assertThat(sections.apply("tests").omissions())
                 .containsExactly("The result of the check \"e2e\", which has not finished");
@@ -269,8 +281,23 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
 
+        // This reader may see merge requests, but not the code.
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(Optional.empty());
+        when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
+        var withoutCode = reader.read(review, pinned);
+        assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
+        assertThat(withoutCode)
+                .filteredOn(section -> Set.of("tests", "change", "repository").contains(section.scope()))
+                .isNotEmpty()
+                .allSatisfy(section -> assertThat(section.entries()).isEmpty());
+        assertThat(withoutCode)
+                .filteredOn(section -> section.scope().equals("discussion"))
+                .singleElement()
+                .satisfies(section -> assertThat(section.entries()).isNotEmpty());
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
+
         // The person who wrote the comment is being erased.
-        when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam));
+        when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 12L, lee));
         assertThat(reader.authorize(review, ITEM, version.value())).isEmpty();
     }
 

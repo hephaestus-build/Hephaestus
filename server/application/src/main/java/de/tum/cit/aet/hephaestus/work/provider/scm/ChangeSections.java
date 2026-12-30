@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.provider.scm;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -42,11 +43,12 @@ public class ChangeSections {
 
     /** The connection, the grant and the version that an entry's identity depends on. */
     public record Place(String connection, String grant, ItemVersion version) {
-        public SourceOperations.Entry entry(SourceKind kind, String path, String text, @Nullable String author) {
+        public SourceOperations.Entry entry(
+                SourceKind kind, String path, String text, @Nullable String author, List<PersonIdentity> writers) {
             String source = ScmVersion.ofContentDigest(connection, grant, kind.value(), path, text)
                     .value();
             return new SourceOperations.Entry(
-                    source, version.value(), path, text, author, null, null, List.of(), kind, null);
+                    source, version.value(), path, text, author, null, null, List.of(), kind, null, writers);
         }
     }
 
@@ -54,13 +56,18 @@ public class ChangeSections {
         return List.of(ChangeFiles.UNAVAILABLE, noRepository(head));
     }
 
-    /** The change of {@code pinned} and, where the purpose permits it, every file of the reviewed commit. */
-    public List<SourceOperations.Section> change(Place place, ItemSnapshot pinned, boolean readsRepository) {
+    /**
+     * The change of {@code pinned} and, where the purpose permits it, every file of the reviewed commit.
+     *
+     * @param authors the people of the commits. Git names them for the whole change, not for each file
+     */
+    public List<SourceOperations.Section> change(
+            Place place, ItemSnapshot pinned, boolean readsRepository, List<PersonIdentity> authors) {
         var capture = items.captureChange(pinned, ItemSource.recordRequest(PullRequestContentSource.DIFF, null));
         List<SourceOperations.Section> change;
         var cleanup = capture.cleanup();
         try (cleanup) {
-            change = ChangeFiles.sections(place, capture, mapper);
+            change = ChangeFiles.sections(place, capture, mapper, authors);
         } catch (Exception failure) {
             throw new IllegalStateException("Cannot read the captured change", failure);
         }
@@ -104,7 +111,14 @@ public class ChangeSections {
     public SourceOperations.Entry decisions(Place place, List<ChangeDiscussion.Decision> decisions) {
         // The provider keeps the last state of each review. An earlier state of the same review is not in the list.
         String text = mapper.writeValueAsString(Map.of("decisions", decisions, "decisionHistoryComplete", false));
-        return place.entry(ReviewThreadContentSource.KIND, "item/decisions.json", text, null);
+        return place.entry(ReviewThreadContentSource.KIND, "item/decisions.json", text, null, writers(decisions));
+    }
+
+    private static List<PersonIdentity> writers(List<ChangeDiscussion.Decision> decisions) {
+        return decisions.stream()
+                .map(ChangeDiscussion.Decision::writer)
+                .distinct()
+                .toList();
     }
 
     /** Each review with its decision, then each thread with its state, its place and its comments. */
@@ -118,7 +132,8 @@ public class ChangeSections {
                     ReviewThreadContentSource.KIND,
                     from == 0 ? "item/decisions.json" : "item/decisions-" + (from / DECISIONS + 1) + ".json",
                     text,
-                    null));
+                    null,
+                    writers(part)));
         }
         var threads = new LinkedHashMap<String, List<ChangeDiscussion.Inline>>();
         for (var comment : said.inline()) {
@@ -149,7 +164,11 @@ public class ChangeSections {
                     "item/threads/" + ++number + ".json",
                     // On several lines, so that a quote can name one comment.
                     record.toPrettyString(),
-                    null));
+                    null,
+                    thread.stream()
+                            .map(ChangeDiscussion.Inline::writer)
+                            .distinct()
+                            .toList()));
         }
         return entries.section("decisions");
     }
@@ -164,7 +183,8 @@ public class ChangeSections {
                         (comment instanceof ChangeDiscussion.Inline ? "item/comments/" : "item/general-comments/")
                                 + comment.nativeId() + ".json",
                         mapper.writeValueAsString(comment),
-                        comment.author())));
+                        comment.author(),
+                        List.of(comment.writer()))));
         return entries.section("discussion");
     }
 
@@ -173,7 +193,11 @@ public class ChangeSections {
         if (checks == null)
             return new SourceOperations.Section("tests", "partial", List.of(), List.of("The checks of commit " + head));
         var entries = List.of(place.entry(
-                PullRequestContentSource.CHECKS, "item/checks.json", mapper.writeValueAsString(checks), null));
+                PullRequestContentSource.CHECKS,
+                "item/checks.json",
+                mapper.writeValueAsString(checks),
+                null,
+                List.of()));
         if (checks.complete()) return new SourceOperations.Section("tests", "complete", entries, List.of());
         var missing = checks.runs().stream()
                 .filter(run -> !run.finished())

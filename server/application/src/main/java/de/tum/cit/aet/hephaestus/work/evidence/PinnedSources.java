@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -66,7 +67,11 @@ public final class PinnedSources {
         }
     }
 
-    /** Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text. */
+    /**
+     * Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text.
+     *
+     * @param writers as in {@link SourceOperations.Entry}
+     */
     public record Entry(
             String source,
             String revision,
@@ -77,7 +82,8 @@ public final class PinnedSources {
             @Nullable String index,
             List<String> symbols,
             SourceKind kind,
-            @Nullable CitationSide side) {
+            @Nullable CitationSide side,
+            List<PersonIdentity> writers) {
         public static Entry of(SourceOperations.Entry source) {
             return new Entry(
                     source.source(),
@@ -89,7 +95,8 @@ public final class PinnedSources {
                     source.index(),
                     source.symbols(),
                     source.kind(),
-                    source.side());
+                    source.side(),
+                    source.writers());
         }
 
         /** Recover the exact source characters. A quotation can omit indentation, never code punctuation. */
@@ -134,6 +141,7 @@ public final class PinnedSources {
 
         public Entry {
             symbols = List.copyOf(symbols);
+            writers = List.copyOf(writers);
         }
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.provider.github;
 
 import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -127,8 +128,9 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         if (check != null && inventory.empty(current.origin(), pull, check)) {
             result.add(new SourceOperations.Section("issues", "complete", List.of(), List.of()));
         }
-        if (current.changeAvailable()) {
-            result.addAll(change.change(place(current), pinned, activity.readsRepository()));
+        var authors = current.changeAuthors();
+        if (authors != null) {
+            result.addAll(change.change(place(current), pinned, activity.readsRepository(), authors));
         } else {
             result.addAll(ChangeSections.unavailable(pull.head()));
         }
@@ -166,7 +168,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                                     LinkedWorkItemContentSource.KIND,
                                     "item/issues.json",
                                     mapper.writeValueAsString(Map.of("items", issues)),
-                                    null))));
+                                    List.of()))));
                 }
             }
         }
@@ -191,9 +193,9 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                 record.put("review_decision", pull.reviewDecision().name());
         }
         List<SourceOperations.Entry> entries = new ArrayList<>();
-        entries.add(entry(current, kind, "item/record.json", mapper.writeValueAsString(record), null));
+        entries.add(entry(current, kind, "item/record.json", mapper.writeValueAsString(record), current.authors()));
         if (ticket.body() != null && !ticket.body().isBlank())
-            entries.add(entry(current, kind, "item/description.md", ticket.body(), null));
+            entries.add(entry(current, kind, "item/description.md", ticket.body(), current.authors()));
         return new SourceOperations.Section("record", "complete", entries, List.of());
     }
 
@@ -211,7 +213,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     }
 
     private static SourceOperations.Entry entry(
-            GitHubActivity.Snapshot current, SourceKind kind, String path, String text, @Nullable String author) {
-        return place(current).entry(kind, path, text, author);
+            GitHubActivity.Snapshot current, SourceKind kind, String path, String text, List<PersonIdentity> writers) {
+        return place(current).entry(kind, path, text, null, writers);
     }
 }
