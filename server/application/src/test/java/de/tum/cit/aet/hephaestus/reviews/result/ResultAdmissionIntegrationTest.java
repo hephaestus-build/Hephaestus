@@ -3168,7 +3168,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         long workspaceId = scenario.workspace().getId();
         var ref = productItems.require(workspaceId, scenario.item().getId());
         var url = "https://github.com/example/project/pull/1";
-        doReturn(Optional.of(ref)).when(productItems).atUrl(workspaceId, url);
+        doReturn(Optional.of(ref)).when(productItems).atUrl(workspaceId, url, null);
         doReturn(ItemFixtures.snapshot(ref, Map.of()).build())
                 .when(productItems)
                 .pin(eq(ref), isNull());

@@ -777,7 +777,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldKeepAThreadInHistoryWhenAPersonRepliedAfterTheNote(IntegrationKind kind) {
         target = new CommentTarget(
                 target.item(),

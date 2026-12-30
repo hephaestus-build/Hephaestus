@@ -286,12 +286,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.repository' AND source_id = ?",
                 holder.getId(),
                 repository);
-        long item = number(
-                "INSERT INTO item(workspace_id, kind, parent_id, source_id, created_at) VALUES (?, 'scm.issue', ?, ?, now())"
-                        + " RETURNING id",
-                holder.getId(),
-                parent,
-                issueId);
+        long item = number("""
+                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, source_id, created_at)
+                SELECT workspace_id, connection_id, source_tool, 'scm.issue', id, ?, now()
+                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
+                """, issueId, holder.getId(), parent);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
                         + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
@@ -300,12 +299,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 holder.getId(),
                 item);
         jdbc.update(
-                "INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, repository_id, ingested_at)"
-                        + " VALUES (?, ?, 'ISSUE_CREATED', now(), ?, ?, now())",
-                UUID.randomUUID(),
-                "issue:" + issueId + ":" + holder.getId(),
-                holder.getId(),
-                repository);
+                """
+                INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, connection_id, repository_id, ingested_at)
+                SELECT ?, ?, 'ISSUE_CREATED', now(), workspace_id, connection_id, ?, now()
+                FROM item WHERE workspace_id = ? AND id = ?
+                """, UUID.randomUUID(), "issue:" + issueId + ":" + holder.getId(), repository, holder.getId(), item);
         return item;
     }
 
@@ -650,11 +648,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        long below = number(
-                "INSERT INTO item(workspace_id, kind, parent_id, path, created_at) VALUES (?, 'scm.file', ?,"
-                        + " 'README.md', now()) RETURNING id",
-                workspace.getId(),
-                item);
+        long below = number("""
+                INSERT INTO item(workspace_id, connection_id, source_tool, kind, parent_id, path, created_at)
+                SELECT workspace_id, connection_id, source_tool, 'scm.file', id, 'README.md', now()
+                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
+                """, workspace.getId(), item);
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
                         + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK',"

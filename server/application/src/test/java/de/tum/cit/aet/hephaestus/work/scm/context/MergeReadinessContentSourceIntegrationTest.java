@@ -653,6 +653,10 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                 .isEqualTo("SUCCESS");
 
         Workspace disconnected = createWorkspace("no-connection", "No connection", "other", AccountType.ORG, student);
+        var previous =
+                new Connection(disconnected.getId(), IntegrationKind.GITLAB, new GitLabConfig(INSTANCE, 42L, null));
+        ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
+        connectionRepository.saveAndFlush(previous);
         monitor(disconnected, course);
         JsonNode unavailable = payload(disconnected.getId(), student.getId());
         assertThat(unavailable.path("status").asString()).isEqualTo("UNAVAILABLE");

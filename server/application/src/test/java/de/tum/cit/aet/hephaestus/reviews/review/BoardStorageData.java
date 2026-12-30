@@ -126,11 +126,24 @@ public class BoardStorageData {
     @Transactional
     public BoardReview review(
             ReviewIntegrationData.Scenario scenario, long requester, String marker, Instant recordedAt) {
+        return review(scenario, requester, marker, recordedAt, marker, document(marker));
+    }
+
+    /** The sender can name the submission separately from the contents that the review cites. */
+    @Transactional
+    public BoardReview review(
+            ReviewIntegrationData.Scenario scenario,
+            long requester,
+            String marker,
+            Instant recordedAt,
+            String title,
+            String document) {
         long workspace = id(scenario.workspace());
         long board = BoardRows.board(workspace);
         UUID source = Objects.requireNonNull(
                 owner.queryForObject("SELECT source_key FROM captured_work WHERE id = ?", UUID.class, board));
-        UUID version = version(workspace, board, requester, marker, recordedAt.minusSeconds(60));
+        UUID version = UUID.randomUUID();
+        store(version, workspace, board, requester, title, document, recordedAt.minusSeconds(60));
         long item = item(scenario.workspace(), board);
         UUID result = observation(scenario, requester, item, version, marker, recordedAt);
         return new BoardReview(board, source, version, item, reviewOf(result), result, problemOf(result));

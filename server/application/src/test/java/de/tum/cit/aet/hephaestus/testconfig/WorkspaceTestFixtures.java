@@ -95,9 +95,9 @@ public final class WorkspaceTestFixtures {
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         var login = workspace.getAccountLogin();
-        if (login != null && !login.isBlank()) {
-            ConnectionFixtures.confirmRoot(
-                    connection, new Connection.Root(installationId, workspace.getAccountType(), login, null));
+        var accountType = workspace.getAccountType();
+        if (accountType != null && login != null && !login.isBlank()) {
+            ConnectionFixtures.confirmRoot(connection, new Connection.Root(installationId, accountType, login, null));
         }
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         long connectionId = connectionRepository.save(connection).getId();
@@ -334,7 +334,7 @@ public final class WorkspaceTestFixtures {
     /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
     private static JdbcTemplate monitorJdbc() {
         for (var resource : TransactionSynchronizationManager.getResourceMap().values()) {
-            if (resource instanceof ConnectionHolder holder && holder.isSynchronizedWithTransaction()) {
+            if (resource instanceof ConnectionHolder holder) {
                 return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));
             }
         }

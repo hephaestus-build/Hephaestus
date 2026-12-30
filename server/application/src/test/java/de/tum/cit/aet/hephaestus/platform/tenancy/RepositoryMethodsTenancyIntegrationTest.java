@@ -39,6 +39,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -169,7 +170,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
         if (type == IntegrationKind.class) return IntegrationKind.GITHUB;
-        if (type == ScmReferences.Page.class) return org.mockito.Mockito.mock(ScmReferences.Page.class);
+        if (type == ScmReferences.Page.class) return Mockito.mock(ScmReferences.Page.class);
         if (type == ItemRegistration.class)
             return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null, null);
         if (type == ItemKind.class) return new ItemKind("source.kind");

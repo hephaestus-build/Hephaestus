@@ -195,8 +195,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     private Connection owner(Map<Long, Long> projectHooks) {
         Connection owner = connect("project-hooks-");
-        ConnectionFixtures.confirmRoot(owner, new Connection.Root(groupId, AccountType.ORG, "group", null));
-        connections.saveAndFlush(owner);
         UUID registration = UUID.randomUUID();
         var stored = new ArrayList<Hook>();
         for (var hook : projectHooks.entrySet()) {
@@ -389,8 +387,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String live = "https://original.example.test/webhooks/gitlab/connections/1/key/route";
         String hash = ProviderResource.fingerprint(live);
         Connection owner = connect("project-hooks-");
-        ConnectionFixtures.confirmRoot(owner, new Connection.Root(groupId, AccountType.ORG, "group", null));
-        connections.saveAndFlush(owner);
         List<Hook> stored = List.of(hook(7L, 40L, hash), hook(8L, 41L, hash));
         store(owner, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
         gitlab.put(7L, new ConcurrentHashMap<>(Map.of(40L, live)));

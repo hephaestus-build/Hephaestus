@@ -201,10 +201,15 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         assertConnected(workspace, installation, account, landing);
         if ("Organization".equals(accountType)) {
-            assertThat(workspaces.findById(workspace.getId()))
-                    .as("the webhook links the organization that the disconnect unlinked")
-                    .map(WorkspaceTestFixtures::organizationOf)
-                    .isPresent();
+            var reconnected = reload(workspace);
+            var active = connections
+                    .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                    .orElseThrow();
+            assertThat(Objects.requireNonNull(active.getRoot()).nativeId()).isEqualTo(account.id());
+            assertThat(reconnected.getMembershipConnectionId())
+                    .as("connecting an installation to an existing workspace preserves the designated roster")
+                    .isEqualTo(workspace.getMembershipConnectionId());
+            assertThat(WorkspaceTestFixtures.organizationOf(reconnected)).isNull();
         }
     }
 

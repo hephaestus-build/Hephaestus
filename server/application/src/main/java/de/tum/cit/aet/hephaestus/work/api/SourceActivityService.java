@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO.SourceActionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
@@ -43,6 +45,7 @@ class SourceActivityService {
             .thenComparingLong(Position::itemId)
             .reversed();
     private static final int HISTORY = 20;
+    private final ActivityService scm;
     private final List<SourceActivityReader> readers;
     private final List<WorkSources> sources;
     private final List<WorkRelations> links;
@@ -87,17 +90,16 @@ class SourceActivityService {
             throw new InvalidInputException("Choose dates between 1970 and 9999.");
         }
         var rows = new ArrayList<Row>();
-        for (var reader : readers) {
-            var query = new SourceActivityReader.Query(
-                    workspaceId,
-                    accountId,
-                    range,
-                    filters.own(),
-                    source,
-                    position == null ? null : position.before(),
-                    size + 1);
-            rows.addAll(collect(reader, act, query));
-        }
+        var query = new SourceActivityReader.Query(
+                workspaceId,
+                accountId,
+                range,
+                filters.own(),
+                source,
+                position == null ? null : position.before(),
+                size + 1);
+        for (var reader : readers) rows.addAll(collect(reader, act, query));
+        rows.addAll(repositoryRows(act, query));
         // Two readers claiming the same item cannot establish which account of its history to use.
         var frequency = rows.stream().collect(Collectors.groupingBy(Row::id, Collectors.counting()));
         rows.removeIf(row -> frequency.getOrDefault(row.id(), 0L) != 1L);
@@ -129,6 +131,37 @@ class SourceActivityService {
                         : null);
     }
 
+    private List<Row> repositoryRows(PersonAct act, SourceActivityReader.Query query) {
+        var page = scm.sourceWork(query);
+        if (page.isEmpty()) return List.of();
+        var byId = page.stream()
+                .collect(Collectors.toMap(row -> Long.valueOf(Objects.requireNonNull(row.itemId())), row -> row));
+        var current = index.current(query.workspaceId(), act, List.copyOf(byId.keySet()));
+        var result = new ArrayList<Row>();
+        for (var root : work.admit(query.workspaceId(), query.accountId(), List.copyOf(current.values()))) {
+            var row = byId.get(root.ref().itemId());
+            if (row == null
+                    || row.work() == null
+                    || !root.ref().kind().isRepositoryWork()
+                    || !root.item().reference().equals(row.work().reference())) continue;
+            var actors = new HashMap<Long, Visible>();
+            for (var actor : row.people())
+                if (actor.reference() instanceof Visible person) actors.put(actor.id(), person);
+            var author = row.work().author();
+            var entry = new Entry(
+                    root.ref(),
+                    author != null && author.reference() instanceof Visible person ? person : null,
+                    row.occurrences().stream()
+                            .map(event -> new SourceOccurrenceDTO(
+                                    event.kind().name(), event.occurredAt(), actors.get(event.actorId()), null))
+                            .toList(),
+                    row.actions().stream()
+                            .collect(Collectors.toMap(action -> action.kind().name(), action -> action.count())));
+            if (inRange(entry, query.range())) result.add(new Row(root, entry, row));
+        }
+        return result;
+    }
+
     private static boolean validSource(String source) {
         if (source.matches("submission:[A-Z][A-Z0-9_]{0,15}")) return true;
         if (!source.matches("[1-9][0-9]{0,18}")) return false;
@@ -141,6 +174,7 @@ class SourceActivityService {
 
     private Map<Long, List<AdmittedWorkItemDTO>> relations(long workspaceId, long accountId, List<Row> rows) {
         var roots = rows.stream()
+                .filter(row -> row.scm() == null)
                 .map(Row::root)
                 .filter(root -> root.ref().connectionId() != null)
                 .map(root -> new WorkRelations.Root(root.ref(), root.item().reference(), root.revision()))
@@ -203,7 +237,7 @@ class SourceActivityService {
                                 || entry.expectedRevision().equals(root.revision()))
                         && (query.source() == null
                                 || root.item().reference().origin().sourceKey().equals(query.source())))
-                    result.add(new Row(root, entry));
+                    result.add(new Row(root, entry, null));
             }
             if (batch.size() < query.limit()) break;
         }
@@ -232,7 +266,7 @@ class SourceActivityService {
                 entry.occurrences().getFirst().occurredAt(), entry.item().itemId());
     }
 
-    private record Row(Admitted root, Entry entry) {
+    private record Row(Admitted root, Entry entry, @Nullable ActivityWorkDTO scm) {
         long id() {
             return entry.item().itemId();
         }
@@ -268,8 +302,20 @@ class SourceActivityService {
                     events,
                     actions,
                     total - events.size(),
-                    linked,
-                    outcome);
+                    scm == null ? linked : scm.hasLinkedWork(),
+                    outcome,
+                    scm == null
+                            ? null
+                            : new ActivityWorkDTO(
+                                    scm.id(),
+                                    scm.work(),
+                                    scm.actions(),
+                                    scm.lastOccurredAt(),
+                                    scm.people(),
+                                    scm.occurrences(),
+                                    scm.itemId(),
+                                    scm.hasLinkedWork(),
+                                    outcome));
         }
     }
 }

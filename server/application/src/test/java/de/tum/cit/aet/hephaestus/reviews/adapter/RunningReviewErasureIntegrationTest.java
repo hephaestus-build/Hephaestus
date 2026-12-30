@@ -277,13 +277,18 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     private ReviewAdmissionData.Pending reviewOfOldThread() {
-        new SlackThreadTestSupport(jdbc).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
-        long id = sql.sql("INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
-                        + " VALUES (:ws,'C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
+        long connection = SlackThreadTestSupport.connect(connections, workspace, "T1")
+                .connection()
+                .connectionId();
+        new SlackThreadTestSupport(jdbc, connection).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
+        long id = sql.sql(
+                        "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                                + " VALUES (:ws,:connection,'T1','C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
+                .param("connection", connection)
                 .param("ws", workspace)
                 .query(Long.class)
                 .single();
-        var work = data.onOtherWork(base, new ItemKind("chat.thread"), id);
+        var work = data.onOtherWork(base, new ItemKind("chat.thread"), id, connection);
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending, 1);

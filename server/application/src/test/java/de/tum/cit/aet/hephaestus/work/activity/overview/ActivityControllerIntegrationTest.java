@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -2640,6 +2641,59 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             for (String endpoint : List.of("/me", "/people", "/people/" + caller.getId() + "/work")) {
                 status(endpoint, allSources).isNotFound();
             }
+
+            var combined = new ArrayList<SourceActivityDTO>();
+            String next = null;
+            do {
+                String cursor = next;
+                var page = Objects.requireNonNull(webTestClient
+                        .get()
+                        .uri(uri -> {
+                            var path = uri.path("/workspaces/{slug}/work/activity")
+                                    .queryParam("range", "30d")
+                                    .queryParam("own", true)
+                                    .queryParam("size", 3);
+                            if (cursor != null) path.queryParam("cursor", "{cursor}");
+                            return cursor == null
+                                    ? path.build(workspace.getWorkspaceSlug())
+                                    : path.build(workspace.getWorkspaceSlug(), cursor);
+                        })
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(new ParameterizedTypeReference<CursorPageDTO<SourceActivityDTO>>() {})
+                        .returnResult()
+                        .getResponseBody());
+                combined.addAll(page.content());
+                assertThat(combined).hasSizeLessThanOrEqualTo(both.size());
+                next = page.nextCursor();
+            } while (next != null);
+            assertThat(combined)
+                    .extracting(row -> Objects.requireNonNull(row.scm()).id())
+                    .containsExactlyInAnyOrderElementsOf(
+                            both.stream().map(value -> "work:" + value).toList());
+            assertThat(combined).allSatisfy(row -> {
+                var scm = Objects.requireNonNull(row.scm());
+                assertThat(row.itemId()).isEqualTo(scm.itemId());
+                assertThat(row.outcome()).isEqualTo(scm.outcome());
+                assertThat(row.hasLinkedWork()).isEqualTo(scm.hasLinkedWork());
+            });
+            webTestClient
+                    .get()
+                    .uri(
+                            "/workspaces/{slug}/work/activity?range=30d&source={source}&own=false",
+                            workspace.getWorkspaceSlug(),
+                            gitlab)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].itemId")
+                    .isEqualTo(Long.toString(mergeItem.itemId()));
 
             String itemPath = "/workspaces/{slug}/work/items/{id}";
             webTestClient

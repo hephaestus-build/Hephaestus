@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,7 +17,8 @@ public record SourceActivityDTO(
         @NonNull List<SourceActionDTO> actions,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int omitted,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasLinkedWork,
-        @Nullable ActivityOutcomeDTO outcome) {
+        @Nullable ActivityOutcomeDTO outcome,
+        @Nullable ActivityWorkDTO scm) {
     public record SourceActionDTO(
             @NonNull String kind,
 

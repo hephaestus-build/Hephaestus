@@ -866,8 +866,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
         document = documents.saveAndFlush(document);
-        return items.upsert(
-                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null));
+        return items.importRoot(
+                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null),
+                connection.getId());
     }
 
     private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -719,6 +720,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         long workspaceId = workspace.getId();
         long connectionId = connection.getId();
         monitor.setWorkspaceId(workspaceId);
+        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
         monitor.setNativeId(909090L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/waiting");
         long monitorId =
@@ -1283,9 +1285,11 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private ActiveConnections activeDiscoveryConfig() {
         ActiveConnections config = mock(ActiveConnections.class, CALLS_REAL_METHODS);
-        when(config.findActive(workspace.getId(), IntegrationKind.GITLAB))
+        when(config.findActive(workspace.getId(), connection.getId()))
                 .thenReturn(Optional.of(withAccountPath(
-                        gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl()),
+                        withGrant(
+                                gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl()),
+                                connection.fencingToken()),
                         Objects.requireNonNull(workspace.getAccountLogin()))));
         when(connectionStatus.hasToken(workspace.getId(), connection.getId())).thenReturn(true);
         return config;

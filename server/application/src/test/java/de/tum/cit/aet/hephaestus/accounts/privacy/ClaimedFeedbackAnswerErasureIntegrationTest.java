@@ -398,10 +398,11 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 OutlineTestFixtures.document(documents, sourceConnection).getId();
             case SLACK_CHANNEL_ERASURE, SLACK_RETENTION ->
                 Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
-                                + " VALUES (?,'C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
+                        "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                                + " VALUES (?,?,'T99','C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
                         Long.class,
-                        workspace.getId()));
+                        workspace.getId(),
+                        sourceConnection.getId()));
             default -> SOURCE.incrementAndGet();
         };
     }
@@ -535,6 +536,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 .getId();
         var slack = new SlackThreadTestSupport(jdbc);
         String ts = "1700000000.000001";
+        slack.seedChannel(other, "T2", "C-OTHER", "ACTIVE");
         slack.seedThread(other, "C-OTHER", ts, ts, 1, "{}");
         slack.seedMessage(other, "T2", "C-OTHER", ts, null, "Message");
 
@@ -701,8 +703,8 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         long source = SOURCE.incrementAndGet();
         String channel = "C-PAIR-" + source;
         long thread = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
-                        + " VALUES (?,?,'1700000000.000001','1700000000.000001') RETURNING id",
+                "INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        + " VALUES (?,'T1',?,'1700000000.000001','1700000000.000001') RETURNING id",
                 Long.class,
                 workspace.getId(),
                 channel));

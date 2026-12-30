@@ -9,9 +9,14 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -53,6 +58,54 @@ public class ActivityService {
             @Nullable Set<ActivityKind> kinds) {
         var scope = ownScope(workspaceId, team, repositoryKeys);
         return workList(scope, params.resolve(clock, () -> peopleQueries.findEarliest(scope)), kinds, true);
+    }
+
+    /** The combined page orders ties by admitted item id. The ledger orders them by mirror group. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ActivityWorkDTO> sourceWork(SourceActivityReader.Query query) {
+        var imports = allReadable(query.workspaceId()).imports().stream()
+                .filter(row -> query.source() == null
+                        || Long.toString(row.connectionId()).equals(query.source()))
+                .collect(Collectors.toSet());
+        if (imports.isEmpty()) return List.of();
+        var all = new ActivityScope(query.workspaceId(), Set.of(), Set.of(), imports);
+        var scope = all.of(query.own() ? CurrentScmIdentityHolder.getAccountActorIds() : actors(all, query.range()));
+        var before = query.before();
+        // Revisit the full boundary timestamp, including ties on the other side of a ledger page.
+        String cursor = before == null
+                ? null
+                : new ActivityWorkCursor(
+                                query.range().to(),
+                                before.at().truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS),
+                                "")
+                        .encode();
+        var selected = new TreeSet<>(Comparator.comparing(ActivityWorkDTO::lastOccurredAt)
+                .thenComparingLong(row -> Long.parseLong(Objects.requireNonNull(row.itemId())))
+                .reversed());
+        do {
+            var batch = work(
+                    scope,
+                    query.range(),
+                    new ActivityWorkFilterParams(null, cursor, Math.max(query.limit(), 30)),
+                    false);
+            for (var row : batch.content()) {
+                var at = row.lastOccurredAt();
+                if (selected.size() == query.limit()
+                        && at.isBefore(selected.last().lastOccurredAt())) return List.copyOf(selected);
+                if (row.itemId() == null
+                        || row.work() == null
+                        || row.occurrences().isEmpty()
+                        || !row.occurrences().getFirst().occurredAt().equals(at)) continue;
+                if (before != null
+                        && (at.isAfter(before.at())
+                                || (at.equals(before.at()) && Long.parseLong(row.itemId()) >= before.itemId())))
+                    continue;
+                selected.add(row);
+                if (selected.size() > query.limit()) selected.pollLast();
+            }
+            cursor = batch.nextCursor();
+        } while (cursor != null);
+        return List.copyOf(selected);
     }
 
     private ActivityScope ownScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {

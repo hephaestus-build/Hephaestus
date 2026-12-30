@@ -458,7 +458,12 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void monitor(Workspace owner, Repository repository) {
         var monitor =
                 WorkspaceTestFixtures.repositoryMonitor(owner, repository.getNameWithOwner(), repository.getNativeId());
-        monitors.save(monitor);
+        monitors.saveAndFlush(monitor);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
+                        + " WHERE workspace_id=? AND id=?",
+                owner.getId(),
+                monitor.getId());
     }
 
     /** A team setting that hides the repository from contributions. */

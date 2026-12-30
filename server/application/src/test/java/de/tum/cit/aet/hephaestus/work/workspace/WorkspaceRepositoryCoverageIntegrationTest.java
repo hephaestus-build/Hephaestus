@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
@@ -1098,7 +1097,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     return true;
                 })))
                 .isInstanceOf(ExecutionException.class)
-                .hasCauseInstanceOf(RepositoryProviderNotConnectedException.class);
+                .hasCauseInstanceOf(RepositorySelectionChangedException.class);
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivityService.Filters;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
@@ -321,7 +322,15 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 UUID.randomUUID(), at, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(10L, 7L))).thenReturn(Map.of(10L, mine));
         var service = new SourceActivityService(
-                List.of(firstReader, secondReader), List.of(), List.of(), index, work, outcomes, secrets, clock);
+                mock(ActivityService.class),
+                List.of(firstReader, secondReader),
+                List.of(),
+                List.of(),
+                index,
+                work,
+                outcomes,
+                secrets,
+                clock);
         var page = service.page(4, person, new Filters(range, true, "7"), null, 1);
         assertThat(page.content()).singleElement().satisfies(item -> {
             assertThat(item.itemId()).isEqualTo("10");
@@ -378,7 +387,15 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(9L, visible))
                 .thenReturn(Map.of(9L, visible, 5L, row(5L, null)));
         var service = new SourceActivityService(
-                List.of(source), List.of(), List.of(relations), index, work, outcomes, secrets, Clock.systemUTC());
+                mock(ActivityService.class),
+                List.of(source),
+                List.of(),
+                List.of(relations),
+                index,
+                work,
+                outcomes,
+                secrets,
+                Clock.systemUTC());
         var page = service.page(4, person, new Filters(range, false, null), null, 3);
         assertThat(page.content()).singleElement().satisfies(item -> {
             assertThat(item.itemId()).isEqualTo("9");

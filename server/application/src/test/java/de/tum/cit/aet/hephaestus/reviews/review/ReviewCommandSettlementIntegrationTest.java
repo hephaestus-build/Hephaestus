@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -190,7 +191,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.providerId(), Long.toString(event.authorNativeId()), null);
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
-                .integration(new WorkspaceConnectionRef(kind, event.workspaceId(), null, 1L))
+                .integration(new WorkspaceConnectionRef(
+                        kind, event.workspaceId(), null, Objects.requireNonNull(item.connectionId())))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));
@@ -645,6 +647,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         long connectionId = connect(workspace.getId(), kind, config);
 
         var scenario = work.pullRequest(seed, provider, null, connectionId);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                workspace.getId(),
+                connectionId);
         long item = scenario.item().getId();
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -624,6 +625,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
             """)
     List<KeptData> findKeptData(long workspaceId);
+
+    @Query("""
+            SELECT count(c) > 0 FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.origin = :origin
+              AND c.root.type = :type AND c.root.nativeId = :nativeId AND c.providerAccountId IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
+              AND c.eraseAfter <= :now
+            """)
+    boolean erasingInstallation(
+            long workspaceId, IntegrationKind kind, String origin, AccountType type, long nativeId, Instant now);
 
     /**
      * Ids of every workspace holding a Connection of the given kind in the given state — the cross-workspace

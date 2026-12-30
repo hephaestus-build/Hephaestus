@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,7 +64,6 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private static final String QUOTED = "4242";
     private static final String STRANGER = "4343";
     private static final String COMMENT = "https://copied-places.example/group/project/-/merge_requests/7#note_11";
-    private static final String PULL_REQUEST = "https://copied-places.example/group/project/-/merge_requests/7";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -100,6 +101,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     private IdentityProvider provider;
+    private ReviewIntegrationData.Scenario scenario;
     private Result result;
     private long developer;
 
@@ -108,7 +110,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-places.example"));
-        result = data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+        scenario = data.scenario();
+        result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         developer = Objects.requireNonNull(result.getDeveloperId());
     }
 
@@ -244,11 +247,19 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     /** Nobody could check whether the comment is on the work, so the others whom it can quote must look there too. */
     @Test
-    void shouldKeepTheWorkOfACopyForTheOthersWhenItsCheckGotNoAnswer() {
+    void shouldKeepTheWorkOfACopyForTheOthersWhenItsCheckGotNoAnswer(
+            @Autowired ReviewLookupData lookup, @Autowired ItemRepository items) {
+        var work = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, true);
+        String url = lookup.url(work);
+        var pull =
+                items.findByIdAndWorkspaceId(work.itemId(), work.workspaceId()).orElseThrow();
+        result = data.result(
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), scenario.practice(), pull),
+                ResultOutcome.NOT_MET,
+                Instant.now());
         UUID feedback = deliveredLongAgo(QUOTED);
         UUID copy = writeStarted(feedback);
         checkedWithoutAnswer(feedback);
-        onPullRequest();
 
         erase(quoted(QUOTED));
 
@@ -261,7 +272,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(listed(quoted(QUOTED))).isEmpty();
         assertThat(listed(developer()))
                 .extracting(ExternalDelivery::locator)
-                .containsExactly("feedback-copy:" + copy + "?on=" + PULL_REQUEST);
+                .containsExactly("feedback-copy:" + copy + "?on=" + url);
     }
 
     /** As when a check starts after the preparation of the erasure: it can still find the comment. */
@@ -600,22 +611,6 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                         feedback,
                         Timestamp.from(cutoff().minus(Duration.ofDays(1))));
         return copy;
-    }
-
-    /** Gives the reviewed item its pull request, so its address is known. */
-    private void onPullRequest() {
-        Long repository = jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (1,?,'repo','places/repo',false,false,false,'https://copied-places.example/places/repo',now(),
-                  'PUBLIC') RETURNING id
-                """, Long.class, provider.getId());
-        jdbc.update("""
-                INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
-                  comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits,html_url)
-                SELECT source_id,'PULL_REQUEST',7,?,?,7,now(),'OPEN',0,false,false,'Work',false,0,0,0,0,?
-                FROM item WHERE id=?
-                """, provider.getId(), repository, PULL_REQUEST, result.getItemId());
     }
 
     /** The ended readback of a copy that the provider did not answer. */

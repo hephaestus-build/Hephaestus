@@ -436,6 +436,11 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                workspace.getId(),
+                connection.getId());
         // The scripted GitLab keys its threads by the merge request's number, which the shared context shares.
         int iid = random.nextInt(1_000, Integer.MAX_VALUE);
         var pull = new PullRequest();
