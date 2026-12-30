@@ -446,10 +446,6 @@ The answer never contains the internal capture message.
 
 Outline does not know the collection. A change of the state of a collection that was deleted in Outline gets the same answer.
 
-### workspace-budget-exceeded
-
-The sandbox workspace exceeds its byte budget. The sandbox gateway uses `workspaceBytes` and `workspaceByteBudget` for the two sizes. The public API does not send these fields.
-
 ### workspace-owner-required
 
 The change would leave the workspace without an owner whose account is active: a removal, a demotion, or the leave of the last such owner.
