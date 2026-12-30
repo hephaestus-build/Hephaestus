@@ -151,6 +151,20 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(deletions);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1790000000.1", "1790000000.0000001", "1790000001.000000", "+790000000.000000", ""})
+    void shouldRejectAnInvalidParentBeforeLookingUpTheAuthor(String parent) {
+        var event = MAPPER.createObjectNode()
+                .put("type", "message")
+                .put("channel_type", "channel")
+                .put("channel", "C1")
+                .put("user", "U1")
+                .put("ts", "1790000000.000001")
+                .put("thread_ts", parent);
+        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(participants, channels);
+    }
+
     private Answer receive(ObjectNode event) {
         return receiveEnvelope(envelope(event));
     }

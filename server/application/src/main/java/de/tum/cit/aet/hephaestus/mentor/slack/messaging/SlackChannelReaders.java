@@ -33,6 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 class SlackChannelReaders implements ChannelReaders {
     private static final int PAGE_SIZE = 200;
+    private static final int MAX_PAGES = 10;
 
     private final MessageTeams teams;
     private final MessageRequests requests;
@@ -114,7 +115,7 @@ class SlackChannelReaders implements ChannelReaders {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
-            while (true) {
+            for (int page = 0; page < MAX_PAGES; page++) {
                 var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
                 if (response.members().contains(candidate.identity().providerUserKey())) return true;
                 cursor = response.nextCursor();
@@ -124,6 +125,7 @@ class SlackChannelReaders implements ChannelReaders {
                 }
                 if (!cursors.add(cursor)) return false;
             }
+            return false;
         } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unavailable) {
             return false;
         }

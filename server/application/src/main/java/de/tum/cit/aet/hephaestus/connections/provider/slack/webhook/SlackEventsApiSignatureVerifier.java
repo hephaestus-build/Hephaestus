@@ -74,6 +74,32 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                     "text/plain; charset=utf-8",
                     root.path("challenge").asString("").getBytes(StandardCharsets.UTF_8));
         }
+        // The inbox derives its subject and any failure record from this envelope. An invalidation
+        // needs
+        // neither a reactor nor a file body, even while the channel handler is disabled.
+        var event = root.path("event");
+        String type = event.path("type").asString("");
+        if (type.startsWith("reaction_") || type.startsWith("file_")) {
+            var reduced = objectMapper.createObjectNode().put("team_id", SlackSubjectKeyDeriver.teamId(root));
+            var notice = reduced.putObject("event").put("type", type);
+            var item = event.path("item");
+            if (type.startsWith("reaction_")
+                    && "message".equals(item.path("type").asString(""))) {
+                notice.putObject("item")
+                        .put("channel", item.path("channel").asString(""))
+                        .put("ts", item.path("ts").asString(""));
+            } else if (type.startsWith("file_")) {
+                notice.put(
+                        "file_id",
+                        event.path("file_id")
+                                .asString(event.path("file").path("id").asString("")));
+            }
+            return new VerificationResult.Verified(
+                    () -> deriver.deriveDedupKey(body),
+                    deriver::read,
+                    () -> objectMapper.writeValueAsBytes(reduced),
+                    false);
+        }
         return verified(body);
     }
 

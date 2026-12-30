@@ -46,6 +46,27 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(new String(response.body(), StandardCharsets.UTF_8)).isEqualTo("abc123");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"reaction_added", "reaction_removed", "file_shared", "file_deleted", "file_change"})
+    void shouldDiscardActorsAndFileContentsBeforeRouting(String type) {
+        byte[] body = """
+            {"team_id":"T1","event_id":"Ev1","event":{"type":"%s","user":"UACTOR","item_user":"UAUTHOR",
+            "reaction":"heart","item":{"type":"message","channel":"C1","ts":"1790000000.000001"},
+            "file":{"id":"F1","url_private":"secret","preview":"hidden"}}}
+            """.formatted(type).getBytes(StandardCharsets.UTF_8);
+        var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+        var kept = JsonMapper.builder()
+                .build()
+                .readTree(Objects.requireNonNull(verified.content()).get());
+        assertThat(kept.toString()).doesNotContain("UACTOR", "UAUTHOR", "heart", "secret", "hidden");
+        assertThat(verified.event().apply(kept).subject()).isEqualTo("slack.T1.workspace." + type);
+        assertThat(verified.deliveryKey().get()).isEqualTo("slack-Ev1");
+        if (type.startsWith("file_"))
+            assertThat(kept.at("/event/file_id").asString()).isEqualTo("F1");
+        else assertThat(kept.at("/event/item/ts").asString()).isEqualTo("1790000000.000001");
+    }
+
     @Test
     void validEventCallbackIsVerified() {
         byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"

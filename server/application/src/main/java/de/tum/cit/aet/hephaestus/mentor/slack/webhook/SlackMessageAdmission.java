@@ -108,7 +108,10 @@ class SlackMessageAdmission implements EventAdmission {
                     body.path("previous_message").path("metadata"));
         }
         if (SlackChannelEvents.isChannelMessage(body)) {
-            return team == null || !conversationIngestEnabled
+            String deliveredTeam = envelope.has("team_id")
+                    ? text(envelope, "team_id")
+                    : text(envelope.path("authorizations").path(0), "team_id");
+            return team == null || !team.equals(deliveredTeam) || !conversationIngestEnabled
                     ? withoutConsent(workspaceId)
                     : channelMessage(workspaceId, team, body);
         }
@@ -169,13 +172,32 @@ class SlackMessageAdmission implements EventAdmission {
 
     private Answer channelMessage(long workspaceId, String team, JsonNode event) {
         String channelId = event.path("channel").asString("");
+        if (!ID.matcher(channelId).matches()) return new Answer.StoreNothing();
         if ("message_deleted".equals(event.path("subtype").asString(""))) {
+            var previous = event.path("previous_message");
+            String deleted = event.has("deleted_ts") ? text(event, "deleted_ts") : text(previous, "ts");
+            if (deleted == null
+                    || !TIMESTAMP.matcher(deleted).matches()
+                    || (previous.has("ts") && !deleted.equals(text(previous, "ts")))) return new Answer.StoreNothing();
             // A channel that is paused keeps its messages, so a deletion applies in each state after the first
             // activation.
             return channels.findConsentAnnouncedAt(workspaceId, channelId).isPresent()
                     ? new Answer.Later(deletion(team, channelId, event))
                     : withoutConsent(workspaceId);
         }
+        var source = SlackChannelEvents.message(event);
+        String ts = text(source, "ts");
+        String root = text(source, "thread_ts");
+        String subtype = source.path("subtype").asString("");
+        String edit = text(source.path("edited"), "ts");
+        if (ts == null
+                || !TIMESTAMP.matcher(ts).matches()
+                || (source.has("thread_ts")
+                        && (root == null || !TIMESTAMP.matcher(root).matches() || root.compareTo(ts) > 0))
+                || (SlackChannelEvents.isEdit(event)
+                        && (edit == null || !TIMESTAMP.matcher(edit).matches() || edit.compareTo(ts) < 0))
+                || (!subtype.isEmpty() && !SlackChannelMessageHandler.CONTENT_BEARING_SUBTYPES.contains(subtype)))
+            return new Answer.StoreNothing();
         // The person comes before the channel, as in the storage of the message. The decision stays held until this
         // transaction ends, so an opt-out waits for the stored event and then ends it.
         if (!authorAllows(workspaceId, team, event)) return withoutConsent(workspaceId);

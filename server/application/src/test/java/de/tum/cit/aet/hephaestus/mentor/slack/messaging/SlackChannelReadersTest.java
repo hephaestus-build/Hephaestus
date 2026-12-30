@@ -113,6 +113,18 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWithholdWhenSlackKeepsReturningMorePages() {
+        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        String cursor = null;
+        for (int page = 0; page < 10; page++) {
+            String next = "more-" + page;
+            when(slack.memberPageOnce(GRANT, "C1", cursor, 200)).thenReturn(new MemberPage(List.of("U2"), next));
+            cursor = next;
+        }
+        assertThat(readers.check(7, 9, 8)).isEmpty();
+    }
+
+    @Test
     void shouldFindAMemberBeyondTheFifthPage() {
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
         String cursor = null;
