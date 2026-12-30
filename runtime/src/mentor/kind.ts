@@ -58,7 +58,12 @@ export function tools(desk: Desk) {
 					// A direct message leaves through Java. The app message is a row of this store.
 					const key = await keyed(desk, turn, "reply", { to, text });
 					status = await java
-						.call("reply", { key, to, replyTo: turn.asked?.nativeId, text }, delivery, key)
+						.call(
+							"reply",
+							{ key, to, answers: turn.asked?.nativeId, replyTo: turn.asked?.replyTo, text },
+							delivery,
+							key,
+						)
 						.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
 				}
 				if (journal.current(turn)) {

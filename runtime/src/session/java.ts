@@ -78,6 +78,7 @@ export class Java {
 		const response = await javaRequest(this.env, this.binding, "together", key, {
 			owner: this.owner,
 			op,
+			key,
 			request,
 		});
 		if (!response.ok) {

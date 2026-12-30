@@ -147,7 +147,7 @@ export interface Java {
 	// the session wrote before the call.
 	together: {
 		[K in keyof Together]: Pair<
-			{ owner: Durable; op: K; request: Together[K]["request"] },
+			{ owner: Durable; op: K; key: string; request: Together[K]["request"] },
 			Together[K]["response"]
 		>;
 	}[keyof Together];
@@ -167,6 +167,8 @@ export interface Java {
 			owner: Durable;
 			key: string;
 			to: Extract<Surface, { kind: "tool" }>;
+			// The message that it answers, and the thread of the tool that this message is in.
+			answers: string;
 			replyTo?: string;
 			text: string;
 		},
