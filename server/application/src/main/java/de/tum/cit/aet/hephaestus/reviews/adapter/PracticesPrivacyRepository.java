@@ -134,14 +134,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM review_schedule WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSchedules(long ws);
 
-    @WorkspaceAgnostic("Locks attribution parents for two globally locked, verified accounts during absorption")
-    @Query(
-            value = "SELECT id FROM review WHERE (requested_by_id=:unclaimed AND saved_case_id IS NOT NULL)"
-                    + " OR id IN(SELECT review_id FROM result WHERE person_account_id IN"
-                    + " (:claimed,:unclaimed)) ORDER BY id::text FOR UPDATE",
-            nativeQuery = true)
-    List<UUID> lockAccountReviews(long claimed, long unclaimed);
-
     @WorkspaceAgnostic("Locks attribution for two globally locked, verified accounts during absorption")
     @Query(
             value =
@@ -168,7 +160,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             nativeQuery = true)
     int reassignResults(long claimed, long unclaimed);
 
-    @WorkspaceAgnostic("Moves frozen member attribution between two globally locked, verified accounts")
+    @WorkspaceAgnostic("Locks all affected reviews and moves their members under a verified account claim")
     @Query(value = "SELECT public.reassign_review_people(:claimed,:unclaimed)", nativeQuery = true)
     int reassignMembers(long claimed, long unclaimed);
 

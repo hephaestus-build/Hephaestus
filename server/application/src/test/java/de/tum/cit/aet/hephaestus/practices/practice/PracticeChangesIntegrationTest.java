@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -120,6 +121,9 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
+
+    @Autowired
+    WorkspacePurgeAdmission admission;
 
     @Autowired
     OwnerScope owners;
@@ -598,6 +602,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         long gone = correction(slug, first, "Name the issue.", Expectation.SAME);
         transactions.executeWithoutResult(ignored -> {
             owners.ofJob(Objects.requireNonNull(scenario.account().getId()));
+            admission.admitWorkspacePurge(workspace);
             purge.deleteWorkspaceData(workspace);
         });
         assertThat(PostgreSQLTestContainer.ownerJdbc()

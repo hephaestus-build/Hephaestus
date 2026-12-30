@@ -20,13 +20,12 @@ public class ResultAccountAbsorptionContributor implements AccountAbsorptionCont
     @Override
     @Transactional
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
-        rows.lockAccountReviews(claimedAccountId, unclaimedAccountId);
+        rows.reassignMembers(claimedAccountId, unclaimedAccountId);
         // Never transfer a private expectation to another account, even after a restore.
         copies.eraseOwnedCases(unclaimedAccountId);
         rows.lockAccountResults(claimedAccountId, unclaimedAccountId);
         rows.endOverlappingClaims(claimedAccountId, unclaimedAccountId, clock.instant());
         rows.reassignResults(claimedAccountId, unclaimedAccountId);
-        rows.reassignMembers(claimedAccountId, unclaimedAccountId);
     }
 
     @Override

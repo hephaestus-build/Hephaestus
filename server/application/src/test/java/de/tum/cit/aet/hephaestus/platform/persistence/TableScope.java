@@ -102,6 +102,8 @@ enum TableScope {
                         "workspace_slug_reservation");
             case WORKSPACE ->
                 Set.of(
+                        "artifact",
+                        "artifact_dependency",
                         "board_feedback",
                         "board_feedback_source",
                         "captured_work",
@@ -157,6 +159,7 @@ enum TableScope {
                         "result",
                         "result_mark",
                         "review",
+                        "review_assignment",
                         "review_attempt_input",
                         "review_batch",
                         "review_batch_target",
@@ -170,6 +173,8 @@ enum TableScope {
                         "review_schedule",
                         "review_scope_repository",
                         "review_step",
+                        "review_target",
+                        "run_event",
                         "slack_channel_consent_event",
                         "slack_message",
                         "slack_monitored_channel",
@@ -178,6 +183,7 @@ enum TableScope {
                         "stopped_repository",
                         "sync_job",
                         "work_copy_generation",
+                        "workflow_head",
                         "workflow_version",
                         "workspace_join_link",
                         "workspace_llm_connection",

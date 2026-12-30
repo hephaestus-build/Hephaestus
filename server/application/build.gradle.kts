@@ -1142,8 +1142,8 @@ for ((taskName, command) in
                 // tests insert the duplicate that each one refuses.
                 // review_history records when a review became context. review_person records who
                 // holds a role in it. Neither table has an entity.
-                // Work uses JDBC for artifact and artifact_dependency. The unique result index
-                // covers only targets with results. Hibernate cannot describe that predicate.
+                // Work uses JDBC for artifact and artifact_dependency. The unique target indexes
+                // cover pending subjects and accepted results. Hibernate cannot describe their predicates.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // active_connection_access lets Work lock the source of a repository answer.
@@ -1153,7 +1153,7 @@ for ((taskName, command) in
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
                 // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:active_connection_access,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:active_connection_access,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

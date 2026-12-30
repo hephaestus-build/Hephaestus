@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -23,19 +22,7 @@ import tools.jackson.databind.JsonNode;
             @Index(name = "idx_review_target_person", columnList = "person_account_id,workspace_id,review_id"),
             @Index(name = "idx_review_target_run", columnList = "workspace_id,review_id,run_id"),
             @Index(name = "idx_review_target_version", columnList = "practice_version_id,workspace_id")
-        },
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_review_target_subject",
-                        columnNames = {
-                            "workspace_id",
-                            "review_id",
-                            "practice_version_id",
-                            "item_id",
-                            "person_account_id",
-                            "role",
-                            "thread"
-                        }))
+        })
 @Getter
 @NoArgsConstructor
 @RawObservationAccess
