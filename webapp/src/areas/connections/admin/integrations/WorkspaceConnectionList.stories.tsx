@@ -142,7 +142,7 @@ export const NoConnections = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("listitem")).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Add group to GitLab" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Connect to Slack" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Connect Slack" })).toBeVisible();
 	},
 });
 

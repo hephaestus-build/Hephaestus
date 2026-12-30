@@ -256,7 +256,7 @@ describe("provider resource cleanup routes", () => {
 		);
 		renderRouteAt("/admin/provider-resource-cleanup");
 		await confirm();
-		await screen.findByText("We could not release this block");
+		await screen.findByText("Couldn’t release this block");
 		expect(screen.getByRole("dialog")).not.toBeNull();
 		expect(screen.queryByText("Nothing waits for cleanup.")).toBeNull();
 	});
