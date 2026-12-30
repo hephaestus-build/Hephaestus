@@ -1,0 +1,18 @@
+.mark {
+	display: inline-block;
+	vertical-align: middle;
+	flex-shrink: 0;
+	background: #fff;
+	border-radius: 16%;
+}
+:global(.dark) .mark {
+	background: #000;
+}
+:global(.dark .light) .mark {
+	background: #fff;
+}
+@media (forced-colors: active) {
+	.mark {
+		forced-color-adjust: none;
+	}
+}

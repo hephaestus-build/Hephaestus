@@ -12,6 +12,8 @@ import {
 import { useSyncExternalStore } from "react";
 import type { Artwork, Glyph, LibraryAdapter } from "./define-integration";
 
+export { displayHost } from "./tools";
+
 /** A mark needs neither the tool's state vocabulary nor its native views. */
 export const adapters = Object.values(
 	import.meta.glob<LibraryAdapter>("./*/integration.ts", { eager: true, import: "adapter" }),
@@ -39,12 +41,6 @@ export function workType(provider: string, kind: string) {
 	return byProvider
 		.get(provider)
 		?.activityMeasures?.find((type) => type.kind === kind || type.key === kind);
-}
-
-export function displayHost(provider: string | undefined, host: string | undefined) {
-	return provider !== undefined && byProvider.get(provider)?.publicHost === host?.toLowerCase()
-		? undefined
-		: host;
 }
 
 /** Every artwork that has loaded, by its provider. A load replaces the map, so a reader sees the change. */

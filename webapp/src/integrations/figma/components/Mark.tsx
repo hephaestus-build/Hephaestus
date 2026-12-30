@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ComponentProps } from "react";
 import type { Glyph } from "@/integrations/define-integration";
 import icon from "@/integrations/figma/foundations/figma.svg";
-import s from "@/integrations/figma/foundations/tokens.module.css";
+import s from "@/integrations/figma/foundations/Mark.module.css";
 
 /**
  * Figma, Inc. supplies figma.svg and both wordmark SVGs in Figma Brand Assets.
@@ -19,7 +19,7 @@ export function Mark({
 			viewBox="192 320 640 640"
 			width={size}
 			height={size}
-			className={cn(s.scheme, s.mark, className)}
+			className={cn(s.mark, className)}
 			role={hidden ? undefined : "img"}
 			aria-label={hidden ? undefined : "Figma"}
 			aria-hidden={hidden}
