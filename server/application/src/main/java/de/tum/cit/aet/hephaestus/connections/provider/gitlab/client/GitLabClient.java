@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
@@ -100,6 +101,19 @@ public class GitLabClient implements GitLabCalls {
         // Before the first call, so that a loop over many items does not find it out for each one.
         var credential = stored(workspaceId, began, workspaceId);
         return follow(workspaceId, began.connection().fencingToken(), credential.serverUrl(), purpose, workspaceId);
+    }
+
+    @Override
+    public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
+        if (!IntegrationKind.GITLAB.equals(connection.kind())) throw new ConnectionEndedException(workspaceId);
+        Supplier<GitLabCredential> current = () ->
+                stored(workspaceId, connections.require(workspaceId, connection, ConnectionPurpose.WORK), workspaceId);
+        String server = current.get().serverUrl();
+        return access(server, () -> {
+            var credential = current.get();
+            if (!server.equals(credential.serverUrl())) throw new ConnectionEndedException(workspaceId);
+            return credential;
+        });
     }
 
     @Override

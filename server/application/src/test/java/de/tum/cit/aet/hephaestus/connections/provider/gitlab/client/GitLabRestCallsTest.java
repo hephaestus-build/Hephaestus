@@ -83,6 +83,20 @@ class GitLabRestCallsTest extends BaseUnitTest {
     }
 
     @Test
+    void exactReadStopsAtCredentialReplacementAndRejectsOtherTools() {
+        connect(1L, token(10L, 0L, GITLAB, "first"));
+        var access = calls.ofWorkspace(1L, grant(10L, 0L, "first"));
+        assertThat(read(access)).isEqualTo("{}");
+        connect(1L, token(10L, 0L, GITLAB, "second"));
+        assertThatThrownBy(() -> read(access)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, grant(11L, 0L, "second")))
+                .isInstanceOf(ConnectionEndedException.class);
+        var other = new ConnectionFencingToken(10L, IntegrationKind.GITHUB, 0L, 0L);
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, other)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(asked).containsExactly(GITLAB + "/api/v4/projects/7 Bearer first");
+    }
+
+    @Test
     void shouldEncodeWhatAVariableHolds() {
         calls.ofToken(GITLAB, "new")
                 .read(LONGEST, String.class, "/projects/{id}/repository/commits?ref_name={branch}", 7, "feature/a+b");

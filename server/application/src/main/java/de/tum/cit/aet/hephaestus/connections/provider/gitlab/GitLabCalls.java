@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
@@ -41,6 +42,9 @@ public interface GitLabCalls {
      * @throws IllegalStateException if the workspace has no active GitLab connection or no stored token
      */
     Access ofWorkspace(long workspaceId);
+
+    /** Only this connection and credential may serve the request, including retries. */
+    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
 
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
