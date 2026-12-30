@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798650000000-1" author="hephaestus">
+        <comment>The sessions of an item work together through rows: the item's number, its news, its feedback plan and each send that passed the check.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE TABLE public.item_news_head (
+    item_id bigint PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    n bigint NOT NULL,
+    revision text NOT NULL,
+    CONSTRAINT uk_item_news_head_workspace UNIQUE (item_id, workspace_id),
+    CONSTRAINT sfk_item_news_head_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item(id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_item_news_head_workspace ON public.item_news_head(workspace_id);
+
+CREATE TABLE public.item_news (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    n bigint NOT NULL,
+    news_id text NOT NULL,
+    what text NOT NULL,
+    touches text[] NOT NULL,
+    stops varchar(8) NOT NULL CONSTRAINT ck_item_news_stops CHECK (stops IN ('ALWAYS', 'ONCE', 'NEVER')),
+    by_session text,
+    PRIMARY KEY (item_id, n),
+    CONSTRAINT uk_item_news_id UNIQUE (item_id, news_id),
+    CONSTRAINT sfk_item_news_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_item_news_workspace ON public.item_news(item_id, workspace_id);
+
+CREATE TABLE public.feedback_plan_problem (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    problem_id uuid NOT NULL,
+    state varchar(16) NOT NULL
+        CONSTRAINT ck_feedback_plan_problem_state CHECK (state IN ('OPEN', 'REPAIRED', 'WITHDRAWN')),
+    version integer NOT NULL,
+    revision text NOT NULL,
+    personal boolean NOT NULL,
+    serious boolean NOT NULL,
+    places text[] NOT NULL,
+    names text[] NOT NULL,
+    PRIMARY KEY (item_id, problem_id),
+    CONSTRAINT sfk_feedback_plan_problem_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_feedback_plan_problem_workspace ON public.feedback_plan_problem(item_id, workspace_id);
+
+CREATE TABLE public.feedback_plan (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    problem_id uuid NOT NULL,
+    person text NOT NULL,
+    account_id bigint CONSTRAINT sfk_feedback_plan_account REFERENCES public.account(id) ON DELETE CASCADE,
+    place varchar(8) NOT NULL CONSTRAINT ck_feedback_plan_place CHECK (place IN ('WORK', 'PRIVATE')),
+    state varchar(8) NOT NULL
+        CONSTRAINT ck_feedback_plan_state CHECK (state IN ('PLANNED', 'SAYING', 'SAID', 'CLOSED')),
+    held text,
+    receipt text,
+    owes boolean NOT NULL,
+    took_back boolean NOT NULL,
+    unsure boolean NOT NULL,
+    elsewhere boolean NOT NULL,
+    reason text,
+    because varchar(16)
+        CONSTRAINT ck_feedback_plan_because CHECK (because IN ('FIXED', 'SAID_THERE', 'WRONG')),
+    PRIMARY KEY (item_id, problem_id, person, place),
+    CONSTRAINT ck_feedback_plan_person CHECK (
+        CASE WHEN account_id IS NULL THEN starts_with(person, 'tool:') ELSE person = account_id::text END),
+    CONSTRAINT ck_feedback_plan_private CHECK (place = 'WORK' OR account_id IS NOT NULL),
+    CONSTRAINT ck_feedback_plan_held CHECK (held IS NULL OR state = 'SAYING'),
+    CONSTRAINT ck_feedback_plan_unsure CHECK (NOT unsure OR held IS NOT NULL),
+    CONSTRAINT ck_feedback_plan_elsewhere CHECK (NOT elsewhere OR state = 'CLOSED'),
+    CONSTRAINT sfk_feedback_plan_problem FOREIGN KEY (item_id, problem_id)
+        REFERENCES public.feedback_plan_problem(item_id, problem_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_feedback_plan_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_feedback_plan_workspace ON public.feedback_plan(item_id, workspace_id);
+CREATE INDEX idx_feedback_plan_account ON public.feedback_plan(account_id);
+
+CREATE TABLE public.send_intent (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    intent_key text NOT NULL,
+    by_session text NOT NULL,
+    kind varchar(16) NOT NULL CONSTRAINT ck_send_intent_kind CHECK (kind IN ('TELL', 'TAKE_BACK')),
+    covers text[] NOT NULL,
+    depends_on text[] NOT NULL,
+    seen bigint NOT NULL,
+    state varchar(16) NOT NULL
+        CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
+    reason text,
+    receipt text,
+    PRIMARY KEY (item_id, intent_key),
+    CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
+    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state = 'FAILED'),
+    CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
+    CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_send_intent_workspace ON public.send_intent(item_id, workspace_id);
+
+CREATE TABLE public.feedback_plan_advice (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL
+        CONSTRAINT sfk_feedback_plan_advice_account REFERENCES public.account(id) ON DELETE CASCADE,
+    kind varchar(8) NOT NULL CONSTRAINT ck_feedback_plan_advice_kind CHECK (kind IN ('NOTHING', 'CONSIDER', 'WAIT')),
+    text text,
+    until text,
+    n bigint NOT NULL,
+    PRIMARY KEY (item_id, account_id),
+    CONSTRAINT sfk_feedback_plan_advice_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_feedback_plan_advice_workspace ON public.feedback_plan_advice(item_id, workspace_id);
+CREATE INDEX idx_feedback_plan_advice_account ON public.feedback_plan_advice(account_id);
+
+CREATE TABLE public.send_pass (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    sender text NOT NULL,
+    n bigint NOT NULL,
+    PRIMARY KEY (item_id, sender),
+    CONSTRAINT sfk_send_pass_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_send_pass_workspace ON public.send_pass(item_id, workspace_id);
+
+CREATE TABLE public.feedback_plan_ended_session (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    session text NOT NULL,
+    PRIMARY KEY (item_id, session),
+    CONSTRAINT sfk_feedback_plan_ended_session_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_feedback_plan_ended_session_workspace ON public.feedback_plan_ended_session(item_id, workspace_id);
+
+CREATE TABLE public.person_quiet (
+    workspace_id bigint NOT NULL CONSTRAINT sfk_person_quiet_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    account_id bigint NOT NULL CONSTRAINT sfk_person_quiet_account REFERENCES public.account(id) ON DELETE CASCADE,
+    quiet_until timestamp with time zone NOT NULL,
+    PRIMARY KEY (workspace_id, account_id)
+);
+CREATE INDEX idx_person_quiet_account ON public.person_quiet(account_id);
+CREATE INDEX idx_person_quiet_until ON public.person_quiet(quiet_until);
+
+CREATE TABLE public.session_item_read (
+    item_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    session text NOT NULL,
+    n bigint NOT NULL,
+    PRIMARY KEY (item_id, session),
+    CONSTRAINT sfk_session_item_read_head FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_session_item_read_workspace ON public.session_item_read(item_id, workspace_id);
+
+CREATE TABLE public.session_person (
+    workspace_id bigint NOT NULL CONSTRAINT sfk_session_person_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    session text NOT NULL,
+    subject text NOT NULL,
+    PRIMARY KEY (workspace_id, session, subject)
+);
+CREATE INDEX idx_session_person_subject ON public.session_person(workspace_id, subject);
+]]></sql>
+        <rollback><sql>
+DROP TABLE public.session_person;
+DROP TABLE public.session_item_read;
+DROP TABLE public.person_quiet;
+DROP TABLE public.feedback_plan_ended_session;
+DROP TABLE public.send_pass;
+DROP TABLE public.feedback_plan_advice;
+DROP TABLE public.send_intent;
+DROP TABLE public.feedback_plan;
+DROP TABLE public.feedback_plan_problem;
+DROP TABLE public.item_news;
+DROP TABLE public.item_news_head;
+        </sql></rollback>
+    </changeSet>
+</databaseChangeLog>
