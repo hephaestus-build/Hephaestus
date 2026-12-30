@@ -61,6 +61,7 @@ public class WorkflowDrafts {
             Map<String, String> files,
             @Nullable JsonNode graph,
             List<Version> versions,
+            @Nullable Long policyOwner,
             @Nullable JsonNode setting,
             List<JsonNode> history) {}
 
@@ -158,6 +159,7 @@ public class WorkflowDrafts {
                 chosen == null ? Map.of() : chosen.getFiles(),
                 compiled == null ? null : compiled.get("graph"),
                 list,
+                decisions.isEmpty() ? null : decisions.getFirst().getAdminId(),
                 decisions.isEmpty() ? null : decisions.getFirst().getSetting(),
                 decisions.stream()
                         .map(WorkflowDecision::getAdoption)
@@ -219,7 +221,8 @@ public class WorkflowDrafts {
             if (automatic && !version.equals(current.draft())) return false;
             head.adopt(selected.id());
         }
-        em.persist(new WorkflowDecision(head, clock.instant(), automatic ? null : account, setting, adoption));
+        em.persist(new WorkflowDecision(
+                head, clock.instant(), automatic && adoption == null ? null : account, setting, adoption));
         return true;
     }
 }

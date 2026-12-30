@@ -59,11 +59,14 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         Long getVersionId();
 
         @Nullable
+        String getWorkflowKey();
+
+        @Nullable
         String getBlocked();
     }
 
     @Query(value = """
-        SELECT h.active_version_id AS "versionId",
+        SELECT h.active_version_id AS "versionId",h.workflow_key AS "workflowKey",
           CASE WHEN p.definition->>'script' IS NOT NULL THEN 'LEGACY_SCRIPT'
             WHEN h.active_blocked_reason='READ_ONLY'
               THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), h.active_blocked_reason)

@@ -60,10 +60,15 @@ public class CalibrationTrials {
         return rows.currentExpected(cases.forTrial(ws, account, id));
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<String> expected(long ws, long account, UUID id, Instant at) {
         var c = cases.forTrial(ws, account, id);
-        if (rows.material(c).isEmpty()) return Optional.empty();
-        return rows.expected(c, at);
+        var material = rows.material(c);
+        if (material.isEmpty()) return Optional.empty();
+        return transactions.writeOfWorkspace(ws, () -> {
+            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            if (!evidence.permitsCase(access, id, material.orElseThrow().pin())) return Optional.empty();
+            return rows.expected(c, at);
+        });
     }
 }

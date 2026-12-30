@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CaseDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SettingDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.VersionDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
 import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -52,15 +54,45 @@ class WorkflowAdoption {
                 : json.treeToValue(Objects.requireNonNull(s.setting()).required("policy"), SettingDTO.class);
     }
 
-    private long owner(State s) {
-        return s.setting() == null
-                ? 0
-                : Objects.requireNonNull(s.setting()).required("owner").asLong();
+    private static long owner(State state) {
+        return Objects.requireNonNullElse(state.policyOwner(), 0L);
     }
 
     private String expected(long ws, long account, CaseDTO c) {
-        return trials.expected(ws, account, c.id(), Instant.parse(c.expectationVersion()))
-                .orElseThrow(() -> new InvalidInputException("Choose a saved case with a current expected answer."));
+        Instant at;
+        try {
+            at = Instant.parse(c.expectationVersion());
+        } catch (DateTimeParseException invalid) {
+            throw new InvalidInputException("Choose the current expected answer.");
+        }
+        if (account <= 0) throw unavailable();
+        return trials.expected(ws, account, c.id(), at).orElseThrow(WorkflowAdoption::unavailable);
+    }
+
+    private static InvalidInputException unavailable() {
+        return new InvalidInputException("Choose a saved case with a current expected answer.");
+    }
+
+    private static @Nullable String paused(State state) {
+        var setting = state.setting();
+        return setting == null ? null : setting.path("paused").asString(null);
+    }
+
+    private boolean pauseIfChanged(long ws, long admin, State state, SettingDTO setting) {
+        if (!setting.mode().equals("automatic") || paused(state) != null) return false;
+        for (var criterion : setting.cases()) {
+            try {
+                expected(ws, owner(state), criterion);
+            } catch (EntityNotFoundException | InvalidInputException unavailable) {
+                var frozen = json.createObjectNode()
+                        .put("paused", "CASE_UNAVAILABLE_OR_CHANGED")
+                        .put("replace", criterion.id().toString());
+                frozen.set("policy", json.valueToTree(revise(setting, state.revision() + 1)));
+                drafts.decide(ws, admin, setting.workflow(), state, frozen, null, null, true);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static SettingDTO revise(SettingDTO s, long revision) {
@@ -69,7 +101,7 @@ class WorkflowAdoption {
 
     private boolean save(
             long ws, long account, State s, SettingDTO next, @Nullable AdoptionDTO adoption, boolean automatic) {
-        var frozen = json.createObjectNode().put("owner", account);
+        var frozen = json.createObjectNode();
         frozen.set("policy", json.valueToTree(revise(next, s.revision() + 1)));
         return drafts.decide(
                 ws,
@@ -85,14 +117,11 @@ class WorkflowAdoption {
     WorkflowViewDTO view(long ws, long account, String key, @Nullable String version, String status) {
         var s = drafts.read(ws, account, key, version, false);
         var setting = policy(s, key);
-        String paused = null;
-        if (setting.mode().equals("automatic")) {
-            try {
-                for (var c : setting.cases()) expected(ws, owner(s), c);
-            } catch (RuntimeException denied) {
-                paused = "CASE_UNAVAILABLE_OR_CHANGED";
-            }
+        if (pauseIfChanged(ws, account, s, setting)) {
+            s = drafts.read(ws, account, key, version, false);
+            setting = policy(s, key);
         }
+        var paused = paused(s);
         var versions = s.versions().stream()
                 .map(v -> new VersionDTO(v.id(), v.version(), v.digest(), v.runnable(), v.createdAt()))
                 .toList();
@@ -124,6 +153,13 @@ class WorkflowAdoption {
                     || body.cases().stream().map(CaseDTO::id).distinct().count()
                             != body.cases().size())
                 throw new InvalidInputException("Choose distinct cases and a cost limit.");
+            var prior = s.setting();
+            if (prior != null
+                    && prior.hasNonNull("replace")
+                    && body.cases().stream()
+                            .anyMatch(c -> c.id().toString()
+                                    .equals(prior.path("replace").asString())))
+                throw new InvalidInputException("Replace the unavailable case before you resume automatic adoption.");
             for (var c : body.cases()) expected(ws, account, c);
         } else if (!body.cases().isEmpty() || body.requireRepair() || body.maxCostUsd() != null)
             throw new InvalidInputException("Remove the automatic conditions for manual adoption.");
@@ -161,6 +197,8 @@ class WorkflowAdoption {
         String draft = state.draft();
         if (owner(state) != account
                 || !"automatic".equals(setting.mode())
+                || paused(state) != null
+                || pauseIfChanged(ws, account, state, setting)
                 || draft == null
                 || draft.equals(state.active())) return;
         var reports = history.latest(

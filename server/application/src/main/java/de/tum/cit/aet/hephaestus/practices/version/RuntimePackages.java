@@ -32,6 +32,14 @@ public class RuntimePackages {
     @NamedInterface(name = "version", propagate = false)
     public record Selection(Optional<Published> version, String reason) {}
 
+    public Optional<Published> trial(long workspaceId, long practiceVersionId, String workflow, long id) {
+        return versions.active(workspaceId, practiceVersionId)
+                .filter(row -> workflow.equals(row.getWorkflowKey()))
+                .flatMap(row -> published(workspaceId, id))
+                .filter(candidate ->
+                        workflow.equals(candidate.workflow()) && dependenciesMatch(workspaceId, candidate));
+    }
+
     public Selection active(long workspaceId, long practiceVersionId) {
         var selected = versions.active(workspaceId, practiceVersionId).orElseThrow();
         var reason = selected.getBlocked();

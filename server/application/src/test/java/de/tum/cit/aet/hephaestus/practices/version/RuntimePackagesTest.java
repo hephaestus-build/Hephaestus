@@ -30,13 +30,30 @@ class RuntimePackagesTest {
     }
 
     @Test
+    void shouldTryAnUnadoptedVersionOnlyForItsOwnPracticeAndWorkspace() {
+        var choice = mock(WorkflowVersionRepository.Selection.class);
+        when(choice.getWorkflowKey()).thenReturn("demo");
+        when(versions.active(1, 3)).thenReturn(Optional.of(choice));
+        var source = JsonNodeFactory.instance.objectNode().put("source", "draft");
+        source.putArray("dependencies");
+        var published = new RuntimePackages.Published(8, "demo", source);
+        when(versions.published(1, 8)).thenReturn(Optional.of(published));
+        assertThat(packages.active(1, 3).version()).isEmpty();
+        assertThat(packages.trial(1, 3, "demo", 8)).contains(published);
+        assertThat(packages.trial(2, 3, "demo", 8)).isEmpty();
+        assertThat(packages.trial(1, 3, "other", 8)).isEmpty();
+        assertThat(packages.trial(1, 4, "demo", 8)).isEmpty();
+    }
+
+    @Test
     void shouldPinOnlyExactReferencesToPublishedDependenciesOfThisWorkspace() {
         var selected = mock(WorkflowVersionRepository.Selection.class);
         when(selected.getVersionId()).thenReturn(7L);
         when(versions.active(1, 3)).thenReturn(Optional.of(selected));
         var source = JsonNodeFactory.instance.objectNode().put("source", "main");
         var root = new RuntimePackages.Published(7, "root", source);
-        var child = new RuntimePackages.Published(8, "child", JsonNodeFactory.instance.objectNode().put("source", "one"));
+        var child = new RuntimePackages.Published(
+                8, "child", JsonNodeFactory.instance.objectNode().put("source", "one"));
         when(versions.published(1, 7)).thenReturn(Optional.of(root));
         when(versions.publishedIn(2, Set.of(8L))).thenReturn(List.of(child));
 

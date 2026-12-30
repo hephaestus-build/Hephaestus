@@ -65,13 +65,12 @@ class RunSelection {
             var experiment = review.getChecks().path("experiment");
             if (review.getKind() == ReviewKind.TRIAL && review.isSavedTrial() && experiment.isObject()) {
                 var key = experiment.path("workflow").asString("");
-                var candidate = packages.published(
-                                ws,
-                                Long.parseLong(experiment.required("version").asString()))
-                        .filter(p -> p.workflow().equals(key));
-                if (active.isEmpty() || !active.orElseThrow().workflow().equals(key) || candidate.isEmpty())
-                    throw new IllegalArgumentException("denied");
-                active = candidate;
+                active = packages.trial(
+                        ws,
+                        practice.practiceVersionId(),
+                        key,
+                        Long.parseLong(experiment.required("version").asString()));
+                if (active.isEmpty()) throw new IllegalArgumentException("denied");
             }
             var pinned = active;
             var version = active.map(RuntimePackages.Published::version)
