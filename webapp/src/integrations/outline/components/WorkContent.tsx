@@ -1,4 +1,4 @@
-import type { VisibleReference } from "@/api/types.gen";
+import type { OutlineDetail } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import { Passage } from "@/integrations/outline/items/document/Preview";
 import { asDate } from "@/lib/dates";
@@ -10,13 +10,7 @@ import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 interface WorkContentProps {
-	detail: {
-		author?: VisibleReference;
-		publishedAt?: Date;
-		/** Omit the revision if the header already shows it. */
-		revision?: string;
-		text?: string;
-	};
+	detail: OutlineDetail;
 	level: 2 | 3;
 }
 

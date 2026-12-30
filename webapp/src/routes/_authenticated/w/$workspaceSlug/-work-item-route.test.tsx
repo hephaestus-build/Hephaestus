@@ -7,7 +7,7 @@ import { getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { WORK_LOG } from "@/stories/activity-story-data";
+import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
 import { ObserverStub } from "@/test/observers";
 import {
@@ -32,6 +32,28 @@ const detail = {
 		counts: { NOT_MET: 1, MET: 1 },
 	},
 	item: request,
+	github: {
+		work: { ...mergedPullRequest, reference: pull },
+		body: "Keep the last stop when the route reloads.",
+		labels: [],
+		sourceBranch: "retain-stops",
+		targetBranch: "main",
+	},
+	history: [
+		{
+			kind: "COMMENTED",
+			occurredAt: new Date("2026-10-19T13:02:00Z"),
+			text: "The stop stays on the map after a reload.",
+		},
+	],
+	results: [
+		{
+			resultId: "14ba0646-d504-483f-af7d-a09ad34b2c31",
+			practiceName: "Cover the regression",
+			outcome: "NOT_MET",
+			explanation: "The tests do not reload the route.",
+		},
+	],
 	asOf: new Date("2026-10-19T13:40:00Z"),
 	relations: [
 		{ kind: "PARENT", item: { id: "1001", kind: pull.place.kind, reference: pull.place } },
@@ -111,6 +133,8 @@ it("reads the admitted item on demand and follows its peer in the same workspace
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
+	expect(screen.queryByText("Cover the regression")).toBeNull();
+	expect(screen.queryByText("retain-stops")).toBeNull();
 	expect(router.state.location.pathname).toBe("/w/acme/work/items/902");
 	expect(reads).toStrictEqual([`acme/${request.id}`, "acme/902"]);
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
@@ -121,6 +145,12 @@ it("removes the previous title and all peers when access is refused", async () =
 	const client = renderRouteAt(page);
 	await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("link", { name: "Open review" }, ROUTE_RENDER_WAIT);
+	await screen.findByText("Keep the last stop when the route reloads.", {}, ROUTE_RENDER_WAIT);
+	screen.getByText("Merged");
+	screen.getByText("retain-stops");
+	screen.getByText("The stop stays on the map after a reload.");
+	screen.getByText("Cover the regression");
+	screen.getByText("The tests do not reload the route.");
 	server.use(
 		http.get(path, () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 })),
 	);
@@ -131,7 +161,7 @@ it("removes the previous title and all peers when access is refused", async () =
 	await waitFor(() => expect(client.getQueryData(queryKey)).toBeUndefined());
 	expect(
 		screen.queryByText(
-			/Save the last stop|Saved stops disappear|Linked work|Your latest review|Open review/u,
+			/Save the last stop|Saved stops disappear|Linked work|Your latest review|Open review|retain-stops|last stop when|stop stays|Cover the regression|tests do not reload/u,
 		),
 	).toBeNull();
 });
@@ -156,6 +186,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 		item,
 		asOf: detail.asOf,
 		relations: [],
+		history: [],
 		discussion: { threadTs, partial: false, messages: [message] },
 	} satisfies GetWorkItemResponse;
 	server.use(http.get(path, () => HttpResponse.json(current)));

@@ -28,6 +28,7 @@ import {
 	HubotIcon,
 	CommentDiscussionIcon,
 } from "@primer/octicons-react";
+import { createElement, lazy } from "react";
 import { nativeViews, type Glyph, type Artwork } from "@/integrations/define-integration";
 import {
 	checks,
@@ -139,7 +140,18 @@ const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
 	["scm.discussion", discussion],
 	["scm.milestone", milestones],
 ]);
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
 export const adapter = {
+	workDetail({ github }, level) {
+		if (!github) {
+			return;
+		}
+		return { work: github.work, content: createElement(WorkContent, { detail: github, level }) };
+	},
 	...integration,
 	...nativeViews(async () => import("@/integrations/github/components/Preview")),
 

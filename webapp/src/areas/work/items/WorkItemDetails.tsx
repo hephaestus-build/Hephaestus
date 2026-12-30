@@ -1,5 +1,5 @@
 import { Suspense, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, VisibleReference, WorkItem } from "@/api/types.gen";
+import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -8,7 +8,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -36,12 +36,7 @@ export type WorkItemState = PanelState<{
 	history?: ReactElement;
 	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
 		link: ReactElement;
-		results?: readonly {
-			resultId: string;
-			outcome: Outcome;
-			practiceName: string;
-			explanation?: string;
-		}[];
+		results?: readonly WorkResult[];
 	};
 	discussion?: GetWorkItemResponse["discussion"];
 }>;

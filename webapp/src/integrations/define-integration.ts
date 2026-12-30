@@ -1,5 +1,5 @@
-import { lazy, type ComponentType, type ReactNode } from "react";
-import type { GetWorkItemResponse, WorkNoun } from "@/api/types.gen";
+import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
+import type { GetWorkItemResponse, WorkItem, WorkNoun } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
@@ -75,6 +75,15 @@ export interface NativeActivity {
 }
 
 export interface Artwork {
+	workDetail?: (
+		response: GetWorkItemResponse,
+		level: 2 | 3,
+	) =>
+		| {
+				content: ReactElement;
+				work?: WorkItem;
+		  }
+		| undefined;
 	discussion?: ComponentType<{ discussion: NonNullable<GetWorkItemResponse["discussion"]> }>;
 	activity?: (kind: string) => NativeActivity | undefined;
 	citations?: () => Promise<CitationViews>;

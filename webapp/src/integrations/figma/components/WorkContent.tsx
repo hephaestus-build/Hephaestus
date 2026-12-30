@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { VisibleReference } from "@/api/types.gen";
+import type { FigJamDetail } from "@/api/types.gen";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
 import { JamCanvas, JamSection } from "@/integrations/figma/items/board/FigJam";
 import { asDate } from "@/lib/dates";
@@ -9,11 +9,7 @@ import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
 
 interface WorkContentProps {
-	detail: {
-		submittedBy?: VisibleReference;
-		submittedAt?: Date;
-		sections: readonly { title?: string; notes: readonly string[] }[];
-	};
+	detail: FigJamDetail;
 	level: 2 | 3;
 }
 

@@ -1,3 +1,4 @@
+import { createElement, lazy } from "react";
 import {
 	GitLabGroupIcon,
 	GitLabCommentIcon,
@@ -111,7 +112,18 @@ const work = new Map<string, ReadonlyMap<string, NativeState>>([
 const runs = new Map<string, NativeState>(Object.entries(ci));
 const checks = new Map<string, NativeState>(Object.entries(headChecks));
 
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
 export const adapter = {
+	workDetail({ gitlab }, level) {
+		if (!gitlab) {
+			return;
+		}
+		return { work: gitlab.work, content: createElement(WorkContent, { detail: gitlab, level }) };
+	},
 	...integration,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 

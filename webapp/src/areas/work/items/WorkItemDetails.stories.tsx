@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
@@ -127,7 +127,10 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
-		await expect(await canvas.findByText("Merged")).toBeVisible();
+		// Both the state badge and the last event describe the merge.
+		await waitFor(async () => {
+			await expect(canvas.getAllByText("Merged")).toHaveLength(2);
+		});
 		await expect(canvas.getByText("routes/restore-on-reload")).toBeVisible();
 		const history = canvas.getByRole("heading", { name: "History" });
 		await expect(canvas.getByRole("heading", { name: "Description", level: 2 })).toAppearBefore(

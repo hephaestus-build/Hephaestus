@@ -1,3 +1,4 @@
+import { createElement, lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -69,7 +70,19 @@ export const documentStates = {
 
 const states = new Map<string, NativeState>(Object.entries(documentStates));
 
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
 export const adapter = {
+	workDetail({ outline, revision }, level) {
+		if (!outline) {
+			return;
+		}
+		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
+		return { content: createElement(WorkContent, { detail, level }) };
+	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),

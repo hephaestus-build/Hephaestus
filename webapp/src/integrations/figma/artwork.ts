@@ -1,3 +1,4 @@
+import { createElement, lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -49,8 +50,19 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
+	workDetail({ figma }, level) {
+		if (!figma) {
+			return;
+		}
+		return { content: createElement(WorkContent, { detail: figma, level }) };
+	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),

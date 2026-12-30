@@ -1,5 +1,5 @@
 import { HistoryIcon } from "lucide-react";
-import type { VisibleReference } from "@/api/types.gen";
+import type { SourceOccurrence } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
 import { activityEvent } from "@/areas/work/activity/timeline-events";
@@ -18,20 +18,13 @@ import { formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
-interface HistoryEntry {
-	kind: string;
-	occurredAt: Date;
-	actor?: VisibleReference;
-	text?: string;
-}
-
 export function WorkHistory({
 	provider,
 	events,
 	omitted = 0,
 }: {
 	provider: string;
-	events: readonly HistoryEntry[];
+	events: readonly SourceOccurrence[];
 	omitted?: number;
 }) {
 	const grammar = useActivityGrammar(provider);
