@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ReviewControls } from "./ReviewControls";
 
@@ -33,13 +33,16 @@ export const Running = meta.story({
 	},
 });
 
-/** A review that failed has nothing to cancel. It can run again. */
+/** A review that failed has nothing to cancel. It can run again, with or without a question. */
 export const Failed = meta.story({
 	args: { state: "failed" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Run again" }));
-		await expect(args.repeat.run).toHaveBeenCalledOnce();
+		const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
+		await expect(dialog.getByRole("textbox")).toHaveAttribute("maxlength", "4000");
+		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
+		await expect(args.repeat.run).toHaveBeenCalledExactlyOnceWith(undefined);
 	},
 });
 

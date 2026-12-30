@@ -140,6 +140,38 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	await waitFor(() => expect(stream?.closed).toBe(true));
 });
 
+it("sends the question of Run again with the request for a new review", async () => {
+	let asked: unknown;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.post("*/workspaces/acme/practices/review-requests", async ({ request }) => {
+			asked = await request.json();
+			return HttpResponse.json({ status: "REFUSED", reason: "CONCURRENT_DUPLICATE" });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Run again" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
+	// Blank space around the question is not part of it.
+	await userEvent.type(dialog.getByRole("textbox"), " Is the arrival date tested? ");
+	await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
+	await waitFor(() =>
+		expect(asked).toStrictEqual({
+			itemId: review.item.id,
+			question: "Is the arrival date tested?",
+		}),
+	);
+});
+
 const view = {
 	workflow: "default",
 	state: "ready",

@@ -26,12 +26,13 @@ export interface ReviewAction {
 	run: () => void;
 }
 
-/** A new review of the same work. It continues this one. */
+/** A new review of the same work. It continues this one. The reader may give it a question. */
 export interface RepeatAction extends Omit<ReviewAction, "run"> {
-	/** The server takes a question for the new review. The page then asks for one first. */
-	question?: boolean;
 	run: (question?: string) => void;
 }
+
+/** The longest question that the server takes. */
+const QUESTION_LIMIT = 4000;
 
 export interface ReviewControlsProps {
 	state: LiveReviewData["state"];
@@ -63,14 +64,7 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 					/>
 				</AlertDialog>
 			)}
-			{repeat && hasEnded(state) && repeat.question !== true && (
-				<Button variant="outline" size="sm" pending={repeat.pending} onClick={() => repeat.run()}>
-					{repeat.pending ? "Starting…" : "Run again"}
-				</Button>
-			)}
-			{repeat && hasEnded(state) && repeat.question === true && (
-				<RepeatWithQuestion repeat={repeat} />
-			)}
+			{repeat && hasEnded(state) && <RepeatWithQuestion repeat={repeat} />}
 			{[cancel?.failed, repeat?.failed].map(
 				(text) =>
 					text !== undefined && (
@@ -113,13 +107,16 @@ function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 							<Textarea
 								value={question}
 								rows={3}
+								maxLength={QUESTION_LIMIT}
 								onChange={(event) => setQuestion(event.target.value)}
 							/>
 						</Field>
 					</DialogBody>
 					<DialogFooter>
 						<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-						<Button type="submit">Run again</Button>
+						<Button type="submit" data-agent-confirm="Starts a new review of this work.">
+							Run again
+						</Button>
 					</DialogFooter>
 				</DialogForm>
 			</DialogContent>

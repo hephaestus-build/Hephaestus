@@ -124,8 +124,8 @@ export function LiveReviewContent({
 					? undefined
 					: {
 							pending: request.asking === itemId,
-							run: () => {
-								void request.askAndSettle(itemId).then((outcome) => {
+							run: (question) => {
+								void request.askAndSettle(itemId, question).then((outcome) => {
 									if (outcome?.status === "SUBMITTED" && outcome.reviewId !== undefined) {
 										void navigate({
 											to: "/w/$workspaceSlug/reviews/$reviewId",
