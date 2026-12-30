@@ -24,6 +24,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
@@ -783,6 +784,7 @@ function AppSidebarContainer({
 
 	return (
 		<AppSidebar
+			workspaceAccount={AccountRef}
 			brand={{
 				home: homeOf(chromeWorkspaceSlug),
 				environment: environment.deployment.nameBesideProduction !== undefined && (

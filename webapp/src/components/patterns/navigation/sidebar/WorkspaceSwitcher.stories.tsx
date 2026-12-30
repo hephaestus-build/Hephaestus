@@ -27,6 +27,13 @@ const meta = preview.meta({
 		},
 	},
 	args: {
+		Account: ({ provider, name, className }) => (
+			<span className={className}>
+				{provider !== undefined &&
+					exampleReference({ provider, kind: "tool", id: "1" }).origin.name}{" "}
+				{name}
+			</span>
+		),
 		workspaces: [
 			{
 				displayName: "AET",

@@ -1,6 +1,7 @@
 import { Link, linkOptions, useLocation, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
@@ -163,6 +164,7 @@ export function ShellExample({
 			}
 			sidebar={
 				<AppSidebar
+					workspaceAccount={AccountRef}
 					brand={{
 						home,
 						environment: environmentName !== undefined && (
