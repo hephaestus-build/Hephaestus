@@ -1,10 +1,11 @@
 import { cn } from "cn";
-import type { MouseEvent } from "react";
+import type { ReactElement } from "react";
 import type { EvidenceLine, GitLabDetail, WorkChanges, WorkFile } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { LineNotes } from "@/integrations/items/scm-conversation";
-import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 import { GitLabAlert } from "./Alert";
@@ -14,29 +15,16 @@ import page from "./WorkPage.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 import parts from "@/integrations/gitlab/foundations/SpacingAndShape.module.css";
 
-/** Go to a part of this page without a new address. A modified press keeps the browser's own action. */
-export function jumpTo(event: MouseEvent<HTMLAnchorElement>, id: string, before?: () => void) {
-	if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
-		return;
-	}
-	event.preventDefault();
-	const root = event.currentTarget.ownerDocument;
-	before?.();
-	requestAnimationFrame(() => {
-		const target = root.getElementById(id);
-		target?.scrollIntoView({ block: "start" });
-		focusOnArrival(target);
-	});
-}
-
 /** One file of the diff. `lines` narrows it to an excerpt of the same file. */
 export function ChangedFile({
 	file,
+	fileLink,
 	notes,
 	lines: excerpt,
 	selection,
 }: {
 	file: WorkFile;
+	fileLink?: ReactElement;
 	notes?: LineNotes;
 	lines?: readonly EvidenceLine[];
 	selection?: Selection;
@@ -54,6 +42,7 @@ export function ChangedFile({
 			{lines.length > 0 ? (
 				<GitLabDiff
 					register="native"
+					fileLink={fileLink}
 					diff={{
 						text: "",
 						lines,
@@ -69,7 +58,13 @@ export function ChangedFile({
 				<div className={css.panel}>
 					<div dir="ltr" className={cn(css.bar, page.lone)}>
 						<bdi className={cn(css.strong, css.code)}>
-							<ProviderLink href={file.url}>{file.path}</ProviderLink>
+							{fileLink ? (
+								<InlineLink render={fileLink} tone="inherit">
+									{file.path}
+								</InlineLink>
+							) : (
+								<ProviderLink href={file.url}>{file.path}</ProviderLink>
+							)}
 						</bdi>
 						{meta}
 					</div>
@@ -87,7 +82,8 @@ export function ChangesPanel({
 	notes,
 	level,
 	uid,
-}: {
+	partLink,
+}: Pick<ItemLinks, "partLink"> & {
 	detail: GitLabDetail;
 	changes: WorkChanges;
 	notes: LineNotes;
@@ -127,12 +123,7 @@ export function ChangesPanel({
 					<ul className={page.fileIndex}>
 						{changes.files.map((file, index) => (
 							<li key={file.path}>
-								<a
-									href={`#${fileId(index)}`}
-									className={cn(parts.link, css.code)}
-									dir="ltr"
-									onClick={(event) => jumpTo(event, fileId(index))}
-								>
+								<a href={`#${fileId(index)}`} className={cn(parts.link, css.code)} dir="ltr">
 									{file.path}
 								</a>
 								<GitLabDiffStat additions={file.additions} deletions={file.deletions} />
@@ -145,7 +136,7 @@ export function ChangesPanel({
 				<ul className={page.blocks} aria-label="File changes">
 					{changes.files.map((file, index) => (
 						<li key={file.path} id={fileId(index)} tabIndex={-1} className={page.target}>
-							<ChangedFile file={file} notes={notes} />
+							<ChangedFile file={file} notes={notes} fileLink={partLink?.(`file:${file.path}`)} />
 						</li>
 					))}
 				</ul>
