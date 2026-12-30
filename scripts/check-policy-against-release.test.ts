@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { evidencePatterns, judgeArchivedRelease } from "./check-policy-against-release.ts";
 
@@ -42,6 +42,7 @@ const policy = (exceptions: unknown[]) => ({
 /** A release bundle with one image on both platforms, its checksums real and its signature check stubbed. */
 async function bundle(unsigned: string[] = []) {
 	const directory = await mkdtemp(path.join(tmpdir(), "policy-against-release-"));
+	after(async () => rm(directory, { recursive: true, force: true }));
 	const evidence = path.join(directory, "evidence");
 	const bin = path.join(directory, "bin");
 	await mkdir(evidence);

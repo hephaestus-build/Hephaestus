@@ -31,13 +31,24 @@ import {
 	type TurnApi,
 } from "../../../main/resources/agent/turn.ts";
 
-export const AGENT_DIR = mkdtempSync(nodePath.join(tmpdir(), "ask-turn-agent-"));
-export const SITUATION = "<situation>\nNow: Thu 2026-10-08 09:12 UTC.\n</situation>";
+// The conversation-voice harness imports this module outside the test runner, so its folders go with the process.
+const folders: string[] = [];
+process.once("exit", () => {
+	// A loaded repository is read-only, and only root can delete from a read-only folder.
+	execFileSync("chmod", ["-R", "u+w", ...folders]);
+	for (const folder of folders) {
+		rmSync(folder, { recursive: true, force: true });
+	}
+});
 
-/** A new, empty context folder: each turn has its own, so no test reads the files of another. */
-function newFolder(): string {
-	return mkdtempSync(nodePath.join(tmpdir(), "ask-turn-folder-"));
+function newFolder(prefix: string): string {
+	const folder = mkdtempSync(nodePath.join(tmpdir(), prefix));
+	folders.push(folder);
+	return folder;
 }
+
+export const AGENT_DIR = newFolder("ask-turn-agent-");
+export const SITUATION = "<situation>\nNow: Thu 2026-10-08 09:12 UTC.\n</situation>";
 
 /** A tar archive of `files`, as the server builds one: paths relative to its root. */
 export function tarOf(files: Readonly<Record<string, string>>): Buffer {
@@ -290,7 +301,8 @@ export function startTurn(
 	const turnId = crypto.randomUUID();
 	const state = newTurnState(1);
 	const stop = (reason: HaltReason) => haltTurn(turnId, state, reason);
-	const folder = newFolder();
+	// Each turn has its own empty folder, so no test reads the files of another.
+	const folder = newFolder("ask-turn-folder-");
 	const done = runAttempt(
 		turnId,
 		typeof api === "function" ? api(stop) : api,
