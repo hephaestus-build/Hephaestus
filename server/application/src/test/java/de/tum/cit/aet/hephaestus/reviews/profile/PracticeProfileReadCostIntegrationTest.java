@@ -236,10 +236,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         seed(4 * works.size());
         var many = costs(3);
 
-        // The practice page records the egress check of every unread piece it reads, one statement each. What the
-        // pieces share (here one practice, work item and recipient) is read once for all of them.
+        // The practice page records two things of every unread piece that it shows, one statement each: its egress
+        // check and its first read. What the pieces share (here one practice, work item and recipient) is read once.
         long fewPage = Objects.requireNonNull(few.remove("practice page feedback"));
-        assertThat(many.remove("practice page feedback")).isEqualTo(fewPage + 2);
+        assertThat(many.remove("practice page feedback")).isEqualTo(fewPage + 2 * 2);
         assertThat(many).isEqualTo(few);
     }
 
@@ -734,7 +734,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         read -> assertThat(read).isNotEmpty()));
         for (var piece : unread) {
             assertThat(jdbc.queryForObject(
-                            "SELECT checks->'EGRESS' IS NOT NULL FROM feedback WHERE id=?", Boolean.class, piece))
+                            "SELECT checks->'EGRESS' IS NOT NULL AND state='DELIVERED' FROM feedback WHERE id=?",
+                            Boolean.class,
+                            piece))
                     .isTrue();
             // Read now, it counts among the delivered history of the next measurement.
             jdbc.update("UPDATE feedback SET state='DELIVERED',delivered_at=created_at WHERE id=?", piece);
