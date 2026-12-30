@@ -1,0 +1,48 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+import { memberAccount, membership, ownerMember } from "./fixtures";
+import { assignableWorkspaceRoles, workspaceMemberRows } from "./workspace-members";
+import { WorkspaceMemberAccess } from "./WorkspaceMemberAccess";
+
+const [member, owner] = workspaceMemberRows([
+	membership(memberAccount("1", { displayName: "Ada Lindqvist" })),
+	ownerMember,
+]);
+
+const meta = preview.meta({
+	component: WorkspaceMemberAccess,
+	args: {
+		assignableRoles: assignableWorkspaceRoles("ADMIN"),
+		onRoleChange: fn(),
+		onRemove: fn(),
+		state: { status: "ready" },
+	},
+});
+
+export const Member = meta.story({ args: { member } });
+export const ReadOnlyOwner = meta.story({
+	args: { member: owner },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Owner")).toBeVisible();
+		await expect(canvas.queryByRole("combobox")).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+	},
+});
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Loading workspace access…");
+	},
+});
+
+const retryAccess = fn();
+export const ErrorState = meta.story({
+	name: "Error",
+	args: {
+		state: { status: "error", error: new Error("offline"), pending: false, onRetry: retryAccess },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retryAccess).toHaveBeenCalledOnce();
+	},
+});

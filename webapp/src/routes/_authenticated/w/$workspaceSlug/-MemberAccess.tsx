@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getWorkspaceMembershipOptions } from "@/api/@tanstack/react-query.gen";
 import { workspaceMemberRows } from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
+import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMemberAccess";
 import { queryLoadState } from "@/lib/panel-state";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
