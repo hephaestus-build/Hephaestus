@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { pageHead } from "@/lib/page-title";
 import { LiveReviewContent } from "./-LiveReviewContent";
@@ -14,6 +16,17 @@ function MyRun() {
 	const { workspaceSlug, review, run } = Route.useParams();
 	return (
 		<PageLayout>
+			<PageHeader
+				title="Run"
+				back={
+					<PageBack
+						parent={{
+							path: `/w/${encodeURIComponent(workspaceSlug)}/my-reviews`,
+							name: "My reviews",
+						}}
+					/>
+				}
+			/>
 			<LiveReviewContent
 				workspaceSlug={workspaceSlug}
 				reviewId={review}

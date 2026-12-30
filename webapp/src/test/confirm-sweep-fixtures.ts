@@ -33,6 +33,8 @@ import type {
 	LoginProviderView,
 	ProductFeedbackDestinations,
 	ReleaseStatus,
+	RunEvent,
+	RunSummary,
 	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
@@ -76,6 +78,7 @@ import {
 	withheldByReasonCounts,
 	workspacePractices,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import workflow from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { activityFor } from "@/mocks/fixtures/activity";
@@ -726,6 +729,194 @@ function wholeRange(content: ActivityWork[]): ActivityWorkList {
 
 export const ownActivity = activityFor(ada, people.from, people.to);
 
+const RUN_REVIEW = reviewDetail();
+
+/** The review with a workflow run, the run, and the workflow of the run. */
+export const RUN_ADDRESS = {
+	review: RUN_REVIEW.id,
+	run: "9449e7ad-c954-4f34-8397-0ec7575a92bd",
+	workflow: "default",
+};
+
+const runSummary = {
+	run: RUN_ADDRESS.run,
+	kind: "review",
+	reviewId: RUN_ADDRESS.review,
+	workflow: RUN_ADDRESS.workflow,
+	version: "420",
+	state: "finished",
+	queuedAt: minutesBefore(12),
+	startedAt: minutesBefore(12),
+	lastProgressAt: minutesBefore(11),
+	endedAt: minutesBefore(11),
+	position: 2,
+	attempts: 1,
+	costUsd: 0.03,
+} satisfies RunSummary;
+
+const runEvents: RunEvent[] = [
+	{
+		position: 1,
+		kind: "progress",
+		operation: "read",
+		node: "source",
+		path: ["source", "0"],
+		at: minutesBefore(11),
+		state: "finished",
+		attempts: [],
+		ids: [],
+		sourcePath: [],
+		detailId: "read-one",
+		attempt: 1,
+	},
+	{ position: 2, kind: "end", state: "finished", path: [], attempts: [], ids: [], sourcePath: [] },
+];
+
+const workflowView = {
+	workflow: RUN_ADDRESS.workflow,
+	state: "ready",
+	active: "420",
+	draft: "429",
+	draftRevision: 1,
+	version: "429",
+	files: { "workflow.ts": workflow.source },
+	practices: { "explain-the-change": "72" },
+	versions: [
+		{ id: "420", version: 7, runnable: true, createdAt: minutesBefore(600) },
+		{ id: "429", version: 8, runnable: true, createdAt: minutesBefore(60) },
+	],
+	setting: {
+		workflow: RUN_ADDRESS.workflow,
+		mode: "manual",
+		revision: 0,
+		requireRepair: false,
+		cases: [],
+	},
+	history: [],
+	graph: workflow,
+};
+
+const savedCase = {
+	caseRef: "5d0a3f0e-58c5-4a40-9c57-3f6a4d1f2c11",
+	itemId: "101",
+	itemVersion: "7",
+	capturedAt: minutesBefore(90),
+	expiresAt: minutesAfter(600),
+	limitations: [],
+	expected: null,
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		title: "Retry a timed out payment",
+		path: "acme/app",
+	}),
+};
+
+/** The reader's own reads of the review with a run. Another review has no run that the reader may see. */
+const ownTrace = {
+	review: RUN_REVIEW,
+	item: RUN_REVIEW.item,
+	live: RUN_REVIEW.live,
+	events: [],
+	results: [],
+	runs: [runSummary],
+	outcomes: [],
+};
+
+const stepDetail = { state: "available", value: "Read README.md, lines 3–9." };
+
+/** The workflow runs, the workflows and the mentor's activity of the workspace `acme`. */
+function runtimeHandlers() {
+	const ownRun = `*/workspaces/${WORKSPACE}/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`;
+	const run = `*/workspaces/${WORKSPACE}/runs/${RUN_ADDRESS.run}`;
+	return [
+		http.get(`*/workspaces/${WORKSPACE}/runs`, () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: 1, content: [runSummary] }),
+		),
+		http.get(`${run}/events`, () => HttpResponse.json({ content: runEvents })),
+		http.get(`${run}/steps/:path`, () => HttpResponse.json(stepDetail)),
+		http.get(`${run}/evidence/:id`, () => HttpResponse.json({ state: "unavailable" })),
+		http.get(`*/workspaces/${WORKSPACE}/my-reviews/:reviewId`, ({ params }) =>
+			params.reviewId === RUN_ADDRESS.review
+				? HttpResponse.json(ownTrace)
+				: new HttpResponse(null, { status: 404 }),
+		),
+		http.get(`${ownRun}/page`, () =>
+			HttpResponse.json({
+				canStop: false,
+				availability: "available",
+				graph: { name: workflow.name, sequence: workflow.sequence },
+			}),
+		),
+		http.get(`${ownRun}/events`, () => HttpResponse.json({ content: runEvents })),
+		http.get(`${ownRun}/steps/:path`, () => HttpResponse.json(stepDetail)),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/workflows`, () =>
+			HttpResponse.json([
+				{ key: RUN_ADDRESS.workflow, name: workflow.name, active: "420", draft: "429" },
+			]),
+		),
+		// The read of a workflow version is a POST.
+		http.post(`*/workspaces/${WORKSPACE}/calibration/workflow`, async ({ request }) => {
+			const body: unknown = await request.json();
+			const version =
+				typeof body === "object" && body !== null && "version" in body ? body.version : undefined;
+			return HttpResponse.json({ ...workflowView, version: version ?? workflowView.version });
+		}),
+		http.get(`*/workspaces/${WORKSPACE}/practice-trials/cases`, () =>
+			HttpResponse.json({ content: [savedCase] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
+			HttpResponse.json([]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						position: 1,
+						kind: "task",
+						state: "finished",
+						conversation: "main",
+						cause: { at: minutesBefore(30), id: "c1", source: "conversation" },
+						review: RUN_ADDRESS.review,
+						run: RUN_ADDRESS.run,
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
+			HttpResponse.json([{ id: "n1", revision: "1", text: "Prefers short pull requests." }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/tools`, () =>
+			HttpResponse.json([{ provider: "GITHUB", connection: "1", capabilities: ["read"] }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentor/automations`, () =>
+			HttpResponse.json([
+				{
+					id: "a1",
+					version: 1,
+					conversation: "main",
+					instruction: "Summarize my open pull requests.",
+					state: "enabled",
+					stop: { kind: "never" },
+					trigger: { at: minutesAfter(600), repeat: { rule: "FREQ=WEEKLY", zone: "UTC" } },
+				},
+			]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
+			HttpResponse.json([
+				{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", kind: "app", archived: false },
+			]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
+			HttpResponse.json({ content: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/practices/items/:itemId/own-trace`, () =>
+			HttpResponse.json(ownTrace),
+		),
+	];
+}
+
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
  * answer that the reader has not read, so opening the conversation records a read.
@@ -740,6 +931,7 @@ export function workspaceHandlers() {
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
 		...conversations.flatMap((conversation) => conversation.handlers()),
+		...runtimeHandlers(),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
 		),
@@ -953,7 +1145,11 @@ export function workspaceHandlers() {
 			HttpResponse.json(page(reviews)),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
-			HttpResponse.json(reviewDetail(String(params.reviewId))),
+			HttpResponse.json(
+				params.reviewId === RUN_ADDRESS.review
+					? { ...RUN_REVIEW, runs: [runSummary], outcomes: [] }
+					: reviewDetail(String(params.reviewId)),
+			),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),

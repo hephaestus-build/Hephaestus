@@ -24,6 +24,6 @@ export const EveryRegistry = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("On Practices pages");
 		canvas.getByText("Tried, no answer");
-		canvas.getByText("Run limit reached");
+		canvas.getByText("Awaiting confirmation");
 	},
 });

@@ -351,6 +351,8 @@ it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn,
 		pageStream.emit("snapshot", acme.conversation());
 		pageStream.emit("turn", {
 			...turn,
+			// A later frame of the turn. The page drops a frame that is older than its snapshot.
+			position: acme.position + 1,
 			partial: { activity: "WRITING", stage: "Thinking…", text: "You opened two pull requests" },
 		});
 	});
