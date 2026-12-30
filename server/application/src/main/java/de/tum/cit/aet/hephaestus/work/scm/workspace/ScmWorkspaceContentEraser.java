@@ -30,8 +30,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Hard-deletes a workspace's SCM mirror while preserving repositories another workspace monitors, at the end of its
- * code-host connection and at its purge. The event evidence copied from the mirror goes first through {@link
+ * Erases one connection or the entire workspace on purge. Other connections can use the same repositories
+ * and teams in this workspace or another one. The event evidence copied from the mirror goes first through {@link
  * ScmMirrorErasedEvent}; operational audit and instance-global identity rows are retained. Reviews erases the results
  * derived from the work.
  */
@@ -144,11 +144,24 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             var organization = organizations.find(id).orElseThrow();
             unassigned.put(
                     organization,
-                    teamRepository.findIdsWithoutOrganizationLinkedTo(id, repositoryIds.toArray(Long[]::new)));
+                    teamRepository.findIdsWithoutOrganizationLinkedTo(
+                            organization.getProviderId(), new Long[] {id}, repositoryIds.toArray(Long[]::new)));
         }
 
         eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
         monitorCommands.clear(workspaceId, connectionId);
+
+        // One connection releases at most one organization. Its unassigned teams can still serve another import.
+        if (connectionId != null) {
+            unassigned.replaceAll((organization, ids) -> {
+                if (ids.isEmpty()) return ids;
+                var kept = Set.copyOf(teamRepository.findIdsWithoutOrganizationLinkedTo(
+                        organization.getProviderId(),
+                        sources.organizationIds(workspaceId).toArray(Long[]::new),
+                        sources.repositoryIds(workspaceId, null).toArray(Long[]::new)));
+                return ids.stream().filter(id -> !kept.contains(id)).toList();
+            });
+        }
 
         int erased = 0;
         int shared = 0;

@@ -96,30 +96,25 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         return team;
     }
 
-    /**
-     * The teams that no ID ties to an organization yet and that hold something of this one: a permission on one of its
-     * repositories, a request to review work there, or a parent among its teams.
-     */
-    @WorkspaceAgnostic(
-            "The erasure of a workspace's mirror finds teams that have no organization, and so belong to no workspace")
+    /** A team without an organization can still have a parent, repository permission or review request. */
+    @WorkspaceAgnostic("The provider and its stored organizations and repositories identify teams with no owner")
     @Query(value = """
         WITH RECURSIVE below AS (
-            SELECT t.id FROM team t WHERE t.organization_id = :organizationId
+            SELECT t.id FROM team t WHERE t.organization_id = ANY(CAST(:organizationIds AS bigint[]))
             UNION
             SELECT c.id FROM team c JOIN below b ON c.parent_id = b.id WHERE c.organization_id IS NULL
         ), held AS (
-            SELECT r.id FROM repository r WHERE r.organization_id = :organizationId OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
+            SELECT r.id FROM repository r WHERE r.organization_id = ANY(CAST(:organizationIds AS bigint[]))
+              OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
         )
-        SELECT t.id FROM team t WHERE t.organization_id IS NULL
-          AND t.provider_id = (SELECT o.provider_id FROM organization o WHERE o.id = :organizationId) AND (
+        SELECT t.id FROM team t WHERE t.organization_id IS NULL AND t.provider_id = :providerId AND (
             t.id IN (SELECT id FROM below)
             OR EXISTS (SELECT 1 FROM team_repository_permission p JOIN held h ON h.id = p.repository_id
                        WHERE p.team_id = t.id)
             OR EXISTS (SELECT 1 FROM pull_request_requested_team q JOIN issue i ON i.id = q.pull_request_id
                        JOIN held h ON h.id = i.repository_id WHERE q.team_id = t.id))
         """, nativeQuery = true)
-    List<Long> findIdsWithoutOrganizationLinkedTo(
-            @Param("organizationId") long organizationId, @Param("repositoryIds") Long[] repositoryIds);
+    List<Long> findIdsWithoutOrganizationLinkedTo(long providerId, Long[] organizationIds, Long[] repositoryIds);
 
     /**
      * The IDs must not be empty: the tenancy check refuses the query without a key. The lock makes a sync that claims

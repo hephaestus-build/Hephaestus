@@ -233,6 +233,29 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         verify(unusedRepositories).deleteIfUnused(101L);
     }
 
+    @Test
+    void shouldExcludeTeamsOfTheRemainingOrganizationBeforeRemovingSettings() {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 7L);
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(newWorkspace()));
+        when(links.release(WORKSPACE_ID, 7L)).thenReturn(List.of(17L));
+        when(organizations.find(17L)).thenReturn(Optional.of(organization(17L, "acme")));
+        when(sources.repositoryIds(WORKSPACE_ID, 7L)).thenReturn(List.of(101L));
+        when(sources.organizationIds(WORKSPACE_ID)).thenReturn(List.of(18L));
+        when(sources.repositoryIds(WORKSPACE_ID, null)).thenReturn(List.of(102L));
+        when(teamRepository.findIdsWithoutOrganizationLinkedTo(3L, new Long[] {17L}, new Long[] {101L}))
+                .thenReturn(List.of(201L, 202L));
+        when(teamRepository.findIdsWithoutOrganizationLinkedTo(3L, new Long[] {18L}, new Long[] {102L}))
+                .thenReturn(List.of(202L));
+
+        eraser.erase(ref);
+
+        var order = inOrder(repositoryToMonitorRepository, sources, teamRepository);
+        order.verify(repositoryToMonitorRepository).flush();
+        order.verify(sources).repositoryIds(WORKSPACE_ID, null);
+        order.verify(teamRepository).findAllByIdInAndOrganizationIsNull(List.of(201L));
+        order.verify(teamRepository).deleteSettingsOfTeamsWithoutOrganization(WORKSPACE_ID, new Long[] {201L});
+    }
+
     /** Connections takes the context fence between the two steps. */
     @Test
     void shouldWaitForOtherRemovalsBeforeTheContextFenceWhenAConnectionEnds() {

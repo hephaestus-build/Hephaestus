@@ -8,6 +8,11 @@ import org.springframework.data.jpa.repository.Query;
 /** A purge includes stopped projects with live items and monitors left by a disconnected source. */
 interface WorkspaceMirrorSources extends org.springframework.data.repository.Repository<Repository, Long> {
 
+    @Query(
+            value = "SELECT organization_id FROM workspace_organization WHERE workspace_id = :workspaceId",
+            nativeQuery = true)
+    List<Long> organizationIds(long workspaceId);
+
     /** A null connection selects the whole workspace. Paths can change before either copy records the rename. */
     @Query(value = """
             SELECT r.id FROM repository_to_monitor m JOIN repository r

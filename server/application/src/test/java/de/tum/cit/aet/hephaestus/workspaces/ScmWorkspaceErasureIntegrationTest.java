@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -58,6 +59,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -528,6 +530,35 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(teamRepository.findWorkspaceIdsWithSettings(kept.getId()))
                     .containsExactly(tenantB.getId());
         }
+    }
+
+    @Test
+    void shouldKeepTheTeamAndSettingsWhenAnotherConnectionMonitorsItsRepository() {
+        bindOrganization(tenantA, persistOrganization(4246L, "acme"));
+        var peer = new Connection(tenantA.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(5003L, null));
+        ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
+        connectionRepository.saveAndFlush(peer);
+        repositoryToMonitorRepository.save(
+                WorkspaceTestFixtures.repositoryMonitor(tenantA, peer.getId(), SHARED_REPO, 9001L));
+        var shared = persistTeam(null, 7301L, "shared");
+        var exclusive = persistTeam(null, 7302L, "exclusive");
+        for (var entry : Map.of(SHARED_REPO, shared, EXCLUSIVE_REPO, exclusive).entrySet()) {
+            var team = entry.getValue();
+            jdbcTemplate.update(
+                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
+                    team.getId(),
+                    repositoryRepository
+                            .findByNameWithOwner(entry.getKey())
+                            .orElseThrow()
+                            .getId());
+            hideTeam(tenantA, team);
+        }
+
+        disconnect(tenantA);
+
+        assertThat(teamRepository.findById(exclusive.getId())).isEmpty();
+        assertThat(teamRepository.findById(shared.getId())).isPresent();
+        assertThat(teamRepository.findWorkspaceIdsWithSettings(shared.getId())).containsExactly(tenantA.getId());
     }
 
     private void hideTeam(Workspace tenant, Team team) {
