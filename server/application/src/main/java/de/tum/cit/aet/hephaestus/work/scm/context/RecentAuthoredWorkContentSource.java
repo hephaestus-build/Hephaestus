@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -76,18 +75,25 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
 
         // A repository path names a repository only on one instance, and an account without a linked actor there
         // has unknown work, not none: no lists then.
-        Optional<ScmConversationWorkQuery.Actors> actors = work.actors(workspaceId, developerId);
+        var actors = work.actors(workspaceId, developerId);
         Reach reach = ScmConversationWorkQuery.reachOf(actors);
         if (reach != Reach.READABLE) {
             root.put("status", "UNAVAILABLE");
             root.put("reason", reach.unknownReason());
             return root;
         }
-        ScmConversationWorkQuery.Actors found = actors.orElseThrow();
-        List<PullRequest> prs = queryRepository.findRecentAuthoredPullRequests(
-                workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_PULL_REQUESTS));
-        List<Issue> issues = queryRepository.findRecentAuthoredIssues(
-                workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_ISSUES));
+        List<PullRequest> prs = ScmConversationWorkQuery.recent(
+                actors,
+                MAX_PULL_REQUESTS,
+                found -> queryRepository.findRecentAuthoredPullRequests(
+                        workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_PULL_REQUESTS)),
+                ScmConversationWorkQuery::lastUpdated);
+        List<Issue> issues = ScmConversationWorkQuery.recent(
+                actors,
+                MAX_ISSUES,
+                found -> queryRepository.findRecentAuthoredIssues(
+                        workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_ISSUES)),
+                ScmConversationWorkQuery::lastUpdated);
 
         ArrayNode prArr = root.putArray("pullRequests");
         for (PullRequest pr : prs) {

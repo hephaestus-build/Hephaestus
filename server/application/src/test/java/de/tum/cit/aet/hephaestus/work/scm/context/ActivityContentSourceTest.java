@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -51,8 +50,8 @@ class ActivityContentSourceTest extends BaseUnitTest {
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
+                .thenReturn(
+                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -66,7 +65,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(
+                .thenReturn(List.of(
                         new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
@@ -119,7 +118,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayActivityIsUnavailableWithoutAConnectedInstance() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.empty());
+        when(work.actors(1L, 2L)).thenReturn(List.of());
 
         JsonNode payload = source.buildPayload(1L, 2L);
 

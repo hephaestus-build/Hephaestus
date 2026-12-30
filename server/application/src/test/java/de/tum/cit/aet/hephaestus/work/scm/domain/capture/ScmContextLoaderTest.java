@@ -22,14 +22,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -50,7 +49,7 @@ class ScmContextLoaderTest extends BaseUnitTest {
     private final ReviewRepositoryPreparer preparer = mock(ReviewRepositoryPreparer.class);
     private final ScmConversationWorkQuery work = mock(ScmConversationWorkQuery.class);
     private final ConversationContextQueryRepository authored = mock(ConversationContextQueryRepository.class);
-    private final RepositoryCheckouts checkouts = mock(RepositoryCheckouts.class);
+    private final ScmRepositoryCheckouts checkouts = mock(ScmRepositoryCheckouts.class);
     private final WorkspaceTeamRepositorySettingsRepository settings =
             mock(WorkspaceTeamRepositorySettingsRepository.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
@@ -73,18 +72,23 @@ class ScmContextLoaderTest extends BaseUnitTest {
     private void workspace(IntegrationKind kind, String serverUrl, List<Repository> repositories) {
         var projects = repositories.stream()
                 .map(repository -> new ReviewRepositoryPreparer.CheckoutRepository(
-                        repository.getId(), repository.getNameWithOwner(), repository.getDefaultBranch()))
+                        repository.getId(),
+                        repository.getNameWithOwner(),
+                        repository.getDefaultBranch(),
+                        7L,
+                        kind,
+                        serverUrl))
                 .toList();
-        when(preparer.permittedRepositories(WS))
-                .thenReturn(Optional.of(new ReviewRepositoryPreparer.PermittedRepositories(kind, serverUrl, projects)));
+        when(preparer.permittedRepositories(WS)).thenReturn(projects);
         when(settings.findHiddenRepositoryIdsByWorkspace(WS)).thenReturn(Set.of());
         when(checkouts.enabled()).thenReturn(true);
         confirmed(repositories);
     }
 
     private void confirmed(List<Repository> repositories) {
-        when(access.confirmedForAll(eq(WS), any(), any()))
-                .thenReturn(repositories.stream().map(Repository::getId).collect(Collectors.toSet()));
+        when(access.confirmedByConnection(WS, ACCOUNT))
+                .thenReturn(
+                        Map.of(7L, repositories.stream().map(Repository::getId).collect(Collectors.toSet())));
     }
 
     private static PullRequest pullRequest(Repository repository, int number, Issue.State state) {
@@ -102,8 +106,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository zeta = repository(3, "acme/zeta", "main");
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(Optional.of(
-                        new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
+                .thenReturn(
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
         when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),
@@ -122,7 +126,7 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository web = repository(2, "acme/web", "main");
         workspace(List.of(api, web));
         confirmed(List.of(web));
-        when(work.actors(WS, ACCOUNT)).thenReturn(Optional.empty());
+        when(work.actors(WS, ACCOUNT)).thenReturn(List.of());
 
         assertThat(loader.index(WS, ACCOUNT))
                 .contains("repos/github.com/acme/web", ScmContextLoader.CONFIRMED_ONLY)
@@ -132,7 +136,7 @@ class ScmContextLoaderTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ContextLoadException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ContextLoadException.Code.NOT_VISIBLE));
-        verify(checkouts, never()).checkout(anyLong(), any(), any(), any(), any());
+        verify(checkouts, never()).checkoutProject(anyLong(), any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -144,6 +148,23 @@ class ScmContextLoaderTest extends BaseUnitTest {
                 .thenReturn(List.of(12, 10));
 
         assertThat(loader.index(WS, ACCOUNT)).contains("acme/api`, default branch `main`, open: " + open + "\n");
+    }
+
+    @Test
+    void shouldRefuseAPathThatTwoAccountsImportEvenIfOnlyOneGrantsAccess() {
+        workspace(List.of(repository(1, "group/api", "main")));
+        when(preparer.permittedRepositories(WS))
+                .thenReturn(List.of(
+                        new ReviewRepositoryPreparer.CheckoutRepository(
+                                1L, "group/api", "main", 7L, IntegrationKind.GITLAB, "https://code.example"),
+                        new ReviewRepositoryPreparer.CheckoutRepository(
+                                1L, "group/api", "main", 8L, IntegrationKind.GITLAB, "https://code.example")));
+        assertThat(loader.index(WS, ACCOUNT)).doesNotContain("group/api");
+        assertThatThrownBy(() -> loader.load(WS, ACCOUNT, "repos/code.example/group/api", () -> false))
+                .isInstanceOfSatisfying(
+                        ContextLoadException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ContextLoadException.Code.NOT_VISIBLE));
+        verify(checkouts, never()).checkoutProject(anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -164,7 +185,7 @@ class ScmContextLoaderTest extends BaseUnitTest {
             many.add(repository(index, "acme-with-a-long-organisation-name/repository-number-" + index, "main"));
         }
         workspace(many);
-        when(work.actors(anyLong(), anyLong())).thenReturn(Optional.empty());
+        when(work.actors(anyLong(), anyLong())).thenReturn(List.of());
 
         String line = loader.situation(WS, ACCOUNT);
 
@@ -179,8 +200,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository only = repository(1, path, "main");
         workspace(List.of(only));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(Optional.of(
-                        new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
+                .thenReturn(
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
         List<PullRequest> open = new ArrayList<>();
         for (int number = 100_000; number < 100_020; number++) open.add(pullRequest(only, number, Issue.State.OPEN));
         when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
