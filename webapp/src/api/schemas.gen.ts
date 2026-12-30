@@ -7436,6 +7436,9 @@ export const GitHubDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		discussions: {
+			$ref: "#/components/schemas/WorkDiscussions",
+		},
 		headSha: {
 			type: "string",
 		},
@@ -7455,7 +7458,7 @@ export const GitHubDetailSchema = {
 			$ref: "#/components/schemas/WorkItem",
 		},
 	},
-	required: ["labels", "work"],
+	required: ["discussions", "labels", "work"],
 } as const;
 
 export const GitHubInstallationSchema = {
@@ -7576,6 +7579,9 @@ export const GitLabDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		discussions: {
+			$ref: "#/components/schemas/WorkDiscussions",
+		},
 		headSha: {
 			type: "string",
 		},
@@ -7597,11 +7603,14 @@ export const GitLabDetailSchema = {
 		targetBranch: {
 			type: "string",
 		},
+		testReport: {
+			$ref: "#/components/schemas/WorkTestReport",
+		},
 		work: {
 			$ref: "#/components/schemas/WorkItem",
 		},
 	},
-	required: ["labels", "work"],
+	required: ["discussions", "labels", "work"],
 } as const;
 
 export const GitLabGroupSchema = {
@@ -25775,6 +25784,38 @@ export const WorkAcrossWorkspacesSchema = {
 	required: ["unavailable", "workspaces"],
 } as const;
 
+export const WorkAnchorSchema = {
+	type: "object",
+	properties: {
+		line: {
+			type: "integer",
+			format: "int32",
+		},
+		original: {
+			type: "boolean",
+		},
+		path: {
+			type: "string",
+		},
+		sha: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/WorkAnchorSide",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["line", "original", "path", "sha", "side"],
+} as const;
+
+export const WorkAnchorSideSchema = {
+	type: "string",
+	enum: ["LEFT", "RIGHT"],
+} as const;
+
 export const WorkAttachmentSchema = {
 	type: "object",
 	properties: {
@@ -25885,6 +25926,24 @@ export const WorkDiscussionSchema = {
 		},
 	},
 	required: ["messages", "partial", "threadTs"],
+} as const;
+
+export const WorkDiscussionsSchema = {
+	type: "object",
+	description:
+		"A position belongs to the revision that the provider reported. It need not be the current head.",
+	properties: {
+		partial: {
+			type: "boolean",
+		},
+		threads: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkReviewThread",
+			},
+		},
+	},
+	required: ["partial", "threads"],
 } as const;
 
 export const WorkEventSchema = {
@@ -26217,6 +26276,29 @@ export const WorkRelationKindSchema = {
 	enum: ["PARENT", "CHILD", "CLOSES", "CLOSED_BY"],
 } as const;
 
+export const WorkReplySchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		body: {
+			type: "string",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["body", "createdAt", "id"],
+} as const;
+
 export const WorkResultSchema = {
 	type: "object",
 	properties: {
@@ -26236,6 +26318,31 @@ export const WorkResultSchema = {
 		},
 	},
 	required: ["outcome", "practiceName", "resultId"],
+} as const;
+
+export const WorkReviewThreadSchema = {
+	type: "object",
+	properties: {
+		anchor: {
+			$ref: "#/components/schemas/WorkAnchor",
+		},
+		comments: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkReply",
+			},
+		},
+		id: {
+			type: "string",
+		},
+		outdated: {
+			type: "boolean",
+		},
+		resolved: {
+			type: "boolean",
+		},
+	},
+	required: ["comments", "id"],
 } as const;
 
 export const WorkSourceSchema = {
@@ -26264,6 +26371,75 @@ export const WorkSourceSchema = {
 		},
 	},
 	required: ["active", "failed", "ready", "reference", "selected", "usable"],
+} as const;
+
+export const WorkTestReportSchema = {
+	type: "object",
+	properties: {
+		errors: {
+			type: "integer",
+			format: "int32",
+		},
+		failed: {
+			type: "integer",
+			format: "int32",
+		},
+		partial: {
+			type: "boolean",
+		},
+		passed: {
+			type: "integer",
+			format: "int32",
+		},
+		sha: {
+			type: "string",
+		},
+		skipped: {
+			type: "integer",
+			format: "int32",
+		},
+		suites: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkTestSuite",
+			},
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["errors", "failed", "partial", "passed", "sha", "skipped", "suites", "total"],
+} as const;
+
+export const WorkTestSuiteSchema = {
+	type: "object",
+	properties: {
+		errors: {
+			type: "integer",
+			format: "int32",
+		},
+		failed: {
+			type: "integer",
+			format: "int32",
+		},
+		name: {
+			type: "string",
+		},
+		passed: {
+			type: "integer",
+			format: "int32",
+		},
+		skipped: {
+			type: "integer",
+			format: "int32",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["errors", "failed", "name", "passed", "skipped", "total"],
 } as const;
 
 export const WorkflowSchema = {
