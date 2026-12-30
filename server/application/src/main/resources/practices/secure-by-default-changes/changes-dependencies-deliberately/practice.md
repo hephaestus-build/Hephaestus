@@ -96,9 +96,9 @@ reviewedBy:
   limits: []
 lineNotes: true
 guidance:
-  whyItMatters: A short reason helps reviewers check that you chose the package you meant to use. Consistent versions help others reproduce your build.
-  whatGoodLooksLike: Explain each new direct dependency and each change to a new major version of a direct dependency. Update the lockfile when the package manager or repository policy requires it.
-  goingWell: Dependency versions agree and reviewers can see why you made each notable change
+  whyItMatters: Every dependency you add is code you now trust and have to keep patched, and many malicious packages slip in disguised as a real name a letter or two off. A one-line note on a new direct dependency or its new major version, plus a lockfile that agrees with the manifest, lets a reviewer sanity-check the addition and keeps the build reproducible.
+  whatGoodLooksLike: A new direct dependency arrives with a sentence on what it is for. A new major version of a direct dependency comes with a reason for the change. The manifest and resolution stay consistent with the ecosystem and the repository policy, updating a lockfile when needed rather than requiring one for every edit.
+  goingWell: Dependency changes stay coherent and notable choices have a reason
   visualAlt: A pull request that adds yaml-lite gives only Add yaml-lite as its reason, so the reviewer guesses why. The same pull request says Preserve config comments, so the reviewer can check.
 ---
 Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
@@ -117,13 +117,13 @@ Minor and patch changes need no reason, even below 1.0. The same applies to tran
 
 For example, a new validation library in the manifest needs a sentence about its purpose. A framework update from 19.1 to 19.2 needs only the consistency check.
 
-The reason states the package's purpose in this change or why its version changes. A package name or an edit label is not a reason, even when the name describes the package's function. Do not judge the dependency’s correctness, vulnerabilities or choice of version. A supported version range is not itself a defect: libraries may deliberately declare compatible ranges, and a manifest edit need not change an already compatible locked resolution.
+The reason states the package's purpose in this change or why its version changes. A package name or an edit label is not a reason, even when the name describes the package's function. Do not judge the dependency’s correctness, vulnerabilities or choice of version. A large generated lockfile change is normal and does not by itself indicate a problem. A supported version range is not itself a defect: libraries may deliberately declare compatible ranges, and a manifest edit need not change an already compatible locked resolution.
 
 ## Applicability
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change edits no external dependency: no added, removed or changed declaration, version constraint, source, resolution or pin of a third-party package, library, framework, plugin, container image or workflow action, in a manifest or lockfile of any ecosystem. The changed lines decide, not the file's name. Internal wiring alone — an internal target or module, a test target that depends on the app, a scheme or test-plan entry, build settings, sources or resources — declares no external dependency and is DOES_NOT_APPLY, even inside a dependency manifest. A resolution change on its own, such as a lockfile refresh, is applicable. A deciding hunk that failed acquisition is a collection gap, not DOES_NOT_APPLY.
 
 ## Sources
-1. The annotated diff and the list of changed files: the manifest hunks and the matching or missing lockfile spans. They establish what changed on the dependency surface and whether manifest and lockfile move together. They never establish the dependency's quality or the correctness of the chosen version.
+1. The annotated diff and the list of changed files: the manifest hunks and the matching or missing lockfile spans. The manifest can also state the reason for the edit. The diff and file list establish what changed on the dependency surface and whether manifest and lockfile move together. They never establish the dependency's quality or the correctness of the chosen version.
 2. The title (`context/metadata.json`) and the whole description (`context/description.md`): where an explaining sentence for a notable new declaration or bump may live. An image: its caption and the sentence around it. An external link: nothing.
 3. The commit subjects and bodies (`context/commits.json`): a subject can carry the reason. Per-commit patches are not in your context; judge from subjects, the file spread and the quoted hunks.
 4. The checkout: the repository's documented policy — a stated reproducibility requirement, a lockfile rule, a pinning convention. It establishes the policy a constraint removal is measured against. It never establishes a defect on its own.

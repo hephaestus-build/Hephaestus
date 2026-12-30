@@ -1,15 +1,14 @@
 ## How to do it
 
-- Find who builds, ships or runs separately and gets no update in this change. Include operators who set configuration keys and clients of your documented API.
-- Include a database schema only if another program reads it.
+- Before you ask for a review, list what your change alters that a separate consumer depends on. That consumer builds, ships or runs separately and gets no update in this change. Look for exported functions, published packages and documented endpoints. Include the format of stored or sent data and the errors and responses that callers handle. Include configuration keys or defaults that operators set. Include a database schema only if another program reads it.
 - For each item, write a note in the same pull request or merge request. Update the doc comment, add a changelog line, update the reference docs, or say it in the description.
 - Name the exact parameter, field, route or default that moved. For example, instead of “Updated the users endpoint”, write “The users endpoint returns `fullName` in place of `name`”.
 - If you remove or rename something, or change a default, tell consumers how to adapt. Say what to use instead, so their code keeps working after they update.
 
 ## When it does not apply
 
-- The changed code is internal and has no separate consumer. For example, your own web client or another module in the same repository builds or ships with the changed code.
-- The diff shows no change to a public surface at all.
+- The changed code is internal and has no separate consumer. Examples are internal types, private signatures, local refactors and fields that only your app uses. This includes a web client in the same repository that ships with your app.
+- The diff and the description show no change to a public surface at all.
 
 It still applies when your project is an app and not a library, and other software uses its endpoints, config or data formats.
 

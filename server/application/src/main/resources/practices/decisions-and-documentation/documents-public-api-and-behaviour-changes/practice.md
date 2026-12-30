@@ -27,9 +27,9 @@ reviewedBy:
   limits: []
 lineNotes: true
 guidance:
-  whyItMatters: People who use your published package or set a configuration key need to know when a change affects them.
-  whatGoodLooksLike: When you rename a parameter, tell callers which name to use in the reference docs, changelog or change description.
-  goingWell: Separate consumers can see what changed and how to adapt
+  whyItMatters: People outside your code depend on what you publish. Change a public function or endpoint they use without a note and they find out at runtime, in their own project, with no warning, and they trust your library a little less each time.
+  whatGoodLooksLike: A renamed parameter or a changed response shape lands with its reference docs and a changelog line updated in the same change, so the people building on your API hear about it from you, not from a broken build.
+  goingWell: API and behaviour changes ship with their docs
   visualAlt: A change renames getUser(id) to fetchUser(id) with no changelog, so callers break. The same rename with the changelog line “getUser → fetchUser” lets callers adapt.
 ---
 Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
@@ -39,13 +39,16 @@ Review this practice against the captured change: the added and removed lines an
 REVIEW FOCUS: consumer-facing documentation of the changed public surface — a downstream caller hears what moved from the change itself.
 
 ## The standard
+When a change alters something a separate consumer depends on, the same diff or description tells that consumer what changed.
+These include published package exports, documented HTTP, RPC or message contracts, error or response shapes callers branch on, and configuration keys or defaults.
+
 A separate consumer builds, ships or runs apart from the changed code, and this change does not update it. Examples include users of a published package, code in another repository and clients of a documented API. An operator who sets a configuration key also counts. A database schema counts only when another program reads it.
 
 Exclude code in the same repository that compiles or ships with the surface. Examples include another module or the product’s own web client. An `export`, a `public` keyword or a committed API specification alone does not establish a separate consumer.
 
 For example, a rename of a key that operators set needs a note. A new endpoint field that only the product’s own web client in the same repository reads does not.
 
-Documentation must tell consumers what changed and how it affects them. A generated API specification or reference documents a contract when its authoritative source and meaning are captured: judge the contract and the information a consumer receives, not whether the text was handwritten. Irrelevant generated output is not documentation, and generated churn alone never establishes an authored contract decision.
+A generated API specification or reference documents a contract when its authoritative source and meaning are captured: judge the contract and the information a consumer receives, not whether the text was handwritten. Irrelevant generated output is not documentation, and generated churn alone never establishes an authored contract decision.
 
 ## Applicability
 Establish the consumer from the captured contract or usage. If the diff shows no surface change or the surface has no separate consumer, record DOES_NOT_APPLY. Name the reason.

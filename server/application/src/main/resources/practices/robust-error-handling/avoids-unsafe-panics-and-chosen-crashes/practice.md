@@ -75,6 +75,8 @@ For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file 
 REVIEW FOCUS: selected crash-shaped operators are safe under their captured provenance or contract, rather than aborting on recoverable runtime failure.
 
 ## The standard
+Code handles a failure that can happen in ordinary use instead of ending the program on purpose. Judge whether a real input can reach a crash operator and make it fail.
+
 Use this closed list of crash operators. The same construct in another language counts.
 
 - A forced read or cast asserts that a value exists or has a specific type. Examples include Swift `x!` and `as!`, Kotlin `!!`, Rust `unwrap()` and `expect()`, and Java `Optional.get()`.

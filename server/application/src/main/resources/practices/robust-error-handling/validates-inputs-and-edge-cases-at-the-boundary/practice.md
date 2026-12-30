@@ -58,8 +58,8 @@ reviewedBy:
 lineNotes: true
 guidance:
   whyItMatters: "Data from a user, a file, or another service will not always arrive in the shape you expected: it can be empty, null, negative, or huge. Checking it where it enters means a clear rejection instead of a confusing crash three layers deep."
-  whatGoodLooksLike: Before you read the second item in a response, check that the list has at least two items. Handle a shorter list with a clear error or a safe default.
-  goingWell: The code handles bad input before an operation can fail or give a wrong result
+  whatGoodLooksLike: Code that needs an external value in a specific shape first asks what happens if it is missing or out of range and handles that on purpose, so an empty list or a malformed payload meets a clean guard instead of a null-pointer surprise.
+  goingWell: External values meet a guard before a use that depends on their shape
   visualAlt: When the input count is 0, return total / count crashes with a divide by zero. With if count == 0 reject, the zero count gets a clear error and no crash.
 ---
 Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
@@ -75,6 +75,8 @@ For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file 
 REVIEW FOCUS: Check the obvious failure case where the code uses a boundary value.
 
 ## The standard
+Code that uses a value from outside the program handles the obvious bad case on purpose.
+
 A consuming site requires both facts.
 
 1. **Boundary.** The code receives a value that the program did not make itself.
