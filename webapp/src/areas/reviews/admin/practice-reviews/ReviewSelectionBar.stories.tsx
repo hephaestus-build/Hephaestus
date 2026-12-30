@@ -48,6 +48,7 @@ export const Review = meta.story({
 
 /** A piece of work is named the way its provider writes it, with its title. No review read it yet. */
 export const Item = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		kind: "item",
 		name: {
@@ -58,7 +59,9 @@ export const Item = meta.story({
 		trace: { kind: "item", id: "42" },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Cache the workspace member lookup on the review path");
+		const title = canvas.getByText("Cache the workspace member lookup on the review path");
+		await expect(title.closest("a")).toHaveAttribute("href", reviewItem.reference.url);
+		await expectNoPageOverflow();
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
 			"trace:item:42",
 		]);

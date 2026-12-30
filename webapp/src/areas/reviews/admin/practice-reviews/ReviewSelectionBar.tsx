@@ -59,28 +59,26 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 							<Skeleton aria-hidden className="h-4 w-40 max-w-full" />
 							<span className="sr-only">{UNNAMED[kind]}</span>
 						</>
+					) : name.status === "ready" && name.reference ? (
+						<span className="w-64 min-w-0 py-1 wrap-anywhere">
+							{kind === "review" && "Review of "}
+							<ItemReference
+								to={name.reference}
+								level={kind === "review" ? "short" : "placed"}
+								quiet
+							/>
+							{name.time !== undefined && <> · {name.time}</>}
+						</span>
 					) : (
 						<span className="truncate font-medium" title={shown}>
-							{name.status === "ready" && name.reference ? (
-								<>
-									{kind === "review" && "Review of "}
-									<ItemReference
-										to={name.reference}
-										level={kind === "review" ? "short" : "placed"}
-										interactive={false}
-									/>
-									{name.time !== undefined && <> · {name.time}</>}
-								</>
-							) : (
-								shown
-							)}
+							{shown}
 						</span>
 					)}
 				</ButtonGroupText>
 				<Button
 					variant="outline"
 					size="icon-sm"
-					className="shrink-0!"
+					className="h-auto min-h-8 shrink-0!"
 					aria-label={`Stop tracking (${shown})`}
 					onClick={onClear}
 				>

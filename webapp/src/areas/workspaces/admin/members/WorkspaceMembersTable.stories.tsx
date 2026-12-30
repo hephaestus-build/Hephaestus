@@ -69,11 +69,14 @@ export const Default = meta.story({
 });
 
 export const MultiProviderAccount = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("alice")).toBeVisible();
 		await expect(row.getByText("ajohnson")).toBeVisible();
+		const identities = row.getByRole("list");
+		await expect(identities.scrollWidth).toBeLessThanOrEqual(identities.clientWidth + 1);
 		await expect(row.getByText("GitLab")).toBeVisible();
 		await expect(canvas.getByText("Showing 1 of 1 member")).toBeVisible();
 	},

@@ -359,7 +359,7 @@ export function WorkspaceMembersTable({
 					id: "username",
 					header: "Username",
 					cell: ({ row }) => (
-						<ul className="space-y-0.5">
+						<ul className="min-w-52 space-y-0.5 whitespace-normal">
 							{row.original.identities.map((identity, index) => (
 								<li key={isVisibleReference(identity) ? refKey(identity) : index}>
 									<ItemReference to={identity} level="placed" />

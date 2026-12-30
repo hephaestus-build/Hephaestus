@@ -311,7 +311,12 @@ export const TrackingAWork = meta.story({
 		await settledDrawerPanel();
 		const bar = screen.getByRole("group", { name: "Selection" });
 		await expect(within(bar).getByText("Tracking:")).toBeVisible();
-		await expect(within(bar).getByText("!1423")).toBeVisible();
+		const number = within(bar).getByText("!1423");
+		await expect(number).toBeVisible();
+		const stop = within(bar).getByRole("button", { name: /^Stop tracking/u });
+		await expect(number.getBoundingClientRect().right).toBeLessThanOrEqual(
+			stop.getBoundingClientRect().left,
+		);
 		await expect(within(bar).getByText("GitLab")).toBeVisible();
 		await expect(screen.getByText("Review 2 of 2")).toBeVisible();
 		for (const toggle of screen.getAllByRole("button", {
@@ -321,7 +326,7 @@ export const TrackingAWork = meta.story({
 			await expect(toggle).toHaveAttribute("data-pressed");
 			await expect(getComputedStyle(toggle).backgroundColor).toBe(themeColor(toggle, "primary"));
 		}
-		await userEvent.click(within(bar).getByRole("button", { name: /^Stop tracking/u }));
+		await userEvent.click(stop);
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},
 });
