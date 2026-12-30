@@ -73,7 +73,7 @@ final class ReviewRunFixture {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow();
-        var result = resultDetails.get(workspace, accepted);
+        var result = resultDetails.get(workspace, accepted, reader.account());
         assertThat(result.evidenceHidden()).isFalse();
         assertThat(result.evidence()).isNotNull();
         assertThat(result.summary()).isEqualTo("The change includes a test for a late read.");

@@ -626,7 +626,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 "clear-names",
                 null,
                 1,
-                1,
+                1L,
                 "scm.pull_request",
                 "v1",
                 ResultOutcome.NOT_MET,

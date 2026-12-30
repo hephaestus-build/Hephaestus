@@ -159,6 +159,7 @@ class OpenEvidenceTest {
                 shown.endLine(),
                 "Different text",
                 shown.verification(),
+                null,
                 null);
         assertThat(guarded.inline(1, id, OpenEvidence.Piece.CITATION, 0, null, other))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
