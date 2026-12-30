@@ -79,6 +79,11 @@ public class TrialHistory {
         return reports;
     }
 
+    /** Whether a test of this case judged this practice for this contribution. The caller checked access to the case. */
+    public boolean tested(long ws, UUID saved, long practice, long person, String role) {
+        return transactions.readOfWorkspace(ws, () -> runs.tested(ws, saved, practice, person, role));
+    }
+
     public UUID run(long ws, UUID review) {
         return transactions.readOfWorkspace(
                 ws,

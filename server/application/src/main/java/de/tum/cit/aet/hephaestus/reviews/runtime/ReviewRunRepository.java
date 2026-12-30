@@ -67,6 +67,14 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """, nativeQuery = true)
     List<UUID> newestTests(long workspaceId, List<UUID> cases, String workflow, List<String> versions);
 
+    /** Whether a test of this case judged this practice for this account in this role. */
+    @Query("""
+        select count(t)>0 from ReviewTarget t join Review r on r.workspaceId=t.workspaceId and r.id=t.reviewId
+        where t.workspaceId=:workspaceId and r.savedCaseId=:saved and t.practiceId=:practice
+        and t.person=:person and t.role=:role
+        """)
+    boolean tested(long workspaceId, UUID saved, long practice, long person, String role);
+
     interface Audience {
         ReviewAudience getAudience();
 
