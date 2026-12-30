@@ -82,6 +82,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collections;
@@ -690,6 +691,52 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         return pullRequest;
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 8})
+    void shouldRereadChecksOnlyForRecentMerges(int daysAgo) throws Exception {
+        Instant merged = Instant.now().minus(Duration.ofDays(daysAgo));
+        var work =
+                whole(merged.toString(), 3).put("closed_at", merged.toString()).put("merged_at", merged.toString());
+        sync(work);
+        var pull = stored();
+        String head = Objects.requireNonNull(pull.getHeadRefOid());
+        pull.observeHeadChecks(head, CheckState.PENDING, true);
+        pullRequests.save(pull);
+
+        assertThat(stored().countsKnown()).isTrue();
+        var request = requestAnsweredWith(readFromGitHub());
+        syncServiceReading(request).rereadPullRequests(workspace.getId(), repository);
+        verify(request, times(daysAgo == 1 ? 1 : 0))
+                .read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.SYNC));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepPendingOnlyWhenTheNullRollupHasAnError(boolean error) throws Exception {
+        sync(openWork(Instant.parse(VERSION)));
+        var pull = stored();
+        String head = Objects.requireNonNull(pull.getHeadRefOid());
+        pull.observeHeadChecks(head, CheckState.PENDING, true);
+        pullRequests.save(pull);
+        var github = openPullRequest();
+        github.setHeadRefOid(head);
+        var commit = new GHCommit();
+        commit.setOid(head);
+        var node = new GHPullRequestCommit();
+        node.setCommit(commit);
+        Objects.requireNonNull(github.getCommits()).setNodes(List.of(node));
+        var gap = new GitHubContent.Gap(
+                "repository.pullRequest.commits.nodes[0].commit.statusCheckRollup", GitHubContent.Failure.FORBIDDEN);
+        var request = mock(GitHubContent.class);
+        when(request.read(any(), any(), any(), any()))
+                .thenReturn(new GitHubContent.Data(answer(github).text(), error ? List.of(gap) : List.of()));
+
+        syncServiceReading(request).rereadPullRequests(workspace.getId(), repository);
+
+        assertThat(stored().getHeadCheckState()).isEqualTo(error ? CheckState.PENDING : CheckState.NONE);
+        assertThat(stored().getCommits()).isEqualTo(3);
+    }
+
     @Test
     void shouldListTheUnknownCountsOfLiveWorkUpToTheLimit() throws Exception {
         for (int number = 1; number <= 4; number++) {
@@ -698,9 +745,10 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 4", repository.getId());
 
         assertThat(numbersToReread()).containsExactlyInAnyOrder(1, 2, 3);
-        assertThat(pullRequests.findNumbersToReread(-1L, repository.getId(), Limit.of(2)))
+        assertThat(pullRequests.findNumbersToReread(-1L, repository.getId(), Instant.parse(VERSION), Limit.of(2)))
                 .isEmpty();
-        assertThat(pullRequests.findNumbersToReread(workspace.getId(), repository.getId(), Limit.of(2)))
+        assertThat(pullRequests.findNumbersToReread(
+                        workspace.getId(), repository.getId(), Instant.parse(VERSION), Limit.of(2)))
                 .hasSize(2)
                 .isSubsetOf(1, 2, 3);
     }
@@ -952,7 +1000,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Integer> numbersToReread() {
-        return pullRequests.findNumbersToReread(workspace.getId(), repository.getId(), Limit.of(20));
+        return pullRequests.findNumbersToReread(
+                workspace.getId(), repository.getId(), Instant.parse(VERSION), Limit.of(20));
     }
 
     private void sync(ObjectNode pullRequest) {

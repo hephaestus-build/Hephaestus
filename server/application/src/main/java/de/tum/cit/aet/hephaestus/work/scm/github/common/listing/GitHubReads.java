@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failure;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Gap;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Reason;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Refused;
@@ -70,19 +71,20 @@ public class GitHubReads {
 
     public record Query<T>(String document, Waiter waiter, String field, Class<T> type) {}
 
-    public record Read<T>(@Nullable T value, @Nullable ClassificationResult failure, boolean missingItem) {}
+    public record Read<T>(
+            @Nullable T value, @Nullable ClassificationResult failure, boolean missingItem, List<Gap> unanswered) {}
 
     public <T> Read<T> read(Grant grant, Query<T> query, Arguments args, String... completeLists) {
         var field = query.field();
         var answer = content.read(grant, query.document(), args, query.waiter());
         long workspace = grant.connection().workspaceId();
         if (answer instanceof GitHubContent.Failed failed)
-            return new Read<>(null, classify(workspace, failed.reason()), false);
+            return new Read<>(null, classify(workspace, failed.reason()), false, List.of());
         var data = (GitHubContent.Data) answer;
         // Like Spring's toEntity, keep a non-null parent when only a child could not be read.
         for (var gap : data.unanswered()) {
             if (field.equals(gap.path()) || field.startsWith(gap.path() + "."))
-                return new Read<>(null, classify(workspace, gap.reason()), false);
+                return new Read<>(null, classify(workspace, gap.reason()), false, List.of());
         }
         var root = model.mapper().readTree(data.text());
         // An unreadable entry leaves the parent usable but cannot authorize replacement of its links.
@@ -91,15 +93,15 @@ public class GitHubReads {
             for (var gap : data.unanswered()) {
                 if (gap.path().startsWith(list + ".nodes[")) missingItem = true;
                 else if (gap.path().equals(list) || gap.path().startsWith(list + "."))
-                    return new Read<>(null, classify(workspace, gap.reason()), false);
+                    return new Read<>(null, classify(workspace, gap.reason()), false, List.of());
             }
             var connection = root.at("/" + list.replace('.', '/'));
             if (connection.isObject() && !connection.at("/pageInfo/hasNextPage").isBoolean())
-                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID), false);
+                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID), false, List.of());
         }
         var node = root.at("/" + field.replace('.', '/'));
         T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, query.type());
-        return new Read<>(value, null, missingItem);
+        return new Read<>(value, null, missingItem, data.unanswered());
     }
 
     public enum Coverage {

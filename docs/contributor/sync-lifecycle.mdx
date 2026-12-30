@@ -76,11 +76,13 @@ Reviews, conversations and practice workflows leave out a count that is not know
 
 A GitHub sync first reads the changed pull requests of a repository.
 After a complete pass, it reads up to 20 live pull requests again by number.
-It selects pull requests with unknown counts and open pull requests with pending, failed or canceled checks.
+It selects pull requests with unknown counts.
+For pending, failed or canceled checks, it also selects open pull requests and those closed or merged in the last seven days.
 It chooses them at random, so those whose read always fails do not keep the others out.
 A critical rate limit stops it.
 
 A single successful suite cannot confirm that all checks passed.
+If GitHub reports an error for the combined result, the stored check state stays the same.
 If the webhook cannot read the combined result, the sync can read it even when the pull request did not change.
 If the webhook cannot store the result, the inbox retries the event.
 

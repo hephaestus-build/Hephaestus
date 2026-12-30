@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Gap;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Timeout;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -66,12 +68,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.Limit;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
@@ -309,7 +313,12 @@ public class GitHubPullRequestSyncService {
                 // transaction opens, so that transaction only writes.
                 List<PullRequestWithReviewThreads> pullRequests = new ArrayList<>();
                 Map<String, SyncResult.Status> threadReads = new HashMap<>();
+                int index = 0;
                 for (var graphQlPullRequest : connection.getNodes()) {
+                    omitUnansweredRollup(
+                            graphQlPullRequest,
+                            "repository.pullRequests.nodes[" + index++ + "]",
+                            response.getErrors().stream().map(ResponseError::getPath));
                     closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
                     PullRequestWithReviewThreads prWithReviews =
                             PullRequestWithReviewThreads.fromPullRequest(graphQlPullRequest);
@@ -676,6 +685,8 @@ public class GitHubPullRequestSyncService {
                 return false;
             }
             var pull = result.value();
+            omitUnansweredRollup(
+                    pull, "repository.pullRequest", result.unanswered().stream().map(Gap::path));
             if (pull != null && result.missingItem()) pull.setClosingIssuesReferences(new GHIssueConnection());
             else closingIssueClient.completeReferences(() -> grant, waiter, pull);
             dto = GitHubPullRequestDTO.fromPullRequest(pull);
@@ -715,6 +726,16 @@ public class GitHubPullRequestSyncService {
         });
     }
 
+    /** Both queries read only the head node. Keep totalCount even when GitHub could not answer for its checks. */
+    private static void omitUnansweredRollup(
+            @Nullable GHPullRequest pull, String path, Stream<? extends @Nullable String> errors) {
+        if (pull == null || pull.getCommits() == null) return;
+        String rollup = path + ".commits.nodes[0].commit.statusCheckRollup";
+        if (errors.anyMatch(error -> rollup.equals(error) || (rollup + ".state").equals(error))) {
+            pull.getCommits().setNodes(List.of());
+        }
+    }
+
     /**
      * Reads up to {@link #MAX_PULL_REQUEST_REREADS} pull requests with unknown counts or unsettled checks.
      * A check can finish without changing the pull request's update time. A later sync can select a failed read again.
@@ -722,7 +743,10 @@ public class GitHubPullRequestSyncService {
     public void rereadPullRequests(Long scopeId, Repository repository) {
         int read = 0;
         for (int number : pullRequestRepository.findNumbersToReread(
-                scopeId, repository.getId(), Limit.of(MAX_PULL_REQUEST_REREADS))) {
+                scopeId,
+                repository.getId(),
+                Instant.now().minus(Duration.ofDays(7)),
+                Limit.of(MAX_PULL_REQUEST_REREADS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
             try {
                 if (readByNumber(
