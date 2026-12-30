@@ -29,7 +29,7 @@ const meta = preview.meta({
 });
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("src/route.ts")).toBeVisible();
+		await expect(await canvas.findByText("src/route.ts")).toBeVisible();
 		await expect(canvas.getByText(/const stops = route.stops/u)).toBeVisible();
 	},
 });

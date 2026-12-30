@@ -1,6 +1,7 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
 import type { WorkNoun } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
+import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
@@ -29,12 +30,17 @@ export interface NativeState {
 	ink: string;
 }
 interface NativeViews {
+	citations: CitationViews;
 	NativePreview: ComponentType<NativeProps>;
 	NativeEvidence: ComponentType<NativeProps>;
 }
 
 export function nativeViews(load: () => Promise<NativeViews>) {
 	return {
+		citations: async () => {
+			const { citations } = await load();
+			return citations;
+		},
 		preview: lazy(async () => {
 			const { NativePreview } = await load();
 			return { default: NativePreview };
@@ -58,6 +64,7 @@ export interface LibraryAdapter {
 }
 
 export interface Artwork {
+	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;
 	evidence?: ComponentType<NativeProps>;
 

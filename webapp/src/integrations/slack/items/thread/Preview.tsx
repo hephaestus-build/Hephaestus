@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { isSameDay } from "date-fns";
 import { CircleHelpIcon } from "lucide-react";
+import type { CitationViews } from "@/integrations/citations/views";
 import type { Register } from "@/integrations/define-integration";
 import type { RefFacts } from "@/integrations/items/ItemReference";
 import type { NativeProps } from "@/integrations/native";
@@ -205,8 +206,27 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 }
 
 export function NativeEvidence({ to, facts, register }: SlackReferenceProps) {
-	if (!hasText(facts?.evidence?.text) || isRemovedReference(to)) {
+	if (!hasText(facts?.evidence?.text.trim()) || isRemovedReference(to)) {
 		return <span>Excerpt unavailable</span>;
 	}
 	return <NativePreview to={to} facts={facts} register={register} />;
 }
+
+export const citations = {
+	surface: slackSurface,
+	groupByDay: true,
+	Turn({ turn: { message, text, author, sent } }) {
+		const name = firstNonBlank(author.title, author.nativeLabel);
+		const avatar = address(author.avatarUrl)?.href;
+		return (
+			<SlackMessage
+				message={{
+					state: message.state?.code === "EDITED" ? "edited" : "sent",
+					text,
+					author: hasText(name) ? { name, photo: avatar } : undefined,
+					time: sent && formatTime(sent).toUpperCase(),
+				}}
+			/>
+		);
+	},
+} satisfies CitationViews;

@@ -1,10 +1,12 @@
 import { CommentIcon, FileCodeIcon, QuestionIcon, TagIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { CitationViews } from "@/integrations/citations/views";
 import type { Register } from "@/integrations/define-integration";
 import { adapter } from "@/integrations/github/artwork";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { GitHubPreviewTitle } from "@/integrations/github/items/pull-request/Work";
 import type { NativeProps } from "@/integrations/native";
+import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
@@ -19,7 +21,7 @@ import { GitHubDiff, GitHubLog } from "./Diff";
 import { GitHubAvatar, type GitHubActor } from "./Identity";
 import { Label as Badge } from "./Label";
 import { State } from "./State";
-import { signal } from "./states";
+import { signal, conversation } from "./states";
 import s from "@/integrations/github/foundations/Primer.module.css";
 import t from "@/integrations/github/items/pull-request/Conversation.module.css";
 import w from "@/integrations/github/items/pull-request/Work.module.css";
@@ -252,3 +254,57 @@ export function NativeEvidence({ to, facts, register = "native" }: Props) {
 		</div>
 	);
 }
+
+export const citations = {
+	Comment: NativeEvidence,
+	Resolution({ resolved }) {
+		return <State state={resolved ? conversation.RESOLVED : conversation.UNRESOLVED} />;
+	},
+	Turn({ turn: { author, text, sent }, byline }) {
+		if (!hasText(author.nativeLabel)) {
+			return (
+				<div className="grid min-w-0 gap-1">
+					{byline}
+					<p dir="auto" className="whitespace-pre-wrap">
+						{text}
+					</p>
+				</div>
+			);
+		}
+		const photo = address(author.avatarUrl)?.href;
+		const when = sent && formatDateTime(sent);
+		return (
+			<GitHubComment
+				comment={{
+					author: { kind: "person", login: author.nativeLabel, avatar: photo },
+					when,
+					body: text,
+				}}
+			/>
+		);
+	},
+	Diff({ diff, review }) {
+		const turn = review?.turn;
+		return (
+			<GitHubDiff
+				diff={diff}
+				review={
+					turn
+						? {
+								author: {
+									kind: "person",
+									login:
+										firstNonBlank(turn.author.nativeLabel, turn.author.title) ??
+										turn.author.noun.one,
+									avatar: address(turn.author.avatarUrl)?.href,
+								},
+								when: turn.sent && formatDateTime(turn.sent),
+								body: turn.text,
+								suggestion: review.suggestion,
+							}
+						: undefined
+				}
+			/>
+		);
+	},
+} satisfies CitationViews;

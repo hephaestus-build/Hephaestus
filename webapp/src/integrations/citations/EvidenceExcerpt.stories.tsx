@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { articleRef } from "@/integrations/items/token-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
@@ -141,6 +142,28 @@ export const InTheDocument = meta.story({
 		const target = await canvas.findByText(passage.quote);
 		await expect(target.tagName).toBe("MARK");
 		await expectNoPageOverflow();
+	},
+});
+
+export const UnregisteredTool = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				kind: "PASSAGE",
+				source: articleRef,
+				headings: [],
+				text: "Ask each person how their name should appear on the map.",
+				quote: "on the map",
+				omissions: [],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByText("Ask each person how their name should appear on the map."),
+		).toBeVisible();
+		await expect(canvas.getByText(articleRef.origin.name)).toBeVisible();
 	},
 });
 

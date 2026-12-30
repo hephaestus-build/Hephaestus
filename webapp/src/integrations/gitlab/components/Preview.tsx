@@ -1,10 +1,12 @@
 import { cn } from "cn";
 import { GitLabUsersIcon } from "@/components/icons/gitlab-icons";
+import type { CitationViews } from "@/integrations/citations/views";
 import type { Register } from "@/integrations/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import type { NativeProps } from "@/integrations/native";
+import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
@@ -19,7 +21,7 @@ import { GitLabAvatar, type Actor } from "./Identity";
 import { Label as IssueLabel } from "./Label";
 import { GitLabNote } from "./Note";
 import { State } from "./State";
-import { mergeRequest } from "./states";
+import { mergeRequest, discussion as discussionState } from "./states";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 function Check({ item }: { item: ProviderReference }) {
@@ -281,3 +283,45 @@ export function GitLabEvidence({ to, facts, register }: NativeProps & { register
 export function NativeEvidence({ to, facts }: NativeProps) {
 	return <GitLabEvidence to={to} facts={facts} register="native" />;
 }
+
+export const citations = {
+	Comment: NativeEvidence,
+	Resolution({ resolved }) {
+		return (
+			<Badge register="native" value={resolved ? discussionState.resolved : discussionState.open} />
+		);
+	},
+	Turn({ turn: { author, text, sent }, byline }) {
+		if (!hasText(author.title) || !hasText(author.nativeLabel)) {
+			return (
+				<div className="grid min-w-0 gap-1">
+					{byline}
+					<GitLabNote register="native" note={{ text }} />
+				</div>
+			);
+		}
+		const photo = address(author.avatarUrl)?.href;
+		const when = sent && formatDateTime(sent);
+		return (
+			<GitLabNote
+				register="native"
+				note={{
+					text,
+					age: when,
+					author: { name: author.title, handle: author.nativeLabel, avatarUrl: photo },
+				}}
+			/>
+		);
+	},
+	Diff({ diff, path, children }) {
+		return (
+			<>
+				<GitLabDiff
+					diff={{ ...diff, location: diff.selection ? path : diff.location }}
+					register="native"
+				/>
+				{children}
+			</>
+		);
+	},
+} satisfies CitationViews;

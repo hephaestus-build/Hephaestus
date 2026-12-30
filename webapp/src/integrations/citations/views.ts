@@ -1,0 +1,37 @@
+import type { ComponentType, ReactNode } from "react";
+import type { EvidenceNode, EvidencePassage } from "@/api/types.gen";
+import type { NativeProps } from "@/integrations/native";
+import type { Visible } from "@/lib/item-reference";
+
+export interface VisibleTurn {
+	author: Visible;
+	message: Visible;
+	text: string;
+	sent?: Date;
+}
+
+export type BoardNode = EvidenceNode & { element: Visible };
+
+export interface CitationViews {
+	Turn?: ComponentType<{ turn: VisibleTurn; byline: ReactNode }>;
+	Resolution?: ComponentType<{ resolved: boolean }>;
+	surface?: string;
+	groupByDay?: boolean;
+	Diff?: ComponentType<{
+		diff: {
+			location: string;
+			text: string;
+			selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
+		};
+		path: string;
+		review?: { turn: VisibleTurn; suggestion?: string };
+		children: ReactNode;
+	}>;
+	Passage?: ComponentType<Pick<EvidencePassage, "headings" | "text" | "quote"> & { to: Visible }>;
+	Selection?: ComponentType<{
+		byId: ReadonlyMap<string, BoardNode>;
+		section: BoardNode;
+		selectedId: string;
+	}>;
+	Comment?: ComponentType<NativeProps>;
+}
