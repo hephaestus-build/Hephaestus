@@ -183,7 +183,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         listing.generation(),
                         new Long[] {doc.getId()},
                         new Long[] {doc.getVersion()}))
-                .isOne();
+                .containsExactly(doc.getId());
         Objects.requireNonNull(entities).clear();
         var preview = references.preview(workspace, account, List.of(item)).get(item.itemId());
         assertThat(preview.revision()).isEqualTo("3");

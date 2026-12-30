@@ -36,7 +36,8 @@ class OutlineDocumentErasureTest {
             new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, CONNECTION);
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final ItemErasure module = mock(ItemErasure.class);
-    private final OutlineDocumentErasure erasure = new OutlineDocumentErasure(documents, List.of(module));
+    private final OutlineActivityStore activity = mock();
+    private final OutlineDocumentErasure erasure = new OutlineDocumentErasure(documents, List.of(module), activity);
 
     @Test
     void shouldLetTheModulesEraseBetweenTheLockAndTheDeletionWhenACollectionGoes() {
@@ -63,6 +64,14 @@ class OutlineDocumentErasureTest {
     }
 
     @Test
+    void shouldKeepAnAnchorOnlyForOneExactOccurrenceInTheCurrentBody() {
+        assertThat(OutlineActivityStore.uniqueAnchor("new passage", "passage")).isEqualTo("passage");
+        assertThat(OutlineActivityStore.uniqueAnchor("new passage", "old")).isNull();
+        assertThat(OutlineActivityStore.uniqueAnchor("aaa", "aa")).isNull();
+        assertThat(OutlineActivityStore.uniqueAnchor(null, "old")).isNull();
+    }
+
+    @Test
     void shouldKeepTheRowOfADocumentThatOutlineDeleted() {
         ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
         ArgumentCaptor<Reason> reason = ArgumentCaptor.captor();
@@ -75,6 +84,7 @@ class OutlineDocumentErasureTest {
         assertThat(ids.getValue()).containsExactly(7L);
         assertThat(reason.getValue()).isEqualTo(Reason.DELETED_AT_TOOL);
         verify(documents).findAccess(WORKSPACE, 7);
+        verify(activity).withdraw(WORKSPACE, CONNECTION, List.of(7L));
     }
 
     @Test

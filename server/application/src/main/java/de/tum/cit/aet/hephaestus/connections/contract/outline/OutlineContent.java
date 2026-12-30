@@ -18,6 +18,29 @@ public interface OutlineContent {
     /** The authenticated subject of this exact grant, only when Outline confirms its team. */
     Optional<String> reader(Access access, Mode mode);
 
+    /** An absent list was refused or incomplete and cannot prove that a prior row was removed. */
+    Optional<List<Comment>> comments(Access access, String documentId, Mode mode);
+
+    Optional<List<Revision>> revisions(Access access, String documentId, Mode mode);
+
+    record Revision(String id, Instant createdAt, String author) {}
+
+    record Comment(
+            String id,
+            @Nullable String parent,
+            String author,
+            Instant createdAt,
+            Instant updatedAt,
+            String body,
+            @Nullable String anchor,
+            @Nullable Instant resolvedAt,
+            @Nullable String resolver) {
+        @Override
+        public String toString() {
+            return "Comment[redacted]";
+        }
+    }
+
     Deletion collectionDeleted(Access access, String id, Mode mode);
 
     Content text(Access access, Part part, String id, Mode mode);

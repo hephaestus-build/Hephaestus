@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiExceptio
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineRevision;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
@@ -240,6 +242,62 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
         }
         throw pageCapExhausted("documents.list", collectionId, all.size());
+    }
+
+    List<OutlineComment> comments(String server, String token, String document, PageReader pages) {
+        return children(
+                server,
+                token,
+                document,
+                pages,
+                "comments.list",
+                OutlineComment::getId,
+                new ParameterizedTypeReference<>() {});
+    }
+
+    List<OutlineRevision> revisions(String server, String token, String document, PageReader pages) {
+        return children(
+                server,
+                token,
+                document,
+                pages,
+                "revisions.list",
+                OutlineRevision::getId,
+                new ParameterizedTypeReference<>() {});
+    }
+
+    /** Overlap by one. A shifted boundary or duplicate makes the list unsuitable for a deletion sweep. */
+    private <T> List<T> children(
+            String server,
+            String token,
+            String document,
+            PageReader pages,
+            String method,
+            Function<T, String> id,
+            ParameterizedTypeReference<OutlineResponse<List<T>>> response) {
+        var url = resolveAndValidateServerUrl(server);
+        var rows = new LinkedHashMap<String, T>();
+        for (int page = 0; page < 5; page++) {
+            var params = new java.util.HashMap<String, Object>();
+            params.put("documentId", document);
+            params.put("offset", page * (PAGE_LIMIT - 1));
+            params.put("limit", PAGE_LIMIT);
+            params.put("sort", "createdAt");
+            params.put("direction", "DESC");
+            if (method.equals("comments.list")) params.put("includeAnchorText", true);
+            var part = requirePage(pages.read(() -> post(url, token, "/api/" + method, params, response)), method);
+            if (part.size() > PAGE_LIMIT
+                    || (page > 0
+                            && (part.isEmpty() || !rows.lastEntry().getValue().equals(part.getFirst()))))
+                throw new OutlineApiException("The Outline activity page changed during the read");
+            for (int i = page == 0 ? 0 : 1; i < part.size(); i++) {
+                var row = part.get(i);
+                if (row == null || id.apply(row) == null || rows.putIfAbsent(id.apply(row), row) != null)
+                    throw new OutlineApiException("Invalid Outline activity identifier");
+            }
+            if (part.size() < PAGE_LIMIT) return List.copyOf(rows.values());
+        }
+        throw new OutlineApiException("Outline activity exceeded the page limit");
     }
 
     /**

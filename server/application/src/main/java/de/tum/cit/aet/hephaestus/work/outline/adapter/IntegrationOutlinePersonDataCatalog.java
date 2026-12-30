@@ -20,7 +20,14 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"outline_document", "outline_collection", "outline_document_editor", "outline_document_collaborator"
+@PersonDataStores({
+    "outline_comment_resolver",
+    "outline_comment",
+    "outline_revision",
+    "outline_document",
+    "outline_collection",
+    "outline_document_editor",
+    "outline_document_collaborator"
 })
 public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String DOCUMENT_OF_PERSON = """
@@ -36,6 +43,9 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.RESOLVER, jdbc, mapper, subjects),
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.COMMENT, jdbc, mapper, subjects),
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.REVISION, jdbc, mapper, subjects),
                 personStore(
                         "outline_document",
                         "outline_document",

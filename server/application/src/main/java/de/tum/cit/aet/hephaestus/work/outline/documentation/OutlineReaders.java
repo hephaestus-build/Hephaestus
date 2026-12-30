@@ -58,6 +58,18 @@ public class OutlineReaders {
         return Set.copyOf(byDocument.keySet());
     }
 
+    public Set<String> permittedSubjects(Server source, Collection<String> subjects) {
+        var origin = source.origin();
+        if (subjects.isEmpty() || origin == null || !source.active()) return Set.of();
+        var people = subjects.stream()
+                .distinct()
+                .map(subject -> new PersonCopyIdentity("OUTLINE", origin, subject, source.teamId()))
+                .toList();
+        return choices.permittedWriters(people).stream()
+                .map(PersonCopyIdentity::subject)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}
 
     public Optional<Reader> viewer(long workspaceId, long accountId, Server server) {

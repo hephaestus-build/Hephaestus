@@ -20,8 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
     private final List<ItemErasure> modules;
+    private final OutlineActivityStore activity;
 
-    public OutlineDocumentErasure(OutlineDocumentRepository documents, List<ItemErasure> modules) {
+    public OutlineDocumentErasure(
+            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityStore activity) {
+        this.activity = activity;
         this.documents = documents;
         this.modules = modules;
     }
@@ -75,6 +78,7 @@ public class OutlineDocumentErasure {
     }
 
     private void tellModules(long workspaceId, long connectionId, List<Long> ids, Reason reason) {
+        if (reason == Reason.DELETED_AT_TOOL) activity.withdraw(workspaceId, connectionId, ids);
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId);
         modules.forEach(module -> module.eraseDocuments(source, ids, reason));
     }

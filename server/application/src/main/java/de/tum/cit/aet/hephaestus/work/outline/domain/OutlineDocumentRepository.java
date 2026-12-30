@@ -39,7 +39,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         """;
 
     /** Stamp only the document versions that the same key actually listed. */
-    @Modifying
     @Query(value = """
             UPDATE outline_document d
             SET reader_registration=:registration, reader_generation=:generation, version=d.version+1
@@ -50,16 +49,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                     AND x.collection_id=:collectionId AND x.deleted_at IS NULL
                     AND x.published_at IS NOT NULL AND x.outline_revision IS NOT NULL
                   ORDER BY x.id FOR UPDATE OF x) held
-            WHERE d.workspace_id=:workspaceId AND d.id=held.id
+            WHERE d.workspace_id=:workspaceId AND d.id=held.id RETURNING d.id
             """, nativeQuery = true)
-    int confirmListed(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("collectionId") String collectionId,
-            @Param("registration") long registration,
-            @Param("generation") long generation,
-            @Param("ids") Long[] ids,
-            @Param("versions") Long[] versions);
+    List<Long> confirmListed(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId, @Param("registration") long registration,
+            @Param("generation") long generation, @Param("ids") Long[] ids, @Param("versions") Long[] versions);
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 
@@ -138,7 +132,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     @NativeQuery("SELECT d.id AS id, d.title AS title, d.slug AS slug, d.outline_updated_at AS updated, "
             + "d.archived_at AS archived, d.outline_revision AS revision, d.published_at AS published, "
-            + "place.id AS registration, place.name AS collection FROM outline_document d "
+            + "place.id AS registration, d.reader_generation AS generation, place.name AS collection FROM outline_document d "
             + "JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration "
             + "WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) "
             + SELECTED)
@@ -168,9 +162,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         Instant getPublished();
 
         long getRegistration();
-
-        @Nullable
-        String getCollection();
+        long getGeneration();
+        @Nullable String getCollection();
     }
 
     @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
@@ -321,6 +314,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     long deleteByWorkspaceIdAndDeletedAtBefore(Long workspaceId, Instant cutoff);
 
+    String BODY_BYTES = "octet_length(body_markdown) + coalesce(octet_length(outline_comments::text),0) "
+            + "+ coalesce(octet_length(outline_revisions::text),0)";
+
     /**
      * Total size (in bytes) of the workspace's mirrored Markdown bodies — the figure the size cap is
      * enforced against. {@code octet_length} counts UTF-8 bytes, not characters, so the cap holds exactly
@@ -329,7 +325,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             value =
-                    "SELECT COALESCE(SUM(octet_length(body_markdown)), 0) FROM outline_document WHERE workspace_id = :workspaceId",
+                    "SELECT COALESCE(SUM(" + BODY_BYTES + "), 0) FROM outline_document WHERE workspace_id = :workspaceId",
             nativeQuery = true)
     long sumBodySizeByWorkspaceId(@Param("workspaceId") long workspaceId);
 
@@ -348,7 +344,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             value =
-                    "SELECT id, octet_length(body_markdown) FROM outline_document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
+                    "SELECT id, " + BODY_BYTES + " FROM outline_document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
             nativeQuery = true)
     List<Object[]> findEvictionCandidates(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
@@ -368,7 +364,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Transactional
     @Query(value = """
             UPDATE outline_document d
-            SET body_markdown = NULL, body_evicted_at = now(), version = d.version + 1
+            SET body_markdown = NULL, outline_comments = NULL, outline_revisions = NULL, body_evicted_at = now(), version = d.version + 1
             FROM (SELECT id FROM outline_document
                   WHERE workspace_id = :workspaceId AND id IN (:ids)
                   ORDER BY id FOR UPDATE) held

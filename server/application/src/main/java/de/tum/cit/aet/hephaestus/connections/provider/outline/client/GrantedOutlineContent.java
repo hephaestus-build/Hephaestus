@@ -75,6 +75,32 @@ class GrantedOutlineContent implements OutlineContent {
     }
 
     @Override
+    public Optional<List<Comment>> comments(Access access, String documentId, Mode mode) {
+        try {
+            return read(
+                    access,
+                    key -> Optional.of(OutlineActivity.comments(
+                            documentId, client.comments(access.serverUrl(), key, documentId, waits(mode)))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not confirm comments for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<List<Revision>> revisions(Access access, String documentId, Mode mode) {
+        try {
+            return read(
+                    access,
+                    key -> Optional.of(OutlineActivity.revisions(
+                            documentId, client.revisions(access.serverUrl(), key, documentId, waits(mode)))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not confirm revisions for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public Deletion collectionDeleted(Access access, String id, Mode mode) {
         try {
             return waits(mode).read(() -> read(access, key -> client.collectionDeleted(access.serverUrl(), key, id)));

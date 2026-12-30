@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityStore;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
@@ -35,6 +36,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;
     private final ItemOrigins.References words;
+    private final OutlineActivityStore activities;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -78,6 +80,16 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                     rows.stream()
                             .map(OutlineDocumentRepository.Reference::getId)
                             .toList());
+            var events = activities.activity(workspaceId, source.connectionId(), permitted);
+            var allowed = viewers.permittedSubjects(
+                    source,
+                    events.stream()
+                            .flatMap(event -> event.subjects().stream())
+                            .distinct()
+                            .toList());
+            var byDocument = events.stream()
+                    .filter(event -> !event.at().isAfter(reader.get().now()) && allowed.containsAll(event.subjects()))
+                    .collect(java.util.stream.Collectors.groupingBy(OutlineActivityStore.Activity::id));
             for (var row : rows) {
                 Long id = ids.get(row.getId());
                 if (id == null || !permitted.contains(row.getId())) continue;
@@ -124,6 +136,15 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                 if (row.getArchived() != null && !row.getArchived().isBefore(at)) {
                     at = row.getArchived();
                     activity = "ARCHIVED";
+                }
+                for (var event : byDocument.getOrDefault(row.getId(), List.of())) {
+                    if (row.getRevision() == event.revision()
+                            && row.getRegistration() == event.registration()
+                            && row.getGeneration() == event.generation()
+                            && event.at().isAfter(at)) {
+                        at = event.at();
+                        activity = event.kind();
+                    }
                 }
                 result.put(id, new Preview(reference, at, Long.toString(row.getRevision()), activity));
             }

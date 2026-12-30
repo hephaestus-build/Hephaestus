@@ -179,7 +179,11 @@ public class OutlineDocumentSyncService {
             if (readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
-        retention.enforceSizeCap(ctx.grant());
+        try {
+            syncActivity(ctx, pass, cancelled);
+        } finally {
+            retention.enforceSizeCap(ctx.grant());
+        }
         long stale = mirrorWriter.dropStaleTombstones(
                 ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
         log.info(
@@ -233,6 +237,7 @@ public class OutlineDocumentSyncService {
                             SyncJobType.RECONCILIATION,
                             cancelled,
                             EventSteps.untracked()));
+            syncActivity(ctx, pass, cancelled);
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
             reportWarning(
@@ -736,25 +741,30 @@ public class OutlineDocumentSyncService {
                 pass.reader = content.reader(ctx.grant(), ctx.mode());
                 pass.checkedReader = true;
             }
-            pass.reader.ifPresent(subject -> readerSync.confirm(
-                    ctx.grant(),
-                    collection.selection(),
-                    subject,
-                    java.util.stream.Stream.concat(metas.stream(), archivedRows.stream())
-                            .filter(meta -> meta.id() != null
-                                    && isPublished(meta)
-                                    && collectionId.equals(meta.collectionId())
-                                    && observedRevision(meta) != null)
-                            .map(meta -> {
-                                var observed = existing.get(meta.id());
-                                return observed != null
-                                                && Objects.equals(observed.outlineRevision(), observedRevision(meta))
-                                                && Objects.equals(observed.outlineUpdatedAt(), meta.updatedAt())
-                                        ? observed
-                                        : null;
-                            })
-                            .filter(Objects::nonNull)
-                            .toList()));
+            if (pass.reader.isPresent()) {
+                var subject = pass.reader.get();
+                var listed = java.util.stream.Stream.concat(metas.stream(), archivedRows.stream())
+                        .filter(meta -> meta.id() != null
+                                && isPublished(meta)
+                                && collectionId.equals(meta.collectionId())
+                                && observedRevision(meta) != null)
+                        .map(meta -> {
+                            var observed = existing.get(meta.id());
+                            return observed != null
+                                            && Objects.equals(observed.outlineRevision(), observedRevision(meta))
+                                            && Objects.equals(observed.outlineUpdatedAt(), meta.updatedAt())
+                                    ? observed
+                                    : null;
+                        })
+                        .filter(Objects::nonNull)
+                        .toList();
+                var selection = collection.selection();
+                var stamped = readerSync.confirm(ctx.grant(), selection, subject, listed);
+                for (var doc : listed) {
+                    if (doc.hasBody() && stamped.contains(doc.id()))
+                        pass.activity.put(doc.id(), new Listed(selection, doc));
+                }
+            }
         }
         // The sweep and the line above write nothing for a grant that ended, so the run must not report success.
         return access.accepts(ctx.grant(), Outline.Check.CURRENT);
@@ -1081,10 +1091,29 @@ public class OutlineDocumentSyncService {
         INCOMPLETE,
     }
 
+    private record Listed(OutlineCollection.Selection selection, OutlineDocumentSnapshot document) {}
+
+    /** A rotation over the whole connection keeps a large first collection from taking every call. */
+    private void syncActivity(SyncContext ctx, SyncPass pass, BooleanSupplier cancelled) {
+        if (pass.activity.isEmpty() || pass.reader.isEmpty()) return;
+        var listed = List.copyOf(pass.activity.values());
+        int limit = 16;
+        int offset = Math.floorMod((listed.getFirst().selection().generation() - 1) * limit, listed.size());
+        for (int i = 0; i < Math.min(limit, listed.size()) && !cancelled.getAsBoolean(); i++) {
+            var next = listed.get((offset + i) % listed.size());
+            var doc = next.document();
+            var comments = content.comments(ctx.grant(), doc.documentId(), ctx.mode());
+            var revisions = content.revisions(ctx.grant(), doc.documentId(), ctx.mode());
+            readerSync.activity(ctx.grant(), next.selection(), pass.reader.get(), doc, comments, revisions);
+        }
+    }
+
     /** Export allowance, and the documents listed so far, across this pass's collections. */
     private static final class SyncPass {
 
         private final Set<String> listed = new HashSet<>();
+        // Limit independent comment and revision calls even on an unchanged, very large collection.
+        private final Map<Long, Listed> activity = new java.util.TreeMap<>();
         private boolean checkedReader;
         private Optional<String> reader = Optional.empty();
         private int remaining;
