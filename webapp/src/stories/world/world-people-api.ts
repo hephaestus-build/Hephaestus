@@ -65,7 +65,7 @@ const kind = (
  * The words of each tool for its places, roles and actions. The place kind codes are those of the
  * server's manifests. A kind without roles does not say who is in it.
  */
-const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "workKinds">[] = [
+const PLACE_TOOLS: Omit<WorkspaceTool, "connected" | "types">[] = [
 	{
 		key: "GITHUB",
 		name: "GitHub",
@@ -420,7 +420,7 @@ export function selectPeople(world: World): {
 		tools: PLACE_TOOLS.map((tool) => ({
 			...tool,
 			connected: visiblePlaces.some((place) => place.tool === tool.key),
-			workKinds: [],
+			types: [],
 		})),
 		people,
 	};

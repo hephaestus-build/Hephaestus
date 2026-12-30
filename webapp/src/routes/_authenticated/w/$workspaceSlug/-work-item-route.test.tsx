@@ -4,7 +4,8 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse } from "@/api/types.gen";
+import type { GetWorkItemResponse, OutlineDocumentPage } from "@/api/types.gen";
+import { documentPage } from "@/integrations/outline/components/work-example";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
@@ -23,6 +24,7 @@ import {
 
 const timeline = "/w/acme/work?view=workspace&list=timeline";
 const path = "*/workspaces/:workspaceSlug/work/items/:itemId";
+const documentPath = "*/workspaces/:workspaceSlug/work/outline/documents/:itemId";
 const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
 const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
@@ -318,18 +320,25 @@ it("opens the exact heading of a document and returns to the full text", async (
 		id: "guide",
 		title: "Travel guide",
 	});
-	const current = {
+	const work = {
 		item: { id: request.id, kind: reference.kind, reference },
-		history: [],
 		relations: [],
 		asOf: detail.asOf,
-		outline: {
-			comments: [],
-			revisions: [],
-			text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
-		},
-	} satisfies GetWorkItemResponse;
-	server.use(http.get(path, () => HttpResponse.json(current)));
+	};
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...work, history: [] } satisfies GetWorkItemResponse)),
+		http.get(documentPath, () =>
+			HttpResponse.json({
+				work,
+				document: {
+					comments: [],
+					revisions: [],
+					history: [],
+					text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
+				},
+			} satisfies OutlineDocumentPage),
+		),
+	);
 	const user = userEvent.setup();
 	const { router } = renderRouteAtWithRouter(page);
 	const link = await screen.findByRole<HTMLAnchorElement>(
@@ -346,6 +355,37 @@ it("opens the exact heading of a document and returns to the full text", async (
 	await act(async () => router.history.back());
 	await screen.findByText("Buy a ticket.", {}, ROUTE_RENDER_WAIT);
 });
+
+it.each([
+	["its page", page],
+	["a level over Work", `${timeline}&detail=item:${request.id}`],
+])(
+	"shows nothing of the lookup in %s when the document's own read is refused",
+	async (_, address) => {
+		const reference = { ...documentPage.work.item.reference, title: "Private guide" };
+		const lookups: string[] = [];
+		const lookup = {
+			item: { id: request.id, kind: reference.kind, reference },
+			relations: [],
+			history: [],
+			asOf: detail.asOf,
+		} satisfies GetWorkItemResponse;
+		server.use(
+			http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+			http.get(path, () => {
+				lookups.push(request.id);
+				return HttpResponse.json(lookup);
+			}),
+			http.get(documentPath, () =>
+				HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 }),
+			),
+		);
+		renderRouteAt(address);
+		await screen.findByText("We could not find this work", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(/Private guide/u)).toBeNull();
+		expect(lookups).toHaveLength(1);
+	},
+);
 
 it.each([
 	"private-name.ts:NEW:4",

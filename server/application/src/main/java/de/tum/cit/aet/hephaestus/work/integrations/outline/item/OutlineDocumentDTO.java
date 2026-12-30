@@ -1,24 +1,25 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(name = "OutlineDetail")
-public record DocumentDetailDTO(
+@Schema(name = "OutlineDocument")
+public record OutlineDocumentDTO(
         @Nullable String text,
         @Nullable Visible author,
         @Nullable Instant publishedAt,
-        @Nullable String revision,
         @Nullable String collectionIcon,
         @Nullable String collectionColor,
-        @NonNull List<DocumentCommentDTO> comments,
-        @NonNull List<DocumentRevisionDTO> revisions) {
+        @NonNull List<OutlineCommentDTO> comments,
+        @NonNull List<OutlineRevisionDTO> revisions,
+        @NonNull List<SourceOccurrenceDTO> history) {
     @Schema(name = "OutlineComment")
-    public record DocumentCommentDTO(
+    public record OutlineCommentDTO(
             @NonNull String id,
             @Nullable String parent,
             @NonNull Visible author,
@@ -30,7 +31,7 @@ public record DocumentDetailDTO(
             @Nullable Visible resolver) {}
 
     @Schema(name = "OutlineRevision")
-    public record DocumentRevisionDTO(
+    public record OutlineRevisionDTO(
             @NonNull String id,
             @NonNull Visible author,
             @NonNull Instant createdAt) {}

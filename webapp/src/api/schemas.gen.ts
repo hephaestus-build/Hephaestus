@@ -1087,9 +1087,6 @@ export const AdmittedWorkDetailSchema = {
 		outcome: {
 			$ref: "#/components/schemas/ActivityOutcome",
 		},
-		outline: {
-			$ref: "#/components/schemas/OutlineDetail",
-		},
 		relations: {
 			type: "array",
 			items: {
@@ -1519,16 +1516,6 @@ export const AuthEventViewSchema = {
 		},
 	},
 	required: ["elevatedViaInstanceAdmin", "eventType", "id", "occurredAt", "result"],
-} as const;
-
-export const AutomationSchema = {
-	type: "object",
-	properties: {
-		automated: {
-			type: "boolean",
-		},
-	},
-	required: ["automated"],
 } as const;
 
 export const AvailableLlmModelSchema = {
@@ -4847,6 +4834,24 @@ export const CursorPageDTOMyReviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/MyReview",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOOutlineDocumentRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineDocumentRow",
 			},
 		},
 		nextCursor: {
@@ -9197,6 +9202,9 @@ export const LabelInfoSchema = {
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
+		repository: {
+			$ref: "#/components/schemas/RepositoryInfo",
+		},
 	},
 	required: ["color", "id", "reference"],
 } as const;
@@ -10365,16 +10373,6 @@ export const MemberReviewReadinessSchema = {
 		},
 	},
 	required: ["blocker", "events"],
-} as const;
-
-export const MemberRoleSchema = {
-	type: "object",
-	properties: {
-		role: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-		},
-	},
-	required: ["role"],
 } as const;
 
 export const MembershipRoleSourceSchema = {
@@ -11782,6 +11780,64 @@ export const OutlineCollectionMirrorStateSchema = {
 	enum: ["ENABLED", "PAUSED", "DELETED"],
 } as const;
 
+export const OutlineCollectionRowSchema = {
+	type: "object",
+	properties: {
+		complete: {
+			type: "boolean",
+			description: "Whether all documents in it were read at least once",
+		},
+		id: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+			description: "Absent if Outline gave no name",
+		},
+		state: {
+			$ref: "#/components/schemas/OutlineCollectionState",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When all documents in it were last read; absent if that did not happen yet",
+		},
+	},
+	required: ["complete", "id", "state"],
+} as const;
+
+export const OutlineCollectionStateSchema = {
+	type: "string",
+	enum: ["ACTIVE", "ARCHIVED"],
+} as const;
+
+export const OutlineCollectionSummarySchema = {
+	type: "object",
+	properties: {
+		collectionId: {
+			type: "string",
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		lastEditedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		quiet: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		unresolved: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Absent as in the total",
+		},
+	},
+	required: ["collectionId", "documents", "lastEditedAt", "quiet", "reference"],
+} as const;
+
 export const OutlineCollectionSyncStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "COMPLETE"],
@@ -11837,7 +11893,22 @@ export const OutlineComparisonSchema = {
 	required: ["after", "before"],
 } as const;
 
-export const OutlineDetailSchema = {
+export const OutlineDaySchema = {
+	type: "object",
+	properties: {
+		day: {
+			type: "string",
+			format: "date",
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Documents with a publication or a saved revision on this day",
+		},
+	},
+	required: ["day", "documents"],
+} as const;
+
+export const OutlineDocumentSchema = {
 	type: "object",
 	properties: {
 		author: {
@@ -11855,12 +11926,15 @@ export const OutlineDetailSchema = {
 				$ref: "#/components/schemas/OutlineComment",
 			},
 		},
+		history: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
 		publishedAt: {
 			type: "string",
 			format: "date-time",
-		},
-		revision: {
-			type: "string",
 		},
 		revisions: {
 			type: "array",
@@ -11872,7 +11946,123 @@ export const OutlineDetailSchema = {
 			type: "string",
 		},
 	},
-	required: ["comments", "revisions"],
+	required: ["comments", "history", "revisions"],
+} as const;
+
+export const OutlineDocumentPageSchema = {
+	type: "object",
+	properties: {
+		document: {
+			$ref: "#/components/schemas/OutlineDocument",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["document", "work"],
+} as const;
+
+export const OutlineDocumentRowSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		collectionId: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		lastEditedAt: {
+			type: "string",
+			format: "date-time",
+			description: "The last edit, also if its author is not shown",
+		},
+		lastEditedBy: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Absent if the last edit has no author that you may see",
+		},
+		parentDocumentId: {
+			type: "string",
+			description:
+				"The document that contains it; absent at the top, and if you may not open that one",
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		revisions: {
+			type: "integer",
+			format: "int32",
+			description: "Revisions that match the filter and whose author you may see",
+		},
+		unresolvedComments: {
+			type: "integer",
+			format: "int32",
+		},
+		unresolvedSince: {
+			type: "string",
+			format: "date-time",
+			description: "When the oldest unresolved comment was written",
+		},
+	},
+	required: [
+		"collectionId",
+		"id",
+		"lastEditedAt",
+		"publishedAt",
+		"reference",
+		"revisions",
+		"unresolvedComments",
+	],
+} as const;
+
+export const OutlineInsightsSchema = {
+	type: "object",
+	description:
+		"What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		collections: {
+			type: "array",
+			description: "The collections with a matching document, by name",
+			items: {
+				$ref: "#/components/schemas/OutlineCollectionSummary",
+			},
+		},
+		days: {
+			type: "array",
+			description:
+				"Days in UTC with a publication or a saved revision that you may see, oldest first. An edit without a saved revision shows only in lastEditedAt",
+			items: {
+				$ref: "#/components/schemas/OutlineDay",
+			},
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		quiet: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Documents whose last edit was before quietSince",
+		},
+		quietSince: {
+			type: "string",
+			format: "date",
+		},
+		unresolved: {
+			$ref: "#/components/schemas/WorkCount",
+			description:
+				"Documents with an unresolved comment; absent if the filter asks for documents without one",
+		},
+	},
+	required: ["asOf", "collections", "days", "documents", "quiet", "quietSince"],
 } as const;
 
 export const OutlineRevisionSchema = {
@@ -12268,34 +12458,22 @@ export const PersonSchema = {
 		avatarUrl: {
 			type: "string",
 		},
-		hidden: {
-			type: "boolean",
-			description: "True if an admin hid this person. Only workspace admins get it",
-		},
 		key: {
 			type: "string",
 			description: "Stable for one person. Actors in work and activity carry the same key",
 		},
-		links: {
-			type: "array",
-			description:
-				"Whether this person linked an account in each connected tool. Only they and workspace admins get it, and only for a current member. Absent if it is not told",
-			items: {
-				$ref: "#/components/schemas/PersonLink",
-			},
-		},
 		member: {
 			$ref: "#/components/schemas/AccountRef",
-			description:
-				"The member who linked these accounts. Workspace admins also get it for a person who left. Absent if no member linked them",
-		},
-		membership: {
-			$ref: "#/components/schemas/PersonMembership",
-			description: "The person's place in this workspace. Only workspace admins get it",
+			description: "Absent if no current member linked this account",
 		},
 		name: {
 			type: "string",
 			description: "The member's name, else the name or handle of the account. It can be empty",
+		},
+		workspaceRole: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+			description:
+				"The member's role in this workspace. Only workspace admins get it. Absent without a member",
 		},
 	},
 	required: ["accounts", "key", "name"],
@@ -12306,11 +12484,6 @@ export const PersonAccountSchema = {
 	properties: {
 		automated: {
 			type: "boolean",
-		},
-		automatedBy: {
-			$ref: "#/components/schemas/PersonAutomatedBy",
-			description:
-				"Who says that the account is automated. Only workspace admins get it. An admin can take back only ADMIN",
 		},
 		key: {
 			type: "string",
@@ -12327,11 +12500,6 @@ export const PersonAccountSchema = {
 		},
 	},
 	required: ["automated", "key", "places", "reference"],
-} as const;
-
-export const PersonAutomatedBySchema = {
-	type: "string",
-	enum: ["TOOL", "ADMIN"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -12478,62 +12646,6 @@ export const PersonDataStoreSchema = {
 export const PersonDataWaitingForSchema = {
 	type: "string",
 	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
-} as const;
-
-export const PersonLinkSchema = {
-	type: "object",
-	description: "Whether a person linked their account in one connected tool of the workspace",
-	properties: {
-		linked: {
-			type: "boolean",
-		},
-		name: {
-			type: "string",
-			description: "The name of that team; absent if the tool did not give one",
-		},
-		server: {
-			type: "string",
-			description: "The host of the tool, such as github.com",
-		},
-		signIn: {
-			type: "string",
-			description:
-				"The registration ID of the identity provider that links the account. Only for your own missing link, and absent if this instance cannot link it",
-		},
-		team: {
-			type: "string",
-			description:
-				"The tool's own ID of the team, where the account belongs to one team of the server",
-		},
-		tool: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-	},
-	required: ["linked", "server", "tool"],
-} as const;
-
-export const PersonMembershipSchema = {
-	type: "object",
-	properties: {
-		joinedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		leftAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the membership ended; absent for a current member",
-		},
-		role: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-		},
-		roleSource: {
-			$ref: "#/components/schemas/MembershipRoleSource",
-			description:
-				"PROVIDER while the connected tool decides the role at each sync, PERSON after somebody set it here. An owner role is always PERSON",
-		},
-	},
-	required: ["joinedAt", "role", "roleSource"],
 } as const;
 
 export const PersonPlaceSchema = {
@@ -16956,16 +17068,25 @@ export const RepositoryInfoSchema = {
 		description: {
 			type: "string",
 		},
+		hiddenFromContributions: {
+			type: "boolean",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the repository",
 		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LabelInfo",
+			},
+		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["id", "reference"],
+	required: ["hiddenFromContributions", "id", "reference"],
 } as const;
 
 export const RepositoryReviewRequestSchema = {
@@ -24125,7 +24246,7 @@ export const SyncResourceStateTypeSchema = {
 
 export const TeamInfoSchema = {
 	type: "object",
-	description: "Detailed information about a team including members and repositories",
+	description: "Detailed information about a team including members, repositories, and labels",
 	properties: {
 		connectionId: {
 			type: "integer",
@@ -24149,6 +24270,13 @@ export const TeamInfoSchema = {
 		},
 		kind: {
 			type: "string",
+		},
+		labels: {
+			type: "array",
+			description: "Labels configured as filters for this team",
+			items: {
+				$ref: "#/components/schemas/LabelInfo",
+			},
 		},
 		lastSyncAt: {
 			type: "string",
@@ -24229,6 +24357,7 @@ export const TeamInfoSchema = {
 		"host",
 		"id",
 		"kind",
+		"labels",
 		"members",
 		"membershipCount",
 		"nativeId",
@@ -24345,7 +24474,7 @@ export const ToolSchema = {
 		connected: {
 			type: "boolean",
 			description:
-				"Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member",
+				"Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit",
 		},
 		key: {
 			$ref: "#/components/schemas/IntegrationKind",
@@ -24359,15 +24488,14 @@ export const ToolSchema = {
 				$ref: "#/components/schemas/PlaceKind",
 			},
 		},
-		workKinds: {
+		types: {
 			type: "array",
-			description: "The kinds of work that you can see of this tool",
 			items: {
-				$ref: "#/components/schemas/WorkOption",
+				$ref: "#/components/schemas/WorkType",
 			},
 		},
 	},
-	required: ["activities", "key", "name", "placeKinds", "workKinds"],
+	required: ["activities", "connected", "key", "name", "placeKinds", "types"],
 } as const;
 
 export const ToolCallSchema = {
@@ -25666,20 +25794,9 @@ export const VersionWorkflowSchema = {
 	required: ["itemKind", "kind"],
 } as const;
 
-export const VisibilitySchema = {
-	type: "object",
-	description: "Whether the members of the workspace see a person or a place.",
-	properties: {
-		hidden: {
-			type: "boolean",
-		},
-	},
-	required: ["hidden"],
-} as const;
-
 export const VisibilityUpdateSchema = {
 	type: "object",
-	description: "Whether a team is hidden from workspace activity.",
+	description: "Whether a team or repository is hidden from workspace activity.",
 	properties: {
 		hidden: {
 			type: "boolean",
@@ -26220,7 +26337,7 @@ export const WorkCountSchema = {
 		query: {
 			type: "string",
 			description:
-				"Pass unchanged to the list of work items. Its keys are sorted, so one question has one text",
+				"Pass unchanged to the list that belongs to these numbers: the list of work items, or the tool's own list for the numbers of one tool. Its keys are sorted, so one question has one text",
 		},
 	},
 	required: ["count", "query"],
@@ -26652,6 +26769,40 @@ export const WorkItemListSchema = {
 	required: ["content", "hasMore"],
 } as const;
 
+export const WorkItemPageSchema = {
+	type: "object",
+	description: "What every tool's item has in common, for one reader",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		item: {
+			$ref: "#/components/schemas/AdmittedWorkItem",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ActivityOutcome",
+		},
+		relations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkRelation",
+			},
+		},
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkResult",
+			},
+		},
+		revision: {
+			type: "string",
+			description: "The revision that the content of the same answer shows",
+		},
+	},
+	required: ["asOf", "item", "relations"],
+} as const;
+
 export const WorkItemRowSchema = {
 	type: "object",
 	description: "One item of work with the facts its tool shows in a list",
@@ -26827,82 +26978,6 @@ export const WorkNounSchema = {
 		},
 	},
 	required: ["many", "one"],
-} as const;
-
-export const WorkOptionSchema = {
-	type: "object",
-	properties: {
-		events: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkEvent",
-			},
-		},
-		group: {
-			type: "string",
-		},
-		kind: {
-			type: "string",
-		},
-		name: {
-			$ref: "#/components/schemas/WorkNoun",
-		},
-		onWork: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CopyCapability",
-			},
-		},
-		part: {
-			$ref: "#/components/schemas/WorkNoun",
-		},
-		peopleRoles: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		roles: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AboutRole",
-			},
-		},
-		sources: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ProviderReference",
-			},
-		},
-	},
-	required: [
-		"events",
-		"group",
-		"kind",
-		"name",
-		"onWork",
-		"part",
-		"peopleRoles",
-		"provider",
-		"roles",
-		"sources",
-	],
-} as const;
-
-export const WorkOptionsSchema = {
-	type: "object",
-	properties: {
-		kinds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkOption",
-			},
-		},
-	},
-	required: ["kinds"],
 } as const;
 
 export const WorkPersonSchema = {
@@ -27090,6 +27165,27 @@ export const WorkSourceSchema = {
 	required: ["active", "failed", "ready", "reference", "selected", "usable"],
 } as const;
 
+export const WorkStatusSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		open: {
+			type: "boolean",
+			description: "Whether such work is not finished",
+		},
+		waitsFor: {
+			$ref: "#/components/schemas/WorkTypeWaitsFor",
+			description: "Which people of the item have the next step; absent if it waits for nobody",
+		},
+	},
+	required: ["code", "label", "open"],
+} as const;
+
 export const WorkTestReportSchema = {
 	type: "object",
 	properties: {
@@ -27157,6 +27253,80 @@ export const WorkTestSuiteSchema = {
 		},
 	},
 	required: ["errors", "failed", "name", "passed", "skipped", "total"],
+} as const;
+
+export const WorkTypeSchema = {
+	type: "object",
+	description: "One type of work as its tool has it",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvent",
+			},
+		},
+		group: {
+			type: "string",
+		},
+		key: {
+			type: "string",
+			description: "The type in addresses and filters, with its tool in front",
+			example: "gitlab.merge_request",
+		},
+		kind: {
+			type: "string",
+			description: "The stored kind of the item, which tools can share",
+		},
+		name: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyCapability",
+			},
+		},
+		part: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		peopleRoles: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		roles: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AboutRole",
+			},
+		},
+		statuses: {
+			type: "array",
+			description:
+				"In the tool's order. An item is in at most one; empty if the type has only activity",
+			items: {
+				$ref: "#/components/schemas/WorkStatus",
+			},
+		},
+	},
+	required: [
+		"events",
+		"group",
+		"key",
+		"kind",
+		"name",
+		"onWork",
+		"part",
+		"peopleRoles",
+		"roles",
+		"statuses",
+	],
+} as const;
+
+export const WorkTypeWaitsForSchema = {
+	type: "string",
+	enum: ["AUTHOR", "REVIEWER", "ASSIGNEE"],
 } as const;
 
 export const WorkflowSchema = {

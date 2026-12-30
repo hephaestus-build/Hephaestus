@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
-import { adapter } from "@/integrations/outline/artwork";
+import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { itemPageParts } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { documentDetail, documentWork } from "./work-example";
+import { documentDetail, documentPage } from "./work-example";
 import { WorkPage } from "./WorkPage";
 
-const { reference } = documentWork.item;
+const { reference } = documentPage.work.item;
 const open = (
 	<InlineLink href={reference.url} external tone="action" size="sm">
 		Open in Outline
@@ -23,17 +23,17 @@ const meta = preview.meta({
 		reference,
 		level: 2,
 		density: "page",
-		asOf: documentWork.asOf,
-		revision: documentWork.revision,
+		asOf: documentPage.work.asOf,
+		revision: documentPage.work.revision,
 		open,
 		detail: documentDetail,
 	},
 });
 
-/** The page as the item route builds it: through the tool's own `workDetail`. */
+/** The page as the item route builds it: through the tool's own read. */
 export const Default = meta.story({
 	tags: ["page"],
-	render: (args) => <Suspense>{adapter.workDetail(documentWork, 2)?.renderItem(args)}</Suspense>,
+	render: (args) => <Suspense>{ownDocument(documentPage).detail(2).renderItem?.(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
 		await expect(title).toHaveTextContent("Show a closed stop on a saved route");
@@ -54,7 +54,7 @@ export const Default = meta.story({
 			"href",
 			"#passage:What%20the%20directions%20do",
 		);
-		await expect(side.queryByText(documentWork.revision)).toBeNull();
+		await expect(side.queryByText(documentPage.work.revision)).toBeNull();
 		await expect(side.getByText("Last revision")).toBeVisible();
 		// The header already names the collection and the author.
 		await expect(side.queryByText("Collection")).toBeNull();
@@ -107,6 +107,7 @@ export const Draft = meta.story({
 		detail: {
 			comments: [],
 			revisions: [],
+			history: [],
 			text: "Only the first lines exist.",
 			author: documentDetail.author && { ...documentDetail.author, availability: "REMOVED" },
 		},
@@ -122,11 +123,11 @@ export const Draft = meta.story({
 /** One heading with the text under it, for a link to that part. An unknown heading gives nothing. */
 export const OnePassage = meta.story({
 	render: (args) => {
-		const detail = adapter.workDetail(documentWork, 2);
+		const detail = ownDocument(documentPage).detail(2);
 		return (
 			<Suspense>
-				{detail?.renderPart("passage:What the directions do", args)}
-				{detail?.renderPart("passage:No such heading", args) ?? <p>No such passage</p>}
+				{detail.renderPart?.("passage:What the directions do", args)}
+				{detail.renderPart?.("passage:No such heading", args) ?? <p>No such passage</p>}
 			</Suspense>
 		);
 	},

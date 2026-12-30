@@ -13,7 +13,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -66,6 +68,13 @@ public class MemberWorkSources {
             permitted.forEach(kind -> sources.computeIfAbsent(kind, _ -> new ArrayList<>())
                     .add(ProviderReference.Origin.submission(kind).tool(null, false)));
         return sources;
+    }
+
+    /** The tools with a connection here, whether or not a reader sees anything of them. For the core, not for an answer. */
+    public Set<IntegrationKind> connected(long workspaceId) {
+        return connections.activeSources(workspaceId).stream()
+                .flatMap(source -> Stream.ofNullable(IntegrationKind.of(source.type())))
+                .collect(Collectors.toSet());
     }
 
     private static boolean matches(

@@ -100,6 +100,8 @@ import type {
 	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
+	GetOutlineDocumentResponse,
+	GetOutlineInsightsResponse,
 	GetOwnActivityBySourceResponse,
 	GetOwnActivityResponse,
 	GetOwnActivityWorkListResponse,
@@ -170,6 +172,8 @@ import type {
 	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
 	ListOutlineCollectionsResponse,
+	ListOutlineDocumentsResponse,
+	ListOutlineReadableCollectionsResponse,
 	ListOwnGroupReviewsResponse,
 	ListOwnItemReviewsResponse,
 	ListOwnMentoringPlansResponse,
@@ -6799,39 +6803,6 @@ const admittedWorkItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const outlineCommentSchemaResponseTransformer = (data: any) => {
-	data.author = visibleReferenceSchemaResponseTransformer(data.author);
-	data.createdAt = new Date(data.createdAt);
-	if (data.resolvedAt) {
-		data.resolvedAt = new Date(data.resolvedAt);
-	}
-	if (data.resolver) {
-		data.resolver = visibleReferenceSchemaResponseTransformer(data.resolver);
-	}
-	data.updatedAt = new Date(data.updatedAt);
-	return data;
-};
-
-const outlineRevisionSchemaResponseTransformer = (data: any) => {
-	data.author = visibleReferenceSchemaResponseTransformer(data.author);
-	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-const outlineDetailSchemaResponseTransformer = (data: any) => {
-	if (data.author) {
-		data.author = visibleReferenceSchemaResponseTransformer(data.author);
-	}
-	data.comments = data.comments.map((item: any) => outlineCommentSchemaResponseTransformer(item));
-	if (data.publishedAt) {
-		data.publishedAt = new Date(data.publishedAt);
-	}
-	data.revisions = data.revisions.map((item: any) =>
-		outlineRevisionSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
 const workRelationSchemaResponseTransformer = (data: any) => {
 	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
 	return data;
@@ -6856,14 +6827,138 @@ const admittedWorkDetailSchemaResponseTransformer = (data: any) => {
 	if (data.outcome) {
 		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
 	}
-	if (data.outline) {
-		data.outline = outlineDetailSchemaResponseTransformer(data.outline);
-	}
 	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
 	return data;
 };
 
 export const getWorkItemResponseTransformer = async (data: any): Promise<GetWorkItemResponse> => {
 	data = admittedWorkDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const outlineCollectionRowSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listOutlineReadableCollectionsResponseTransformer = async (
+	data: any,
+): Promise<ListOutlineReadableCollectionsResponse> => {
+	data = data.map((item: any) => outlineCollectionRowSchemaResponseTransformer(item));
+	return data;
+};
+
+const outlineDocumentRowSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	data.lastEditedAt = new Date(data.lastEditedAt);
+	if (data.lastEditedBy) {
+		data.lastEditedBy = visibleReferenceSchemaResponseTransformer(data.lastEditedBy);
+	}
+	data.publishedAt = new Date(data.publishedAt);
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	if (data.unresolvedSince) {
+		data.unresolvedSince = new Date(data.unresolvedSince);
+	}
+	return data;
+};
+
+const cursorPageDtoOutlineDocumentRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => outlineDocumentRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listOutlineDocumentsResponseTransformer = async (
+	data: any,
+): Promise<ListOutlineDocumentsResponse> => {
+	data = cursorPageDtoOutlineDocumentRowSchemaResponseTransformer(data);
+	return data;
+};
+
+const outlineCommentSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	if (data.resolvedAt) {
+		data.resolvedAt = new Date(data.resolvedAt);
+	}
+	if (data.resolver) {
+		data.resolver = visibleReferenceSchemaResponseTransformer(data.resolver);
+	}
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+const outlineRevisionSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const outlineDocumentSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	data.comments = data.comments.map((item: any) => outlineCommentSchemaResponseTransformer(item));
+	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
+	if (data.publishedAt) {
+		data.publishedAt = new Date(data.publishedAt);
+	}
+	data.revisions = data.revisions.map((item: any) =>
+		outlineRevisionSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const workItemPageSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
+	return data;
+};
+
+const outlineDocumentPageSchemaResponseTransformer = (data: any) => {
+	data.document = outlineDocumentSchemaResponseTransformer(data.document);
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getOutlineDocumentResponseTransformer = async (
+	data: any,
+): Promise<GetOutlineDocumentResponse> => {
+	data = outlineDocumentPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const outlineCollectionSummarySchemaResponseTransformer = (data: any) => {
+	data.lastEditedAt = new Date(data.lastEditedAt);
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	return data;
+};
+
+const outlineDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const outlineInsightsSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	data.collections = data.collections.map((item: any) =>
+		outlineCollectionSummarySchemaResponseTransformer(item),
+	);
+	data.days = data.days.map((item: any) => outlineDaySchemaResponseTransformer(item));
+	data.quietSince = new Date(data.quietSince);
+	return data;
+};
+
+export const getOutlineInsightsResponseTransformer = async (
+	data: any,
+): Promise<GetOutlineInsightsResponse> => {
+	data = outlineInsightsSchemaResponseTransformer(data);
 	return data;
 };

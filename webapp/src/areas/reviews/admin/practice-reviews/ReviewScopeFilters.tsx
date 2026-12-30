@@ -1,9 +1,9 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { ProviderReference, WorkOption } from "@/api/types.gen";
+import type { ProviderReference } from "@/api/types.gen";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
-import { useWorkOptions } from "@/lib/work-options";
+import { type WorkOption, useWorkOptions } from "@/lib/work-options";
 
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
