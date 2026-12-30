@@ -34,7 +34,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                     OR (m.id IN :#{#scope.changeMonitors()} AND (e.targetType IN ('pull_request', 'review', 'review_comment')
                           OR (e.targetType = 'issue_comment' AND type(issueTarget) = PullRequest)))
                     OR (m.id IN :#{#scope.issueMonitors()} AND m.id IN :#{#scope.changeMonitors()}))
-                  AND (e.targetType <> 'review_comment' OR m.id IN :#{#scope.gitLabMonitors()}
+                  AND (e.targetType <> 'review_comment' OR m.id IN :#{#scope.standaloneCommentMonitors()}
                       OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=codeComment.review.id
                           AND linked.pullRequest.id=codeComment.pullRequest.id AND linked.providerId=codeComment.providerId
                           AND linked.state NOT IN ('PENDING','UNKNOWN')))

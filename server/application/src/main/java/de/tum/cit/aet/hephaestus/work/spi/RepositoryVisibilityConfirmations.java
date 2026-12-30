@@ -38,5 +38,5 @@ public interface RepositoryVisibilityConfirmations {
             long generation,
             @Nullable Instant publicAt,
             @Nullable Instant readersAt,
-            boolean gitLab) {}
+            boolean featureLevelsRequired) {}
 }

@@ -14,7 +14,7 @@ public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> team
             long providerId,
             long repositoryId,
             Set<Feature> features,
-            boolean gitLab) {
+            boolean publishesStandaloneComments) {
         public Import {
             features = Set.copyOf(features);
         }
@@ -28,8 +28,11 @@ public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> team
         return monitors(Feature.CHANGES);
     }
 
-    public Set<Long> gitLabMonitors() {
-        return imports.stream().filter(Import::gitLab).map(Import::monitorId).collect(Collectors.toSet());
+    public Set<Long> standaloneCommentMonitors() {
+        return imports.stream()
+                .filter(Import::publishesStandaloneComments)
+                .map(Import::monitorId)
+                .collect(Collectors.toSet());
     }
 
     private Set<Long> monitors(Feature feature) {

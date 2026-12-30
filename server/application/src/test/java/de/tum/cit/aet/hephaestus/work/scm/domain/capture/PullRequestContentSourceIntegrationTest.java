@@ -116,8 +116,8 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         persistComment(pr, thread, reviewer, ask, "done in 3f2a1", at("11:00"));
         persistComment(pr, thread, reviewer, null, "Add a test.\n<!-- hephaestus-diff-note -->", at("12:00"));
 
-        List<PullRequestReviewComment> rows =
-                reviewCommentRepository.findRecentWithContextByPullRequestId(pr.getId(), false, PageRequest.of(0, 50));
+        List<PullRequestReviewComment> rows = reviewCommentRepository.findRecentWithContextByPullRequestId(
+                pr.getId(), provider.getType().name(), PageRequest.of(0, 50));
 
         assertThat(rows)
                 .extracting(PullRequestReviewComment::getBody)
