@@ -49,6 +49,16 @@ export default (async (kit) =>
 						schema: kit.quotes,
 						target,
 						evidence: [{ pages: [part.page], receipt: part.receipt }],
+						check: (quotes) =>
+							quotes.some(
+								(place) =>
+									place.source !== part.page.source ||
+									place.revision !== part.page.revision ||
+									place.from < part.page.from ||
+									place.to > part.page.to,
+							)
+								? "Quote only lines in the part you just read. Use its source and revision."
+								: undefined,
 						tools: false,
 					},
 				),
@@ -68,7 +78,11 @@ export default (async (kit) =>
 		}
 		return kit.agent(
 			"judge",
-			"Check the practice for this target. Read the original passages for and against the conclusion. Follow changed behavior to callers and tests. Look for a case that disproves the conclusion. Empty notes do not prove absence. Report a gap if you cannot reach the necessary evidence.",
+			"Check the practice for this target. Read the original passages for and against the conclusion. " +
+				"Follow changed behavior to callers and tests. Look for a case that disproves the conclusion. " +
+				"For recovery, trace the same failed item through the retry and check its final state. " +
+				"An attempted fallback or success on the next item does not establish recovery. " +
+				"Empty notes and failed reads do not prove absence. Report a gap if you cannot reach the necessary evidence.",
 			{
 				role: "judge",
 				label: "Check the practice",

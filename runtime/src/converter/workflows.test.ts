@@ -301,3 +301,40 @@ await test("preserve the item body paths when the default workflow reads the req
 		);
 	}
 });
+
+await test("a note must belong to its own page, even when the wrong page was also read", async () => {
+	const previous = page("previous", "The next build restores the missing section.");
+	const next = page("next", "The next test only checks the error message.");
+	const result = await run(standard, { record: [previous, next] }, (call) => {
+		if (call.name === "note") {
+			return [quote(previous)];
+		}
+	});
+	assert.equal(result.refused.length, 1);
+	assert.equal(result.outcome, "partial");
+	assert.equal(
+		result.calls.some((call) => call.name === "judge"),
+		false,
+	);
+});
+
+await test("supply the earlier retry evidence alongside later fallback and continuation controls", async () => {
+	const failed = page("failure", "Saving item A failed.");
+	const retried = page("retry", "Save item A again. Check that the stored value of A changed.");
+	const fallback = page(
+		"fallback",
+		"The fallback attempted to save item A and ignored the result.",
+	);
+	const next = page("next", "Saving item B succeeded.");
+	for (const parts of [
+		[failed, retried, fallback, next],
+		[failed, fallback, next],
+		[failed, retried],
+	]) {
+		const result = await run(standard, { record: parts });
+		const decision = result.calls.at(-1);
+		assert.equal(decision?.name, "judge");
+		assert.deepEqual(decision.focus, parts.map(quote));
+		assert.deepEqual(decision.pages, parts);
+	}
+});
