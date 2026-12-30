@@ -156,6 +156,7 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	ShareBar: "PT-88",
 	Spark: "PT-89",
 	WaitingLanes: "PT-90",
+	PlotInView: "PT-91",
 	"loading-region": "UI-70",
 	Foundations: "DS-01",
 	Library: "DS-02",
