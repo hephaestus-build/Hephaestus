@@ -321,7 +321,7 @@ it("keeps the name and place while following the server cursor", async () => {
 			return HttpResponse.json({ content: content.map((row) => ({ ...row, key: "other.9" })) });
 		}),
 	);
-	renderRouteAtWithRouter("/w/acme/people?where=org%3Aone&q=Jane");
+	renderRouteAtWithRouter("/w/acme/people?place=org%3Aone&q=Jane");
 	await user.click(
 		await screen.findByRole("button", { name: "Show more people" }, ROUTE_RENDER_WAIT),
 	);
