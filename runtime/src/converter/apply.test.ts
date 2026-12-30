@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { selection, successors } from "./apply.ts";
+import { packageDigest } from "./conversion.ts";
+import { migrate } from "./migrate.ts";
+
+const workspace = "4";
+const key = "explain-commits";
+const files = {
+	"workflow.ts": readFileSync(
+		new URL(
+			"../../../server/application/src/main/resources/workflows/bundled/commit-subjects-explain-each-change/workflow.ts",
+			import.meta.url,
+		),
+		"utf8",
+	),
+};
+const live = { workspace, key, id: "13", version: 2, files, digest: packageDigest(files) };
+const changed = {
+	...live,
+	id: "14",
+	version: 7,
+	files: { "workflow.ts": "custom" },
+	digest: "a".repeat(64),
+};
+const pin = { workspace, practiceVersion: "8", state: "ACTIVE", workflow: live.id, script: false };
+const report = migrate({
+	workspace,
+	versions: [live, changed],
+	pins: [pin, { ...pin, practiceVersion: "9", state: "DRAFT", workflow: changed.id }],
+});
+
+await test("preserve the original key, advance past unpublished versions and keep the original ID", () => {
+	const [row] = successors(report);
+	assert.ok(row);
+	assert.equal(row.key, key);
+	assert.equal(row.version, 8);
+	assert.equal(row.original, live.id);
+	assert.equal(row.pkg.workflow, "commit-subjects-explain-each-change");
+	assert.equal(successors(report).length, 1);
+	assert.throws(() => successors({ ...report, packages: [] }));
+});
+
+await test("resolve the draft independently and refuse the wrong key or an unknown successor", () => {
+	const replacements = new Map([[live.id, { key, id: "9007199254740993" }]]);
+	const [head] = report.heads;
+	assert.ok(head);
+	assert.deepEqual(selection(head.key, head.active, replacements), {
+		id: "9007199254740993",
+		reason: null,
+	});
+	assert.deepEqual(selection(head.key, head.draft, replacements), {
+		id: null,
+		reason: "READ_ONLY",
+	});
+	assert.deepEqual(selection(head.key, "CONFLICT", replacements), { id: null, reason: "CONFLICT" });
+	assert.deepEqual(selection(head.key, undefined, replacements), { id: null, reason: null });
+	assert.throws(() => selection("other", head.active, replacements));
+	assert.throws(() => selection(key, "999", replacements));
+});
+
+await test("resolve an implicit default to the same successor as its matching saved copy", () => {
+	const source = {
+		"workflow.ts": readFileSync(
+			new URL(
+				"../../../server/application/src/main/resources/workflows/default.ts",
+				import.meta.url,
+			),
+			"utf8",
+		),
+	};
+	const old = { ...live, key: "default", files: source, digest: packageDigest(source) };
+	const inventory = migrate({ workspace, versions: [old], pins: [{ ...pin, workflow: null }] });
+	const rows = successors(inventory);
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0]?.original, old.id);
+	assert.equal(rows[0].standard, true);
+});
