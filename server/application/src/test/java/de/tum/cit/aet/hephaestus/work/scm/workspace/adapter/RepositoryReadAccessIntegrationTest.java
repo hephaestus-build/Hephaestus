@@ -500,6 +500,17 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
             jdbc.update("UPDATE repository SET repository_access='DISABLED' WHERE id=?", id(repo));
             // GitLab gives no revision to a reader without the repository files.
             var withoutFiles = details.read(item, account, ref, null).orElseThrow();
+            assertThat(updated.work().checks()).isEqualTo(CheckState.FAILURE);
+            assertThat(withoutFiles.work().checks()).isNull();
+            assertThat(withoutFiles.checkRuns()).isNull();
+            assertThat(withoutFiles.pipelineUrl()).isNull();
+            assertThat(withoutFiles.testReport()).isNull();
+            assertThat(withoutFiles.headSha()).isNull();
+            assertThat(withoutFiles.commitUrl()).isNull();
+            assertThat(withoutFiles.history()).allSatisfy(event -> {
+                assertThat(event.path()).isNull();
+                assertThat(event.line()).isNull();
+            });
             assertThat(withoutFiles.commits()).isNull();
             assertThat(withoutFiles.changes()).isNull();
             var kept = Objects.requireNonNull(withoutFiles.merge());

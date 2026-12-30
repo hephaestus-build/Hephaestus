@@ -203,13 +203,16 @@ public class ScmWorkDetail {
                                 row.name(),
                                 row.avatar(),
                                 row.profile()));
+        // Preview supplies a GitLab revision only to a reader of the repository files.
+        boolean files = !IntegrationKind.GITLAB.name().equals(item.sourceTool()) || revision != null;
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
                 row.state(),
                 Boolean.TRUE.equals(row.draft()),
                 row.decision(),
-                row.currentChecks(),
+                // The checks belong to the code.
+                files ? row.currentChecks() : null,
                 repository,
                 author,
                 row.createdAt(),
@@ -235,8 +238,6 @@ public class ScmWorkDetail {
         var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository, false))
                 .toList();
-        // Preview supplies a GitLab revision only to a reader of the repository files.
-        boolean files = !IntegrationKind.GITLAB.name().equals(item.sourceTool()) || revision != null;
         var events = rows.history(
                 item.workspaceId(), connection, source, row.providerId(), ActivityKind.storedEventTypes(), LIMIT);
         var history = events.stream()
