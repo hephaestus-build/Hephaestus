@@ -4,9 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import java.io.Serial;
 
 /**
- * A connection cannot start while the workspace still stores the data of one that ended: the owners erase by workspace,
- * so the erasure would take the new connection's data too. The message is written for the person who connects. The data
- * goes later, so an event of the provider that meets it is tried again.
+ * A reconnect must wait for its erasure. A tool with workspace-wide data must also wait for an earlier account.
+ * Provider events retry once the erasure can finish.
  */
 public final class ConnectionDataKeptException extends ConnectionModeConflictException implements TransientFailure {
 

@@ -447,41 +447,45 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseANewConnectionWhileTheErasureOfAnEndedOneIsDue() {
-        when(connectionRepository.findKeptData(7L))
-                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", NOW)));
+    void shouldRefuseOnlyTheSourceWhoseErasureIsDueWhenNeitherTokenNamesAnAccount() {
+        var config = new GitHubPatConfig(null);
+        var due = connection(11L, IntegrationKind.GITHUB, config);
+        var peer = connection(12L, IntegrationKind.GITHUB, config);
+        ConnectionFixtures.removeAndKeepData(due, NOW);
+        ConnectionFixtures.removeAndKeepData(peer, ERASE_AFTER);
 
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "100"))
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, due))
                 .isInstanceOf(ConnectionDataKeptException.class)
                 .hasMessageContaining("still erasing")
-                // The event of a GitHub installation that meets this waits longer than the few tries of an unknown
-                // failure.
                 .satisfies(refused ->
                         assertThat(TransientFailures.isTransient(refused)).isTrue());
-        // The erasure takes the repositories of the whole workspace, also those of another source control provider.
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "42"))
-                .isInstanceOf(ConnectionDataKeptException.class);
-        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, null))
                 .doesNotThrowAnyException();
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "42"))
+                .doesNotThrowAnyException();
+        ConnectionFixtures.connect(connectionLifecycle, peer);
+        verify(connectionRepository, never()).findKeptData(7L);
+        assertThat(peer.getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(peer.getEraseAfter()).isNull();
+        verify(erasures).recordKept(7L, 12L);
+        assertThat(due.getEraseAfter()).isEqualTo(NOW);
     }
 
     @Test
-    void shouldLetOnlyTheSameInstanceReturnBeforeTheDate() {
-        var ended = removedConnection();
+    void shouldLetOnlyTheSameTeamReturnBeforeTheDateWhenItsDataIsWorkspaceWide() {
         when(connectionRepository.findKeptData(7L))
-                .thenReturn(List.of(new KeptData(IntegrationKind.GITHUB, "100", ERASE_AFTER)));
+                .thenReturn(List.of(
+                        new KeptData(IntegrationKind.OUTLINE, "100", NOW),
+                        new KeptData(IntegrationKind.SLACK, "100", ERASE_AFTER)));
 
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "200"))
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "200"))
                 .isInstanceOf(ConnectionDataKeptException.class)
                 .hasMessageContaining("Erase now");
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "100"))
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "100"))
                 .isInstanceOf(ConnectionDataKeptException.class)
-                .hasMessageContaining("Erase now");
-        ConnectionFixtures.connect(connectionLifecycle, ended);
-
-        assertThat(ended.getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(ended.getEraseAfter()).isNull();
-        verify(erasures).recordKept(7L, 55L);
+                .hasMessageContaining("still erasing");
     }
 
     @Test
