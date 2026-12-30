@@ -198,7 +198,7 @@ describe("an integration this instance has not enabled", () => {
 		renderRouteAt(OVERVIEW_PAGE);
 
 		await screen.findByRole("heading", { name: "Slack" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("link", { name: "Connect to Slack" });
+		screen.getByRole("link", { name: "Connect Slack" });
 		expect(screen.queryByRole("heading", { name: "Outline" })).toBeNull();
 	});
 });

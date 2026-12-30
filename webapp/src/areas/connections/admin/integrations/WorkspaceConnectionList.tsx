@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { count } from "@/integrations/items/sentence";
+import { count, refText } from "@/integrations/items/sentence";
+import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -38,7 +39,7 @@ export interface WorkspaceConnectionTool {
 	name: string;
 	mark?: Glyph;
 	/** Present while an admin can connect one more here. */
-	add?: { label: string; link: ReactElement };
+	add?: { label: string; rest: string; link: ReactElement };
 	connections: readonly WorkspaceConnectionRow[];
 }
 
@@ -49,24 +50,20 @@ export interface WorkspaceConnectionListProps {
 function percent(job: NonNullable<ConnectionSyncStatus["activeJob"]>) {
 	const { itemsProcessed: processed, itemsTotal: total } = job;
 	return processed != null && total != null && total > 0
-		? ` ${Math.min(100, Math.round((processed / total) * 100))}%`
+		? ` · ${Math.min(100, Math.round((processed / total) * 100))}%`
 		: "";
 }
 
 /** One line: what stops the connection, or else how current it is. */
 function ConnectionState({ entry, status, statusState }: Omit<WorkspaceConnectionRow, "link">) {
 	if (entry.noActionReason === "ERASING") {
-		return "Removing data";
+		return "Deleting data";
 	}
 	if (entry.connectionState === "DISCONNECTED") {
-		return entry.eraseAfter ? (
-			<>
-				Disconnected · data erased{" "}
-				<RelativeTime value={entry.eraseAfter} upcoming tooltip={false} />
-			</>
-		) : (
-			"Disconnected"
-		);
+		// The date is a plan. Nothing here says that the deletion ran.
+		return entry.eraseAfter
+			? `Disconnected · Data deletion scheduled for ${formatDate(entry.eraseAfter)}`
+			: "Disconnected";
 	}
 	const notEnabled = entry.noActionReason === "NOT_ENABLED";
 	if (entry.problem) {
@@ -80,13 +77,13 @@ function ConnectionState({ entry, status, statusState }: Omit<WorkspaceConnectio
 		return "Not enabled on this instance";
 	}
 	if (entry.connectionState !== "ACTIVE") {
-		return "Setup not finished";
+		return "Setup incomplete";
 	}
 	if (statusState.status === "loading") {
 		return <Skeleton className="h-4 w-40" />;
 	}
 	if (statusState.status === "error" || !status) {
-		return "We could not load the sync state";
+		return "Couldn’t load sync status";
 	}
 	const job = status.activeJob;
 	if (job && isActiveSyncJob(job) && !waitsToContinue(job)) {
@@ -124,7 +121,11 @@ function ConnectionRow({ entry, status: reading, statusState, link }: WorkspaceC
 			<Item render={link} size="sm">
 				<ItemContent>
 					<ItemTitle>
-						<ItemReference to={entry.reference} level="placed" interactive={false} />
+						{/* The mark of the reference says "Tool". The row starts with the name of the connection. */}
+						<span className="sr-only">{refText(entry.reference, "placed")}</span>
+						<span aria-hidden>
+							<ItemReference to={entry.reference} level="placed" interactive={false} />
+						</span>
 					</ItemTitle>
 					<ItemDescription>
 						<ConnectionState entry={entry} status={status} statusState={statusState} />
@@ -133,17 +134,17 @@ function ConnectionRow({ entry, status: reading, statusState, link }: WorkspaceC
 				<ItemActions>
 					{status && (
 						<span className="flex flex-wrap items-center justify-end gap-x-1.5 text-muted-foreground tabular-nums max-sm:hidden">
+							{count(status.resourceCounts.total, connectionScope(entry))}
 							{status.resourceCounts.errored > 0 && (
 								<span className="text-destructive">
-									{formatNumber(status.resourceCounts.errored)} errored
+									· {formatNumber(status.resourceCounts.errored)} with sync errors
 								</span>
 							)}
 							{status.resourceCounts.stale > 0 && (
 								<span className="text-warning">
-									{formatNumber(status.resourceCounts.stale)} stale
+									· {formatNumber(status.resourceCounts.stale)} out of date
 								</span>
 							)}
-							{count(status.resourceCounts.total, connectionScope(entry))}
 						</span>
 					)}
 					{step !== undefined && <span className="font-medium">{step}</span>}
@@ -174,7 +175,7 @@ export function WorkspaceConnectionList({ tools }: WorkspaceConnectionListProps)
 						add && (
 							<Button variant="outline" size="sm" render={add.link}>
 								<PlusIcon aria-hidden data-icon="inline-start" />
-								{add.label} <span className="sr-only">to {name}</span>
+								{add.label} <span className="sr-only">{add.rest}</span>
 							</Button>
 						)
 					}

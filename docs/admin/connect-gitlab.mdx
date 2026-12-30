@@ -1,13 +1,13 @@
 ---
 title: Connect GitLab
-description: Register the GitLab OAuth application, turn on GitLab in the Helm chart, and let workspace admins create GitLab workspaces.
+description: Register the GitLab OAuth application, turn on GitLab in the Helm chart, and let workspace admins connect GitLab groups to their workspaces.
 page_type: how-to
 ---
 
-Connect your GitLab instance so that people sign in with GitLab and workspace admins create GitLab workspaces.
+Connect your GitLab instance so that people sign in with GitLab and workspace admins connect a GitLab group to a workspace.
 An install connects one GitLab instance, gitlab.com or a self-managed one.
 One workspace can connect several GitLab groups and GitHub installations.
-After this setup, a workspace admin creates the workspace in the web app, as [Set up your workspace](/user/workspace#create-a-workspace) describes.
+After this setup, a workspace admin connects the group in the web app, as [Set up your workspace](/user/workspace#create-a-workspace) describes.
 
 ## Before you start
 
@@ -156,11 +156,10 @@ If the check fails, the server log names the HTTP status of the GitLab response,
 1. Sign out of Hephaestus.
    The sign-in page offers **Continue with** and your `oauthDisplayName`.
 2. Sign in with GitLab.
-3. Open a workspace as its admin, then **Admin → Integrations**.
-   It offers **Add group** for GitLab.
+3. As a workspace admin, open **Admin → Integrations**. Under **GitLab**, select **Add group**.
    Hephaestus can ask you to confirm access before it saves the token.
 
-After a workspace admin creates a GitLab workspace, open the group in GitLab, then **Settings → Webhooks**.
+After a workspace admin connects a GitLab group to a workspace, open the group in GitLab, then **Settings → Webhooks**.
 The list shows the webhook that Hephaestus registered.
 On a GitLab without group webhooks, look in a monitored project instead ([GitLab without group webhooks](#gitlab-without-group-webhooks)).
 A change to a merge request then shows in the workspace without a wait for the scheduled sync.
@@ -194,8 +193,8 @@ That provider allows sign-in only, not workspaces.
 For two GitLab instances, run one install for each instance, each with its own release name, database, and host.
 The installs share no data, so each person has a separate account on each install.
 
-A workspace admin creates a GitLab workspace with their own GitLab account on that instance.
-Thus, they must sign in with GitLab, or link their GitLab account, before they create it.
+A workspace admin connects a GitLab group to a workspace with their own GitLab account on that instance.
+Thus, they must sign in with GitLab, or link their GitLab account, before they connect it.
 
 ## Who reads a private project
 

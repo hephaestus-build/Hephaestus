@@ -56,7 +56,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 					{history.status === "error" && (
 						<QueryErrorAlert
 							error={history.error}
-							title="We could not load the consent history"
+							title="Couldn’t load the consent history"
 							pending={history.pending}
 							onRetry={history.onRetry}
 						/>

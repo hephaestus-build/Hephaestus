@@ -115,7 +115,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the group’s projects")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the group’s projects")).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: /^Selected projects/u })).toBeChecked();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

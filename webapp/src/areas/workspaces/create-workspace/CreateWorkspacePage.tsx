@@ -53,7 +53,7 @@ export function CreateWorkspacePage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load workspace creation"
+					title="Couldn’t check whether you can create a workspace"
 					{...state}
 					retryRef={retryRef}
 				/>
@@ -61,7 +61,7 @@ export function CreateWorkspacePage({
 			{state.status === "ready" && state.adminOnly && (
 				<Alert>
 					<InfoIcon aria-hidden />
-					<AlertTitle>Workspace creation is admin-only</AlertTitle>
+					<AlertTitle>Only instance admins can create workspaces</AlertTitle>
 					<AlertDescription>Ask an instance admin to create a workspace for you.</AlertDescription>
 				</Alert>
 			)}

@@ -55,7 +55,7 @@ export const LoadFailed = meta.story({
 	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Sync history");
-		canvas.getByText("We could not load the sync history");
+		canvas.getByText("Couldn’t load the sync history");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
