@@ -11,6 +11,7 @@ import { WorkRowContent } from "./WorkRowContent";
 
 export interface SourceActivity {
 	reference: VisibleReference;
+	author?: VisibleReference;
 	itemId: string;
 	hasLinkedWork: boolean;
 	lastOccurredAt: Date;
@@ -73,7 +74,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 					<ItemContent>
 						<WorkRowContent
 							latestEvent={events[0]?.label}
-							work={item}
+							work={{ reference, author: item.author && { reference: item.author } }}
 							inPlace={inPlace || placeName(reference) === undefined}
 							captions={[]}
 						/>

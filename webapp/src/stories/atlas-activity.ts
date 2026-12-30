@@ -150,6 +150,7 @@ type SourceEvent = [kind: string, actor: Person, occurredAt: Date];
 function sourceItem(
 	reference: VisibleReference,
 	events: [SourceEvent, ...SourceEvent[]],
+	author?: Person,
 ): SourceActivity {
 	const occurrences = events
 		.map(([kind, actor, occurredAt]) => ({
@@ -160,6 +161,7 @@ function sourceItem(
 		.reverse();
 	return {
 		reference,
+		author: author && person(reference.origin.provider, author).reference,
 		itemId: reference.id,
 		hasLinkedWork: false,
 		lastOccurredAt: occurrences[0]?.occurredAt ?? events[0][2],
@@ -191,6 +193,7 @@ const sourceItems = [
 			["REPLIED", maya, at(10, 10, 32)],
 			["REPLIED", sam, at(11, 12, 22)],
 		],
+		sam,
 	),
 	sourceItem(
 		exampleReference({
@@ -210,6 +213,7 @@ const sourceItems = [
 			["PUBLISHED", maya, at(8, 9, 6)],
 			["REVISED", maya, at(11, 11, 32)],
 		],
+		maya,
 	),
 	sourceItem(
 		exampleReference({

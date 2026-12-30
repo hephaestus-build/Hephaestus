@@ -317,6 +317,7 @@ function PlaceGroup({
 					"reference" in item
 						? [
 								item.reference,
+								...(item.author ? [item.author] : []),
 								...item.occurrences.flatMap((event) => (event.actor ? [event.actor] : [])),
 							]
 						: [...workLogReferences([item]), ...item.people.map((person) => person.reference)],

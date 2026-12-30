@@ -49,8 +49,20 @@ const meta = preview.meta({
 });
 
 export const Discussion = meta.story({
+	args: {
+		item: {
+			...discussion,
+			author: exampleReference({
+				provider: thread.origin.provider,
+				kind: "person",
+				id: "46",
+				title: "Jo Kim",
+			}),
+		},
+	},
 	play: async ({ canvas, userEvent }) => {
 		const trigger = await canvas.findByRole("button", { name: /Replied.*Ari Rowan/u });
+		await expect(canvas.getByText("Jo Kim")).toBeVisible();
 		await userEvent.click(trigger);
 		await expect(await canvas.findByText("Posted first message")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Linked work for/u })).toHaveAttribute(
