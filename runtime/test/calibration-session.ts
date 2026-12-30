@@ -13,6 +13,31 @@ const token = randomBytes(32).toString("hex");
 const id = randomUUID();
 const owner = { kind: "calibration", id };
 const calls: string[] = [];
+const first = randomUUID();
+const second = randomUUID();
+const trial = { version: "3", practiceVersion: "8", mode: "full" };
+function completion() {
+	const n = calls.filter((op) => op === "completions").length;
+	if (n === 2 || n === 4) {
+		const input = JSON.stringify(n === 2 ? trial : { ...trial, replace: first });
+		return {
+			index: 0,
+			delta: {
+				role: "assistant",
+				tool_calls: [
+					{
+						index: 0,
+						id: `trial${n}`,
+						type: "function",
+						function: { name: "trial", arguments: JSON.stringify({ input }) },
+					},
+				],
+			},
+			finish_reason: "tool_calls",
+		};
+	}
+	return { index: 0, delta: { role: "assistant", content: "Ready." }, finish_reason: "stop" };
+}
 await using java = createServer((req, res) => {
 	req.resume();
 	const op = req.url?.split("/").at(-1);
@@ -23,9 +48,7 @@ await using java = createServer((req, res) => {
 	calls.push(op);
 	if (op === "completions") {
 		const chunk = {
-			choices: [
-				{ index: 0, delta: { role: "assistant", content: "Ready." }, finish_reason: "stop" },
-			],
+			choices: [completion()],
 			usage: { prompt_tokens: 12, completion_tokens: 3 },
 		};
 		res.writeHead(200, { "content-type": "text/event-stream" });
@@ -52,6 +75,15 @@ await using java = createServer((req, res) => {
 		value = { state: "send" };
 	} else if (op === "settle") {
 		value = { recorded: true };
+	} else if (op === "trial") {
+		value = {
+			run: calls.filter((name) => name === "trial").length === 1 ? first : second,
+			state: "RUNNING",
+		};
+	} else if (op === "context") {
+		value = { state: "RUNNING" };
+	} else if (op === "cancel") {
+		value = { state: "stopped" };
 	}
 	if (!value) {
 		res.writeHead(403).end();
@@ -118,7 +150,7 @@ const event = async (key: string, input: object) =>
 	);
 const inspect = async () => send("inspect", { owner, after: 0 }, id);
 const say = { kind: "say", text: "Look at this workflow." };
-const opening = { kind: "open", workflow: "example" };
+const opening = { kind: "open", workflow: "example", caseId: randomUUID() };
 const opened = await event("one", opening);
 assert.ok(opened.ok);
 const expected = { ok: true, value: { position: 2 } };
@@ -130,18 +162,30 @@ assert.equal(stranger.ok, false);
 const elsewhere = await send("inspect", { owner, after: 0 }, id, "account:7", "18");
 assert.equal(elsewhere.ok, false);
 const visible = z.object({
-	messages: z.array(z.object({ role: z.string(), text: z.string() })),
+	messages: z.array(
+		z.object({
+			role: z.string(),
+			text: z.string(),
+			state: z.string(),
+			stoppedRun: z.uuid().optional(),
+			newRun: z.uuid().optional(),
+		}),
+	),
 	state: z.string(),
 });
 async function history() {
 	const result = await inspect();
 	return visible.parse(result.value);
 }
-let current = await history();
-for (let i = 0; i < 60 && current.messages.length < 2; i += 1) {
-	await delay(50);
-	current = await history();
+async function until(count: number) {
+	let current = await history();
+	for (let i = 0; i < 60 && current.messages.length < count; i += 1) {
+		await delay(50);
+		current = await history();
+	}
+	return current;
 }
+const current = await until(2);
 assert.deepEqual(calls, ["reserve", "dispatch", "completions", "settle"]);
 assert.equal(current.messages.at(-1)?.text, "Ready.");
 const stop = await event("three", { kind: "stop" });
@@ -158,8 +202,30 @@ const resume = await event("five", { kind: "resume" });
 assert.ok(resume.ok);
 const resumed = await history();
 assert.equal(resumed.messages.length, 2);
+const start = { kind: "say", text: "Try the draft." };
+const steer = { kind: "say", text: "Stop this trial and try again." };
+await event("six", start);
+const running = await until(4);
+assert.equal(running.state, "running");
+await event("seven", steer);
+const replaced = await until(6);
+const instruction = replaced.messages.find((message) => message.text === steer.text);
+assert.equal(instruction?.state, "replaced");
+assert.equal(instruction.stoppedRun, first);
+assert.equal(instruction.newRun, second);
+await event("eight", { kind: "stop" });
+assert.deepEqual(
+	calls.filter((op) => op === "trial" || op === "cancel"),
+	["trial", "cancel", "trial", "cancel"],
+);
 const exported = await send("control", { owner, generation: 1, op: "export" }, id);
-assert.deepEqual(exported.value, { inputs: [{ position: 2, text: say.text }] });
+assert.deepEqual(exported.value, {
+	inputs: [
+		{ position: 2, text: say.text },
+		{ position: 5, text: start.text },
+		{ position: 6, text: steer.text },
+	],
+});
 const erased = await send("control", { owner, generation: 1, op: "erase" }, id, "system");
 assert.ok(erased.ok);
 const hidden = await inspect();
