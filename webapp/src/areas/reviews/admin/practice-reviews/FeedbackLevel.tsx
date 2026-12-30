@@ -63,7 +63,6 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
-import { accountName } from "@/lib/account-name";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -75,7 +74,6 @@ import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	ERASED_ACCOUNT,
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
@@ -478,7 +476,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 		key: decision.id,
 		at: decision.decidedAt,
 		title: definitionFor(FEEDBACK_DECISION_DEFS, decision.action).label,
-		by: decision.actor === null ? ERASED_ACCOUNT : accountName(decision.actor),
+		by: decision.actor,
 		detail:
 			reasonCode !== null || hasText(note) ? (
 				<>

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { ReviewActor } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
 
@@ -40,7 +41,6 @@ import {
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -242,9 +242,11 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 			)}
 			<span>
 				Started by{" "}
-				{report === undefined || report.requestedBy === null
-					? definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
-					: accountName(report.requestedBy)}
+				{report === undefined || report.requestedBy === null ? (
+					definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
+				) : (
+					<ReviewActor account={report.requestedBy} />
+				)}
 			</span>
 			{report !== undefined && <span>Budget {formatCapUsd(Number(report.budgetUsd))}</span>}
 		</span>

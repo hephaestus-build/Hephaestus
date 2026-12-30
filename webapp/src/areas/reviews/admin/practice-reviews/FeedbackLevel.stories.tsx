@@ -425,7 +425,7 @@ export const Withdrawn = meta.story({
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
-		events.getByText("by Grace Hopper");
+		await expect(events.getByText(/^by Grace Hopper/u)).toHaveTextContent(/Grace Hopper.*grace/u);
 		events.getByText(/Already covered elsewhere/u);
 	},
 });

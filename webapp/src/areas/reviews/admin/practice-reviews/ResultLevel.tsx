@@ -37,7 +37,6 @@ import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/Writte
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -48,7 +47,7 @@ import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./Correction
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	ERASED_ACCOUNT,
+	ReviewActor,
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
@@ -188,8 +187,10 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 						<div className="space-y-6">
 							{mark && (
 								<p className="text-sm wrap-anywhere">
-									<strong className="font-medium">{actorName(mark.createdBy)}</strong> “
-									{mark.reason}”
+									<strong className="font-medium">
+										<ReviewActor account={mark.createdBy} />
+									</strong>{" "}
+									“{mark.reason}”
 								</p>
 							)}
 							{!record.evidenceHidden && <NotReadNote notRead={record.notRead} />}
@@ -396,10 +397,6 @@ function ResultFeedback({ feedback }: { feedback: readonly ReviewBoundFeedback[]
 	);
 }
 
-function actorName(account: ResultMark["createdBy"]): string {
-	return account === null ? ERASED_ACCOUNT : accountName(account);
-}
-
 export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 	const events: SheetEvent[] = [{ key: "recorded", at: result.recordedAt, title: "Recorded" }];
 	for (const mark of result.marks) {
@@ -407,7 +404,7 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 			key: mark.id,
 			at: mark.createdAt,
 			title: definitionFor(RESULT_MARK_DEFS, mark.kind).label,
-			by: actorName(mark.createdBy),
+			by: mark.createdBy,
 			detail: `Reason: “${mark.reason}”`,
 		});
 		if (mark.removedAt !== null) {
@@ -415,7 +412,7 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 				key: `${mark.id}-removed`,
 				at: mark.removedAt,
 				title: "Mark removed",
-				by: actorName(mark.removedBy),
+				by: mark.removedBy,
 				detail: hasText(mark.removalReason) ? `Reason: “${mark.removalReason}”` : undefined,
 			});
 		}

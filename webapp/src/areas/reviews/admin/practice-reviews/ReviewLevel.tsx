@@ -68,7 +68,6 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
 import { refText } from "@/integrations/items/sentence";
-import { accountName } from "@/lib/account-name";
 import { durationBetween, durationText } from "@/lib/dates";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatOptionalNumber } from "@/lib/numbers";
@@ -84,6 +83,7 @@ import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
 	type SheetEvent,
+	ReviewActor,
 	SheetHistory,
 	SheetSection,
 	SheetStatusLine,
@@ -560,7 +560,9 @@ function ReviewWhat({
 						{origin.label}
 					</span>
 					{review.requestedBy !== null && (
-						<span className="block text-muted-foreground">{accountName(review.requestedBy)}</span>
+						<span className="block text-muted-foreground">
+							<ReviewActor account={review.requestedBy} />
+						</span>
 					)}
 					{event !== null && (
 						<span className="block text-muted-foreground">
