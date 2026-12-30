@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Public change and invented workspace of ReviewRuntimeIntegrationTest only. */
@@ -20,11 +22,13 @@ final class ReviewRunFixture {
     static void export(
             JsonMapper json,
             ReviewDetailQueryService details,
+            ReviewResultQueryService resultDetails,
             RunHistory history,
             long workspace,
             long author,
             UUID review,
-            UUID run)
+            UUID run,
+            JsonNode graph)
             throws IOException {
         var reader = new RunHistory.Reader(workspace, author, null, () -> true);
         var detail = details.detailForRequester(workspace, review, author);
@@ -64,12 +68,22 @@ final class ReviewRunFixture {
             }
             evidence.put(outcome.target(), found);
         }
+        var accepted = detail.outcomes().stream()
+                .map(RunOutcomeDTO::resultId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseThrow();
+        var result = resultDetails.get(workspace, accepted);
         var file = Path.of("build", "contracts", "review-run-6891.json");
         Files.createDirectories(Objects.requireNonNull(file.getParent()));
         Files.writeString(
                 file,
                 json.writerWithDefaultPrettyPrinter()
                         .writeValueAsString(Map.of(
+                                "result",
+                                result,
+                                "graph",
+                                graph,
                                 "review",
                                 detail,
                                 "runs",

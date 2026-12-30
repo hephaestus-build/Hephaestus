@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
@@ -60,6 +62,7 @@ import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Run with node test/review.ts from runtime. Its workers and this JVM share a fresh service token. */
@@ -69,9 +72,10 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private record Change(String base, String head, String title, Map<String, String> diffs) {}
 
     private static final String WORKFLOW = """
+        export const meta = {name: "Check the change", inputs: ["change"], roles: {}};
         export default async ({targets, each, read, log}) => each("check", targets, async target => {
           if (target.practice.key === "second-check") {
-            log("status", "The second check stopped before it could read the change.");
+            log("failure", "The second check stopped before it could read the change.");
             throw new Error("failed branch");
           }
           const {pages} = await read("change", {op: "source", scope: "change"});
@@ -155,6 +159,12 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private ApplicationEventPublisher publisher;
 
     @Autowired
+    private RuntimeClient runtimeClient;
+
+    @Autowired
+    private ReviewResultQueryService resultDetails;
+
+    @Autowired
     private RunHistory history;
 
     @Autowired
@@ -199,7 +209,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var second = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "second-check", first.getKind(), DefinitionTestFixtures.definition(), null, 1, author));
         jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
-        publish(workspace);
+        var graph = publish(workspace, author);
         when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -309,7 +319,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             return true;
         });
         if (audience == ReviewAudience.OPERATIONAL) {
-            ReviewRunFixture.export(json, details, history, workspace, author, review, run);
+            ReviewRunFixture.export(json, details, resultDetails, history, workspace, author, review, run, graph);
             var reader = new RunHistory.Reader(workspace, author, null, () -> true);
             var step = history.events(reader, run, null, 100).content().stream()
                     .map(RunEventDTO::detailId)
@@ -336,15 +346,16 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         }
     }
 
-    private void publish(long workspace) {
+    private JsonNode publish(long workspace, long author) {
+        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW);
+        var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(
                 workspace,
                 () -> jdbc.update("""
                     WITH published AS (
                         INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
                         SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
-                            jsonb_build_object('source', ?::text, 'nodes', '["check","change","status"]'::jsonb,
-                                'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now()
+                            ?::jsonb, now()
                         FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
                         RETURNING workspace_id, workflow_key, id
                     )
@@ -352,7 +363,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     SELECT workspace_id, workflow_key, id, 1 FROM published
                     ON CONFLICT (workspace_id, workflow_key) DO UPDATE
                     SET active_version_id=EXCLUDED.active_version_id, setting_revision=workflow_head.setting_revision + 1
-                    """, workspace, CanonicalDigest.sha256Hex(WORKFLOW), WORKFLOW, WORKFLOW, workspace));
+                    """, workspace, digest, WORKFLOW, json.writeValueAsString(compiled), workspace));
+        return compiled.required("graph");
     }
 
     private void supplyDiff(
