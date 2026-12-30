@@ -25,8 +25,8 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-const FAILED = "We could not load people";
-const NONE = /No people to show/u;
+const FAILED = "Couldn’t load people";
+const NONE = /No people/u;
 
 function directory(name: string): CursorPageDtoPerson {
 	return {
@@ -77,7 +77,7 @@ testReadRetry({
 	success: () => HttpResponse.json(directory("Jane Doe")),
 });
 
-const REFRESH_FAILED = "We could not refresh people";
+const REFRESH_FAILED = "Couldn’t refresh people";
 
 /** Acme's people, read once, then read again through their generated key with `answer`. */
 async function refreshWith(answer: () => Response) {

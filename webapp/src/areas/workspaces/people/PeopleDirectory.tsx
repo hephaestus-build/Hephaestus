@@ -30,6 +30,7 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { levelContextAt, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import type { WorkViewer } from "@/integrations/levels/work-viewer";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import { settingsLink } from "@/lib/commands/settings-pages";
@@ -66,6 +67,7 @@ export interface DirectoryView {
 	changesOnly?: boolean;
 }
 interface Props {
+	viewer: Exclude<WorkViewer, "visitor">;
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
 	placeRoster?: (placeKey: string, work: (entry: DirectoryEntry) => ReactNode) => ReactNode;
@@ -117,7 +119,7 @@ function Accounts({ entry, offer }: { entry: DirectoryEntry; offer?: LibraryAdap
 					{...settingsLink("account", "connected-accounts")}
 					className="underline-offset-2 hover:underline"
 				>
-					Link your {offer.name} account
+					Connect your {offer.name} account
 				</Link>
 			)}
 		</div>
@@ -191,7 +193,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 					{places.length > 4 && (
 						<span className="hidden @min-[39rem]/places:inline">+{places.length - 4}</span>
 					)}
-					<span className="sr-only"> more places for {entry.name}</span>
+					<span className="sr-only"> more memberships for {entry.name}</span>
 				</InlineLink>
 			)}
 		</div>
@@ -316,7 +318,7 @@ function syncLabel(additions: number, removals: number) {
 	if (additions === 0) {
 		return `Next sync removes ${peopleCount(removals)}`;
 	}
-	return `Next sync adds ${peopleCount(additions)} and removes ${removals}`;
+	return `Next sync adds ${peopleCount(additions)} and removes ${peopleCount(removals)}`;
 }
 
 function personTitle(subject: DirectoryEntry) {
@@ -342,21 +344,23 @@ function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: 
 	return groups;
 }
 
-function PersonProfile({
+/** Accounts come from the reader’s own response. A public identity has no workspace membership. */
+export function PersonProfile({
+	viewer,
 	person,
 	places,
 	selected,
-
 	offer,
 	workspaceName,
 	workspaceAccess,
 	change,
 	access,
-}: Pick<Props, "workspaceName" | "workspaceAccess" | "access"> & {
+}: Pick<Props, "workspaceAccess" | "access"> & {
+	viewer: WorkViewer;
+	workspaceName?: string;
 	person: DirectoryEntry;
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
-
 	offer?: LibraryAdapter;
 	change?: "add" | "remove";
 }) {
@@ -388,17 +392,24 @@ function PersonProfile({
 		}
 		return <span className="text-muted-foreground">{role}</span>;
 	}
-	const groups = personGroups(places, person, selected);
+	const groups = viewer === "visitor" ? [] : personGroups(places, person, selected);
+	const connect = viewer === "visitor" ? undefined : offer;
+	const showAccounts = person.accounts.length > 0 || connect !== undefined;
+	const showAccess = viewer === "admin" && workspaceAccess !== undefined;
+	if (viewer === "visitor" && person.accounts.length === 0) {
+		return null;
+	}
 	const single = groups.length === 1;
 	return (
 		<div className="space-y-5" data-agent-hidden>
-			{person.accounts.length > 0 || offer ? (
+			{showAccounts && (
 				<section className="space-y-2">
 					<h2 className="font-semibold">Accounts</h2>
-					<Accounts entry={person} offer={offer} />
+					<Accounts entry={person} offer={connect} />
 				</section>
-			) : (
-				<p className="text-sm text-muted-foreground">No accounts to show</p>
+			)}
+			{!showAccounts && groups.length === 0 && !showAccess && (
+				<p className="text-sm text-muted-foreground">No connected accounts</p>
 			)}
 			{groups.length > 0 && (
 				<div className="divide-y border-t">
@@ -413,11 +424,13 @@ function PersonProfile({
 					))}
 				</div>
 			)}
-			{workspaceAccess && (
+			{showAccess && (
 				<section className="space-y-2 border-t pt-4">
 					<h2 className="font-semibold">Workspace access</h2>
 					<p className="text-sm">
-						<span className="text-muted-foreground">{workspaceName} · </span>
+						{workspaceName !== undefined && (
+							<span className="text-muted-foreground">{workspaceName} · </span>
+						)}
 						{workspaceRole(person)}
 					</p>
 					{change && (
@@ -436,12 +449,15 @@ function PersonProfile({
 
 type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
-function PlaceContents({
+/** Children are limited to what the route can show. A public contribution is not a membership. */
+export function PlaceContents({
+	viewer,
 	placeRoster,
 	place,
 	people,
 	work,
 }: {
+	viewer: WorkViewer;
 	place: PeoplePlace;
 	people: DirectoryEntry[];
 	work: (entry: DirectoryEntry) => ReactNode;
@@ -450,11 +466,15 @@ function PlaceContents({
 	const definition = place.tool.people?.places.get(place.kind);
 	const members = new Set(place.members.map((member) => member.person));
 	const rows = people.filter((person) => members.has(person.id));
+	const showRoster = viewer !== "visitor" && (placeRoster !== undefined || rows.length > 0);
+	if (!showRoster && place.children.length === 0) {
+		return null;
+	}
 	return (
 		<div className="space-y-6">
 			{place.children.length > 0 && (
 				<section className="space-y-2">
-					<h3 className="font-semibold">{definition?.children ?? "Places"}</h3>
+					<h3 className="font-semibold">{definition?.children ?? place.tool.name}</h3>
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
 						{place.children.map((child) => (
 							<li key={child.key} className="min-w-0">
@@ -471,12 +491,14 @@ function PlaceContents({
 					</ul>
 				</section>
 			)}
-			<section className="@container/people space-y-2">
-				<h3 className="font-semibold">People</h3>
-				{placeRoster?.(place.key, work) ?? (
-					<PeopleTable rows={rows} places={place.children} selected={place} work={work} />
-				)}
-			</section>
+			{showRoster && (
+				<section className="@container/people space-y-2">
+					<h3 className="font-semibold">People</h3>
+					{placeRoster?.(place.key, work) ?? (
+						<PeopleTable rows={rows} places={place.children} selected={place} work={work} />
+					)}
+				</section>
+			)}
 		</div>
 	);
 }
@@ -549,6 +571,7 @@ function PersonLevel({
 }
 
 export function PeopleDirectory({
+	viewer,
 	retryRef,
 	personStates,
 	placeRoster,
@@ -588,10 +611,12 @@ export function PeopleDirectory({
 			? data.linkAccount
 			: undefined;
 	const back = () => onChange({ ...view, person: undefined });
-	const changeFor = (entry: DirectoryEntry) => workspaceAccess && syncChanges?.get(entry.id);
+	const changeFor = (entry: DirectoryEntry) =>
+		viewer === "admin" && workspaceAccess ? syncChanges?.get(entry.id) : undefined;
 	function profile(person: DirectoryEntry, context?: PeoplePlace) {
 		return (
 			<PersonProfile
+				viewer={viewer}
 				person={person}
 				places={data.places}
 				selected={context ?? selected}
@@ -608,7 +633,10 @@ export function PeopleDirectory({
 	const removals = matches.filter((entry) => changeFor(entry) === "remove").length;
 	const hasChanges = additions + removals > 0;
 	const changesOnly =
-		view.changesOnly === true && workspaceAccess !== undefined && syncChanges !== undefined;
+		viewer === "admin" &&
+		view.changesOnly === true &&
+		workspaceAccess !== undefined &&
+		syncChanges !== undefined;
 	const rows = changesOnly ? matches.filter((entry) => changeFor(entry) !== undefined) : matches;
 	const invalid = view.where !== undefined && !selected;
 	const path = selected && places.find((place) => place.children.includes(selected));
@@ -621,7 +649,7 @@ export function PeopleDirectory({
 	const labelOf = (entry: PeopleEntry) =>
 		entry.kind === "person"
 			? (peopleById.get(entry.id)?.name ?? "Person")
-			: (placeByKey.get(entry.id)?.name ?? "Place unavailable");
+			: (placeByKey.get(entry.id)?.name ?? "Unavailable");
 	const pathAt = levelPathAt(stack, { pageLabel: subject?.name ?? "People", labelOf });
 	const levels = (
 		<DetailDrawerStack stack={stack} onClose={controls.close}>
@@ -632,11 +660,11 @@ export function PeopleDirectory({
 					if (!place) {
 						return (
 							<div className="contents" data-agent-hidden>
-								<LevelHeader {...at} current="Place unavailable" />
+								<LevelHeader {...at} current="Unavailable" />
 							</div>
 						);
 					}
-					const kind = place.tool.people?.places.get(place.kind)?.name ?? "Place";
+					const kind = place.tool.people?.places.get(place.kind)?.name ?? place.tool.name;
 					return (
 						<div className="contents" data-agent-hidden>
 							<LevelHeader
@@ -648,7 +676,9 @@ export function PeopleDirectory({
 								aside={
 									<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
 										{work(undefined, place.key)}
-										<InlineLink onClick={() => choose(place.key)}>Show only this place</InlineLink>
+										<InlineLink onClick={() => choose(place.key)}>
+											Show only this {kind.toLowerCase()}
+										</InlineLink>
 										{place.href !== undefined && (
 											<InlineLink href={place.href} external>
 												Open in {place.tool.name}
@@ -659,6 +689,7 @@ export function PeopleDirectory({
 							/>
 							<DrawerBody className="@container/drawer-body pt-2">
 								<PlaceContents
+									viewer={viewer}
 									placeRoster={placeRoster}
 									people={data.people}
 									place={place}
@@ -680,7 +711,7 @@ export function PeopleDirectory({
 							/>
 							{read?.status === "error" && (
 								<DrawerBody>
-									<QueryErrorAlert title="We could not load this person" {...read} />
+									<QueryErrorAlert title="Couldn’t load this person" {...read} />
 								</DrawerBody>
 							)}
 						</div>
@@ -740,11 +771,11 @@ export function PeopleDirectory({
 		return (
 			<>
 				<PageHeader
-					title={read?.status === "loading" ? "Loading person" : "Person unavailable"}
+					title={read?.status === "loading" ? "Loading person…" : "Person unavailable"}
 					back={<PageBackLink onClick={back}>Back to People</PageBackLink>}
 				/>
 				{read?.status === "error" && (
-					<QueryErrorAlert title="We could not load this person" {...read} />
+					<QueryErrorAlert title="Couldn’t load this person" {...read} />
 				)}
 			</>
 		);
@@ -756,7 +787,7 @@ export function PeopleDirectory({
 					<Where places={data.places} value={view.where} onChange={choose} />
 					{invalid ? (
 						<div className="space-y-3">
-							<p>Place unavailable</p>
+							<p>Unavailable</p>
 							<InlineLink onClick={() => choose()}>Back to People</InlineLink>
 						</div>
 					) : (
@@ -785,7 +816,7 @@ export function PeopleDirectory({
 											</div>
 										</div>
 										{work()}
-										{manage?.(selected)}
+										{viewer === "admin" && manage?.(selected)}
 										{selected.href !== undefined && (
 											<InlineLink href={selected.href} external>
 												Open in {selected.tool.name}
@@ -807,7 +838,7 @@ export function PeopleDirectory({
 									)}
 								</div>
 							)}
-							{selected && membershipRule?.(selected)}
+							{viewer === "admin" && selected && membershipRule?.(selected)}
 							<SearchInput
 								aria-label="Search people"
 								placeholder="Search names and accounts"
@@ -826,7 +857,7 @@ export function PeopleDirectory({
 											onChange({ ...view, changesOnly: pressed || undefined })
 										}
 									>
-										{hasChanges ? syncLabel(additions, removals) : "Next sync changes"}
+										{hasChanges ? syncLabel(additions, removals) : "Changes at next sync"}
 									</Toggle>
 								</div>
 							)}
@@ -922,7 +953,7 @@ export function PeopleTable({
 	if (state?.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load people"
+				title="Couldn’t load people"
 				retryRef={retryRef}
 				error={state.error}
 				pending={state.pending}
@@ -938,14 +969,14 @@ export function PeopleTable({
 		);
 	}
 	const refresh = more?.refreshFailure && (
-		<QueryErrorAlert title="We could not refresh people" {...more.refreshFailure} />
+		<QueryErrorAlert title="Couldn’t refresh people" {...more.refreshFailure} />
 	);
 	if (rows.length === 0) {
 		return (
 			<>
 				{refresh}
 				<p className="text-sm text-muted-foreground">
-					{(query?.trim() ?? "") === "" ? "No people to show" : "No matching people"}
+					{(query?.trim() ?? "") === "" ? "No people" : "No matching people"}
 				</p>
 			</>
 		);
@@ -987,11 +1018,11 @@ export function PeopleTable({
 									membership && hasPlaces && "@2xl/people:w-[23%]",
 								)}
 							>
-								{hasPlaces ? (view?.children ?? "Places") : "Membership"}
+								{hasPlaces ? (view?.children ?? "Memberships") : "Membership"}
 							</TableHead>
 						)}
 						<TableHead scope="col" className="w-14 px-0 @md/people:w-20">
-							<span className="sr-only">Links</span>
+							<span className="sr-only">Work</span>
 						</TableHead>
 					</TableRow>
 				</TableHeader>
