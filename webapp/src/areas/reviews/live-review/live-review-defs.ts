@@ -19,7 +19,12 @@ import {
 	SplitIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import type { StatusDefs } from "@/components/patterns/status/status-def";
+import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
+import {
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_STATUS_DEFS,
+	type KnownReviewStatus,
+} from "@/components/practice-vocabulary/review-status-defs";
 import type { Coverage, ReviewState, StepKind, StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
@@ -73,18 +78,29 @@ export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	},
 };
 
-export const REVIEW_STATE_DEFS: StatusDefs<ReviewState> = {
-	queued: { ...STEP_STATE_DEFS.queued, description: "The review waits for a free place." },
-	running: { ...STEP_STATE_DEFS.running, description: "Its workflows run now." },
-	stopping: {
-		label: "Canceling",
-		icon: CircleDotDashedIcon,
-		badgeVariant: "outline",
-		description: "Someone canceled the review. Its workflows end their current step.",
-	},
-	finished: { ...STEP_STATE_DEFS.finished, description: "Each workflow ran to its end." },
-	stopped: STEP_STATE_DEFS.stopped,
-};
+const REVIEW_STATUS = {
+	queued: "QUEUED",
+	running: "RUNNING",
+	finished: "COMPLETE",
+	partial: "PARTIAL",
+	failed: "FAILED",
+	stopped: "CANCELLED",
+} satisfies Record<Exclude<ReviewState, "stopping">, KnownReviewStatus>;
+
+const CANCELING_DEF = {
+	label: "Canceling",
+	icon: CircleDotDashedIcon,
+	badgeVariant: "outline",
+	description: "Someone canceled the review. Its workflows end their current step.",
+} satisfies StatusDef;
+
+/** The status of a review, in the words that the reader's other pages use for it. */
+export function reviewStateDef(state: ReviewState, personal: boolean): StatusDef {
+	if (state === "stopping") {
+		return CANCELING_DEF;
+	}
+	return (personal ? OWN_REVIEW_STATUS_DEFS : REVIEW_STATUS_DEFS)[REVIEW_STATUS[state]];
+}
 
 /** A check that ended without a result. It is never an outcome. */
 export const NOT_REVIEWED_DEF = {

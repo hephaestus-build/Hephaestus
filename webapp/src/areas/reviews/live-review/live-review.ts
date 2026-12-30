@@ -13,7 +13,15 @@ export type StepState =
 	| "reused"
 	| "skipped";
 
-export type ReviewState = "queued" | "running" | "stopping" | "finished" | "stopped";
+/** The status of the review. `stopping`: someone canceled it and it has not ended yet. */
+export type ReviewState =
+	| "queued"
+	| "running"
+	| "stopping"
+	| "finished"
+	| "partial"
+	| "failed"
+	| "stopped";
 
 /** Milliseconds on the clock of the review. An open span has no end. */
 export interface Span {
@@ -104,11 +112,15 @@ export interface ReviewNote {
 
 export interface LiveReviewData {
 	work: ProviderReference;
+	/** The reader looks at a review of their own work. The page then uses the words of their own pages. */
+	personal?: boolean;
 	/** The reviewed version in the tool's words: "Commit c86e439", "Version 4". */
 	version?: string;
 	startedBy?: { cause: string; person?: ProviderReference };
 	state: ReviewState;
 	reason?: string;
+	/** Where the feedback of the review went, one sentence for each destination that has one. */
+	feedback?: readonly string[];
 	queuedAt: Date;
 	startedAt?: Date;
 	endedAt?: Date;
@@ -132,6 +144,10 @@ const OPEN: readonly StepState[] = ["queued", "running", "waiting"];
 
 export function isOpen(state: StepState) {
 	return OPEN.includes(state);
+}
+
+export function hasEnded(state: ReviewState) {
+	return state !== "queued" && state !== "running" && state !== "stopping";
 }
 
 /** A check without a result that is no longer open: the review did not check the practice. */

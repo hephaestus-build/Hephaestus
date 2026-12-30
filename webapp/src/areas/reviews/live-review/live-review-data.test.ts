@@ -1,0 +1,230 @@
+import { expect, it } from "vitest";
+import type { Problem, RunEvent, RunSummary } from "@/api/types.gen";
+import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { findStep } from "./live-review";
+import { liveReview, selectedEvents, selectionAddress, selectionAt } from "./live-review-data";
+
+const at = (second: number) => new Date(Date.UTC(2026, 2, 21, 8, 20, second));
+const event = (rest: Partial<RunEvent>): RunEvent => ({
+	position: 0,
+	kind: "progress",
+	path: [],
+	ids: [],
+	sourcePath: [],
+	attempts: [],
+	...rest,
+});
+const call = {
+	id: "call",
+	attempt: 1,
+	call: "judge",
+	inputTokens: 900,
+	outputTokens: 100,
+	startedAt: at(12),
+	dispatchedAt: at(12),
+	endedAt: at(20),
+};
+const mine = ["targets", "1", "mine"];
+const events = [
+	event({ node: "source", operation: "read", path: ["source", "1"], state: "running", at: at(0) }),
+	event({
+		node: "source",
+		operation: "read",
+		path: ["source", "1"],
+		state: "finished",
+		at: at(10),
+		detailId: "read",
+	}),
+	event({ kind: "expected", path: ["targets", "1"], ids: ["mine", "other"] }),
+	event({ node: "judge", path: [...mine, "judge", "1"], state: "running", at: at(11) }),
+	event({
+		node: "judge",
+		operation: "agent",
+		path: [...mine, "judge", "1"],
+		state: "finished",
+		at: at(21),
+		attempts: [call],
+		detailId: "answer",
+	}),
+	event({
+		node: "judge",
+		path: ["targets", "1", "other", "judge", "1"],
+		state: "running",
+		at: at(11),
+	}),
+].map((item, index) => ({ ...item, position: index + 1 }));
+const graph = {
+	name: "Default",
+	sequence: [
+		{ kind: "read" as const, id: "source", label: "source", body: [] },
+		{
+			kind: "each" as const,
+			id: "targets",
+			label: "targets",
+			body: [{ kind: "agent" as const, id: "judge", label: "Check the practice", body: [] }],
+		},
+		{ kind: "agent" as const, id: "feedback", label: "Write the feedback", body: [] },
+	],
+};
+const summary: RunSummary = {
+	run: "run",
+	kind: "review",
+	state: "running",
+	queuedAt: at(0),
+	startedAt: at(0),
+	lastProgressAt: at(21),
+	workflow: "default",
+	version: "v7",
+};
+const target = { run: "run", practiceId: 1, practiceVersionId: 1 };
+const review = reviewDetail({
+	runs: [summary],
+	outcomes: [
+		{
+			...target,
+			target: "mine",
+			practiceName: "Handle missing values",
+			state: "result",
+			verdict: "NOT_MET",
+			resultId: "result",
+		},
+		{ ...target, practiceId: 2, target: "other", practiceName: "Keep tests independent", state: "open" },
+	],
+	live: { status: "RUNNING", stopping: false, practices: [] },
+});
+const problem: Problem = {
+	id: "problem",
+	resultId: "result",
+	position: 0,
+	severity: "MAJOR",
+	summary: "A trip with no arrival time counts as an overnight trip.",
+	explanation: null,
+	nextStep: "Return false when the arrival is missing.",
+	key: null,
+	basis: null,
+	citations: [
+		{
+			sourceKind: "diff",
+			path: "src/overnight.ts",
+			startLine: 43,
+			endLine: 43,
+			side: "NEW",
+			commit: null,
+			quote: null,
+			sourcePath: null,
+			piece: null,
+			verification: null,
+		},
+	],
+};
+const results = new Map([["result", { summary: "No arrival time is handled.", problems: [problem] }]]);
+const build = (costs = true, feed = { summary, events, graph, version: 7 }) =>
+	liveReview({ review, feeds: [feed], results, costs });
+
+it("puts each check under the step that holds the checks, with its own steps", () => {
+	const [run] = build().data.runs;
+	expect(run).toMatchObject({ id: "run", name: "Default", version: 7, state: "running" });
+	expect(run?.steps.map((step) => [step.id, step.name, step.kind, step.state])).toStrictEqual([
+		["source", "Read sources", "read", "finished"],
+		["targets", "Check practices", "parallel", "running"],
+		["feedback", "Write the feedback", "model", "queued"],
+	]);
+	const checks = findStep(run?.steps ?? [], "targets");
+	expect(checks?.note).toBe("1 of 2");
+	expect(checks?.span).toStrictEqual({ start: at(11).getTime(), end: undefined });
+	expect(checks?.steps?.map((step) => [step.id, step.name, step.state])).toStrictEqual([
+		["mine", "Handle missing values", "finished"],
+		["other", "Keep tests independent", "running"],
+	]);
+	expect(findStep(run?.steps ?? [], "mine/judge")).toMatchObject({
+		name: "Check the practice",
+		kind: "model",
+		state: "finished",
+		span: { model: [{ start: at(12).getTime(), end: at(20).getTime() }] },
+	});
+});
+
+it("gives a check its outcome, and its problems with their place", () => {
+	const { checks } = build().data;
+	expect(checks).toMatchObject([
+		{
+			id: "run/mine",
+			practice: "1",
+			outcome: "NOT_MET",
+			state: "finished",
+			summary: "No arrival time is handled.",
+			step: "mine",
+			problems: [
+				{
+					summary: problem.summary,
+					nextStep: problem.nextStep,
+					place: "src/overnight.ts:43",
+				},
+			],
+		},
+		{ id: "run/other", practice: "2", state: "running", problems: [] },
+	]);
+	// The page has no list of parts yet, so a problem opens none.
+	expect(checks[0]?.problems[0]?.part).toBeUndefined();
+	expect(checks[1]?.outcome).toBeUndefined();
+});
+
+it("never shows an unknown cost as zero, and hides cost from a reader without it", () => {
+	expect(build().data.runs[0]?.cost).toBeNull();
+	expect(build().data.cost).toBeNull();
+	const priced = { summary: { ...summary, costUsd: 0.12 }, events, graph, version: 7 };
+	expect(build(true, priced).data.cost).toBe(0.12);
+	const free = { summary: { ...summary, costUsd: 0 }, events, graph, version: 7 };
+	expect(build(true, free).data.runs[0]?.cost).toBeNull();
+	const quiet = { summary, events: events.slice(0, 2), graph, version: 7 };
+	expect(build(true, quiet).data.runs[0]?.cost).toBeUndefined();
+	expect(build(false, priced).data.cost).toBeUndefined();
+	expect(build().data.tokens).toBe(1000);
+});
+
+it("says that a review is being canceled only while it is open", () => {
+	const state = (status: string, stopping: boolean) =>
+		liveReview({
+			review: { ...review, live: { status, stopping, practices: [] } },
+			feeds: [{ summary, events, graph }],
+			results,
+			costs: false,
+		}).data.state;
+	expect(state("RUNNING", true)).toBe("stopping");
+	expect(state("CANCELLED", true)).toBe("stopped");
+	expect(state("PARTIAL", false)).toBe("partial");
+	expect(state("LATER_VALUE", false)).toBe("running");
+});
+
+it("names the steps of a run by the journal when the reader has no workflow", () => {
+	const [run] = build(true, { summary: { ...summary, state: "finished" }, events, graph: undefined })
+		.data.runs;
+	expect(run?.name).toBe("default");
+	expect(run?.steps.map((step) => [step.id, step.name, step.kind])).toStrictEqual([
+		["source", "Read sources", "read"],
+		["targets", "Check practices", "parallel"],
+	]);
+	expect(findStep(run?.steps ?? [], "mine/judge")?.name).toBe("Check the practice");
+});
+
+it("keeps the open check, step or run in the address", () => {
+	const { data, histories } = build();
+	for (const selected of [
+		{ kind: "check", id: "run/mine" },
+		{ kind: "run", id: "run" },
+		{ kind: "step", run: "run", id: "source" },
+		{ kind: "step", run: "run", id: "mine/judge" },
+	] as const) {
+		expect(selectionAt(data, selectionAddress(selected))).toStrictEqual(selected);
+	}
+	expect(selectionAt(data, { step: "gone/1" })).toBeUndefined();
+	expect(selectionAt(data, { part: "src/overnight.ts" })).toBeUndefined();
+	expect(selectionAddress(undefined)).toStrictEqual({});
+
+	const records = (selected: Parameters<typeof selectedEvents>[2]) =>
+		selectedEvents(histories, data, selected)?.events.flatMap((item) => item.detailId ?? []);
+	expect(records({ kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);
+	expect(records({ kind: "step", run: "run", id: "mine/judge" })).toStrictEqual(["answer"]);
+	expect(records({ kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
+	expect(records({ kind: "run", id: "run" })).toBeUndefined();
+});

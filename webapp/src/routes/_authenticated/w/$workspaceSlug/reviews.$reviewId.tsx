@@ -5,8 +5,10 @@ import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { pageHead } from "@/lib/page-title";
+import { useSearchPatch } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
+import type { ReviewPlace } from "./-LiveReviewContent";
 import { ReviewDetailContent, reviewSearch } from "./-review-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
@@ -31,16 +33,23 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$
 
 function ReviewPage() {
 	const { workspaceSlug, reviewId } = Route.useParams();
-	const { view } = Route.useSearch();
+	const { view, step, part } = Route.useSearch();
+	const setPlace = useSearchPatch<ReviewPlace>();
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const parent =
 		view === "workspace"
 			? { path: `${workspacePath}/admin/practices/reviews`, name: "Practice reviews" }
 			: { path: `${workspacePath}/my-reviews`, name: "My reviews" };
 	return (
-		<PageLayout width="reading">
+		<PageLayout>
 			<PageHeader title="Review" back={<PageBack parent={parent} />} />
-			<ReviewDetailContent workspaceSlug={workspaceSlug} reviewId={reviewId} view={view} />
+			<ReviewDetailContent
+				workspaceSlug={workspaceSlug}
+				reviewId={reviewId}
+				view={view}
+				place={{ step, part }}
+				onPlaceChange={setPlace}
+			/>
 		</PageLayout>
 	);
 }

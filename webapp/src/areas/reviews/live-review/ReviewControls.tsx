@@ -5,7 +5,7 @@ import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import type { LiveReviewData, ReviewNote } from "./live-review";
+import { hasEnded, type LiveReviewData, type ReviewNote } from "./live-review";
 
 /** One write of the page. Absent where the reader may not do it. */
 export interface ReviewAction {
@@ -24,7 +24,6 @@ export interface ReviewControlsProps {
 /** Cancel while the review is open, Run again after it ended. */
 export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 	const open = state === "queued" || state === "running";
-	const ended = state === "finished" || state === "stopped";
 	return (
 		<>
 			{cancel && (open || state === "stopping") && (
@@ -50,7 +49,7 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 					/>
 				</AlertDialog>
 			)}
-			{repeat && ended && (
+			{repeat && hasEnded(state) && (
 				<Button variant="outline" size="sm" pending={repeat.pending} onClick={repeat.run}>
 					{repeat.pending ? "Starting…" : "Run again"}
 				</Button>

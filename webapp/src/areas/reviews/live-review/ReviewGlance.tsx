@@ -19,7 +19,7 @@ import {
 	type StepState,
 	type TallyKey,
 } from "./live-review";
-import { NOT_REVIEWED_DEF, REVIEW_STATE_DEFS, STEP_STATE_DEFS } from "./live-review-defs";
+import { NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
 
 const FILL: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
@@ -87,7 +87,7 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 						<ItemReference to={review.work} level="rich" />
 					</div>
 					<p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-						<StatusBadge def={REVIEW_STATE_DEFS[review.state]} />
+						<StatusBadge def={reviewStateDef(review.state, review.personal === true)} />
 						{review.version !== undefined && <span>{review.version}</span>}
 						{review.startedBy && (
 							<span className="inline-flex min-w-0 flex-wrap items-center gap-1">
@@ -103,6 +103,11 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 				{actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
 			</div>
 			{review.reason !== undefined && <p className="text-sm">{review.reason}</p>}
+			{review.feedback?.map((sentence) => (
+				<p key={sentence} className="text-sm">
+					{sentence}
+				</p>
+			))}
 			{total > 0 && (
 				<div className="grid gap-2">
 					<div

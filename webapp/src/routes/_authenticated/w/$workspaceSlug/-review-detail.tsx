@@ -12,15 +12,27 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 
-import { RunReview } from "./-RunReview";
+import { LiveReviewContent, type ReviewPlace } from "./-LiveReviewContent";
 import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
 
-export const reviewSearch = z.object({ view: z.literal("workspace").optional() });
+export const reviewSearch = z.object({
+	view: z.literal("workspace").optional(),
+	/** The open workflow run, check or step of the review. */
+	step: z.string().optional(),
+	/** The open part of the reviewed work. */
+	part: z.string().optional(),
+});
 
 interface ReviewTarget {
 	workspaceSlug: string;
 	reviewId: string;
 	view?: "workspace";
+}
+
+interface ReviewDetailContentProps extends ReviewTarget {
+	/** The place that the address of a page names. A drawer keeps the place itself. */
+	place?: ReviewPlace;
+	onPlaceChange?: (place: ReviewPlace) => void;
 }
 
 export function reviewDetail(
@@ -49,19 +61,30 @@ export function reviewDetail(
 	};
 }
 
-export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTarget) {
+export function ReviewDetailContent({
+	workspaceSlug,
+	reviewId,
+	view,
+	place,
+	onPlaceChange,
+}: ReviewDetailContentProps) {
 	return (
-		<RunReview
+		<LiveReviewContent
 			key={reviewId + view}
 			workspaceSlug={workspaceSlug}
 			reviewId={reviewId}
 			own={view !== "workspace"}
+			place={place}
+			onPlaceChange={onPlaceChange}
 			fallback={
-				view === "workspace" ? (
-					<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
-				) : (
-					<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
-				)
+				// A review without workflow runs is a reading column, also on a wide page.
+				<div className="max-w-3xl">
+					{view === "workspace" ? (
+						<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+					) : (
+						<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+					)}
+				</div>
 			}
 		/>
 	);
