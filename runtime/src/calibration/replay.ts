@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Read, Target } from "#src/contract/review.ts";
 import { WorkflowError } from "../channel.ts";
-import { equal, type Start } from "../schema.ts";
+import { equal, query, type Start } from "../schema.ts";
 import { ownerKey, policy, sha, type Host } from "../transport.ts";
 
 const packet = z.strictObject({
@@ -12,7 +12,8 @@ const packet = z.strictObject({
 	input: z.unknown(),
 	output: z.unknown(),
 	round: z.number(),
-	tools: z.boolean(),
+	target: z.string().optional(),
+	tools: z.array(query).max(64),
 });
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {
 	return {
@@ -36,12 +37,23 @@ export function inputOf(target: Target | undefined, reads: Read[], focus: unknow
 	};
 }
 
-export function samePath(path: string[], original: string[], ids: string[]) {
+export function samePath(path: string[], saved: z.infer<typeof packet>, target?: Target) {
+	const original = saved.path;
+	if (
+		saved.target !== undefined &&
+		(!target ||
+			!equal(
+				inputOf(target, [], null).practice,
+				z.object({ practice: z.unknown() }).parse(saved.input).practice,
+			) ||
+			!equal(target.about, z.object({ about: z.unknown() }).parse(saved.input).about))
+	)
+		return false;
+	if (saved.target === undefined && target !== undefined) return false;
 	return (
 		path.length === original.length &&
 		path.every(
-			(part, i) =>
-				part === original[i] || (ids.includes(part) && z.uuid().safeParse(original[i]).success),
+			(part, i) => part === original[i] || (part === target?.id && original[i] === saved.target),
 		)
 	);
 }
@@ -65,5 +77,5 @@ export async function replay(host: Host, a: Start) {
 }
 
 export function requireInput(saved: z.infer<typeof packet>, input: unknown) {
-	if (saved.tools || !equal(saved.input, input)) throw new WorkflowError("UNAVAILABLE");
+	if (!equal(saved.input, input)) throw new WorkflowError("UNAVAILABLE");
 }

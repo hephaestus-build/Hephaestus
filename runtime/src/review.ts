@@ -385,13 +385,21 @@ export async function runReview(host: Host, a: Start) {
 						if (c.target !== undefined && (!target || (scope !== undefined && scope !== c.target)))
 							throw new WorkflowError("BAD_TARGET");
 						const selected = c.evidence.map((e) => selectPages(reads(owner), e));
-						const input = inputOf(target, selected, c.focus);
+
 						const prior = replaying;
 						const wanted =
-							prior && !prior.used && samePath(where, prior.saved.path, ids) && c.round === 1;
+							prior && !prior.used && samePath(where, prior.saved, target) && c.round === 1;
 						if (prior && wanted) {
 							prior.used = true;
-							if (prior.mode !== "from") requireInput(prior.saved, input);
+							if (prior.mode !== "from") {
+								const material = [...selected];
+								for (const [index, q] of prior.saved.tools.entries()) {
+									if (c.tools === false || (c.tools?.allow && !c.tools.allow.includes(q.op)))
+										throw new WorkflowError("UNAVAILABLE");
+									material.push(await collect([...where, "recheck", String(index)], q, owner));
+								}
+								requireInput(prior.saved, inputOf(target, material, c.focus));
+							}
 							if (prior.mode === "fault") {
 								if (c.role !== prior.saved.role) throw new WorkflowError("UNAVAILABLE");
 								await progress({
@@ -405,19 +413,21 @@ export async function runReview(host: Host, a: Start) {
 								return prior.saved.output;
 							}
 						}
-						if (prior?.mode === "step" && !samePath(where, prior.saved.path, ids))
+						if (prior?.mode === "step" && !samePath(where, prior.saved, target))
 							throw new WorkflowError("INCOMPLETE");
 						value = await agent(c, where, scope, prefix.length > 0 ? v.id : undefined);
 						if (a.mode === "trial") {
+							const material = sessions.get(JSON.stringify(where))?.reads ?? selected;
 							const raw = JSON.stringify({
 								kind: "agent",
 								path: where,
 								role: c.role,
 								prompt: c.prompt,
-								input,
+								target: target?.id,
+								input: inputOf(target, material, c.focus),
 								output: value,
 								round: c.round,
-								tools: c.tools !== false,
+								tools: material.slice(selected.length).map((r) => r.receipt.query),
 							});
 							if (new TextEncoder().encode(raw).length <= 120000) {
 								const key = await sha(JSON.stringify(["agent", where, c.round]));
