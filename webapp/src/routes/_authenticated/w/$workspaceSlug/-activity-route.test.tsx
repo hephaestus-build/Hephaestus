@@ -2047,7 +2047,7 @@ describe("Workspace activity", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&team=team%3A7&from=2026-12-07&to=2026-12-13",
+			"/w/acme/work?view=workspace&list=timeline&team=team%3A7&from=2026-12-07&to=2026-12-13",
 		);
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Copy as text" }));

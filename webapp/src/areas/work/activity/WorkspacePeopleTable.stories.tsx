@@ -4,6 +4,7 @@ import { expect, screen, within, fn } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
+import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
 import { placeName, refKey } from "@/integrations/items/ladder";
 import type { WherePlace } from "@/integrations/places/Where";
 import { adapters } from "@/integrations/registry";
@@ -105,6 +106,8 @@ const issues = [
 	"Missing cycle paths",
 	"Zoom resets on rotation",
 ];
+const offlineComment =
+	"The route still loads after I switch off Wi-Fi. Can we keep the elevation profile too?";
 const range = "30d";
 const from = daysBefore(ACTIVITY_RANGE_DEFS[range].days);
 const to = minutesBefore(0);
@@ -412,6 +415,7 @@ function sample(
 
 		const events = [
 			lastWork,
+			...(index === 0 && code ? [{ ...lastWork, kind: "COMMENTED" }] : []),
 			...history
 				.filter(
 					(event) =>
@@ -514,14 +518,8 @@ function sample(
 	}
 	const connected = groups
 		.map((group) => group.filter((item) => byItem.has(refKey(item))))
-		.filter((group) => group.length > 1)
-		.map((group) => ({
-			items: group,
-			participants: [
-				...new Map(group.flatMap(participants).map((member) => [member.key, member.name])).values(),
-			],
-		}));
-	const linkedKeys = new Set(connected.flatMap((group) => group.items.slice(1).map(refKey)));
+		.filter((group) => group.length > 1);
+	const linkedKeys = new Set(connected.flatMap((group) => group.slice(1).map(refKey)));
 	const current = people.flatMap((row) => row.current);
 	const words = new Map([
 		[
@@ -530,10 +528,7 @@ function sample(
 		],
 		[refKey(codeItem(pull, 13)), "We’ll keep kilometres as the default after the pilot."],
 		[refKey(codeItem(merge, 4)), "Read the elevation profile from the same cache as the route."],
-		[
-			refKey(codeItem(pull, 0)),
-			"The route still loads after I switch off Wi-Fi. Can we keep the elevation profile too?",
-		],
+		[refKey(codeItem(pull, 0)), offlineComment],
 		[refKey(codeItem(merge, 8)), "The preview now matches the saved route."],
 		[
 			refKey(codeItem(pull, 5)),
@@ -570,10 +565,10 @@ function sample(
 			return [];
 		}
 		const group = connected.find(
-			(set) => set.items[0] !== undefined && refKey(set.items[0]) === refKey(latest.reference),
+			(set) => set[0] !== undefined && refKey(set[0]) === refKey(latest.reference),
 		);
 		const related =
-			group?.items.slice(1).map((reference) => {
+			group?.slice(1).map((reference) => {
 				const common = { reference, participants: participants(reference) };
 				const target = latest.reference.noun.one;
 				if (reference.kind === ITEM_KIND.issue) {
@@ -698,6 +693,74 @@ const github = sample([pull]);
 function itemPath(item: VisibleReference) {
 	return `/w/atlas/work/items/${item.origin.provider}-${item.kind}-${item.id}`;
 }
+function sampleItem(
+	reference: VisibleReference,
+	workspace: WorkspacePeople,
+): ReturnType<ComponentProps<typeof WorkspacePeopleTable>["itemAt"]> {
+	const item = { status: "ready", reference, asOf: workspace.to } as const;
+	if (refKey(reference) !== refKey(codeItem(pull, 0))) {
+		return item;
+	}
+	const author = workspace.people[0]?.accounts.find(
+		(account) => account.origin.provider === reference.origin.provider,
+	);
+	if (!author) {
+		return item;
+	}
+	const detail = {
+		work: {
+			id: 124,
+			type: "PULL_REQUEST",
+			state: "OPEN",
+			isDraft: false,
+			reference,
+			author: { id: 1, login: "maya0", reference: author },
+			createdAt: daysBefore(2),
+			updatedAt: minutesBefore(5),
+		},
+		sourceBranch: "offline-routes",
+		targetBranch: "main",
+		labels: [],
+		body: "Save the route on the device so you can open it without a connection.",
+		discussions: {
+			partial: false,
+			threads: [
+				{
+					id: "1",
+					comments: [
+						{
+							id: "12",
+							author,
+							createdAt: minutesBefore(5),
+							body: offlineComment,
+							url: reference.url === undefined ? undefined : `${reference.url}#discussion_r12`,
+						},
+					],
+				},
+			],
+		},
+	} satisfies WorkContentProps["detail"];
+	return {
+		...item,
+		work: detail.work,
+		content: (feedback) => <WorkContent detail={detail} level={3} afterSummary={feedback} />,
+		review: {
+			recordedAt: minutesBefore(15),
+			reviewedPerson: { id: "1", displayName: "Maya Chen" },
+			counts: { NOT_MET: 1 },
+			results: [
+				{
+					resultId: "144",
+					practiceName: "Test offline use",
+					outcome: "NOT_MET",
+					explanation:
+						"The test saves a route while connected. Turn off the network and check that the saved route still opens.",
+				},
+			],
+			link: <a href="#result-144" />,
+		},
+	};
+}
 function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 	const [where, setWhere] = useState(args.where.value);
 	const places = samplePlaces(args.data.tools);
@@ -728,7 +791,10 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 			{(view, setView) => (
 				<WorkspacePeopleTable
 					{...args}
-					itemAt={(path) => byPath.get(path)}
+					itemAt={(path) => {
+						const reference = byPath.get(path);
+						return reference && sampleItem(reference, result);
+					}}
 					data={{
 						...result,
 						since: recent.length === 0 ? undefined : since,
@@ -804,7 +870,16 @@ export const WeekDetails = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Activity by week")).toBeVisible();
 		await expect(panel.getAllByText(/Week of/u).length).toBeGreaterThan(1);
-		await expect(panel.getByText("Reviews given")).toBeVisible();
+		await expect(panel.queryByText("Items by tool")).toBeNull();
+		const entry = panel
+			.getAllByRole("listitem")
+			.find((row) => row.textContent.includes("Save offline routes"));
+		if (!entry) {
+			throw new Error("Missing weekly pull request");
+		}
+		await expect(within(entry).getAllByRole("button")).toHaveLength(1);
+		await expect(within(entry).getByRole("img", { name: /Commented on code$/u })).toBeVisible();
+		await expect(within(entry).getByRole("img", { name: /· Commented$/u })).toBeVisible();
 	},
 });
 export const PersonDrawer = meta.story({
@@ -819,6 +894,10 @@ export const PersonDrawer = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText(/Waiting for Jo Kim/u)).toBeVisible();
+		if (window.innerWidth >= 1152) {
+			await expect(canvas.getByRole("row", { name: /Maya Chen Selected person/u })).toBeVisible();
+			await expect(canvas.queryByRole("columnheader", { name: "Activity" })).toBeNull();
+		}
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(await panel.findByRole("heading", { name: "Jo Kim" })).toBeVisible();
 		await userEvent.keyboard("{ArrowUp}");
@@ -844,11 +923,11 @@ export const ItemInDrawer = meta.story({
 			throw new Error("Missing current work");
 		}
 		await userEvent.click(first);
-		await expect(await panel.findByText("People involved")).toBeVisible();
+		await expect(await panel.findByText("Test offline use")).toBeVisible();
+		await expect(panel.getByText(offlineComment)).toBeVisible();
 		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
-		await expect(
-			panel.getByRole("heading", { name: /Maya Chen › Save offline routes/u }),
-		).toBeVisible();
+		await expect(panel.getByRole("heading", { name: /^Save offline routes/u })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 export const ConnectedWork = meta.story({
@@ -861,18 +940,15 @@ export const ConnectedWork = meta.story({
 			throw new Error("Missing current work");
 		}
 		await userEvent.click(first);
-		await expect(await panel.findByText("People involved")).toBeVisible();
-		await expect(panel.getByText(/Maya Chen, Jo Kim, .*Ari Patel, .*Sam Reed/u)).toBeVisible();
+		await panel.findByText("Test offline use");
 		await userEvent.click(panel.getByText("Offline maps guide"));
-		await expect(
-			await panel.findByRole("heading", { name: /Maya Chen › Offline maps guide/u }),
-		).toBeVisible();
+		await expect(await panel.findByRole("heading", { name: /^Offline maps guide/u })).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Back" }));
 		await expect(
-			await panel.findByRole("heading", { name: /Maya Chen › Save offline routes/u }),
+			await panel.findByRole("heading", { name: /^Save offline routes/u }),
 		).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Back" }));
-		await expect(await panel.findByText(/GitHub · Pull requests/u)).toBeVisible();
+		await expect(await panel.findByText("Activity by week")).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 	},
 });
