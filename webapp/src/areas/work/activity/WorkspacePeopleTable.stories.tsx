@@ -561,7 +561,7 @@ function sample(
 	];
 	const paragraphs = [
 		"Save a route before leaving the network.",
-		"Use the same route for both trials.",
+		undefined,
 		"Two participants searched by station name.",
 		"Participants can withdraw their tracks.",
 		"Distances are stored in metres.",
@@ -590,8 +590,8 @@ function sample(
 				if (reference.kind === notes.kind) {
 					return {
 						...common,
-						label: "Linked from paragraph",
-						url: `${reference.url}#section-${reference.id}`,
+						label: "Linked from document",
+						url: reference.url,
 						excerpt: paragraphs[Number(reference.id)],
 					};
 				}
@@ -646,7 +646,7 @@ function sample(
 		const samples =
 			source === pull
 				? [
-						[6, 13, 9, 16, 5, 12],
+						[6, null, 9, 16, 5, 12],
 						[23, 32, 28, 40, 18, 29],
 					]
 				: [
@@ -660,7 +660,8 @@ function sample(
 				label: index === 0 ? "Time to first review" : "Time to merge",
 			},
 			points: starts.map((start, position) => {
-				const value = hours[position] ?? null;
+				const incomplete = source === merge && position === 0;
+				const value = incomplete ? null : (hours[position] ?? null);
 				const paths = source === pull ? repositories : projects;
 				const offset =
 					place?.path === undefined
@@ -668,7 +669,7 @@ function sample(
 						: paths.indexOf(place.path) + position * paths.length;
 				const request = codeItem(source, 48 + offset);
 				const reference = { ...request, state: { code: "MERGED", name: "Merged" } };
-				return { start, value, items: value === null ? [] : [reference] };
+				return { start, value, incomplete, items: value === null ? [] : [reference] };
 			}),
 		}));
 	});
@@ -956,6 +957,12 @@ export const Items = meta.story({
 		await expect(list.getByText("Offline maps guide")).toBeVisible();
 		await expect(list.getAllByRole("link", { name: /Linked from message/u })).toHaveLength(5);
 		await expect(list.getAllByText("New", { exact: true }).length).toBeGreaterThan(1);
+		const documentLinks = list.getAllByRole("link", { name: "Linked from document" });
+		await expect(
+			documentLinks
+				.map((link) => link.getAttribute("href") ?? "")
+				.sort((a, b) => a.localeCompare(b)),
+		).toEqual([0, 1, 2, 3, 4].map((id) => `https://notes.example.org/river/${id}`));
 		const firstMessage = list.getAllByRole("link", { name: /Linked from message/u })[0];
 		await expect(firstMessage).toHaveAttribute(
 			"href",
@@ -982,6 +989,17 @@ export const Trends = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const pulls = within(canvas.getByRole("group", { name: "GitHub · Pull requests" }));
 		await expect(canvas.getByRole("group", { name: "GitLab · Approvals" })).toBeVisible();
+		const reviews = within(canvas.getByRole("group", { name: "GitHub · Time to first review" }));
+		await expect(reviews.getByRole("button", { name: /No events/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		const merges = within(canvas.getByRole("group", { name: "GitLab · Time to merge" }));
+		await expect(merges.getByText("Partial")).toBeVisible();
+		await expect(merges.getByRole("button", { name: /Partial/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		const buttons = pulls.getAllByRole("button");
 		const index = buttons.findIndex((button) => button.getAttribute("aria-disabled") !== "true");
 		const week = buttons[index];

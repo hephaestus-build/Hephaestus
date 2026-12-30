@@ -729,6 +729,7 @@ function ItemRows({ items, since }: { items: WorkEntry[]; since?: Date }) {
 	);
 }
 interface TrendPoint {
+	incomplete?: boolean;
 	value: number | null;
 	items: VisibleReference[];
 }
@@ -813,6 +814,10 @@ function TrendRow({
 						const point = points[i];
 						const label = `${title} · Week of ${formatUtcShortDay(start)}`;
 						const value = trendValue(point?.value ?? null, hours);
+						const count = point?.items.length ?? 0;
+						const sample = `${formatNumber(count)} ${count === 1 ? "item" : "items"}`;
+						const timing = point?.value === null ? "No events" : `${value}, ${sample}`;
+						const description = point?.incomplete === true ? "Partial data" : timing;
 						const button = (
 							<Button
 								variant="ghost"
@@ -821,20 +826,24 @@ function TrendRow({
 								onPointerEnter={() => select(i)}
 								onFocus={() => select(i)}
 								onBlur={() => select(undefined)}
-								aria-label={`${label}, ${value}`}
+								aria-label={`${label}, ${hours ? description : value}`}
 								aria-disabled={!point || point.items.length === 0}
 							>
-								{active === i && (
-									<span className="rounded bg-background px-1 text-xs font-medium text-foreground">
-										{value}
-									</span>
+								{point?.incomplete === true ? (
+									<span className="text-xs text-muted-foreground">Partial</span>
+								) : (
+									active === i && (
+										<span className="rounded bg-background px-1 text-xs font-medium text-foreground">
+											{value}
+										</span>
+									)
 								)}
 							</Button>
 						);
 						return point && point.items.length > 0 ? (
 							<WorkCount
 								key={start.getTime()}
-								title={label}
+								title={hours ? `${label} · ${sample}` : label}
 								items={point.items}
 								measure={measure}
 								tool={tool}
@@ -918,10 +927,10 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 			))}
 			{data.timings.length > 0 && (
 				<>
-					<h3 className="mt-5 text-sm font-medium">Time from opening</h3>
+					<h3 className="mt-5 text-sm font-medium">Time to review and merge</h3>
 					<p className="mb-2 text-xs text-muted-foreground">
-						Mean hours to the first review or merge, by week of the event. Weeks without an event
-						have no value.
+						Median hours from when the change opened to its first review or merge, by week of the
+						event. The weekly average skips weeks with partial data or no events.
 					</p>
 					{data.timings.map((row) => (
 						<TrendRow
