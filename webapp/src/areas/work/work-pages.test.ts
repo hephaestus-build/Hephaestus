@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import { filtersOf, filterText } from "./work-address";
 import {
 	filterLink,
 	groupLink,
 	groupOf,
 	groupsOf,
-	listDrawerLink,
 	personWorkLink,
 	queryOf,
 	typeLink,
@@ -17,17 +15,17 @@ const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace", team: "core" });
 describe("the keys of the table in the address of Work", () => {
 	it("are absent in an address without them", () => {
-		const { by, connection, type, status, place, person } = workSearchSchema.parse({
+		const { by, tool, type, status, place, person } = workSearchSchema.parse({
 			view: "workspace",
 		});
-		expect([by, connection, type, status, place, person]).toStrictEqual(Array.from({ length: 6 }));
+		expect([by, tool, type, status, place, person]).toStrictEqual(Array.from({ length: 6 }));
 	});
 
 	it("read a group and one choice of each filter", () => {
 		expect(
 			workSearchSchema.parse({
 				by: "place",
-				connection: "github/cloud",
+				tool: "github",
 				type: "gitlab.merge_request",
 				status: "open",
 				place: "org:17",
@@ -35,7 +33,7 @@ describe("the keys of the table in the address of Work", () => {
 			}),
 		).toMatchObject({
 			by: "place",
-			connection: ["github/cloud"],
+			tool: ["github"],
 			type: ["gitlab.merge_request"],
 			status: ["open"],
 			place: ["org:17"],
@@ -116,23 +114,19 @@ describe("the query of an address", () => {
 	it("is empty for an address without filters", () => {
 		expect(queryOf(yours)).toStrictEqual({});
 	});
-});
 
-describe("the drawer that lists the work of a query", () => {
-	const filters = { type: ["gitlab.merge_request"], place: ["org:17", "group 9/web"] };
-
-	it("has the text of the query as its id, over what is open", () => {
-		const open = workSearchSchema.parse({ view: "workspace", detail: ["person:ada"] });
-		const { search } = listDrawerLink("acme", open, filters);
-		expect(search.detail).toStrictEqual(["person:ada", `list:${filterText(filters)}`]);
-		expect(search.view).toBe("workspace");
-	});
-
-	it("names the same work as the link that sets those filters on the page", () => {
-		const onPage = filterLink("acme", workspace, filters).search;
-		const [level] = listDrawerLink("acme", workspace, filters).search.detail;
-		expect(level.slice("list:".length)).toBe(filterText(queryOf({ ...onPage, team: undefined })));
-		expect(filtersOf(level.slice("list:".length))).toStrictEqual(filters);
+	it("takes the tool of the page's own connection, unless the address names a tool", () => {
+		const page = workSearchSchema.parse({ view: "yours", source: "gh" });
+		const connections = [
+			{ name: "GitHub", provider: "GITHUB", sourceKey: "gh" },
+			{ name: "GitLab", provider: "GITLAB", sourceKey: "gl" },
+		];
+		expect(queryOf(page, connections)).toStrictEqual({ tool: ["github"] });
+		expect(queryOf({ ...page, tool: ["gitlab"] }, connections)).toStrictEqual({
+			tool: ["gitlab"],
+		});
+		// A connection that the reader does not see names no tool.
+		expect(queryOf(page)).toStrictEqual({});
 	});
 });
 
@@ -165,6 +159,27 @@ describe("the links of the Work page", () => {
 		expect(
 			filterLink("acme", { ...yours, person }, { status: ["open"] }).search.person,
 		).toBeUndefined();
+	});
+
+	it("set a tool in place of the page's own connection, and without its repositories", () => {
+		const page = workSearchSchema.parse({ view: "workspace", source: "gh", repo: ["acme/web"] });
+		const { search } = filterLink("acme", page, { tool: ["gitlab"] });
+		expect([search.tool, search.source, search.repo]).toStrictEqual([
+			["gitlab"],
+			undefined,
+			undefined,
+		]);
+		// A link without a tool, such as "Show in table" of a list, keeps the connection.
+		for (const patch of [{ tool: undefined, type: ["github.issue"] }, { type: ["github.issue"] }]) {
+			const kept = filterLink("acme", page, patch).search;
+			expect([kept.source, kept.repo]).toStrictEqual(["gh", ["acme/web"]]);
+		}
+	});
+
+	it("set or remove the one team of the page, and keep it otherwise", () => {
+		expect(filterLink("acme", workspace, { team: ["web", "core"] }).search.team).toBe("web");
+		expect(filterLink("acme", workspace, { team: undefined }).search.team).toBeUndefined();
+		expect(filterLink("acme", workspace, { type: ["github.issue"] }).search.team).toBe("core");
 	});
 
 	it("show all work of one type with the rest of the address kept", () => {

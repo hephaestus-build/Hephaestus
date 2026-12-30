@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { filtersOf, filterText, narrow, parseWorkQuery, type WorkQuery } from "./work-address";
 
 const query: WorkQuery = {
-	connection: ["github/cloud"],
+	tool: ["github"],
 	type: ["gitlab.merge_request", "github.pull_request"],
 	status: ["review_requested"],
 	place: ["org:17", "group 9/web"],
@@ -40,9 +40,9 @@ describe("a work query", () => {
 		["an empty value", { role: "", q: "" }, {}],
 		["a value that is a list", { from: ["2026-12-01", "2026-12-02"] }, {}],
 	])("drops %s and keeps the rest", (_name, raw, expected) => {
-		expect(parseWorkQuery({ ...raw, connection: "github/cloud" })).toStrictEqual({
+		expect(parseWorkQuery({ ...raw, tool: "github" })).toStrictEqual({
 			...expected,
-			connection: ["github/cloud"],
+			tool: ["github"],
 		});
 	});
 
@@ -54,7 +54,7 @@ describe("a work query", () => {
 
 describe("the text of a work query", () => {
 	const written =
-		"connection=github%2Fcloud&type=gitlab.merge_request&type=github.pull_request" +
+		"tool=github&type=gitlab.merge_request&type=github.pull_request" +
 		"&status=review_requested&place=org%3A17&place=group+9%2Fweb&person=me&team=core" +
 		"&role=reviewer&from=2026-12-01&to=2026-12-31&q=cache+%26+retry";
 
@@ -64,8 +64,8 @@ describe("the text of a work query", () => {
 	});
 
 	it("is the same for the same filters in another order", () => {
-		const { connection, q, ...rest } = query;
-		expect(filterText({ q, ...rest, connection })).toBe(written);
+		const { tool, q, ...rest } = query;
+		expect(filterText({ q, ...rest, tool })).toBe(written);
 	});
 
 	it("reads back as the same query, and writes back as the same text", () => {

@@ -12,7 +12,11 @@ import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
 import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import { chartDetailOf, type ChartDetailData } from "@/areas/work/overview/chart-detail";
-import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
+import {
+	countsOfSources,
+	type OverviewReads,
+	overviewFromReads,
+} from "@/areas/work/overview/overview-reads";
 import { useArtworks, workType } from "@/integrations/registry";
 import { panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
@@ -96,10 +100,14 @@ export function useChartDetail({
 		};
 	};
 	if (readsSummary) {
-		return panelState(summary, (data) => detailOf({ summary: data }));
+		return panelState(summary, (data) =>
+			detailOf({ summary: countsOfSources(data, selection.otherSources) }),
+		);
 	}
 	if (readsYear) {
-		return panelState(year, (data) => detailOf({ year: data }));
+		return panelState(year, (data) =>
+			detailOf({ year: countsOfSources(data, selection.otherSources) }),
+		);
 	}
 	if (readsPeople) {
 		return people.status === "ready" ? detailOf({ people: people.people }) : people;

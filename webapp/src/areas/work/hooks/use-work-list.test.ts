@@ -39,9 +39,9 @@ describe("what the activity read answers of a work query", () => {
 		expect(answer?.selection.repo).toStrictEqual(["source:gl"]);
 	});
 
-	it("is one connection, one team and the days of the page", () => {
+	it("is one tool through its one connection, one team and the days of the page", () => {
 		const answer = answered(
-			{ connection: ["gh"], team: ["core"], from: "2026-03-01", to: "2026-03-31" },
+			{ tool: ["github"], team: ["core"], from: "2026-03-01", to: "2026-03-31" },
 			code,
 		);
 		expect(answer?.selection.repo).toStrictEqual(["source:gh"]);
@@ -56,31 +56,42 @@ describe("what the activity read answers of a work query", () => {
 		["a search", { q: "cache" }],
 		["a key of a count that it does not name", { rest: "lane=draft" }],
 		["two types", { type: ["github.pull_request", "github.issue"] }],
-		["two connections", { connection: ["gh", "gl"] }],
+		["two tools", { tool: ["github", "gitlab"] }],
 		["two teams", { team: ["core", "web"] }],
 		["a type without events on the read", { type: ["github.pull_request_review"] }],
 		["a type that no tool declares", { type: ["scm.pull_request"] }],
 		["a type of a tool with no code work", { type: ["slack.thread"] }],
-		["a connection that the reader cannot read", { connection: ["other"] }],
-		["a type with the connection of another tool", { type: ["github.issue"], connection: ["gl"] }],
+		["a tool that the reader sees no connection of", { tool: ["outline"] }],
+		["a type of another tool than the query names", { type: ["github.issue"], tool: ["gitlab"] }],
 	])("is nothing for %s, so no wider list shows", (_name, query) => {
 		expect(answered(query, code)).toBeUndefined();
 	});
 
-	it("is nothing for a type of a tool with two connections and none chosen", () => {
-		const two = sites([site("GITHUB", "gh"), site("GITHUB", "ghe")]);
-		expect(answered({ type: ["github.issue"] }, two)).toBeUndefined();
-		expect(
-			answered({ type: ["github.issue"], connection: ["ghe"] }, two)?.selection.repo,
-		).toStrictEqual(["source:ghe"]);
+	it("is nothing for GitHub with two organizations beside a GitLab group, never one of the two", () => {
+		const organizations = [site("GITHUB", "gh-a"), site("GITHUB", "gh-b")];
+		const three = sites([...organizations, site("GITLAB", "gl")]);
+		expect(answered({ tool: ["github"] }, three)).toBeUndefined();
+		expect(answered({ type: ["github.issue"] }, three)).toBeUndefined();
+		expect(answered({ tool: ["gitlab"] }, three)?.selection.repo).toStrictEqual(["source:gl"]);
 	});
 
-	it("is nothing for a connection that holds no code work, and for a workspace without code", () => {
+	it("is all connections together for a tool that has every connection of the workspace", () => {
+		const organizations = [site("GITHUB", "gh-a"), site("GITHUB", "gh-b")];
+		const answer = answered({ tool: ["github"], type: ["github.issue"] }, sites(organizations));
+		expect(answer?.selection.timelineRepo).toStrictEqual(["source:*"]);
+		expect(answer?.type?.key).toBe("github.issue");
+		// All connections together would also list the work of the other tool.
+		expect(
+			answered({ tool: ["github"] }, sites(organizations, [site("SLACK", "sl")])),
+		).toBeUndefined();
+	});
+
+	it("is nothing for a tool that holds no code work, and for a workspace without code", () => {
 		const mixed = sites([site("GITHUB", "gh")], [site("SLACK", "sl")]);
-		expect(answered({ connection: ["sl"] }, mixed)).toBeUndefined();
+		expect(answered({ tool: ["slack"] }, mixed)).toBeUndefined();
 		expect(answered({}, sites([], [site("SLACK", "sl")]))).toBeUndefined();
 		expect(
-			answered({ connection: ["gh"] }, sites([site("GITHUB", "gh", "UNAVAILABLE")])),
+			answered({ tool: ["github"] }, sites([site("GITHUB", "gh", "UNAVAILABLE")])),
 		).toBeUndefined();
 	});
 });

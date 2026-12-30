@@ -37,6 +37,29 @@ export interface OverviewReads {
 
 const DAY_MS = 24 * 3_600_000;
 
+/**
+ * The counts of the sources that the selection reads now. A read keeps its answer while its
+ * address stays, so the answer can hold a source that left the workspace. The key of the source
+ * decides, not the tool: a second source of the same tool does not stand in for the one that left.
+ */
+export function countsOfSources(
+	summary: SourceActivitySummary | undefined,
+	sources: readonly string[],
+): SourceActivitySummary | undefined {
+	if (summary === undefined) {
+		return undefined;
+	}
+	const read = new Set(sources);
+	const ofSources = (period: SourceActivitySummary["current"]) => ({
+		...period,
+		counts: period.counts.filter(({ origin }) => read.has(origin.sourceKey)),
+	});
+	return {
+		current: ofSources(summary.current),
+		previous: summary.previous && ofSources(summary.previous),
+	};
+}
+
 /** What the numbers rest on, where the people read says that the history is not complete. */
 export function coverageOf(people: ActivityPeople): OverviewCoverage | undefined {
 	const { completeRepositories, totalRepositories, since } = people.coverage;

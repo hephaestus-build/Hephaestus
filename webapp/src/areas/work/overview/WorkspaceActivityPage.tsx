@@ -153,6 +153,7 @@ export function WorkspaceActivityPage({
 						<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 							{(options.length > 1 || repo.length > 0) && (
 								<FacetMultiSelect
+									size="sm"
 									title={capitalise(noun.one)}
 									options={options}
 									selected={repo}
