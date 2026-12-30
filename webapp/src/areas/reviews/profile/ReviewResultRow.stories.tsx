@@ -128,7 +128,7 @@ function CitationReader({ request, children }: OwnReaderProps) {
 	});
 }
 
-/** An opened citation can return a quote alone. Only the selected citation is read. */
+/** Both released quotations remain visible when the source has no surrounding lines. */
 export const OpenedCitation = meta.story({
 	args: { ownEvidence: true },
 	decorators: [
@@ -140,15 +140,9 @@ export const OpenedCitation = meta.story({
 			</EvidenceReaderContext>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByText(/without the surrounding lines/u)).toBeNull();
-		const first = canvas.getByRole("button", { name: "Show context for citation 1" });
-		const second = canvas.getByRole("button", { name: "Show context for citation 2" });
-		await userEvent.click(second);
-		await expect(await canvas.findByText(/without the surrounding lines/u)).toBeVisible();
-		await expect(first).toHaveAttribute("aria-expanded", "false");
-		await expect(second).toHaveAttribute("aria-expanded", "true");
-		await expect(canvas.getByText("agent.timeout: 90s", { selector: "blockquote" })).toBeVisible();
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/without the surrounding lines/u)).toHaveLength(2);
+		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
 	},
 });
 
@@ -737,7 +731,7 @@ export const RepeatedQuotes = meta.story({
 		const controls = canvas.getAllByRole("button", {
 			name: /^Show (?:work details|context for|example in context|feedback text)/u,
 		});
-		await expect(controls).toHaveLength(7);
+		await expect(controls).toHaveLength(2);
 		for (const control of controls) {
 			await userEvent.click(control);
 		}

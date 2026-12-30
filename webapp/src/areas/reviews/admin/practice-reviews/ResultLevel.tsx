@@ -1,5 +1,5 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
@@ -42,6 +42,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
@@ -55,7 +56,7 @@ import {
 	SheetTechnical,
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
-import { citationLocation, ResultEvidence } from "./ResultEvidence";
+import { ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, practiceLevel, problemLevel, reviewLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
@@ -437,15 +438,13 @@ function resultNow(result: ReviewResultDetail): ReactNode {
 
 // Open questions identify uncertainty; they cannot become feedback claims.
 function OpenQuestionItem({ question }: { question: OpenQuestion }) {
-	const location = question.citation === null ? undefined : citationLocation(question.citation);
+	const reference = use(EvidenceOrigin);
 	return (
 		<li className="space-y-1 break-words">
 			<p className="font-medium">{question.openQuestion}</p>
 			<p className="text-muted-foreground">Would settle it: {question.wouldSettleIt}</p>
-			{location !== undefined && (
-				<p className="text-xs text-muted-foreground">
-					At <code className="break-all">{location}</code>
-				</p>
+			{question.citation && (
+				<CitationEvidence citations={[question.citation]} reference={reference} />
 			)}
 		</li>
 	);

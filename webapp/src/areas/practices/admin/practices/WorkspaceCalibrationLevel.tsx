@@ -1,13 +1,13 @@
 import { Ban, CheckCircle, Clock, Hourglass, OctagonPause, TriangleAlert } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import type { SavedCase, TrialCitation } from "@/api/types.gen";
+import type { SavedCase } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
+
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
@@ -285,41 +285,12 @@ function VersionResult({ test }: { test: VersionTest }) {
 			)}
 			{test.reason !== undefined && <p>{test.reason}</p>}
 			{outcome && (
-				<>
-					<TrialResult
-						title={name}
-						result={{ status: "ready", trial: { outcome, outcomeRemoved: false } }}
-					/>
-					<p>{outcome.explanation}</p>
-					<Citations citations={outcome.citations} />
-					{outcome.problems.map((problem, index) => (
-						<div key={`${index}:${problem.summary}`}>
-							<p className="font-medium">{problem.summary}</p>
-							<p>{problem.explanation}</p>
-							<p>{problem.nextStep}</p>
-							<Citations citations={problem.citations} />
-						</div>
-					))}
-				</>
+				<TrialResult
+					title={name}
+					result={{ status: "ready", trial: { outcome, outcomeRemoved: false } }}
+				/>
 			)}
 			{test.calls}
 		</Section>
 	);
-}
-
-function Citations({ citations }: { citations: TrialCitation[] }) {
-	// A trial has no observation ID. Two excerpts can quote different text on the same line.
-	return citations.map((citation, index) => (
-		<figure
-			key={`${index}:${citation.source}:${codeCitationLocator(citation)}`}
-			className="min-w-0 space-y-1 border-s-2 ps-3 wrap-anywhere"
-		>
-			<figcaption className="font-medium">
-				<bdi>{citation.source}</bdi> · <bdi dir="ltr">{codeCitationLocator(citation)}</bdi>
-			</figcaption>
-			<blockquote dir="auto" className="whitespace-pre-wrap">
-				{citation.quote}
-			</blockquote>
-		</figure>
-	));
 }

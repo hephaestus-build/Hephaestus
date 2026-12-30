@@ -42,7 +42,15 @@ export const OneProblem = meta.story({
 					explanation: "Operators need to know the unit.",
 					nextStep: "Add the timeout in seconds.",
 					severity: "MINOR",
-					citations: [],
+					citations: [
+						{
+							source: "Guide",
+							path: "settings.md",
+							startLine: 11,
+							endLine: 11,
+							quote: "Set the timeout.",
+						},
+					],
 				},
 			],
 			citations: [],
@@ -50,6 +58,9 @@ export const OneProblem = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not met · 1 problem")).toBeVisible();
+		await expect(canvas.getByRole("figure", { name: "settings.md:11" })).toHaveTextContent(
+			"Set the timeout.",
+		);
 		await expect(canvas.getByText("Add the timeout in seconds.")).toBeVisible();
 	},
 });

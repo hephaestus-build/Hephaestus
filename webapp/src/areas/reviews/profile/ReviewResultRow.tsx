@@ -1,12 +1,13 @@
 import { cn } from "cn";
 import { ChevronDownIcon, CircleHelpIcon, HistoryIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { ConversationIcon } from "@/components/icons/concept-icons";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import type { ProviderReference } from "@/lib/item-reference";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import type {
@@ -42,13 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
-import {
-	type EvidenceCheck,
-	type EvidenceLocation,
-	toEvidenceCheck,
-	toEvidenceLocations,
-} from "./evidence";
-import { EvidenceFileBlock } from "./EvidenceFileBlock";
+import { type EvidenceCheck, toEvidenceCheck } from "./evidence";
 import { resultSummary } from "./reviews";
 
 // The reviewer's words are the content under each label, so they take the foreground, as the
@@ -122,7 +117,8 @@ function reasonsOf(result: ResultList | ResultDetail) {
 		openQuestions: detail?.evidence?.openQuestions ?? NO_OPEN_QUESTIONS,
 		example: detail?.example ?? null,
 		checks: toEvidenceCheck(detail?.evidence ?? null),
-		locations: toEvidenceLocations(detail?.evidence?.citations ?? []),
+		citations: detail?.evidence?.citations ?? [],
+		reference: result.item.reference,
 	};
 }
 
@@ -135,7 +131,7 @@ function hasReasons(reasons: ResultReasons): boolean {
 		reasons.openQuestions.length > 0 ||
 		reasons.example !== null ||
 		reasons.checks.length > 0 ||
-		reasons.locations.length > 0
+		reasons.citations.length > 0
 	);
 }
 
@@ -163,18 +159,11 @@ function ReasonSections({
 						problems={reasons.problems}
 						followUp={followUp}
 						evidence={(problem) => (
-							<EvidenceBlocks
-								locations={toEvidenceLocations(problem.citations)}
-								context={
-									resultId === problem.resultId
-										? (index) => (
-												<ResultEvidence
-													resultId={problem.resultId}
-													locator={{ piece: "PROBLEM", problemId: problem.id, index }}
-												/>
-											)
-										: undefined
-								}
+							<CitationEvidence
+								citations={problem.citations}
+								reference={reasons.reference}
+								resultId={resultId === problem.resultId ? resultId : undefined}
+								problemId={problem.id}
 							/>
 						)}
 						numbered
@@ -184,12 +173,20 @@ function ReasonSections({
 			)}
 			{reasons.openQuestions.length > 0 && (
 				<DetailSection label="Open questions" className="gap-1.5">
-					<OpenQuestionList questions={reasons.openQuestions} resultId={resultId} />
+					<OpenQuestionList
+						reference={reasons.reference}
+						questions={reasons.openQuestions}
+						resultId={resultId}
+					/>
 				</DetailSection>
 			)}
 			{reasons.example !== null && (
 				<DetailSection label="Example from this work" className="gap-1.5">
-					<ExampleFromTheWork example={reasons.example} resultId={resultId} />
+					<ExampleFromTheWork
+						reference={reasons.reference}
+						example={reasons.example}
+						resultId={resultId}
+					/>
 				</DetailSection>
 			)}
 			{reasons.checks.length > 0 && (
@@ -197,17 +194,12 @@ function ReasonSections({
 					<TermList pairs={reasons.checks} />
 				</DetailSection>
 			)}
-			{reasons.locations.length > 0 && (
+			{reasons.citations.length > 0 && (
 				<DetailSection label="Evidence" className="gap-1.5">
-					<EvidenceBlocks
-						locations={reasons.locations}
-						context={
-							resultId === undefined
-								? undefined
-								: (index) => (
-										<ResultEvidence resultId={resultId} locator={{ piece: "CITATION", index }} />
-									)
-						}
+					<CitationEvidence
+						citations={reasons.citations}
+						reference={reasons.reference}
+						resultId={resultId}
 					/>
 				</DetailSection>
 			)}
@@ -431,16 +423,16 @@ export function ReviewResultDetails({
 			{readable && practiceGuide}
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
-			<EvidenceOrigin value={result.item.reference}>
-				<ReasonSections
-					reasons={reasons}
-					followUp={
-						readable && !markedIncorrect && hasText(result.itemVersion) ? followUp : undefined
-					}
-					resultId={resultId}
-					originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
-				/>
-			</EvidenceOrigin>
+
+			<ReasonSections
+				reasons={reasons}
+				followUp={
+					readable && !markedIncorrect && hasText(result.itemVersion) ? followUp : undefined
+				}
+				resultId={resultId}
+				originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
+			/>
+
 			{hasReasons(reasons) && <WrittenByHephaestusNote className="text-sm" />}
 			{readable && onAsk && (
 				<Button
@@ -521,35 +513,15 @@ function CurrentnessNotice({ freshness }: { freshness: Freshness }) {
 	);
 }
 
-function EvidenceBlocks({
-	locations,
-	context,
-}: {
-	locations: EvidenceLocation[];
-	context?: (index: number) => ReactNode;
-}) {
-	if (locations.length === 0) {
-		return null;
-	}
-	return (
-		<div className="flex min-w-0 flex-col gap-2">
-			{locations.map((location, index) => (
-				<div key={index} className="flex min-w-0 flex-col gap-1.5">
-					<EvidenceFileBlock location={location} />
-					{hasText(location.snippet) && context?.(index)}
-				</div>
-			))}
-		</div>
-	);
-}
-
 const ITEM_CLASS = "flex min-w-0 flex-col gap-1.5 rounded-xl border bg-background p-3";
 
 // Open questions describe uncertainty, so they cannot become feedback claims.
 function OpenQuestionList({
+	reference,
 	questions,
 	resultId,
 }: {
+	reference: ProviderReference;
 	questions: OpenQuestion[];
 	resultId?: string;
 }) {
@@ -560,15 +532,11 @@ function OpenQuestionList({
 					<ReviewerText>{question.openQuestion}</ReviewerText>
 					<TermList pairs={[{ term: "Would settle it", detail: question.wouldSettleIt }]} />
 					{question.citation !== null && (
-						<EvidenceBlocks
-							locations={toEvidenceLocations([question.citation])}
-							context={
-								resultId === undefined
-									? undefined
-									: () => (
-											<ResultEvidence resultId={resultId} locator={{ piece: "QUESTION", index }} />
-										)
-							}
+						<CitationEvidence
+							citations={[question.citation]}
+							reference={reference}
+							resultId={resultId}
+							locator={{ piece: "QUESTION", index }}
 						/>
 					)}
 				</li>
@@ -578,17 +546,23 @@ function OpenQuestionList({
 }
 
 // An example is evidence about the work, not praise of its author.
-function ExampleFromTheWork({ example, resultId }: { example: ResultExample; resultId?: string }) {
+function ExampleFromTheWork({
+	example,
+	resultId,
+	reference,
+}: {
+	reference: ProviderReference;
+	example: ResultExample;
+	resultId?: string;
+}) {
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
 			<ReviewerText>{example.note}</ReviewerText>
-			<EvidenceBlocks
-				locations={toEvidenceLocations([example.citation])}
-				context={
-					resultId === undefined
-						? undefined
-						: () => <ResultEvidence resultId={resultId} locator={{ piece: "EXAMPLE" }} />
-				}
+			<CitationEvidence
+				citations={[example.citation]}
+				reference={reference}
+				resultId={resultId}
+				locator={{ piece: "EXAMPLE" }}
 			/>
 		</div>
 	);

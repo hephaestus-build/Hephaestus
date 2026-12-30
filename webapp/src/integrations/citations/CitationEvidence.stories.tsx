@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn, spyOn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { CitationEvidence } from "./CitationEvidence";
@@ -106,5 +106,86 @@ export const Withheld = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/passage was withheld/u)).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+const writeText = fn(async (_text: string) => {
+	await Promise.resolve();
+});
+
+/** Keep a quoted message literal, even if it contains markup or a link. */
+export const LongMessage = meta.story({
+	args: {
+		children: undefined,
+		citations: [
+			{
+				...citation,
+				sourceKind: "slack.conversation.thread",
+				side: null,
+				commit: null,
+				path: null,
+				quote:
+					"I’ll test the group fare by noon.\n<https://example.invalid/fares/acceptance/groups-of-six?branch=summer-timetable|Test plan>",
+			},
+		],
+	},
+	globals: { viewport: { value: "reflow" } },
+	beforeEach: () => {
+		const clipboard = spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+		return () => clipboard.mockRestore();
+	},
+	play: async ({ canvas, args, userEvent }) => {
+		const passage = canvas.getByRole("blockquote");
+		await expect(passage).toHaveAttribute("data-agent-hidden");
+		await expect(passage.textContent).toBe(args.citations[0]?.quote);
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Copy passage" }));
+		await expect(writeText).toHaveBeenCalledWith(args.citations[0]?.quote);
+		await expectNoPageOverflow();
+	},
+});
+
+export const SeveralVersions = meta.story({
+	args: {
+		children: undefined,
+		citations: [
+			{ ...citation, piece: undefined, side: "OLD", commit: "a".repeat(40), quote: "return 10;" },
+			citation,
+		],
+	},
+	beforeEach: () => {
+		const clipboard = spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+		return () => clipboard.mockRestore();
+	},
+	play: async ({ canvas, userEvent }) => {
+		const buttons = canvas.getAllByRole("button", { name: "Copy passage from fares.ts" });
+		await expect(buttons).toHaveLength(2);
+		for (const [index, button] of buttons.entries()) {
+			await expect(canvas.getByText(index === 0 ? "Before" : "After")).toBeVisible();
+			await userEvent.click(button);
+			await expect(writeText).toHaveBeenLastCalledWith(index === 0 ? "return 10;" : citation.quote);
+		}
+	},
+});
+export const LongLines = meta.story({
+	args: {
+		citations: [
+			{
+				...citation,
+				path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/result/PracticeResultRepository.java",
+				quote:
+					"SELECT r.review_id AS reviewId, MAX(r.recorded_at) AS reviewedAt FROM result r JOIN practice p ON p.id = r.practice_id JOIN practice_group g ON g.id = p.practice_group_id",
+			},
+		],
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await expectNoPageOverflow();
+		await userEvent.tab();
+		await expect(
+			canvas.getByRole("button", { name: "Copy passage from PracticeResultRepository.java" }),
+		).toHaveFocus();
+		await userEvent.tab();
+		await expect(document.activeElement).toHaveTextContent("SELECT r.review_id");
 	},
 });
