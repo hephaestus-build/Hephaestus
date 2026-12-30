@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
+import { Client } from "pg";
 
-import { heads, selection, successors } from "./apply.ts";
+import { apply, heads, selection, successors } from "./apply.ts";
 import { packageDigest } from "./conversion.ts";
 import { migrate } from "./migrate.ts";
 
@@ -31,6 +32,25 @@ const report = migrate({
 	workspace,
 	versions: [live, changed],
 	pins: [pin, { ...pin, practiceVersion: "9", state: "DRAFT", workflow: changed.id }],
+});
+
+await test("roll back before reading the catalog when a start holds the migration lock", async (t) => {
+	const client = new Client();
+	const calls: string[] = [];
+	t.mock.method(client, "query", async (sql: string) => {
+		calls.push(sql);
+		if (
+			sql.includes(
+				"pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('database-migration'))",
+			)
+		) {
+			return { rows: [{ locked: false }] };
+		}
+		assert.ok(sql === "BEGIN" || sql.startsWith("SET LOCAL") || sql === "ROLLBACK");
+		return { rows: [] };
+	});
+	await assert.rejects(apply(client, workspace), /migration lock/u);
+	assert.equal(calls.at(-1), "ROLLBACK");
 });
 
 await test("keep the refusal for each original even without a current practice", () => {

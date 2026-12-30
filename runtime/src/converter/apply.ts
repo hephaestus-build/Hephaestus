@@ -135,6 +135,13 @@ async function insert(client: Client, report: Report) {
 // bytes from an exported report. Read the inventory and publish the reviewed files here.
 async function readLocked(client: Client, workspace: string) {
 	await client.query("SET LOCAL lock_timeout = '5s'");
+	// MaintenanceBarrier uses the shared side of this lock for a start.
+	const barrier = await client.query<{ locked: boolean }>(
+		"SELECT pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('database-migration')) AS locked",
+	);
+	if (barrier.rows[0]?.locked !== true) {
+		throw new Error("Could not acquire the database migration lock.");
+	}
 	await client.query(
 		"SELECT pg_advisory_xact_lock(hashtext('hephaestus'), hashtext('practice-catalog'))",
 	);
