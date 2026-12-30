@@ -1,0 +1,737 @@
+// Every order of the events around one item, with a crash and a second delivery at each step.
+// The world holds the three stores (database, tool, the sessions' own objects) and the messages
+// in flight between them. It calls the same protocol functions as the database does.
+
+import { createHash } from "node:crypto";
+
+import * as protocol from "./protocol.ts";
+
+type Message =
+	| { to: "database"; what: "reply"; id: string }
+	| { to: "tool"; what: "comment"; key: string; attempted: number }
+	| { to: "database"; what: "receipt"; key: string };
+interface Decision {
+	decidedOn: number;
+	covers: string[];
+	kind: protocol.Intent["kind"];
+}
+export interface World {
+	db: protocol.Item;
+	/** Comments that the tool holds, by the marker that the sender wrote into them. */
+	tool: { marker: string; key: string }[];
+	net: Message[];
+	/** The work session's own object. `seen` and `view` are lost in a crash; `calls` is durable. */
+	work: {
+		up: boolean;
+		seen: number;
+		view: string[];
+		calls: number;
+		waiting: boolean;
+		reminded: boolean;
+		refused: number;
+		checked?: true;
+		last?: Parameters<typeof protocol.send>[1];
+	};
+	/** The Mentor's own object. `spoke` is its transcript; `holding` is lost in a crash. */
+	mentor: {
+		alive: boolean;
+		up: boolean;
+		recovered: boolean;
+		holding?: string;
+		tokens: number;
+		spoke: string[];
+	};
+	/** What really happened, kept apart from the protocol's own records so that the checks do not trust them. */
+	truth: {
+		decisions: Record<string, Decision>;
+		toldPrivately: Record<string, number>;
+		reviewed: number;
+	};
+	left: Budget;
+}
+export interface Budget {
+	push: number;
+	reply: number;
+	withdraw: number;
+	change: number;
+	briefing: number;
+	advise: number;
+	crashWork: number;
+	crashMentor: number;
+	die: number;
+	fail: number;
+	lose: number;
+	again: number;
+	timeout: number;
+}
+/** A deliberately broken protocol. The exploration must find each one. */
+export type Fault =
+	| "no door"
+	| "no claim"
+	| "check and intent in two steps"
+	| "no reminder"
+	| "no check before a repeat"
+	| "no take-back"
+	| "no release needed"
+	| "no marker"
+	| "every news stops always";
+export interface Scenario {
+	problems: number;
+	/** The Mentor has already said everything in private. Use it where the Mentor is not the subject: it keeps the number of states small. */
+	quiet?: true;
+	budget: Partial<Budget>;
+	fault?: Fault;
+}
+interface Step {
+	label: string;
+	/** A step that must happen for the system to come to rest. The others are the world's choices. */
+	progress: boolean;
+	run: (world: World) => void;
+}
+
+const person = "maya";
+const mentor = protocol.mentorOf(person);
+const writer = "work:pr-7";
+const thread = "thread:t1";
+const none: Budget = {
+	push: 0,
+	reply: 0,
+	withdraw: 0,
+	change: 0,
+	briefing: 0,
+	advise: 0,
+	crashWork: 0,
+	crashMentor: 0,
+	die: 0,
+	fail: 0,
+	lose: 0,
+	again: 0,
+	timeout: 0,
+};
+
+function start(scenario: Scenario): World {
+	const db = protocol.newItem(writer, "A");
+	protocol.reviewStarted(db, "review-1:started");
+	protocol.reviewCompleted(
+		db,
+		"review-1",
+		"A",
+		Array.from({ length: scenario.problems }, (_, index) => ({
+			problem: `P${index + 1}`,
+			people: [person],
+			state: "open" as const,
+		})),
+	);
+	if (scenario.quiet === true) {
+		protocol.take(db, mentor, "m", open(db, "private"));
+		protocol.spoken(db, mentor, "m", "said");
+	}
+	return {
+		db,
+		tool: [],
+		net: [],
+		work: { up: true, seen: 0, view: [], calls: 0, waiting: false, reminded: false, refused: 0 },
+		mentor: { alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
+		truth: { decisions: {}, toldPrivately: {}, reviewed: 1 },
+		left: { ...none, ...scenario.budget },
+	};
+}
+
+const open = (db: protocol.Item, place: protocol.Place) =>
+	Object.entries(db.entries)
+		.filter(
+			([, entry]) =>
+				entry.place === place &&
+				(entry.state === "planned" || (entry.state === "said" && entry.owes === true)),
+		)
+		.map(([key]) => key);
+const hard = (db: protocol.Item) =>
+	db.news.filter((news) => news.stops === "always" && news.by !== writer).length;
+
+type Add = (label: string, progress: boolean, run: (world: World) => void) => void;
+type Spend = (name: keyof Budget, label: string, run: (world: World) => void) => void;
+
+function steps(world: World, fault: Fault | undefined): Step[] {
+	const out: Step[] = [];
+	const add: Add = (label, progress, run) => {
+		out.push({ label, progress, run });
+	};
+	const spend: Spend = (name, label, run) => {
+		if (world.left[name] > 0) {
+			add(label, false, (next) => {
+				next.left[name] -= 1;
+				run(next);
+			});
+		}
+	};
+	outside(world, add, spend);
+	inFlight(world, fault, add, spend);
+	sender(world, fault, add, spend);
+	workSession(world, fault, add, spend);
+	theMentor(world, fault, add, spend);
+	return out;
+}
+
+function outside(world: World, add: Add, spend: Spend) {
+	spend("push", "a push arrives", (next) => {
+		protocol.push(next.db, `push-${String(next.left.push)}`, "B");
+		next.truth.reviewed = 0;
+	});
+	if (world.db.revision === "B" && world.truth.reviewed === 0) {
+		for (const repaired of [true, false]) {
+			add(
+				`the review of the new revision ends, P1 ${repaired ? "repaired" : "still open"}`,
+				true,
+				(next) => {
+					next.truth.reviewed = 1;
+					protocol.reviewCompleted(
+						next.db,
+						"review-2",
+						"B",
+						Object.keys(next.db.problems).map((problem) => ({
+							problem,
+							people: [person],
+							state: problem === "P1" && repaired ? ("repaired" as const) : ("open" as const),
+						})),
+					);
+				},
+			);
+		}
+	}
+	spend("reply", "somebody replies in the thread", (next) => {
+		next.net.push({ to: "database", what: "reply", id: `reply-${String(next.left.reply)}` });
+	});
+	spend("withdraw", "another look withdraws P1", (next) => {
+		protocol.resultChanged(next.db, "look-withdraw", "P1", "withdrawn");
+	});
+	spend("change", "another look changes P1", (next) => {
+		protocol.resultChanged(next.db, `look-change-${String(next.left.change)}`, "P1", "changed");
+	});
+	spend("briefing", "the briefing about the person changes", (next) => {
+		protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, person);
+	});
+}
+
+// Messages in flight. Any of them can arrive at any time, twice, or (the sender's own) not at all.
+function inFlight(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
+	for (const [index, message] of world.net.entries()) {
+		const take = (next: World) => {
+			next.net.splice(index, 1);
+		};
+		if (message.what === "reply") {
+			add(`the reply event ${message.id} arrives`, true, (next) => {
+				take(next);
+				if (fault === "every news stops always") {
+					protocol.arrive(next.db, {
+						id: message.id,
+						what: "reply",
+						touches: [thread],
+						stops: "always",
+					});
+				} else {
+					protocol.reply(next.db, message.id, "t1");
+				}
+			});
+		} else if (message.what === "comment") {
+			add(`the tool takes the comment ${message.key}`, true, (next) => {
+				take(next);
+				const marker =
+					fault === "no marker" ? `${message.key}#${String(next.tool.length)}` : message.key;
+				if (!next.tool.some((comment) => comment.marker === marker)) {
+					next.tool.push({ marker, key: message.key });
+				}
+				next.net.push({ to: "database", what: "receipt", key: message.key });
+			});
+		} else {
+			add(`the receipt of ${message.key} arrives`, true, (next) => {
+				take(next);
+				protocol.receipt(next.db, message.key, message.key);
+			});
+		}
+		const first = world.net.findIndex((other) => JSON.stringify(other) === JSON.stringify(message));
+		if (index === first) {
+			spend("again", `${message.what} is delivered a second time`, (next) => {
+				next.net.push(message);
+			});
+			if (message.what !== "reply") {
+				spend("lose", `${message.what} of ${message.key} is lost`, take);
+			}
+		}
+	}
+}
+
+// The sender of saved intents. It has no state of its own: a crash loses only what is in flight.
+function sender(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
+	for (const intent of Object.values(world.db.intents)) {
+		const tryIt = (next: World, absent?: "so far" | "for sure") => {
+			const tried = absent === undefined ? undefined : { absent, marker: true };
+			const go =
+				fault === "no check before a repeat" || protocol.attempt(next.db, intent.key, tried).go;
+			const saved = next.db.intents[intent.key];
+			if (go && saved) {
+				saved.state = "attempting";
+				next.net.push({ to: "tool", what: "comment", key: intent.key, attempted: next.db.n });
+			}
+		};
+		const look = (absent: "so far" | "for sure") => (next: World) => {
+			if (next.tool.some((comment) => comment.key === intent.key)) {
+				protocol.receipt(next.db, intent.key, intent.key);
+			} else {
+				tryIt(next, absent);
+			}
+		};
+		if (intent.state === "saved") {
+			add(`the sender tries ${intent.key}`, true, (next) => {
+				tryIt(next);
+			});
+		} else if (intent.state !== "attempting") {
+			continue;
+		} else if (
+			world.net.some((message) => message.what !== "reply" && message.key === intent.key)
+		) {
+			spend(
+				"timeout",
+				`the sender gives up waiting for ${intent.key} and looks it up`,
+				look("so far"),
+			);
+		} else {
+			add(
+				`the sender looks ${intent.key} up in the tool, where nothing can land any more`,
+				true,
+				look("for sure"),
+			);
+		}
+	}
+}
+
+function workSession(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
+	const { db, work } = world;
+	if (!work.up) {
+		add("the work session restarts", true, (next) => {
+			next.work.up = true;
+		});
+		return;
+	}
+	spend("crashWork", "the work session crashes", (next) => {
+		next.work = { ...next.work, up: false, seen: 0, view: [], waiting: false };
+		delete next.work.last;
+	});
+	// It decides on what it read. News can arrive between its reading and its send.
+	if (work.seen < db.n) {
+		add("the work session reads", true, (next) => {
+			next.work.seen = next.db.n;
+			next.work.view = open(next.db, "work");
+			next.work.waiting =
+				!next.work.reminded && next.db.advice.some((advice) => advice.kind === "wait");
+		});
+	}
+	if (work.last !== undefined) {
+		const request = work.last;
+		spend("again", "the same send arrives a second time", (next) => {
+			protocol.send(next.db, request);
+		});
+	}
+	if (work.view.length === 0) {
+		return;
+	}
+	if (work.waiting) {
+		if (fault !== "no reminder") {
+			add("the work session's reminder fires", true, (next) => {
+				next.work.waiting = false;
+				next.work.reminded = true;
+			});
+		}
+		return;
+	}
+	if (fault === "check and intent in two steps" && work.checked !== true) {
+		add("the work session compares the state", true, (next) => {
+			const probe = structuredClone(next.db);
+			const answer = protocol.send(probe, {
+				key: "probe",
+				by: writer,
+				kind: "tell",
+				covers: [],
+				dependsOn: [thread],
+				seen: next.work.seen,
+			});
+			if (answer.ok) {
+				next.work.checked = true;
+			} else {
+				next.work.seen = next.db.n;
+				next.work.view = open(next.db, "work");
+			}
+		});
+		return;
+	}
+	add(
+		work.checked === true ? "the work session saves its intent" : "the work session sends",
+		true,
+		(next) => {
+			sendNow(next, fault);
+		},
+	);
+}
+
+function theMentor(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
+	const { db } = world;
+	const guide = world.mentor;
+	if (!guide.alive) {
+		if (db.gone[mentor] !== true) {
+			add("the database learns that the Mentor ended", true, (next) => {
+				protocol.ended(next.db, mentor);
+			});
+		}
+		return;
+	}
+	if (!guide.up) {
+		add("the Mentor restarts", true, (next) => {
+			next.mentor.up = true;
+		});
+		return;
+	}
+	if (!guide.recovered) {
+		add("the Mentor asks what it holds", true, (next) => {
+			for (const { token } of protocol.held(next.db, mentor)) {
+				if (token !== undefined) {
+					protocol.spoken(
+						next.db,
+						mentor,
+						token,
+						next.mentor.spoke.includes(token) ? "said" : "free",
+					);
+				}
+			}
+			next.mentor.recovered = true;
+		});
+		return;
+	}
+	spend("die", "the Mentor ends for good", (next) => {
+		next.mentor.alive = false;
+	});
+	spend("crashMentor", "the Mentor crashes", (next) => {
+		next.mentor.up = false;
+		next.mentor.recovered = false;
+		delete next.mentor.holding;
+	});
+	for (const kind of ["consider", "wait"] as const) {
+		for (const released of [true, false]) {
+			const how = released ? "" : " from private words, without a release";
+			spend("advise", `the Mentor says "${kind}"${how}`, (next) => {
+				protocol.advise(
+					next.db,
+					`advice-${String(next.left.advise)}`,
+					{ mentor, person, kind, text: released ? "released" : "PRIVATE" },
+					released || fault === "no release needed",
+				);
+			});
+		}
+	}
+	const token = guide.holding;
+	if (token === undefined) {
+		if (open(db, "private").length > 0) {
+			add("the Mentor takes what is open in private", true, (next) => {
+				const mine = `m${String(next.mentor.tokens)}`;
+				next.mentor.tokens += 1;
+				if (protocol.take(next.db, mentor, mine, open(next.db, "private")).ok) {
+					next.mentor.holding = mine;
+				}
+			});
+		}
+		return;
+	}
+	if (guide.spoke.includes(token)) {
+		add("the Mentor confirms what it said", true, (next) => {
+			protocol.spoken(next.db, mentor, token, "said");
+			delete next.mentor.holding;
+		});
+		return;
+	}
+	add("the Mentor's answer stands", true, (next) => {
+		next.mentor.spoke.push(token);
+		for (const { key, token: holder } of protocol.held(next.db, mentor)) {
+			if (holder === token && next.db.entries[key]?.receipt === undefined) {
+				next.truth.toldPrivately[key] = (next.truth.toldPrivately[key] ?? 0) + 1;
+			}
+		}
+	});
+	spend("fail", "the Mentor's answer never comes", (next) => {
+		protocol.spoken(next.db, mentor, token, "free");
+		delete next.mentor.holding;
+	});
+}
+
+function sendNow(world: World, fault: Fault | undefined) {
+	const { db, work } = world;
+	const view = work.view.filter((key) => db.entries[key]?.place === "work");
+	const takeBack = view.filter((key) => db.entries[key]?.state === "said");
+	const covers = takeBack.length > 0 ? takeBack : view;
+	const kind = takeBack.length > 0 ? "takeBack" : "tell";
+	const key = `w${work.calls}`;
+	work.calls += 1;
+	const unchecked = fault === "no door" || work.checked;
+	delete work.checked;
+	const request = {
+		key,
+		by: writer,
+		kind,
+		covers,
+		dependsOn: [thread],
+		seen: unchecked ? db.n : work.seen,
+	} as const;
+	work.last = request;
+	const answer = protocol.send(db, request);
+	if (answer.ok) {
+		world.truth.decisions[key] = { decidedOn: work.seen, covers, kind };
+		work.view = [];
+		work.refused = 0;
+		if (fault === "no claim") {
+			for (const entryId of covers) {
+				const entry = db.entries[entryId];
+				if (entry && kind === "tell") {
+					entry.state = "planned";
+				}
+			}
+		}
+		return;
+	}
+	if (answer.reason === "stale") {
+		work.refused += 1;
+	}
+	work.seen = answer.n;
+	work.view = open(db, "work");
+}
+
+/** What must hold in every state. Returns the first sentence that is false. */
+function always(world: World, fault: Fault | undefined): string | undefined {
+	const { db } = world;
+	const told: Record<string, number> = {};
+	for (const comment of world.tool) {
+		const decision = world.truth.decisions[comment.key];
+		if (decision?.kind !== "tell") {
+			continue;
+		}
+		for (const entry of decision.covers) {
+			told[entry] = (told[entry] ?? 0) + 1;
+			if (told[entry] > 1) {
+				return `said twice on the work: ${entry}`;
+			}
+		}
+	}
+	for (const [entry, count] of Object.entries(world.truth.toldPrivately)) {
+		if (count > 1) {
+			return `said twice in private: ${entry}`;
+		}
+	}
+	for (const message of world.net) {
+		if (message.what !== "comment") {
+			continue;
+		}
+		const decision = world.truth.decisions[message.key];
+		const touches = new Set([
+			"revision",
+			thread,
+			`briefing:${person}`,
+			...(decision?.covers ?? []).map((key) => `result:${key.split("|")[0] ?? ""}`),
+		]);
+		const missed = db.news.find(
+			(news) =>
+				news.stops === "always" &&
+				news.by !== writer &&
+				news.n > (decision?.decidedOn ?? 0) &&
+				news.n <= message.attempted &&
+				news.touches.some((touch) => touches.has(touch)),
+		);
+		if (missed && fault !== "every news stops always") {
+			return `sent on an outdated state: ${message.key} was decided at ${String(decision?.decidedOn)} and tried at ${String(message.attempted)}, after "${missed.what}" at ${String(missed.n)}`;
+		}
+	}
+	if (db.advice.some((advice) => advice.text === "PRIVATE")) {
+		return "the work session can read what the person did not release";
+	}
+	if (world.work.refused > 1 + hard(db)) {
+		return `the work session was refused ${String(world.work.refused)} times in a row; only ${String(hard(db))} pieces of news can stop it always`;
+	}
+	return undefined;
+}
+
+/** What must hold when nothing more can happen. */
+function atRest(world: World): string | undefined {
+	const { db } = world;
+	for (const [key, entry] of Object.entries(db.entries)) {
+		if (entry.state === "planned" || entry.state === "saying") {
+			return `waits forever: ${key} is ${entry.state}`;
+		}
+	}
+	for (const intent of Object.values(db.intents)) {
+		if (intent.state === "saved" || intent.state === "attempting") {
+			return `waits forever: the intent ${intent.key} is ${intent.state}`;
+		}
+	}
+	for (const [id, problem] of Object.entries(db.problems)) {
+		const key = protocol.entryKey(id, person, "work");
+		const entry = db.entries[key];
+		if (entry === undefined) {
+			return `lost: ${id} has no entry on the work`;
+		}
+		const comments = world.tool.filter(
+			(comment) => world.truth.decisions[comment.key]?.covers.includes(key) === true,
+		);
+		const tell = comments.find((comment) => world.truth.decisions[comment.key]?.kind === "tell");
+		if (problem.state === "open" && problem.version === 1 && !tell) {
+			return `lost: ${id} is open and was never told on the work`;
+		}
+		if (tell !== undefined) {
+			const decidedOn = world.truth.decisions[tell.key]?.decidedOn ?? 0;
+			const changedLater = db.news.filter(
+				(news) =>
+					news.n > decidedOn && news.stops === "always" && news.touches.includes(`result:${id}`),
+			);
+			const corrected = comments.filter(
+				(comment) => world.truth.decisions[comment.key]?.kind === "takeBack",
+			);
+			const last = changedLater.at(-1);
+			const sawLast = corrected.some(
+				(comment) => (world.truth.decisions[comment.key]?.decidedOn ?? 0) >= (last?.n ?? 0),
+			);
+			if (last !== undefined && problem.state !== "repaired" && !sawLast) {
+				return `${id} was told on the work, changed afterwards, and never corrected there`;
+			}
+		}
+	}
+	if (world.work.seen < db.n) {
+		return "the work session has not read the last news";
+	}
+	return undefined;
+}
+
+export interface Found {
+	states: number;
+	rests: number;
+	/** The first false sentence, with the steps that lead to it. */
+	broken?: { sentence: string; steps: string[] };
+	mostRefusals: number;
+}
+
+const key = (world: World) => {
+	world.net.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+	return JSON.stringify(world);
+};
+const short = (text: string) => createHash("md5").update(text).digest("base64");
+
+/** Visit every reachable state once. */
+export function explore(scenario: Scenario, limit = 4_000_000): Found {
+	const first = start(scenario);
+	const seen = new Map<string, number>([[short(key(first)), 0]]);
+	const parents: [number, string][] = [[-1, "the review ends"]];
+	const progress: number[][] = [[]];
+	const rest: boolean[] = [false];
+	// Breadth first, so the steps to a false sentence are the shortest ones.
+	const queue: (World | undefined)[] = [first];
+	let rests = 0;
+	let mostRefusals = 0;
+	const trace = (id: number) => {
+		const labels: string[] = [];
+		for (let at = id; at >= 0; at = parents[at]?.[0] ?? -1) {
+			labels.unshift(parents[at]?.[1] ?? "");
+		}
+		return labels;
+	};
+	for (let id = 0; id < queue.length; id += 1) {
+		const world = queue[id];
+		if (world === undefined) {
+			break;
+		}
+		queue[id] = undefined;
+		mostRefusals = Math.max(mostRefusals, world.work.refused);
+		const sentence = always(world, scenario.fault);
+		if (sentence !== undefined) {
+			return { states: seen.size, rests, mostRefusals, broken: { sentence, steps: trace(id) } };
+		}
+		const next = steps(world, scenario.fault);
+		if (!next.some((step) => step.progress)) {
+			rests += 1;
+			rest[id] = true;
+			const unfinished = atRest(world);
+			if (unfinished !== undefined) {
+				return {
+					states: seen.size,
+					rests,
+					mostRefusals,
+					broken: { sentence: unfinished, steps: trace(id) },
+				};
+			}
+		}
+		for (const step of next) {
+			const after = structuredClone(world);
+			step.run(after);
+			if (scenario.fault === "no take-back") {
+				for (const entry of Object.values(after.db.entries)) {
+					delete entry.owes;
+				}
+			}
+			const hash = key(after);
+			let to = seen.get(short(hash));
+			if (to === undefined) {
+				to = seen.size;
+				seen.set(short(hash), to);
+				parents.push([id, step.label]);
+				progress.push([]);
+				rest.push(false);
+				queue.push(after);
+				if (seen.size > limit) {
+					throw new Error(`More than ${String(limit)} states`);
+				}
+			}
+			if (step.progress) {
+				progress[id]?.push(to);
+			}
+		}
+	}
+	const circle = cycle(progress);
+	if (circle !== undefined) {
+		return {
+			states: seen.size,
+			rests,
+			mostRefusals,
+			broken: {
+				sentence: "the system can go in a circle without coming to rest",
+				steps: trace(circle),
+			},
+		};
+	}
+	return { states: seen.size, rests, mostRefusals };
+}
+
+/** A state on a circle of steps that must happen, if there is one: then the system may never come to rest. */
+function cycle(edges: number[][]): number | undefined {
+	const color = new Uint8Array(edges.length);
+	for (let root = 0; root < edges.length; root += 1) {
+		if (color[root] !== 0) {
+			continue;
+		}
+		const stack: [number, number][] = [[root, 0]];
+		color[root] = 1;
+		while (stack.length > 0) {
+			const top = stack.at(-1);
+			if (top === undefined) {
+				break;
+			}
+			const [node, index] = top;
+			const to = edges[node]?.[index];
+			if (to === undefined) {
+				color[node] = 2;
+				stack.pop();
+				continue;
+			}
+			top[1] = index + 1;
+			if (color[to] === 1) {
+				return to;
+			}
+			if (color[to] === 0) {
+				color[to] = 1;
+				stack.push([to, 0]);
+			}
+		}
+	}
+	return undefined;
+}
