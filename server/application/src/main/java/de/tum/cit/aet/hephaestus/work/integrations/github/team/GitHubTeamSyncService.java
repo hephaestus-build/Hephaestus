@@ -170,8 +170,8 @@ public class GitHubTeamSyncService {
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
         // its lock bound.
-        List<StoredTeam> stored = sourceWrites.writeWithRetry(
-                grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
+        List<StoredTeam> stored =
+                sourceWrites.writeWithRetry(grant, () -> storeTeams(organizationId, scopeId, fetched, complete));
         int permissions = 0;
         for (StoredTeam team : stored) {
             permissions += sourceWrites.writeWithRetry(grant, () -> storeAccess(team));
@@ -215,7 +215,7 @@ public class GitHubTeamSyncService {
 
     /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
     private List<StoredTeam> storeTeams(
-            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete, String logScopeId) {
+            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete) {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
