@@ -30,6 +30,29 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class RuntimePaymentsTest {
     @Test
+    void shouldLeaveTwoOfEightPlacesForConversationsAndRespectALowerLimitImmediately() {
+        var limits = mock(LlmCallPoolRepository.Admission.class);
+        var used = mock(LlmUsageEventRepository.Capacity.class);
+        when(limits.getLearnedLimit()).thenReturn(12);
+        when(limits.getMaxConcurrentCalls()).thenReturn(8);
+        when(used.getTurn()).thenReturn(true);
+        when(used.getReviews()).thenReturn(5);
+        when(used.getBusy()).thenReturn(7);
+        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        when(used.getReviews()).thenReturn(6);
+        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
+        assertThat(RuntimePayments.hasRoom(limits, used, false)).isTrue();
+        when(limits.getLearnedLimit()).thenReturn(4);
+        assertThat(RuntimePayments.hasRoom(limits, used, false)).isFalse();
+        when(used.getBusy()).thenReturn(0);
+        when(used.getReviews()).thenReturn(0);
+        when(limits.getMaxConcurrentCalls()).thenReturn(1);
+        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        when(used.getTurn()).thenReturn(false);
+        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
+    }
+
+    @Test
     void shouldSendOnlyOnceAndNeverAfterExpiry() {
         var now = Instant.EPOCH;
         assertThat(RuntimePayments.send(now, null, now.plusSeconds(5))).isTrue();

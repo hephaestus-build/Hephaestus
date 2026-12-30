@@ -175,6 +175,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     interface Capacity {
         int getBusy();
 
+        int getReviews();
+
+        boolean getTurn();
+
         int getCalls();
 
         long getInputs();
@@ -182,15 +186,43 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         long getOutputs();
     }
 
-    @WorkspaceAgnostic("A provider pool limits the sum of open grants across all workspaces")
+    /**
+     * The pool lock serializes turns. A wide Review waits once, regardless of how many branches ask.
+     * Prefer the least occupied workspace, then the oldest grant in a tie. Apply the same rule to runs.
+     * A lost dispatch keeps its cost bound, but the provider request times out after 150 seconds.
+     */
+    @WorkspaceAgnostic("A shared pool returns aggregate use and whether the caller has the next turn")
     @Query(value = """
-        SELECT count(*) FILTER (WHERE call_state='OPEN') AS busy, count(*) AS calls,
+        WITH grants AS (
+          SELECT workspace_id,source_id,review_id,occurred_at,runtime_attempt,
+            call_state='OPEN' AND (dispatched_at IS NOT NULL OR runtime_expires_at>statement_timestamp()) AS busy,
+            coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '1 minute' AS recent
+          FROM llm_usage_event WHERE runtime_pool_id=:pool
+            AND occurred_at>statement_timestamp()-interval '4 minutes'
+            AND coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '3 minutes'
+        ), waiting AS (
+          SELECT workspace_id,source_id,acquired_at FROM llm_call_permit
+          WHERE pool_id=:pool AND state='WAITING' AND worker_id='runtime'
+            AND renewed_at>statement_timestamp()-interval '8 seconds'
+          UNION ALL SELECT :workspace, :run, statement_timestamp()
+        ), first_in_line AS (
+          SELECT w.workspace_id,w.source_id FROM waiting w
+          LEFT JOIN (SELECT workspace_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
+            FROM grants GROUP BY workspace_id) ws USING (workspace_id)
+          LEFT JOIN (SELECT workspace_id,source_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
+            FROM grants GROUP BY workspace_id,source_id) r USING (workspace_id,source_id)
+          ORDER BY coalesce(ws.active,0), ws.last_grant NULLS FIRST, coalesce(r.active,0),
+            r.last_grant NULLS FIRST, w.acquired_at, w.source_id LIMIT 1
+        )
+        SELECT count(*) FILTER (WHERE busy) AS busy,
+          count(*) FILTER (WHERE busy AND review_id IS NOT NULL) AS reviews,
+          EXISTS (SELECT FROM first_in_line WHERE workspace_id=:workspace AND source_id=:run) AS turn,
+          count(*) AS calls,
           coalesce(sum(CAST(runtime_attempt->>'maxInput' AS bigint)),0) AS inputs,
           coalesce(sum(CAST(runtime_attempt->>'maxOutput' AS bigint)),0) AS outputs
-        FROM llm_usage_event WHERE runtime_pool_id=:pool AND
-          (call_state='OPEN' OR coalesce(dispatched_at,occurred_at)>clock_timestamp()-interval '1 minute')
+        FROM grants WHERE busy OR recent
         """, nativeQuery = true)
-    Capacity runtimeCapacity(long pool);
+    Capacity runtimeCapacity(long pool, long workspace, UUID run);
 
     @WorkspaceAgnostic("Only routing ids of expired and never dispatched grants")
     @Query("""

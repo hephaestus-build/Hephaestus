@@ -162,7 +162,7 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
                      ELSE GREATEST(1,(CASE band WHEN 'BATCH' THEN 1 ELSE 2 END)
                           - FLOOR(EXTRACT(EPOCH FROM (clock_timestamp()-acquired_at)) / :agingSeconds))
                 END AS effective_band
-              FROM llm_call_permit WHERE pool_id=:poolId AND state='WAITING'
+              FROM llm_call_permit WHERE pool_id=:poolId AND state='WAITING' AND worker_id<>'runtime'
             ), by_source AS (
               SELECT w.*,s.last AS source_last,COALESCE(s.active,0) + row_number() OVER (PARTITION BY w.source_id
                   ORDER BY w.effective_band,w.acquired_at,w.id) AS source_turn

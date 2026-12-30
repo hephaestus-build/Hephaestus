@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService.MonthWindow;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -57,12 +59,73 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     private LlmUsageEventRepository usage;
 
     @Autowired
+    private LlmCallPoolRepository pools;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
 
     private final ExecutorService threads = Executors.newCachedThreadPool();
+
+    @Test
+    void shouldRotateWorkspacesAndRunsEvenWhenAWideReviewRetriesFirst() {
+        long first = workspace("turn-first", null, null);
+        long second = workspace("turn-second", null, null);
+        UUID wide = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        transactions.executeWithoutResult(tx -> {
+            tx.setRollbackOnly();
+            var modelPool = new LlmCallPool();
+            modelPool.setSlug("turn-" + UUID.randomUUID());
+            modelPool.setDisplayName("Shared");
+            modelPool.setMaxConcurrentCalls(1);
+            long pool = pools.saveAndFlush(modelPool).getId();
+            pools.lockAdmission(pool).orElseThrow();
+            pools.waitForTurn(pool, first, wide);
+            pools.waitForTurn(pool, first, wide);
+            pools.waitForTurn(pool, first, next);
+            pools.waitForTurn(pool, second, other);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            pools.leaveQueue(pool, first, wide);
+            grant(pool, first, wide);
+            pools.waitForTurn(pool, first, wide);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
+            var capacity = usage.runtimeCapacity(pool, second, other);
+            assertThat(capacity.getBusy()).isOne();
+            assertThat(capacity.getTurn()).isTrue();
+            jdbc.update("UPDATE llm_usage_event SET call_state='ENDED' WHERE runtime_pool_id=?", pool);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
+            assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isFalse();
+            pools.leaveQueue(pool, first, next);
+            pools.leaveQueue(pool, second, other);
+            grant(pool, second, other);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isTrue();
+            pools.waitForTurn(pool, first, next);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
+            jdbc.update("UPDATE llm_call_permit SET renewed_at=now()-interval '10 seconds' WHERE pool_id=?", pool);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            jdbc.update(
+                    "UPDATE llm_usage_event SET occurred_at=now()-interval '4 minutes',"
+                            + " dispatched_at=now()-interval '4 minutes' WHERE runtime_pool_id=?",
+                    pool);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getBusy()).isZero();
+            assertThat(openBounds(second)).isEqualByComparingTo(DIME);
+        });
+    }
+
+    private void grant(long pool, long workspace, UUID run) {
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,
+                    model_kind,call_state,cost_bound_usd,started_at,occurred_at,runtime_pool_id,
+                    runtime_expires_at,runtime_call,dispatched_at)
+                VALUES(gen_random_uuid(),?,'RUNTIME_SESSION','CONVERSATION_TURN',?,1,'CHAT','OPEN',?,
+                    clock_timestamp(),clock_timestamp(),?,clock_timestamp()+interval '1 minute','call',clock_timestamp())
+                """, workspace, run, DIME, pool);
+    }
 
     @AfterEach
     void stopThreads() {

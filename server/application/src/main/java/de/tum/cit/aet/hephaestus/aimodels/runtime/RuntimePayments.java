@@ -51,7 +51,8 @@ public class RuntimePayments {
     private final LlmModelResolver resolver;
     private final JsonMapper json;
 
-    public record Attempt(long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
+    public record Attempt(
+            long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
         UsageSourceType source() {
             return review == null ? UsageSourceType.CONVERSATION_TURN : UsageSourceType.REVIEW_JOB;
         }
@@ -129,16 +130,18 @@ public class RuntimePayments {
         check(hold == LlmBudgetHold.FITS, "budget");
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
         check(pool.equals(resolver.resolveCallPool(model.connectionRef())), "unbound");
-        var used = ledger.runtimeCapacity(pool);
-        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
+        var used = ledger.runtimeCapacity(pool, attempt.workspace(), attempt.run());
         check(!exceeds(limits.getTokensPerCall(), (long) input + output), "budget");
-        if (limits.getCooldownMillis() > 0
-                || used.getBusy() >= limit - LlmCallLimit.reserve(limit)
+        boolean review = attempt.review() != null;
+        if (!hasRoom(limits, used, review)
                 || exceeds(limits.getRequestsPerMinute(), used.getCalls() + 1L)
                 || exceeds(limits.getInputTokensPerMinute(), used.getInputs() + input)
                 || exceeds(limits.getOutputTokensPerMinute(), used.getOutputs() + output)
-                || exceeds(limits.getTokensPerMinute(), used.getInputs() + used.getOutputs() + input + output))
+                || exceeds(limits.getTokensPerMinute(), used.getInputs() + used.getOutputs() + input + output)) {
+            if (review) pools.waitForTurn(pool, attempt.workspace(), attempt.run());
             return waiting();
+        }
+        if (review) pools.leaveQueue(pool, attempt.workspace(), attempt.run());
         var target = frozen.target();
         var scope = Objects.requireNonNull(target.scope());
         var id = usage.open(new LlmUsageRecorder.OpenCall(
@@ -168,6 +171,14 @@ public class RuntimePayments {
         row.setRuntimePoolId(pool);
         row.setRuntimeExpiresAt(ledger.databaseClock().plusSeconds(60).truncatedTo(ChronoUnit.MILLIS));
         return grant(row, request);
+    }
+
+    static boolean hasRoom(
+            LlmCallPoolRepository.Admission limits, LlmUsageEventRepository.Capacity used, boolean review) {
+        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
+        return limits.getCooldownMillis() == 0
+                && used.getBusy() < limit
+                && (!review || (used.getTurn() && used.getReviews() < limit - LlmCallLimit.reserve(limit)));
     }
 
     private boolean exceeds(@Nullable Number maximum, long actual) {
@@ -265,6 +276,7 @@ public class RuntimePayments {
             if (row != null && row.getDispatchedAt() == null && row.getCallState() == UsageCallState.OPEN)
                 usage.complete(row.getId(), grant.getWorkspaceId(), LlmUsageRecorder.CallUsage.NONE);
         }
+        pools.expireWaiters();
     }
 
     static boolean send(Instant now, @Nullable Instant dispatched, Instant expires) {
