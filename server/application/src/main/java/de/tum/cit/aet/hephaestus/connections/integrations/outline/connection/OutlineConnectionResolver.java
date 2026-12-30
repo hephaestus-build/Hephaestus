@@ -38,20 +38,29 @@ public class OutlineConnectionResolver implements OutlineKeys {
     private final OutlineOriginPolicy originPolicy;
     private final ConnectionProblemRecorder recorder;
 
-    public Access require(long workspaceId) {
-        return findActive(workspaceId)
+    public Access require(long workspaceId, long connectionId) {
+        return findActive(workspaceId, connectionId)
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(connectionId)));
+    }
+
+    /** For an address that names no connection. Several connections answer as none. */
+    public Access requireOnly(long workspaceId) {
+        return connections
+                .findActive(workspaceId, IntegrationKind.OUTLINE)
+                .map(connection -> require(workspaceId, connection.id()))
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 
-    public Optional<Access> findActive(long workspaceId) {
-        return active(workspaceId).map(OutlineConnectionResolver::grantOf);
+    public Optional<Access> findActive(long workspaceId, long connectionId) {
+        return connections
+                .findActive(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId))
+                .filter(this::admits)
+                .map(OutlineConnectionResolver::grantOf);
     }
 
     public Optional<Access> find(WorkspaceConnectionRef ref) {
         if (!IntegrationKind.OUTLINE.equals(ref.kind())) return Optional.empty();
-        return active(ref.workspaceId())
-                .filter(connection -> connection.id() == ref.connectionId())
-                .map(OutlineConnectionResolver::grantOf)
+        return findActive(ref.workspaceId(), ref.connectionId())
                 .filter(grant -> ref.providerAccountId() == null
                         || ref.providerAccountId().equals(grant.teamId()));
     }
@@ -140,10 +149,6 @@ public class OutlineConnectionResolver implements OutlineKeys {
                         connection.id(),
                         IntegrationKind.OUTLINE.path(),
                         ((OutlineConfig) connection.config()).teamId()));
-    }
-
-    private Optional<StoredConnection> active(long workspaceId) {
-        return connections.findActive(workspaceId, IntegrationKind.OUTLINE).filter(this::admits);
     }
 
     private boolean admits(StoredConnection connection) {

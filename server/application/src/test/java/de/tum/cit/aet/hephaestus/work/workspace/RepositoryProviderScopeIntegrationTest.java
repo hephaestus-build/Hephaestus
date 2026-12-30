@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -89,6 +90,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -96,8 +98,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -111,7 +115,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -237,11 +240,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @MockitoBean
     private GitLabClient gitlab;
-
-    @BeforeEach
-    void configureAddress() {
-        when(gitlab.defaultServerUrl()).thenReturn(gitLabInstance.defaultServerUrl());
-    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -407,12 +405,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID + 1)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        assertThat(projects.syncProject(own.getId(), NAME)).isEmpty();
+        assertThat(projects.syncProject(own.getId(), origin, NAME)).isEmpty();
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
                 .isEmpty();
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
 
-        var reused = projects.syncProject(own.getId(), NAME).orElseThrow();
+        var reused = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(reused.getNativeId()).isEqualTo(NATIVE_ID + 1);
         assertThat(repositories.findByNativeIdAndProviderId(NATIVE_ID, sourceProviderId))
                 .isEmpty();
@@ -424,6 +422,42 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .orElseThrow()
                         .getNativeId())
                 .isEqualTo(NATIVE_ID + 1);
+    }
+
+    /** Two GitLab servers can give two projects the same id and path. */
+    @Test
+    void shouldStoreTheProjectOfEachServerWhenTheIdsAreTheSame() {
+        Workspace own = workspace("two-servers", persistUser("two-servers-owner"));
+        var stored = new ArrayList<Repository>();
+        for (String origin : List.of(gitLabInstance.defaultServerUrl(), "https://gitlab.example.org")) {
+            IdentityProvider source = gitProviderRepository
+                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
+                    .orElseGet(() -> provider(origin));
+            long connectionId = Objects.requireNonNull(connect(own, source).getId());
+            WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
+            var access = mock(GitLabCalls.Access.class);
+            when(gitlab.ofWorkspace(own.getId(), connectionId)).thenReturn(access);
+            when(access.graphQl(any()))
+                    .thenReturn(projectClient(origin, new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID)))));
+        }
+        // The real choice of the connection, over a GitLab that answers for each server.
+        when(clients.forScope(eq(own.getId()), any()))
+                .thenAnswer(call -> new GitLabGraphQlClientProvider(gitlab)
+                        .forScope(call.getArgument(0), call.<Duration>getArgument(1)));
+
+        for (var connection : connections.findByWorkspaceIdAndStateAndKindIn(
+                own.getId(), ConnectionState.ACTIVE, List.of(IntegrationKind.GITLAB))) {
+            String origin = ((GitLabConfig) connection.getConfig()).serverUrl();
+            stored.add(WorkReadTarget.withConnection(
+                    own.getId(),
+                    Objects.requireNonNull(connection.getId()),
+                    () -> projects.syncProject(own.getId(), origin, NAME).orElseThrow()));
+            assertThat(stored.getLast().getHtmlUrl()).startsWith(origin + "/");
+        }
+
+        assertThat(stored).extracting(Repository::getNativeId).containsExactly(NATIVE_ID, NATIVE_ID);
+        assertThat(stored).extracting(Repository::getId).doesNotHaveDuplicates();
+        assertThat(stored).extracting(Repository::getProviderId).doesNotHaveDuplicates();
     }
 
     @Test
@@ -486,7 +520,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .orElseThrow();
         assertThat(current.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
+        Repository recreated = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
@@ -529,7 +563,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .getNativeId())
                 .isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
+        Repository recreated = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         // The removed item names the deleted source row, so the new row never reactivates it.

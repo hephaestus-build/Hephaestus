@@ -2,23 +2,16 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubListedPage;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubDeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -28,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -37,20 +31,18 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
-import org.springframework.core.NestedExceptionUtils;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.ClientResponseField;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 
 /**
@@ -126,9 +118,6 @@ public class GitHubDeletionSweepService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubDeletionSweepService.class);
 
-    private static final String ISSUE_QUERY_DOCUMENT = "GetRepositoryIssueNumbers";
-    private static final String PULL_REQUEST_QUERY_DOCUMENT = "GetRepositoryPullRequestNumbers";
-
     /**
      * The connection maximum. Unlike the content queries — which pay ~59 points per page and so run
      * at 25 — a number-only page costs ~1 point regardless of size, so the largest legal page is
@@ -136,36 +125,28 @@ public class GitHubDeletionSweepService {
      */
     private static final int SWEEP_PAGE_SIZE = 100;
 
-    private static final int MAX_RETRY_ATTEMPTS = 3;
-
     private final IssueRepository issueRepository;
     private final GitHubDeletedIssues deletedIssues;
     private final RepositoryRepository repositoryRepository;
-    private final GitHubGraphQlClientProvider graphQlClientProvider;
-    private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final GitHubSyncProperties syncProperties;
     private final SyncTargetProvider syncTargetProvider;
     private final SourceWrites sourceWrites;
+    private final GitHubReads reads;
     private final Counter skippedSweeps;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
             GitHubDeletedIssues deletedIssues,
             RepositoryRepository repositoryRepository,
-            GitHubGraphQlClientProvider graphQlClientProvider,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            GitHubSyncProperties syncProperties,
             SyncTargetProvider syncTargetProvider,
             SourceWrites sourceWrites,
+            GitHubReads reads,
             MeterRegistry meters) {
         this.issueRepository = issueRepository;
         this.deletedIssues = deletedIssues;
         this.repositoryRepository = repositoryRepository;
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.graphQlSyncHelper = graphQlSyncHelper;
-        this.syncProperties = syncProperties;
         this.syncTargetProvider = syncTargetProvider;
         this.sourceWrites = sourceWrites;
+        this.reads = reads;
         // Registered at start, so that the first skipped sweep is an increase for the alert.
         this.skippedSweeps = Counter.builder(ScmMetrics.DELETION_SWEEPS_SKIPPED)
                 .description(
@@ -176,28 +157,17 @@ public class GitHubDeletionSweepService {
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
     private enum SweptEntity {
-        ISSUE("issues", ISSUE_QUERY_DOCUMENT, "repository.issues", "repository.hasIssuesEnabled"),
-        // GitHub has no repository-level toggle for pull requests — they cannot be switched off — so
-        // there is no flag to interrogate here. The emptiness guard still covers this class.
-        PULL_REQUEST("pull requests", PULL_REQUEST_QUERY_DOCUMENT, "repository.pullRequests", null);
+        ISSUE("issues", "GetRepositoryIssueNumbers", "repository.issues"),
+        PULL_REQUEST("pull requests", "GetRepositoryPullRequestNumbers", "repository.pullRequests");
 
         private final String plural;
         private final String document;
         private final String field;
 
-        /**
-         * Path of the repository-level flag that says whether this entity class is switched on upstream,
-         * or {@code null} when the vendor has no such toggle. A disabled feature answers the connection
-         * with zero nodes rather than an error, which would otherwise read as a complete empty listing.
-         */
-        @Nullable
-        private final String featureFlagPath;
-
-        SweptEntity(String plural, String document, String field, @Nullable String featureFlagPath) {
+        SweptEntity(String plural, String document, String field) {
             this.plural = plural;
             this.document = document;
             this.field = field;
-            this.featureFlagPath = featureFlagPath;
         }
     }
 
@@ -397,7 +367,8 @@ public class GitHubDeletionSweepService {
             return SweepOutcome.NOTHING;
         }
 
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        var source = reads.begin(scopeId);
+        SourceGrant grant = GitHubReads.writeGrant(source);
         int issuesTombstoned = 0;
         int pullRequestsTombstoned = 0;
         boolean skipped = false;
@@ -419,8 +390,8 @@ public class GitHubDeletionSweepService {
             Instant beforeListing = Instant.now();
             List<StoredItem> storedBeforeListing = stored(repository.getId(), entity);
 
-            UpstreamListing listing = listUpstreamNumbers(
-                    grant, parsed.get(), repository.getNativeId(), entity, safeNameWithOwner, handle);
+            UpstreamListing listing =
+                    listUpstreamNumbers(source, parsed.get(), repository.getNativeId(), entity, handle);
             // First the issues of which GitHub itself says that they were deleted. The others can only get a mark.
             if (entity == SweptEntity.ISSUE && listing.complete()) {
                 var found = deletedIssues.erase(grant, repository, listing.numbers(), () -> stops(handle));
@@ -448,7 +419,7 @@ public class GitHubDeletionSweepService {
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
                 // A cancel is an order, not a listing that could not be proven.
-                if (!expected && !"cancelled".equals(listing.reason())) skippedSweeps.increment();
+                if (!expected && !Stop.CANCELLED.name().equals(listing.reason())) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "github")
@@ -532,199 +503,48 @@ public class GitHubDeletionSweepService {
         return tombstoned;
     }
 
-    /**
-     * Enumerates the complete upstream number set for one entity class of one repository.
-     *
-     * <p>Structured so that {@code complete} can only be reported at the single clean exit: the loop
-     * returns {@link UpstreamListing#incomplete} from every other path, so a future edit that adds a
-     * new failure mode and forgets about it fails safe by default rather than authorizing a deletion.
-     */
+    /** Lists the numbers and IDs of one entity class. Only a list that reaches GitHub's own count is complete. */
     private UpstreamListing listUpstreamNumbers(
-            SourceGrant grant,
-            RepositoryOwnerAndName ownerAndName,
+            Grant source,
+            RepositoryOwnerAndName path,
             Long nativeId,
             SweptEntity entity,
-            String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
-        long scopeId = grant.workspaceId();
-        HttpGraphQlClient client =
-                graphQlClientProvider.forConnection(scopeId, grant.connection(), syncProperties.graphqlTimeout());
-
-        Set<Integer> numbers = new LinkedHashSet<>();
-        Set<Long> ids = new HashSet<>();
-        String cursor = null;
-        int retryAttempt = 0;
-        int pageCount = 0;
-        int reportedTotalCount = -1;
-
-        while (true) {
-            if (stops(handle)) {
-                return UpstreamListing.incomplete("cancelled");
-            }
-            if (pageCount >= MAX_PAGINATION_PAGES) {
-                // The cap is a runaway guard, not a stopping condition: the set beyond it is unread,
-                // so everything past it would look deleted.
-                return UpstreamListing.incomplete("paginationCapReached");
-            }
-            pageCount++;
-
-            ClientGraphQlResponse response;
-            try {
-                response = ScmGraphQlRead.execute(client.documentName(entity.document)
-                        .variable("owner", ownerAndName.owner())
-                        .variable("name", ownerAndName.name())
-                        .variable("first", SWEEP_PAGE_SIZE)
-                        .variable("after", cursor));
-            } catch (RuntimeException e) {
-                rethrowIfStopped(e);
-                // Includes an outage that the client's repeats did not pass, and the end of its time. Whatever the
-                // cause, the set is short — refuse it.
-                log.warn(
-                        "Deletion sweep listing failed: entity={}, repoName={}, page={}, message={}",
-                        entity.plural,
-                        safeNameWithOwner,
-                        pageCount,
-                        e.toString());
-                return UpstreamListing.incomplete("listingThrew");
-            }
-
-            if (response == null || !response.isValid()) {
-                var classification = graphQlSyncHelper.classifyGraphQlErrors(response);
-                if (classification != null
-                        && graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                                classification,
-                                retryAttempt,
-                                MAX_RETRY_ATTEMPTS,
-                                "deletion sweep",
-                                "repoName",
-                                safeNameWithOwner,
-                                log))) {
-                    // The coordinator already slept; retry the SAME cursor so no page is skipped.
-                    retryAttempt++;
-                    pageCount--;
-                    continue;
-                }
-                return UpstreamListing.incomplete("graphQlError");
-            }
-
-            if (!GitHubListedPage.belongsTo(response, "repository.databaseId", nativeId)) {
-                return UpstreamListing.incomplete("repositoryIdNotConfirmed");
-            }
-
-            // Interrogate the feature flag before believing a single node. A repository with Issues
-            // switched off still answers the connection — with nothing in it — which is indistinguishable
-            // from "this repository has no issues" and would tombstone the entire mirrored set. Only an
-            // explicit `false` aborts: a null (field unselected, restricted, or undecodable) leaves the
-            // decision to the emptiness guard rather than blocking every sweep.
-            if (entity.featureFlagPath != null
-                    && Boolean.FALSE.equals(readBooleanField(response, entity.featureFlagPath))) {
-                return UpstreamListing.incomplete(UpstreamListing.FEATURE_DISABLED);
-            }
-
-            GHPageInfo pageInfo;
-            List<Integer> pageNumbers;
-            List<Long> pageIds;
-            int pageTotalCount;
-            try {
-                if (entity == SweptEntity.ISSUE) {
-                    GHIssueConnection connection = response.field(entity.field).toEntity(GHIssueConnection.class);
-                    if (connection == null) {
-                        return UpstreamListing.incomplete("nullConnection");
+        var numbers = new HashSet<Integer>();
+        var ids = new HashSet<Long>();
+        var received = new AtomicInteger();
+        var featureOff = new AtomicBoolean();
+        var stop = reads.pages(
+                source,
+                ListQuery.nodes(entity.document, entity.field, ListedItem.class)
+                        .of("repository.databaseId", nativeId)
+                        .allCounted(),
+                new Arguments(
+                        Map.of("owner", path.owner(), "name", path.name()), Map.of(), new Page(SWEEP_PAGE_SIZE, false)),
+                page -> {
+                    // A repository with Issues switched off still answers the connection, with nothing in it. That
+                    // looks
+                    // like a repository without issues and would hide each stored one. Only an explicit false says so.
+                    var feature = page.answer().path("repository").path("hasIssuesEnabled");
+                    if (entity == SweptEntity.ISSUE && feature.isBoolean() && !feature.booleanValue()) {
+                        featureOff.set(true);
+                        return Stop.UNREADABLE;
                     }
-                    pageInfo = connection.getPageInfo();
-                    pageTotalCount = connection.getTotalCount();
-                    var nodes = Objects.requireNonNullElse(connection.getNodes(), List.<GHIssue>of()).stream()
-                            .filter(Objects::nonNull)
-                            .toList();
-                    pageNumbers = nodes.stream().map(GHIssue::getNumber).toList();
-                    pageIds = nodes.stream()
-                            .map(GHIssue::getFullDatabaseId)
-                            .filter(Objects::nonNull)
-                            .map(BigInteger::longValueExact)
-                            .toList();
-                } else {
-                    GHPullRequestConnection connection =
-                            response.field(entity.field).toEntity(GHPullRequestConnection.class);
-                    if (connection == null) {
-                        return UpstreamListing.incomplete("nullConnection");
+                    for (var item : page.items()) {
+                        numbers.add(item.number());
+                        if (item.fullDatabaseId() != null)
+                            ids.add(item.fullDatabaseId().longValueExact());
                     }
-                    pageInfo = connection.getPageInfo();
-                    pageTotalCount = connection.getTotalCount();
-                    var nodes = Objects.requireNonNullElse(connection.getNodes(), List.<GHPullRequest>of()).stream()
-                            .filter(Objects::nonNull)
-                            .toList();
-                    pageNumbers = nodes.stream().map(GHPullRequest::getNumber).toList();
-                    pageIds = nodes.stream()
-                            .map(GHPullRequest::getFullDatabaseId)
-                            .filter(Objects::nonNull)
-                            .map(BigInteger::longValueExact)
-                            .toList();
-                }
-            } catch (RuntimeException e) {
-                // Log the root cause, not just e.toString(): Spring wraps every decode failure in a
-                // GraphQlClientException whose message is a bare "Cannot read field '<path>'" and
-                // whose cause carries the only text that identifies the actual fault. Reporting the
-                // wrapper alone would make a client-side Jackson error indistinguishable from an
-                // upstream GraphQL error behind the fail-closed skip.
-                log.warn(
-                        "Deletion sweep decode failed: entity={}, repoName={}, page={}, message={}, cause={}",
-                        entity.plural,
-                        safeNameWithOwner,
-                        pageCount,
-                        e.toString(),
-                        NestedExceptionUtils.getMostSpecificCause(e).toString());
-                return UpstreamListing.incomplete("decodeFailed");
-            }
-
-            numbers.addAll(pageNumbers);
-            ids.addAll(pageIds);
-            reportedTotalCount = pageTotalCount;
-            retryAttempt = 0;
-
-            boolean hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-            if (!hasNextPage) {
-                break;
-            }
-            String endCursor = pageInfo.getEndCursor();
-            if (endCursor == null) {
-                // hasNextPage without a cursor: there is more and we cannot ask for it.
-                return UpstreamListing.incomplete("missingCursor");
-            }
-            cursor = endCursor;
-        }
-
-        // The listing claims to be whole; make it prove it against the server's own count. This is the
-        // check that catches a silent truncation, which is the one failure that looks exactly like a
-        // small repository and would otherwise authorize deleting everything past the cut.
-        if (reportedTotalCount >= 0 && numbers.size() != reportedTotalCount) {
-            log.warn(
-                    "Deletion sweep listing did not reconcile with upstream totalCount, deleting nothing: entity={},"
-                            + " repoName={}, received={}, totalCount={}",
-                    entity.plural,
-                    safeNameWithOwner,
-                    numbers.size(),
-                    reportedTotalCount);
-            return UpstreamListing.incomplete("totalCountMismatch");
-        }
-
-        return UpstreamListing.complete(numbers, ids);
+                    received.addAndGet(page.items().size());
+                    return stops(handle) ? Stop.CANCELLED : null;
+                });
+        if (featureOff.get()) return UpstreamListing.incomplete(UpstreamListing.FEATURE_DISABLED);
+        // An item listed twice hides one that was not listed at all.
+        if (stop == null && numbers.size() != received.get()) stop = Stop.UNREADABLE;
+        return stop == null ? UpstreamListing.complete(numbers, ids) : UpstreamListing.incomplete(stop.name());
     }
 
-    /**
-     * Reads a boolean scalar out of a response without letting a missing or undecodable field become an
-     * exception. Returns {@code null} for "not answered" so callers can distinguish it from {@code false}
-     * — the distinction matters, because only an explicit {@code false} is evidence of anything.
-     */
-    @Nullable
-    private static Boolean readBooleanField(ClientGraphQlResponse response, String path) {
-        try {
-            ClientResponseField field = response.field(path);
-            Object value = field == null ? null : field.getValue();
-            return value instanceof Boolean bool ? bool : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
+    private record ListedItem(int number, @Nullable BigInteger fullDatabaseId) {}
 
     private static boolean stops(@Nullable SyncExecutionHandle handle) {
         return handle != null && handle.stopsHere();

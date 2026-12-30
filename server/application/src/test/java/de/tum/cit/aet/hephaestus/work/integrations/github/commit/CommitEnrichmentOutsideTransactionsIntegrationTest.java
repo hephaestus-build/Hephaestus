@@ -181,7 +181,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long foreign = commit(other, sha);
         String otherOnly = sha();
         commit(other, otherOnly);
-        answer(sha, commitData(sha, "VALID"));
+        answer(sha, commitData(sha));
 
         sync();
 
@@ -207,8 +207,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(firstId)).isEqualTo("PENDING");
         assertThat(state(secondId)).isEqualTo("PENDING");
         assertThat(commits.findShasForMetadata(repository.getId())).containsExactlyInAnyOrder(first, second);
-        answer(first, commitData(first, "VALID"));
-        answer(second, commitData(second, "VALID"));
+        answer(first, commitData(first));
+        answer(second, commitData(second));
         sync();
         assertThat(state(firstId)).isEqualTo("COMPLETED");
         assertThat(state(secondId)).isEqualTo("COMPLETED");
@@ -218,7 +218,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
         String sha = sha();
         long id = storePush(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "first"));
         answer(sha, data);
         when(clients.forScope(eq(SCOPE_ID), any()))
@@ -262,7 +262,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
         long commitId = commit(sha);
-        answer(sha, commitData(sha, "VALID"));
+        answer(sha, commitData(sha));
         var listener = transactional(new CommitEnrichmentEventListener(service));
 
         listener.onCommitCreated(pushed(commitId, sha));
@@ -283,9 +283,11 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String refused = sha();
         long storedId = commit(stored);
         long refusedId = commit(refused);
-        answer(stored, commitData(stored, "VALID"));
-        // A signature state longer than its column: the metadata update of this commit fails.
-        answer(refused, commitData(refused, "X".repeat(40)));
+        answer(stored, commitData(stored));
+        // PostgreSQL stores no NUL character: the metadata update of this commit fails.
+        var unstorable = new HashMap<>(commitData(refused));
+        unstorable.put("url", "https://github.com/\u0000");
+        answer(refused, unstorable);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
@@ -308,7 +310,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 commitId);
         long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
         databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
-        var answer = new HashMap<>(commitData(sha, "VALID"));
+        var answer = new HashMap<>(commitData(sha));
         answer.put(
                 "authors",
                 lastPage(List.of(Map.of("name", "Gone", "email", author, "user", Map.of("databaseId", erased)))));
@@ -367,7 +369,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         jdbc.update("DELETE FROM git_commit WHERE repository_id = ?", repository.getId());
         String sha = sha();
         long again = commit(sha);
-        var answer = new HashMap<>(commitData(sha, "VALID"));
+        var answer = new HashMap<>(commitData(sha));
         answer.put("committer", Map.of("name", "Committer", "email", "committer@example.com"));
         answer(sha, answer);
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
@@ -402,7 +404,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
         Map<String, Object> person =
                 Map.of("name", "Gone", "email", "gone@example.com", "user", Map.of("databaseId", erased));
-        var answer = new HashMap<>(commitData(sha, "VALID"));
+        var answer = new HashMap<>(commitData(sha));
         answer.put("authors", lastPage(List.of(person)));
         answer.put("committer", person);
         answer.put("parents", Map.of("totalCount", 0, "nodes", List.of()));
@@ -422,7 +424,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldRetryFromTheStartWhenAnAuthorPageFailsAfterAnotherPageCommitted() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "first"));
         answer(sha, data);
         pages.put("repository.object.authors/first", field(more(Map.of("email", "second@example.com"), "second")));
@@ -444,7 +446,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldSkipAnUnansweredCoAuthorAndKeepTheNextOrdinalUntilACleanRead() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "more"));
         answer(sha, data);
         Map<String, Object> second = new HashMap<>();
@@ -476,7 +478,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldStoreLaterPagesAfterACredentialChangeAndConfirmBothListsOnTheNextSync() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "more"));
         data.put("associatedPullRequests", more(Map.of("number", 1), "links"));
         answer(sha, data);
@@ -501,7 +503,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldRetryWhenOnlyThePullRequestPageHasNoCursor() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("associatedPullRequests", more(Map.of("number", 1), "first"));
         answer(sha, data);
         pages.put(
@@ -519,7 +521,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldStopAtThePageLimitWhenMorePullRequestsRemain() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", lastPage(List.of()));
         data.put("associatedPullRequests", more(Map.of("number", 1), "1"));
         answer(sha, data);
@@ -538,7 +540,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", lastPage(List.of(Map.of("name", "No email"))));
         answer(sha, data);
         sync();
@@ -563,7 +565,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 "gone-" + nativeId);
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", lastPage(List.of(Map.of("email", author, "user", Map.of("databaseId", nativeId)))));
         answer(sha, data);
         sync();
@@ -580,7 +582,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldKeepAnErasedAddressOffARetriedAuthorPage() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "more"));
         data.put("committer", Map.of("name", "Committer"));
         answer(sha, data);
@@ -603,7 +605,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldCheckTheAuthorsOfEachPageInTheTransactionThatStoresThem() {
         String sha = sha();
         long id = commit(sha);
-        var data = new HashMap<>(commitData(sha, "VALID"));
+        var data = new HashMap<>(commitData(sha));
         data.put("authors", more(Map.of("email", author), "more"));
         data.put("committer", Map.of("name", "Committer"));
         answer(sha, data);
@@ -636,7 +638,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         var before = jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored);
         assertThat(before).hasSize(1);
         assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(missing);
-        var data = new HashMap<>(commitData(missing, "VALID"));
+        var data = new HashMap<>(commitData(missing));
         data.put("authors", lastPage(List.of()));
         answer(missing, data);
 
@@ -730,13 +732,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         return named.group(1);
     }
 
-    private Map<String, Object> commitData(String sha, String signatureState) {
+    private Map<String, Object> commitData(String sha) {
         return Map.ofEntries(
                 Map.entry("oid", sha),
                 Map.entry("additions", 10),
                 Map.entry("deletions", 5),
                 Map.entry("messageHeadline", "feat: add feature"),
-                Map.entry("signature", Map.of("isValid", true, "state", signatureState)),
                 Map.entry("authors", lastPage(List.of(Map.of("name", "Test Author", "email", author)))),
                 Map.entry("associatedPullRequests", lastPage(List.of())));
     }

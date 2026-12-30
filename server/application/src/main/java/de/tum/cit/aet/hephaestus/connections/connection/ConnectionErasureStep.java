@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -34,6 +33,7 @@ class ConnectionErasureStep {
     private final OpenProviderEvents inbox;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final IntegrationCatalog tools;
 
     @Transactional
     public Outcome eraseDue(long workspaceId, long connectionId, long generation, ConnectionDataErasure owner) {
@@ -85,9 +85,9 @@ class ConnectionErasureStep {
         events.publishEvent(new ConnectionLifecycleEvent.DataErased(ref.connectionId(), ref.workspaceId()));
     }
 
-    /** SCM imports carry a connection ID. A singleton tool can still own rows keyed only by workspace. */
+    /** A tool with one connection for each workspace can own rows that name only the workspace. */
     void requireNoSharedData(WorkspaceConnectionRef ref) {
-        if (ref.kind().family() == IntegrationFamily.SCM) return;
+        if (tools.storesDataByConnection(ref.kind())) return;
         if (connections.findViewsByWorkspaceId(ref.workspaceId()).stream()
                 .anyMatch(other -> other.active()
                         && other.id() != ref.connectionId()

@@ -1343,7 +1343,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(erasure).collectionDeletedInOutline(WORKSPACE, CONNECTION, COLLECTION_ID);
         assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
-        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, Resource.COLLECTION.key(COLLECTION_ID));
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION, Resource.COLLECTION.key(COLLECTION_ID));
     }
 
     /** Outline sent the notice of an archived document after the deletion, so the copy already has that time. */
@@ -1377,7 +1377,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(row.getBodyMarkdown()).isNull();
         assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
-        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, Resource.DOCUMENT.key("doc-1"));
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION, Resource.DOCUMENT.key("doc-1"));
         verifyNoInteractions(outlineApiClient);
     }
 
@@ -1659,7 +1659,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         retention.clearDeletedCollection(REF, COLLECTION_ID, EventSteps.untracked());
 
         assertThat(access().isCurrent(REF)).isFalse();
-        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, Resource.COLLECTION.key(COLLECTION_ID));
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION, Resource.COLLECTION.key(COLLECTION_ID));
         verify(erasure).collectionDeletedInOutline(WORKSPACE, CONNECTION, COLLECTION_ID);
     }
 

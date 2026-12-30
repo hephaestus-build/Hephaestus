@@ -773,6 +773,9 @@ hephaestus:
             # Falls back to the native-auth GitLab login base URL so deployments with GitLab login
             # automatically use the same instance for workspace creation.
             default-server-url: ${GITLAB_DEFAULT_SERVER_URL:${hephaestus.auth.login-providers.gitlab.base-url}}
+            # The other GitLab servers that a workspace can connect a group of, as a comma-separated list of origins.
+            # Sign-in at each needs its own entry in hephaestus.auth.login-providers.
+            further-server-urls: ${GITLAB_FURTHER_SERVER_URLS:}
             # Timeout for standard GraphQL operations (default: 30s)
             graphql-timeout: ${GITLAB_GRAPHQL_TIMEOUT:30s}
             # Extended timeout for complex operations (default: 60s)

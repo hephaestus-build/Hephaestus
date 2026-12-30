@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.calls.GraphQlMutations
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGraphQlModel;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -42,7 +41,6 @@ public class GitLabClient implements GitLabCalls {
     /** A page of 100 notes, or one item with a long description, can exceed the default limit of 256 KB. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
-    private final GitLabInstanceProperties instance;
     private final StoredCredentials connections;
     private final ConnectionProblemRecorder problems;
     private final ScmServerEndpointPolicy endpoints;
@@ -52,7 +50,6 @@ public class GitLabClient implements GitLabCalls {
     private final GitLabGraphQl graphQl;
 
     GitLabClient(
-            GitLabInstanceProperties instance,
             StoredCredentials connections,
             ConnectionProblemRecorder problems,
             ScmServerEndpointPolicy endpoints,
@@ -62,7 +59,6 @@ public class GitLabClient implements GitLabCalls {
             GitLabGraphQlModel model,
             MeterRegistry meters,
             GitLabWebClients webClients) {
-        this.instance = instance;
         this.connections = connections;
         this.problems = problems;
         this.endpoints = endpoints;
@@ -80,11 +76,6 @@ public class GitLabClient implements GitLabCalls {
                 mutations,
                 meters.counter(GitLabConnectionMetricNames.LIMITS),
                 this::observe);
-    }
-
-    @Override
-    public String defaultServerUrl() {
-        return instance.defaultServerUrl();
     }
 
     @Override

@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
@@ -25,9 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -59,6 +54,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -123,16 +119,13 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     private GitHubIssueProcessor processor;
 
     @Autowired
-    private GitHubSyncProperties syncProperties;
-
-    @Autowired
     private SyncSchedulerProperties schedulerProperties;
 
     @Autowired
     private GitHubExceptionClassifier classifier;
 
     @Autowired
-    private GitHubGraphQlSyncCoordinator coordinator;
+    private ApplicationContext context;
 
     @Autowired
     private SourceWrites writes;
@@ -167,21 +160,17 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var client = client(Map.of(
                 "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
                 "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
-        var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
                 providerLookup,
                 syncTargets,
-                boundary,
-                syncProperties,
                 classifier,
                 schedulerProperties,
                 processor,
                 writes,
-                coordinator,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class),
+                GitHubRepositoryPagesFixture.overStoredConnections(context, client));
 
         service.syncSubIssuesForScope(workspace.getId());
         Integer foreignSummary = summary(foreignIssue);
@@ -260,21 +249,17 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var original = itemSource.pin(item, null).version();
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
-        var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
                 providerLookup,
                 syncTargets,
-                boundary,
-                syncProperties,
                 classifier,
                 schedulerProperties,
                 processor,
                 writes,
-                coordinator,
-                publisher);
+                publisher,
+                GitHubRepositoryPagesFixture.overStoredConnections(context, client(pages)));
 
         service.syncSubIssuesForScope(workspace.getId());
 

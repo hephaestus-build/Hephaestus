@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -52,7 +53,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMilestoneProcessor.class);
 
-    private final GitLabCalls gitLabInstance;
+    private final IdentityProviderLookup identityProviders;
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -61,12 +62,12 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             GitLabUserService gitLabUserService,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabCalls gitLabInstance,
+            IdentityProviderLookup identityProviders,
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
             ApplicationEventPublisher eventPublisher) {
         super(gitLabUserService, userRepository, labelRepository);
-        this.gitLabInstance = gitLabInstance;
+        this.identityProviders = identityProviders;
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
         this.eventPublisher = eventPublisher;
@@ -327,11 +328,18 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
         return -((repositoryId << 32) | (number & 0xFFFFFFFFL));
     }
 
+    private String serverUrlOf(Repository repository) {
+        return GitLabCalls.serverUrlOf(identityProviders
+                .findById(Objects.requireNonNull(repository.getProviderId()))
+                .orElseThrow()
+                .serverUrl());
+    }
+
     @Nullable
     private String buildHtmlUrl(GitLabMilestoneDTO dto, Repository repository) {
         if (dto.webPath() != null && !dto.webPath().isBlank()) {
             // GraphQL path: serverUrl + webPath
-            return gitLabInstance.defaultServerUrl() + dto.webPath();
+            return serverUrlOf(repository) + dto.webPath();
         }
         if (dto.projectWebUrl() != null && !dto.projectWebUrl().isBlank()) {
             // Webhook path: project.web_url + "/-/milestones/" + iid
@@ -339,11 +347,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
         }
         // Fallback: construct from repository nameWithOwner
         if (repository.getNameWithOwner() != null) {
-            return (gitLabInstance.defaultServerUrl()
-                    + "/"
-                    + repository.getNameWithOwner()
-                    + "/-/milestones/"
-                    + dto.iid());
+            return (serverUrlOf(repository) + "/" + repository.getNameWithOwner() + "/-/milestones/" + dto.iid());
         }
         return null;
     }

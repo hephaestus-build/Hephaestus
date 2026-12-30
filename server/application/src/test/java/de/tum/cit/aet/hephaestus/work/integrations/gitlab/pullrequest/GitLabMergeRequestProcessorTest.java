@@ -17,9 +17,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
@@ -135,6 +135,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 eventPublisher,
                 diffBases,
                 mock(Removals.class));
+        var identityProviders = mock(IdentityProviderLookup.class);
+        lenient()
+                .when(identityProviders.findById(PROVIDER_ID))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                        PROVIDER_ID, IdentityProviderType.GITLAB, "https://gitlab.com")));
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,
@@ -144,7 +149,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         gitLabUserService,
                         userRepository,
                         labelRepository,
-                        GitLabCallsFixture.at("https://gitlab.example.com"),
+                        identityProviders,
                         milestoneRepository,
                         issueRepository,
                         eventPublisher),

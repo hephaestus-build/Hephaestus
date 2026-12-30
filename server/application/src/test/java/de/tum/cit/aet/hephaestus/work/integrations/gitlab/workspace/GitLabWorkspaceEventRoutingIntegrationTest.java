@@ -1182,8 +1182,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         if (gone.endsWith("check"))
             doThrow(new IllegalStateException("GitLab unavailable"))
                     .when(projectSyncService)
-                    .isPublicProjectMissing(projectId);
-        else doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+                    .isPublicProjectMissing(SERVER_URL, projectId);
+        else doReturn(false).when(projectSyncService).isPublicProjectMissing(SERVER_URL, projectId);
         groupIsNowAt(connected, GROUP);
         ObjectNode event = (ObjectNode) projectCreate(path, projectId);
         event.put("event_name", moved ? "project_transfer" : "project_destroy");
@@ -1231,7 +1231,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         doReturn(moved ? Optional.of(reported(projectId, path)) : Optional.empty())
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), projectId);
-        doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+        doReturn(false).when(projectSyncService).isPublicProjectMissing(SERVER_URL, projectId);
         groupIsNowAt(connected, GROUP);
         ObjectNode event = (ObjectNode) projectCreate(path, projectId);
         event.put("event_name", moved ? "project_transfer" : "project_destroy");
@@ -1281,7 +1281,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), projectId);
-        doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+        doReturn(false).when(projectSyncService).isPublicProjectMissing(SERVER_URL, projectId);
 
         ObjectNode event = (ObjectNode) projectCreate(REPOSITORY, projectId);
         event.put("event_name", "project_destroy");

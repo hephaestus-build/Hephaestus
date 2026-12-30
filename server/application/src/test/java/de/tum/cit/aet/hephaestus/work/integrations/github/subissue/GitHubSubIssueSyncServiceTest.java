@@ -11,13 +11,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -64,12 +62,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     private SyncTargetProvider syncTargetProvider;
 
     @Mock
-    private GitHubGraphQlClientProvider graphQlClientProvider;
-
-    @Mock
-    private GitHubSyncProperties syncProperties;
-
-    @Mock
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
@@ -80,9 +72,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private PlatformTransactionManager transactionManager;
-
-    @Mock
-    private GitHubGraphQlSyncCoordinator graphQlSyncHelper;
 
     private GitHubSubIssueSyncService service;
     private Repository repository;
@@ -96,14 +85,12 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
                 repositoryRepository,
                 identityProviders,
                 syncTargetProvider,
-                graphQlClientProvider,
-                syncProperties,
                 exceptionClassifier,
                 syncSchedulerProperties,
                 issueProcessor,
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                graphQlSyncHelper,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class),
+                GitHubRepositoryPagesFixture.reads(mock(GitHubContent.class)));
         repository = new Repository();
         repository.setId(REPO_ID);
         repository.setNameWithOwner("acme/web");
@@ -137,8 +124,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         summary.setCompleted(0);
         summary.setPercentCompleted(0);
         parentNode.setSubIssuesSummary(summary);
-        GHIssueConnection page = new GHIssueConnection();
-        page.setNodes(List.of(childNode, parentNode));
+        List<GHIssue> page = List.of(childNode, parentNode);
 
         int linked = service.processIssueNodes(page, repository, 1L);
 
@@ -162,8 +148,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         summary.setCompleted(0);
         summary.setPercentCompleted(0);
         node.setSubIssuesSummary(summary);
-        GHIssueConnection page = new GHIssueConnection();
-        page.setNodes(List.of(node));
+        List<GHIssue> page = List.of(node);
 
         service.processIssueNodes(page, repository, 1L);
 
@@ -177,8 +162,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     void shouldPreserveThePriorRollupWhenGitHubSuppliesNoSummary() {
         parent.setSubIssuesTotal(4);
         parent.setSubIssuesCompleted(3);
-        GHIssueConnection page = new GHIssueConnection();
-        page.setNodes(List.of(issueNode(PARENT_GITHUB_ID, 19)));
+        List<GHIssue> page = List.of(issueNode(PARENT_GITHUB_ID, 19));
 
         service.processIssueNodes(page, repository, 1L);
 

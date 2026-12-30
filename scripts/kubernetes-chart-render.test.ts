@@ -250,6 +250,30 @@ await test("an OpenID Connect login provider reaches the server as a first-start
 	);
 });
 
+await test("a further GitLab server reaches the server for sign-in and for workspaces", () => {
+	const lab = {
+		baseUrl: "https://gitlab.lab.example",
+		oauthClientId: "hephaestus-lab",
+		displayName: "Lab GitLab",
+	};
+	const server = serverOf([
+		...layersFor("small"),
+		{ config: { gitlab: { enabled: true, servers: { lab } } } },
+	]);
+	const prefix = "HEPHAESTUS_AUTH_LOGINPROVIDERS_LAB";
+
+	assert.equal(envValue(server, `${prefix}_TYPE`), "GITLAB");
+	assert.equal(envValue(server, `${prefix}_BASEURL`), lab.baseUrl);
+	assert.equal(envValue(server, `${prefix}_CLIENTID`), lab.oauthClientId);
+	assert.equal(envValue(server, `${prefix}_DISPLAYNAME`), lab.displayName);
+	assert.deepEqual(get(env(server, `${prefix}_CLIENTSECRET`), "valueFrom", "secretKeyRef"), {
+		name: secretName,
+		key: "GITLAB_LAB_CLIENT_SECRET",
+	});
+	assert.equal(envValue(server, "GITLAB_FURTHER_SERVER_URLS"), lab.baseUrl);
+	assert.equal(envValue(serverOf(layersFor("small")), "GITLAB_FURTHER_SERVER_URLS"), "");
+});
+
 await test("the longest release names render bounded, distinct and consistent objects", () => {
 	// Helm accepts release names of up to 53 characters. These two differ only in the last one.
 	const releases = [`${"r".repeat(52)}a`, `${"r".repeat(52)}b`];
@@ -677,6 +701,11 @@ await test("values that the chart does not accept fail the render", () => {
 	const { host: _host, ...withoutHost } = operator;
 	const { secret: _secret, ...withoutSecret } = operator;
 	const { trustedProxies: _trustedProxies, ...withoutProxies } = operator;
+	const furtherGitLab = {
+		baseUrl: "https://gitlab.lab.example",
+		oauthClientId: "hephaestus-lab",
+		displayName: "Lab GitLab",
+	};
 	const cases: [string, Layer[], RegExp][] = [
 		[
 			"an image tag",
@@ -721,6 +750,36 @@ await test("values that the chart does not accept fail the render", () => {
 		).map(([label, providers, refusal]): [string, Layer[], RegExp] => [
 			label,
 			[...layersFor("small"), { config: { auth: { oidcProviders: providers } } }],
+			refusal,
+		]),
+		...(
+			[
+				[
+					"a GitLab server ID of a shipped provider",
+					{ gitlab: { servers: { gitlab: furtherGitLab } } },
+					/propertyName 'gitlab'/u,
+				],
+				[
+					"a GitLab server address with a path",
+					{
+						gitlab: {
+							servers: { lab: { ...furtherGitLab, baseUrl: "https://example.org/gitlab" } },
+						},
+					},
+					/servers\/lab\/baseUrl/u,
+				],
+				[
+					"one ID for a GitLab server and an OpenID Connect provider",
+					{
+						gitlab: { servers: { staging: furtherGitLab } },
+						auth: { oidcProviders: { staging: provider } },
+					},
+					/both name staging/u,
+				],
+			] as const
+		).map(([label, config, refusal]): [string, Layer[], RegExp] => [
+			label,
+			[...layersFor("small"), { config }],
 			refusal,
 		]),
 		[

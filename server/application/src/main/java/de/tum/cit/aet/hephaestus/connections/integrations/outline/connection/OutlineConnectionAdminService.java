@@ -42,7 +42,7 @@ public class OutlineConnectionAdminService {
      * An outage or a rate limit says nothing about the token, so it stays an error.
      */
     public OutlineApiKeyStatusDTO tokenStatus(long workspaceId) {
-        var grant = resolver.require(workspaceId);
+        var grant = resolver.requireOnly(workspaceId);
         String serverUrl = grant.serverUrl();
         // A missing key is not a refusal by Outline.
         String token = resolver.keyOf(grant)

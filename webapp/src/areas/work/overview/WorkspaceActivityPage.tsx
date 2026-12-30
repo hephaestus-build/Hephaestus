@@ -20,16 +20,19 @@ import { coverageNote } from "@/areas/work/activity/activity-coverage";
 import { contributionsNote } from "@/areas/work/activity/activity-people-rows";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+import { ActivityPeriodSection } from "@/areas/work/activity/ActivityPeriodSection";
 import { ActivityTeamPicker } from "@/areas/work/activity/ActivityTeamPicker";
-import { ActivityPeriodSection } from "@/areas/work/activity/ActivityViews";
-import { ActivityWorkLog, type ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
-import { workLogCopy } from "@/areas/work/activity/PersonActivitySections";
+import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import {
+	LazyPeopleList,
+	LazyWorkLog,
+	LazyWorkLogCopy,
+} from "@/areas/work/activity/LazyActivityLists";
 import {
 	type ActivityPeopleState,
 	type WorkspacePeopleRow,
 	workspacePeopleState,
 } from "@/areas/work/activity/workspace-people";
-import { WorkspacePeopleList } from "@/areas/work/activity/WorkspacePeopleTable";
 import { peopleWorkTableState } from "@/areas/work/work-table";
 import type { WorkListProps } from "@/areas/work/WorkList";
 import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
@@ -190,7 +193,7 @@ export function WorkspaceActivityPage({
 							(view !== "all-work" && stale) || (timeline?.status === "ready" && timeline.stale)
 						}
 					/>
-					{view === "all-work" && timeline && workLogCopy(timeline)}
+					{view === "all-work" && timeline && <LazyWorkLogCopy state={timeline} />}
 				</>
 			}
 			summary={
@@ -254,13 +257,13 @@ export function WorkspaceActivityPage({
 			)}
 			{view === "people" && (
 				<Section size="lg" title="People">
-					<WorkspacePeopleList {...peopleList} state={listed} />
+					<LazyPeopleList {...peopleList} state={listed} />
 					{contributions}
 				</Section>
 			)}
 			{view === "all-work" && timeline && (
 				<ActivityPeriodSection period={period}>
-					<ActivityWorkLog state={timeline} subject={{ people: "several" }} />
+					<LazyWorkLog state={timeline} subject={{ people: "several" }} />
 				</ActivityPeriodSection>
 			)}
 		</WorkFrame>

@@ -102,7 +102,7 @@ class SlackConversationWrites {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
             workspaces.holdForErasure(List.of(workspaceId));
             if (attempt.claim("slack.message.end-waiting"))
-                events.endAbout(workspaceId, IntegrationKind.SLACK, SlackEventResources.source(channelId, ts));
+                events.endAbout(workspaceId, IntegrationKind.SLACK, null, SlackEventResources.source(channelId, ts));
         });
     }
 

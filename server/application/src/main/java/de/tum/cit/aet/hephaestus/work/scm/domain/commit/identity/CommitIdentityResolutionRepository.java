@@ -85,43 +85,71 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         """, nativeQuery = true)
     List<PendingRepository> findPendingRepositories();
 
-    @WorkspaceAgnostic("Finds the shared repositories of a provider whose new authors the queue asks about")
+    /** @param everyActor also look at committers and co-authors, not only at authors */
+    @WorkspaceAgnostic("Finds the shared repositories of a provider whose unlinked people the queue asks about")
     @Query(value = """
         SELECT r.id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId
         FROM repository r
         WHERE r.provider_id IN (:providerIds)
-          AND EXISTS (SELECT 1 FROM git_commit c
-                      WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)
+          AND (EXISTS (SELECT 1 FROM git_commit c
+                       WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)
+            OR (:everyActor AND EXISTS (
+                       SELECT 1 FROM git_commit c
+                       WHERE c.repository_id = r.id AND c.committer_id IS NULL AND c.committer_email IS NOT NULL))
+            OR (:everyActor AND EXISTS (
+                       SELECT 1 FROM git_commit c JOIN commit_contributor cc ON cc.commit_id = c.id
+                       WHERE c.repository_id = r.id AND cc.role = 'CO_AUTHOR' AND cc.user_id IS NULL
+                         AND cc.email IS NOT NULL)))
         """, nativeQuery = true)
-    List<CommitRepositoryRow> findRepositoriesWithUnlinkedAuthors(@Param("providerIds") Collection<Long> providerIds);
+    List<CommitRepositoryRow> findRepositoriesWithUnlinkedPeople(
+            @Param("providerIds") Collection<Long> providerIds, @Param("everyActor") boolean everyActor);
 
     /**
-     * Adds a question for each email of an unlinked author that no question asked about, behind the questions that wait.
+     * Adds a question for each email of an unlinked person that no question asked about, behind the questions that wait.
      * An earlier question that ended with an account is asked again: the account's other commits are linked, and only the
-     * provider can say so for a new one. No account, or no answer, is final. A commit whose author has no link can keep the
-     * email for another person whom it links. Its question is asked again only for a newer commit, or while a commit links
-     * nobody beside the email. That one can have a lower id: it was stored first and committed later.
+     * provider can say so for a new one. A commit whose person has no link can keep the email for another person whom it
+     * links. Its question is asked again only for a newer commit, or while a commit links nobody beside the email. That
+     * one can have a lower id: it was stored first and committed later.
+     *
+     * <p>No account, or no answer, is final. With {@code everyActor}, "no account" is asked again when it is older than
+     * {@code askAgainBefore}, and "no answer" when a newer commit has the email. An operator who undid a correction ends
+     * the question with the time {@code infinity}, so it is never asked again.
      */
     @WorkspaceAgnostic("Bound to repositories that an active connection monitors; the queue spans shared commit rows")
     @Modifying
     @Transactional
     @Query(value = """
-        WITH unlinked AS (
-            SELECT found.repository_id, found.email, max(found.commit_id) AS commit_id,
-                   bool_and(found.linked) AS linked
-            FROM (
-                SELECT c.repository_id, c.author_email AS email, c.id AS commit_id,
-                       (c.committer_id IS NOT NULL AND lower(c.committer_email) = lower(c.author_email)) IS TRUE
-                         OR EXISTS (SELECT 1 FROM commit_contributor cc
-                                    WHERE cc.commit_id = c.id AND cc.user_id IS NOT NULL
-                                      AND lower(cc.email) = lower(c.author_email)) AS linked
-                FROM git_commit c
-                WHERE c.repository_id IN (:repositoryIds)
-                  AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
-            ) found
-            GROUP BY found.repository_id, found.email
+        WITH held AS (
+            SELECT c.repository_id, c.author_email AS email, c.id AS commit_id, 'AUTHOR' AS source,
+                   CAST(NULL AS bigint) AS contributor_id
+            FROM git_commit c
+            WHERE c.repository_id IN (:repositoryIds)
+              AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
+            UNION ALL
+            SELECT c.repository_id, c.committer_email, c.id, 'COMMITTER', NULL
+            FROM git_commit c
+            WHERE :everyActor AND c.repository_id IN (:repositoryIds)
+              AND c.committer_id IS NULL AND c.committer_email IS NOT NULL AND c.committer_email <> ''
+            UNION ALL
+            SELECT c.repository_id, cc.email, c.id, 'CONTRIBUTOR', cc.id
+            FROM git_commit c JOIN commit_contributor cc ON cc.commit_id = c.id
+            WHERE :everyActor AND c.repository_id IN (:repositoryIds) AND cc.role = 'CO_AUTHOR'
+              AND cc.user_id IS NULL AND cc.email IS NOT NULL AND cc.email <> ''
+        ), found AS (
+            SELECT h.*,
+                   (c.author_id IS NOT NULL AND lower(c.author_email) = lower(h.email)) IS TRUE
+                     OR (c.committer_id IS NOT NULL AND lower(c.committer_email) = lower(h.email)) IS TRUE
+                     OR EXISTS (SELECT 1 FROM commit_contributor cc
+                                WHERE cc.commit_id = c.id AND cc.user_id IS NOT NULL
+                                  AND lower(cc.email) = lower(h.email)) AS linked
+            FROM held h JOIN git_commit c ON c.id = h.commit_id
+        ), unlinked AS (
+            SELECT DISTINCT ON (repository_id, email) repository_id, email, commit_id, source, contributor_id,
+                   bool_and(linked) OVER (PARTITION BY repository_id, email) AS linked
+            FROM found
+            ORDER BY repository_id, email, commit_id DESC, source
         ), asked AS (
-            SELECT q.id, q.repository_id, q.state, q.commit_id,
+            SELECT q.id, q.repository_id, q.state, q.commit_id, q.finished_at,
                    CASE q.source WHEN 'AUTHOR' THEN gc.author_email
                                  WHEN 'COMMITTER' THEN gc.committer_email
                                  ELSE cc.email END AS email
@@ -133,7 +161,11 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             SELECT u.* FROM unlinked u
             WHERE NOT EXISTS (SELECT 1 FROM asked a
                               WHERE a.repository_id = u.repository_id AND a.email = u.email
-                                AND (a.state <> 'RESOLVED' OR (a.commit_id = u.commit_id AND u.linked)))
+                                AND CASE WHEN a.state = 'RESOLVED' THEN a.commit_id = u.commit_id AND u.linked
+                                         WHEN :everyActor AND a.state = 'NO_ACCOUNT'
+                                             THEN a.finished_at > :askAgainBefore
+                                         WHEN :everyActor AND a.state = 'UNANSWERED' THEN a.commit_id >= u.commit_id
+                                         ELSE TRUE END)
         ), ended AS MATERIALIZED (
             SELECT q.id FROM commit_identity_resolution q
             WHERE q.id IN (SELECT a.id FROM asked a JOIN added n ON n.repository_id = a.repository_id AND n.email = a.email)
@@ -142,10 +174,14 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         ), replaced AS (
             DELETE FROM commit_identity_resolution q USING ended WHERE q.id = ended.id
         )
-        INSERT INTO commit_identity_resolution (repository_id, commit_id, source, state, attempts)
-        SELECT repository_id, commit_id, 'AUTHOR', 'PENDING', 0 FROM added ORDER BY repository_id, commit_id
+        INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)
+        SELECT repository_id, commit_id, contributor_id, source, 'PENDING', 0
+        FROM added ORDER BY repository_id, commit_id
         """, nativeQuery = true)
-    int queueUnlinkedAuthors(@Param("repositoryIds") Collection<Long> repositoryIds);
+    int queueUnlinkedPeople(
+            @Param("repositoryIds") Collection<Long> repositoryIds,
+            @Param("everyActor") boolean everyActor,
+            @Param("askAgainBefore") Instant askAgainBefore);
 
     @WorkspaceAgnostic("Instance-wide repair queue over shared commit rows")
     @Query(value = """
@@ -169,19 +205,6 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             @Param("repositoryId") long repositoryId,
             @Param("limit") int limit,
             @Param("includeDeferred") boolean includeDeferred);
-
-    /** The emails of a repository that the provider said no account owns. An erased email has none left. */
-    @WorkspaceAgnostic("Bound to one repository; the queue spans shared commit rows")
-    @Query(value = """
-        SELECT CASE q.source WHEN 'AUTHOR' THEN gc.author_email
-                             WHEN 'COMMITTER' THEN gc.committer_email
-                             ELSE cc.email END
-        FROM commit_identity_resolution q
-        JOIN git_commit gc ON gc.id = q.commit_id
-        LEFT JOIN commit_contributor cc ON cc.id = q.contributor_id
-        WHERE q.state = 'NO_ACCOUNT' AND q.repository_id = :repositoryId
-        """, nativeQuery = true)
-    List<@Nullable String> findNoAccountEmails(@Param("repositoryId") long repositoryId);
 
     /**
      * Locks this question and each other question of the commits that hold its email, in the order of their ids. An
@@ -211,7 +234,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)
     Optional<Long> findCommitId(@Param("id") long id);
 
-    /** Provider corrections lock the queue before changing commit links, as stored-email enrichment does. */
+    /** Provider corrections lock the queue before changing commit links. */
     @WorkspaceAgnostic("Keyed lock of one row of the shared repair queue")
     @Query(
             value = "SELECT id FROM commit_identity_resolution WHERE id = :id AND state = 'PENDING' FOR UPDATE",

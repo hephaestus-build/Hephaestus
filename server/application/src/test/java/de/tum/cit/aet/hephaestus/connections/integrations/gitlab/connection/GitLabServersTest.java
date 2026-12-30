@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
-class ConfiguredGitLabInstanceTest {
+class GitLabServersTest {
 
     @Test
     void shouldRefuseGitLabWhileItIsOff() {
@@ -65,12 +65,26 @@ class ConfiguredGitLabInstanceTest {
     void shouldShowTheOriginAndKeepTheConfiguredAddress() {
         var instance = instance("https://GitLab.example.org/", true);
 
-        assertThat(instance.setupUrl()).contains("https://gitlab.example.org");
+        assertThat(instance.setupUrls()).containsExactly("https://gitlab.example.org");
         assertThat(instance.require(null)).isEqualTo("https://GitLab.example.org/");
-        assertThat(instance("https://GitLab.example.org/", false).setupUrl()).isEmpty();
+        assertThat(instance("https://GitLab.example.org/", false).setupUrls()).isEmpty();
     }
 
-    private static ConfiguredGitLabInstance instance(String url, boolean turnedOn) {
-        return new ConfiguredGitLabInstance(new GitLabInstanceProperties(url), turnedOn);
+    @Test
+    void shouldTakeEachDeclaredServerAndRefuseEveryOther() {
+        var servers = instance("https://gitlab.com", true, "https://GitLab.example.org/");
+
+        assertThat(servers.setupUrls()).containsExactly("https://gitlab.com", "https://gitlab.example.org");
+        assertThat(servers.require(null)).isEqualTo("https://gitlab.com");
+        assertThat(servers.require("https://gitlab.example.org:443/")).isEqualTo("https://gitlab.example.org");
+        assertThat(servers.find("https://other.example.org")).isEmpty();
+        assertThatThrownBy(() -> servers.require("https://other.example.org"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+    }
+
+    private static GitLabServers instance(String url, boolean turnedOn, String... further) {
+        return new GitLabServers(new GitLabInstanceProperties(url, List.of(further)), turnedOn);
     }
 }

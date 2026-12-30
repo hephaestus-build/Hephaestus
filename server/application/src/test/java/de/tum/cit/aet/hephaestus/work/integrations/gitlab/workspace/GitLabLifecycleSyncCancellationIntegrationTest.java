@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -192,9 +191,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private GitLabGraphQlResponseHandler graphQlResponseHandler;
-
-    @Autowired
-    private GitLabCalls gitLabInstance;
 
     @Autowired
     private GitLabSyncProperties gitLabProperties;
@@ -1126,7 +1122,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 graphQlResponseHandler,
                 groupProcessor,
                 projectProcessor,
-                gitLabInstance,
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,
@@ -1220,7 +1215,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 graphQlResponseHandler,
                 groupProcessor,
                 projectProcessor,
-                gitLabInstance,
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,

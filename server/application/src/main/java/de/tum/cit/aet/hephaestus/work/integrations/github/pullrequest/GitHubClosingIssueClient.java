@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Timeout;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Coverage;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Query;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
-import java.util.ArrayList;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -23,20 +23,20 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class GitHubClosingIssueClient {
 
-    private static final String FIELD = "node.closingIssuesReferences";
+    private static final ListQuery<GHIssue> REFERENCES =
+            ListQuery.nodes("GetPullRequestClosingIssues", "node.closingIssuesReferences", GHIssue.class);
+
     private final GitHubReads reads;
 
-    /** Only an absent field can ask the outer pull page to retry. The page loop settles failed requests. */
+    /** The reader has repeated the request already, so the page loop only settles how the sync ends. */
     static final class UnreadableReferences extends IllegalStateException {
         private static final long serialVersionUID = 1L;
 
-        final transient ClassificationResult failure;
-        final boolean settled;
+        final Stop stop;
 
-        UnreadableReferences(ClassificationResult failure, boolean settled) {
-            super("GitHub could not return the closing references");
-            this.failure = failure;
-            this.settled = settled;
+        UnreadableReferences(Stop stop) {
+            super("GitHub did not return all closing references: " + stop);
+            this.stop = stop;
         }
     }
 
@@ -52,23 +52,15 @@ public class GitHubClosingIssueClient {
         if (first.getNodes() == null || info == null) throw new IllegalStateException("Incomplete closing references");
         if (first.getNodes().stream().anyMatch(Objects::isNull) || !info.getHasNextPage()) return;
 
-        String cursor = info.getEndCursor();
-        if (cursor == null || cursor.isBlank()) throw new IllegalStateException("Missing closing reference cursor");
-        var args = new Arguments(Map.of("id", pull.getId(), "after", cursor), Map.of(), null, Timeout.EXTENDED);
-        var result = reads.collect(
-                source.get(),
-                new Query<>("GetPullRequestClosingIssues", waiter, FIELD, GHIssue.class),
-                args,
-                Coverage.REQUIRE_COMPLETE,
-                null);
-        if (result.missingItem()) return;
-        if (result.failedRequest() != null) throw new UnreadableReferences(result.failedRequest(), true);
-        if (result.missingField() != null) throw new UnreadableReferences(result.missingField(), false);
-        if (!result.complete())
-            throw new IllegalStateException("Closing issue reference pagination stopped before the end");
-        var issues = new ArrayList<>(first.getNodes());
-        issues.addAll(result.nodes());
-        first.setNodes(issues);
-        info.setHasNextPage(false);
+        var args = new Arguments(Map.of("id", pull.getId()), Map.of(), null, Timeout.EXTENDED);
+        switch (reads.rest(source.get(), REFERENCES.waitedForBy(waiter), args, first.getNodes(), true, info)) {
+            case Whole<GHIssue>(var issues) -> {
+                first.setNodes(issues);
+                info.setHasNextPage(false);
+            }
+            case Incomplete<GHIssue>(var _, var stop) -> {
+                if (stop != Stop.HIDDEN_ENTRY) throw new UnreadableReferences(stop);
+            }
+        }
     }
 }

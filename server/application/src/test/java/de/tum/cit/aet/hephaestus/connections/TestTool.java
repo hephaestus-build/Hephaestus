@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.ResourceType;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,8 @@ public final class TestTool {
 
     public static List<ConnectableTool> tools() {
         return IntegrationKind.linked()
-                .map(kind -> new ConnectableTool(kind, true))
+                .map(kind ->
+                        new ConnectableTool(kind, true, Set.of(), null, false, kind.family() == IntegrationFamily.SCM))
                 .toList();
     }
 
