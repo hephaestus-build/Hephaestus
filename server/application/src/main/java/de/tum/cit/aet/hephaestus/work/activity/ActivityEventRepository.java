@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -16,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Write and maintenance access to the activity ledger; the read model lives in {@code activity.overview}. */
 @Repository
-public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UUID> {
+public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UUID>, ActivityOwnership {
     String REPLY_ONLY_REVIEW = """
             r.state IN ('COMMENTED','DISMISSED') AND coalesce(r.body,'') !~ '[^[:space:]]'
             AND EXISTS (SELECT 1 FROM pull_request_review_comment c
@@ -34,20 +33,37 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Modifying
     @Query(value = """
-            DELETE FROM activity_event e USING pull_request_review r, pull_request_review_comment comment
-            WHERE e.workspace_id=:workspaceId AND e.target_type='review' AND e.target_id=r.id
-              AND e.event_type='REVIEW_COMMENTED' AND comment.id=:commentId AND comment.review_id=r.id
-              AND (
-            """ + REPLY_ONLY_REVIEW + ")", nativeQuery = true)
-    int deleteReplyOnlyReviewEvents(@Param("workspaceId") long workspaceId, @Param("commentId") long commentId);
+        DELETE FROM activity_event e USING pull_request_review r, pull_request_review_comment comment, (
+        """ + CURRENT_OWNER + """
+        ) current_owner
+        WHERE e.workspace_id=:workspaceId AND e.connection_id=current_owner.connection_id
+          AND e.repository_id=:repositoryId AND e.target_type='review' AND e.target_id=r.id
+          AND e.event_type='REVIEW_COMMENTED' AND comment.id=:commentId AND comment.review_id=r.id
+          AND (
+        """ + REPLY_ONLY_REVIEW + ")", nativeQuery = true)
+    int deleteReplyOnlyReviewEvents(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("owner") Owner owner,
+            @Param("commentId") long commentId);
 
-    // Resolve ownership in the insert itself. The repair and the live writer use the same monitor proof.
-    String ACTIVITY_OWNER = """
-        SELECT min(rtm.connection_id) AS connection_id, min(r.provider_id) AS provider_id FROM repository r JOIN repository_to_monitor rtm ON
-        """ + MonitoredRepositoryScope.NATIVE_RTM_R + """
-        WHERE rtm.workspace_id=:workspaceId AND r.id=:repositoryId
-        HAVING count(*) = 1 OR CAST(:repositoryId AS bigint) IS NULL
-        """;
+    @Transactional
+    default int insertIfAbsent(
+            UUID id,
+            String eventKey,
+            String eventType,
+            Instant occurredAt,
+            @Nullable Long actorId,
+            Long workspaceId,
+            @Nullable Long repositoryId,
+            String targetType,
+            Long targetId) {
+        var proof =
+                repositoryId == null ? null : owner(workspaceId, repositoryId).orElse(null);
+        if (repositoryId != null && proof == null) return 0;
+        return insertIfAbsent(
+                id, eventKey, eventType, occurredAt, actorId, workspaceId, repositoryId, targetType, targetId, proof);
+    }
 
     /**
      * Atomically inserts an activity event if absent.
@@ -55,7 +71,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
      * <p>ON CONFLICT DO NOTHING avoids the race where exists() passes but save() fails
      * with DataIntegrityViolationException at commit.
      *
-     * @return 1 if inserted, 0 if duplicate (conflict on workspace_id + connection_id + event_key)
+     * @return 1 if inserted, 0 if the event already exists or its monitor or actor is no longer admitted
      */
     @Modifying
     @Transactional
@@ -67,7 +83,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
         SELECT :id, :eventKey, :eventType, :occurredAt, :actorId,
             :workspaceId, owner.connection_id, :repositoryId, :targetType, :targetId, CURRENT_TIMESTAMP
         FROM (
-        """ + ACTIVITY_OWNER + """
+        """ + CURRENT_OWNER + """
         ) owner
         WHERE NOT EXISTS (
             SELECT 1 FROM person_view p JOIN "user" u
@@ -85,7 +101,8 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
             @Param("workspaceId") Long workspaceId,
             @Param("repositoryId") @Nullable Long repositoryId,
             @Param("targetType") String targetType,
-            @Param("targetId") Long targetId);
+            @Param("targetId") Long targetId,
+            @Param("owner") @Nullable Owner owner);
 
     /** Removes every workspace's facts about a mirror row that no longer exists or names nobody. */
     @WorkspaceAgnostic("Mirror row IDs are instance-global: a removed row is gone in every workspace that recorded it")
@@ -117,7 +134,8 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
             @Param("repositoryIds") Collection<Long> repositoryIds);
 
     @WorkspaceAgnostic(
-            "Instance-wide repository exclusion finds the workspaces that hold its Activity; each withdraws under its own lock")
+            "Instance-wide repository exclusion finds the workspaces that hold its Activity; each withdraws under its"
+                    + " own lock")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM activity_event WHERE repository_id IN (:repositoryIds)",
             nativeQuery = true)

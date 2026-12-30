@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Records activity from authenticated provider events; performs no caller authorization.
@@ -25,7 +27,6 @@ public class ActivityEventService {
     private final ActivityEventRepository eventRepository;
     private final ActivityPersonWriteAdmission admission;
     private final Workspaces workspaceQueries;
-    private final ActivityLedgerRepository ledger;
     private final Counter eventsRecordedCounter;
     private final Counter eventsDuplicateCounter;
     private final Counter eventsFailedCounter;
@@ -37,11 +38,9 @@ public class ActivityEventService {
             ActivityEventRepository eventRepository,
             Workspaces workspaceQueries,
             MeterRegistry meterRegistry,
-            ActivityPersonWriteAdmission admission,
-            ActivityLedgerRepository ledger) {
+            ActivityPersonWriteAdmission admission) {
         this.eventRepository = eventRepository;
         this.admission = admission;
-        this.ledger = ledger;
         this.workspaceQueries = workspaceQueries;
         this.eventsRecordedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_RECORDED)
                 .description("Number of activity events recorded")
@@ -82,19 +81,23 @@ public class ActivityEventService {
             @Nullable Long repositoryId,
             ActivityTargetType targetType,
             Long targetId) {
-        try {
-            if (repositoryId != null && ledger.owner(workspaceId, repositoryId).isEmpty()) {
-                eventsFailedCounter.increment();
-                return false;
-            }
-            return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId);
-        } catch (RuntimeException failure) {
-            eventsFailedCounter.increment();
-            throw failure;
-        }
+        var pending = capture(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId);
+        return pending != null && persist(pending);
     }
 
-    private boolean persist(
+    record Pending(
+            Long workspaceId,
+            ActivityEventType eventType,
+            Instant occurredAt,
+            @Nullable Long actorId,
+            @Nullable Long repositoryId,
+            ActivityTargetType targetType,
+            Long targetId,
+            ActivityOwnership.@Nullable Owner owner) {}
+
+    // The delivery or job can leave its connection scope before the transaction commits.
+    @Nullable
+    Pending capture(
             Long workspaceId,
             ActivityEventType eventType,
             Instant occurredAt,
@@ -102,6 +105,43 @@ public class ActivityEventService {
             @Nullable Long repositoryId,
             ActivityTargetType targetType,
             Long targetId) {
+        try {
+            var owner = repositoryId == null
+                    ? null
+                    : eventRepository.owner(workspaceId, repositoryId).orElse(null);
+            if (repositoryId != null && owner == null) {
+                eventsFailedCounter.increment();
+                return null;
+            }
+            return new Pending(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, owner);
+        } catch (RuntimeException failure) {
+            eventsFailedCounter.increment();
+            throw failure;
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    void onPending(Pending pending) {
+        persist(pending);
+    }
+
+    private boolean persist(Pending pending) {
+        try {
+            return insert(pending);
+        } catch (RuntimeException failure) {
+            eventsFailedCounter.increment();
+            throw failure;
+        }
+    }
+
+    private boolean insert(Pending pending) {
+        var workspaceId = pending.workspaceId();
+        var eventType = pending.eventType();
+        var occurredAt = pending.occurredAt();
+        var actorId = pending.actorId();
+        var repositoryId = pending.repositoryId();
+        var targetId = pending.targetId();
+        var owner = pending.owner();
         if (actorId != null && !admission.holdActor(actorId)) return false;
         if (workspaceQueries.find(workspaceId).isEmpty()) {
             eventsFailedCounter.increment();
@@ -116,8 +156,8 @@ public class ActivityEventService {
         if (eventType == ActivityEventType.REVIEW_COMMENTED && eventRepository.isReplyOnlyReview(targetId)) {
             return false;
         }
-        if (eventType == ActivityEventType.REVIEW_COMMENT_CREATED) {
-            eventRepository.deleteReplyOnlyReviewEvents(workspaceId, targetId);
+        if (eventType == ActivityEventType.REVIEW_COMMENT_CREATED && repositoryId != null && owner != null) {
+            eventRepository.deleteReplyOnlyReviewEvents(workspaceId, repositoryId, owner, targetId);
         }
         String eventKey = ActivityEvent.buildKey(eventType, targetId, occurredAt);
 
@@ -132,11 +172,21 @@ public class ActivityEventService {
                 actorId,
                 workspaceId,
                 repositoryId,
-                targetType.getValue(),
-                targetId);
+                pending.targetType().getValue(),
+                targetId,
+                owner);
         eventTimer.record(System.nanoTime() - startTime, TimeUnit.NANOSECONDS);
 
         if (rowsInserted == 0) {
+            if (owner != null
+                    && repositoryId != null
+                    && eventRepository
+                            .owner(workspaceId, repositoryId, owner.connectionId())
+                            .filter(owner::equals)
+                            .isEmpty()) {
+                eventsFailedCounter.increment();
+                return false;
+            }
             eventsDuplicateCounter.increment();
             log.debug("Skipped duplicate event: eventKey={}", eventKey);
             return false;

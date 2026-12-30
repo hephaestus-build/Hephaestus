@@ -18,6 +18,10 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -46,6 +50,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,6 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
 
     @Autowired
     private ActivityLedgerRepository ledgerRepository;
@@ -199,6 +207,134 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_MERGED, pr, at.plusSeconds(5)),
                         ActivityEvent.buildKey(ActivityEventType.ISSUE_CREATED, issue, at),
                         ActivityEvent.buildKey(ActivityEventType.REVIEW_CHANGES_REQUESTED, review, at));
+    }
+
+    private long secondGitLabImport() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            WITH connected AS (
+                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,server_url,origin,gitlab_group_id,config)
+                SELECT workspace_id,kind,?::text,state,server_url,origin,2,config
+                FROM connection WHERE workspace_id=? AND kind='GITLAB' RETURNING workspace_id,id
+            )
+            INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+            SELECT c.workspace_id,c.id,m.provider_id,m.name_with_owner,m.native_id,'[]'
+            FROM connected c JOIN repository_to_monitor m ON m.workspace_id=c.workspace_id
+            WHERE m.id=? RETURNING connection_id
+            """, Long.class, UUID.randomUUID(), workspaceId, monitorId));
+    }
+
+    private List<Long> connectionsFor(ActivityEventType type) {
+        return jdbc.query("""
+            SELECT connection_id FROM activity_event WHERE workspace_id=? AND repository_id=? AND event_type=?
+            """, (row, index) -> row.getLong(1), workspaceId, repositoryId, type.name());
+    }
+
+    @Test
+    void shouldRepairOnlyTheImportOfTheJobWhenTwoGroupsFollowTheSameProject() {
+        fixture(IdentityProviderType.GITLAB);
+        long first =
+                ledgerRepository.owner(workspaceId, repositoryId).orElseThrow().connectionId();
+        long second = secondGitLabImport();
+        long pr = issue("PULL_REQUEST", 7, authorId);
+        event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", pr);
+
+        assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
+        assertThat(ScmReadTarget.withConnection(
+                        workspaceId, second, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
+                .isOne();
+        assertThat(connectionsFor(ActivityEventType.PULL_REQUEST_OPENED)).containsExactly(second);
+        assertThat(connectionsFor(ActivityEventType.ISSUE_CREATED)).containsExactly(first);
+
+        assertThat(ScmReadTarget.withConnection(
+                        workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
+                .isOne();
+        assertThat(connectionsFor(ActivityEventType.PULL_REQUEST_OPENED)).containsExactlyInAnyOrder(first, second);
+        assertThat(connectionsFor(ActivityEventType.ISSUE_CREATED)).isEmpty();
+    }
+
+    @Test
+    void shouldNotFollowTheOtherGroupWhenOnlyItsNativeProjectMatches() {
+        fixture(IdentityProviderType.GITLAB);
+        long first =
+                ledgerRepository.owner(workspaceId, repositoryId).orElseThrow().connectionId();
+        secondGitLabImport();
+        issue("PULL_REQUEST", 7, authorId);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET native_id=2 WHERE workspace_id=? AND id=?", workspaceId, monitorId);
+
+        assertThat(ScmReadTarget.withConnection(
+                        workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
+                .isZero();
+        assertThat(keys(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheDeliveryImportUntilCommitAndRemoveOnlyItsReplyReview() {
+        fixture(IdentityProviderType.GITLAB);
+        long first =
+                ledgerRepository.owner(workspaceId, repositoryId).orElseThrow().connectionId();
+        long second = secondGitLabImport();
+        long pr = issue("PULL_REQUEST", 7, authorId);
+        long rootReview = review(pr, "COMMENTED", 20);
+        long replyReview = review(pr, "COMMENTED", 21);
+        long thread = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id)
+            VALUES (1,?,?) RETURNING id
+            """, Long.class, providerId, pr));
+        long root = reviewComment(pr, rootReview, thread, 30, null);
+        long reply = reviewComment(pr, replyReview, thread, 31, root);
+        event(workspaceId, ActivityEventType.REVIEW_COMMENTED, "review", replyReview);
+        var comment = new ScmEventPayload.ReviewCommentData(
+                reply, "Reply", "file.java", 1, null, replyReview, authorId, at, at, pr, repositoryId);
+        var delivery = new ScmDomainEvent.ReviewCommentCreated(
+                comment, pr, EventContext.forSync(workspaceId, null, IdentityProviderType.GITLAB, at));
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> publisher.publishEvent(delivery));
+        assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENT_CREATED)).isEmpty();
+        for (long connection : List.of(second, first)) {
+            tx.executeWithoutResult(status -> ScmReadTarget.withConnection(workspaceId, connection, () -> {
+                publisher.publishEvent(delivery);
+                return true;
+            }));
+            if (connection == second) {
+                assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENT_CREATED))
+                        .containsExactly(second);
+                assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENTED)).containsExactly(first);
+            }
+        }
+        assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENT_CREATED)).containsExactlyInAnyOrder(first, second);
+        assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENTED)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAReplacedMonitorForPendingEventsAndRepairDeletes() throws Exception {
+        fixture(IdentityProviderType.GITLAB);
+        long first =
+                ledgerRepository.owner(workspaceId, repositoryId).orElseThrow().connectionId();
+        secondGitLabImport();
+        long pr = issue("PULL_REQUEST", 7, authorId);
+        String original = event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", pr);
+        var tx = new TransactionTemplate(transactions);
+        var change = HeldTransaction.holdIn(
+                tx, jdbc, () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(), () -> {
+                    ScmReadTarget.withConnection(workspaceId, first, () -> {
+                        publisher.publishEvent(new ScmDomainEvent.CommentCreated(
+                                new ScmEventPayload.CommentData(10L, "Note", null, authorId, at, at, pr, repositoryId),
+                                pr,
+                                EventContext.forSync(workspaceId, null, IdentityProviderType.GITLAB, at)));
+                        return true;
+                    });
+                    jdbc.update("""
+                        WITH stopped AS (DELETE FROM repository_to_monitor WHERE workspace_id=? AND id=? RETURNING *)
+                        INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+                        SELECT workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths FROM stopped
+                        """, workspaceId, monitorId);
+                });
+        var repair = CompletableFuture.supplyAsync(() -> ScmReadTarget.withConnection(
+                workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)));
+        change.commitAfter(repair);
+        assertThat(repair.get(20, TimeUnit.SECONDS)).isZero();
+        assertThat(keys(workspaceId)).containsExactly(original);
     }
 
     private long reviewComment(long pr, long review, long thread, long nativeId, @Nullable Long parent) {
@@ -367,8 +503,12 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.erase(providerId, "2", "");
         var chunk = new ActivityLedgerRepository.Chunk("GITHUB", "ISSUE", 0, last);
         Integer inserted = new TransactionTemplate(transactions)
-                .execute(status ->
-                        ledgerRepository.insertChunk(workspaceId, repositoryId, chunk, List.of(authorId, otherAuthor)));
+                .execute(status -> ledgerRepository.insertChunk(
+                        workspaceId,
+                        repositoryId,
+                        chunk,
+                        List.of(authorId, otherAuthor),
+                        ledgerRepository.owner(workspaceId, repositoryId).orElseThrow()));
         assertThat(inserted).isOne();
         assertThat(jdbc.queryForList(
                         "SELECT actor_id FROM activity_event WHERE workspace_id=?", Long.class, workspaceId))

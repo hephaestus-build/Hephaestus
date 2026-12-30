@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -78,9 +77,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private ActivityScmFacts scm;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
@@ -901,7 +897,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             testRepository.getId(),
                             "issue",
                             301L));
-            var listener = listener();
             var issue = new Issue();
             issue.setId(301L);
             issue.setNumber(12);
@@ -921,15 +916,10 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     EventContext.forSync(testWorkspace.getId(), null, IdentityProviderType.GITLAB, Instant.now()));
             for (var event : List.of(byHook, bySync)) {
                 new TransactionTemplate(transactionManager)
-                        .executeWithoutResult(ignored -> listener.onIssueClosed(event));
+                        .executeWithoutResult(ignored -> publisher.publishEvent(event));
             }
 
             assertThat(rows(ActivityEventType.ISSUE_CLOSED, 301L)).isEqualTo(1);
-        }
-
-        /** The real listener, called in this thread: what it records is what an event records in production. */
-        private ActivityEventListener listener() {
-            return new ActivityEventListener(activityEventService, scm);
         }
 
         private EventContext webhook() {

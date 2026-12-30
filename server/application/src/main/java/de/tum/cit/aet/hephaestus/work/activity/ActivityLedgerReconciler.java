@@ -63,40 +63,38 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private int reconcileSource(
             long workspaceId,
             long repositoryId,
-            ActivityLedgerRepository.Owner owner,
+            ActivityOwnership.Owner owner,
             IdentityProviderLookup.Provider provider,
             Source source,
             long after,
             long last) {
         var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
-        if (source == Source.REPLY_REVIEW) {
-            writeCheck.checkWithConnection();
-            repository.deleteReplyEvents(workspaceId, owner.connectionId(), repositoryId, chunk);
-            return 0;
+        switch (source) {
+            case REPLY_REVIEW -> {
+                if (holdWorkspace(workspaceId)) repository.deleteReplyEvents(workspaceId, owner, repositoryId, chunk);
+            }
+            case INVALID_ISSUE -> {
+                if (holdWorkspace(workspaceId))
+                    repository.deleteInvalidIssueEvents(workspaceId, owner, repositoryId, chunk);
+            }
+            case MERGED_WORK -> {
+                if (holdWorkspace(workspaceId))
+                    repository.deleteClosesOfMergedWork(workspaceId, owner, repositoryId, after, last);
+            }
+            case ISSUE, REVIEW, COMMENT, REVIEW_COMMENT -> {
+                var admitted = admission.holdActors(repository.findChunkActors(repositoryId, chunk));
+                if (admitted.isEmpty() || !holdWorkspace(workspaceId)) return 0;
+                return repository.insertChunk(workspaceId, repositoryId, chunk, admitted, owner);
+            }
         }
-        if (source == Source.INVALID_ISSUE) {
-            writeCheck.checkWithConnection();
-            repository.deleteInvalidIssueEvents(workspaceId, owner.connectionId(), repositoryId, chunk);
-            return 0;
-        }
-        if (source == Source.MERGED_WORK) {
-            writeCheck.checkWithConnection();
-            repository.deleteClosesOfMergedWork(workspaceId, owner.connectionId(), repositoryId, after, last);
-            return 0;
-        }
-        var candidates = repository.findChunkActors(repositoryId, chunk);
-        var admitted = admission.holdActors(candidates);
-        if (admitted.isEmpty()) return 0;
-        // An erasure of the workspace's mirror locks the workspace first and deletes the activity before the monitors.
-        // The other workspaces of the repository keep its rows, so only this check keeps the repair from restoring
-        // them.
-        if (!workspaceLocks.holdActive(workspaceId)
-                || repository
-                        .owner(workspaceId, repositoryId)
-                        .filter(owner::equals)
-                        .isEmpty()) return 0;
+        return 0;
+    }
+
+    private boolean holdWorkspace(long workspaceId) {
+        // Workspace erasure removes the ledger before the monitors. Wait for it before checking the captured monitor.
+        if (!workspaceLocks.holdActive(workspaceId)) return false;
         writeCheck.checkWithConnection();
-        return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
+        return true;
     }
 
     private enum Source {
