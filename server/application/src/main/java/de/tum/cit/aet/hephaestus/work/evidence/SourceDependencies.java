@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 
 /** Erasure can resolve these keys after the source content and its last grant are gone. */
@@ -22,6 +23,17 @@ public final class SourceDependencies {
         if (accountId <= 0) throw new IllegalArgumentException("Invalid board sender");
         return key("board-sender", workspaceId, workId)
                 .add(Long.toString(accountId))
+                .hex();
+    }
+
+    /** A person whose words are in the copy. It holds before the person has an account and after a link changes. */
+    public static String writer(PersonIdentity identity) {
+        return new CanonicalDigest()
+                .add("work.evidence")
+                .add("writer")
+                .add(Long.toString(identity.providerId()))
+                .add(identity.subject())
+                .addNullable(identity.teamId())
                 .hex();
     }
 

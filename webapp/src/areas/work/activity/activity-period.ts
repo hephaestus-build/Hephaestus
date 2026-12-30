@@ -102,6 +102,13 @@ export function periodDays(period: ActivityPeriod, now: Date): string {
 		: formatDayRange(subDays(now, ACTIVITY_RANGE_DEFS[period.preset].days), now);
 }
 
+/** The period of the same length just before a period, by its name after "than": "the previous 30 days". */
+export function previousPeriodName(period: ActivityPeriod): string | undefined {
+	return period.kind === "preset"
+		? PRESET_LABELS[period.preset].previous
+		: daysBefore(differenceInCalendarDays(period.to, period.from) + 1);
+}
+
 /**
  * The period of the same length just before the span the server counted, and its name after
  * "than": "the previous 30 days". All of the history has nothing before it.
@@ -110,10 +117,7 @@ export function previousPeriod(
 	period: ActivityPeriod,
 	span: { from: Date; to: Date },
 ): { query: PeriodQuery; name: string } | undefined {
-	const name =
-		period.kind === "preset"
-			? PRESET_LABELS[period.preset].previous
-			: daysBefore(differenceInCalendarDays(period.to, period.from) + 1);
+	const name = previousPeriodName(period);
 	if (name === undefined) {
 		return undefined;
 	}

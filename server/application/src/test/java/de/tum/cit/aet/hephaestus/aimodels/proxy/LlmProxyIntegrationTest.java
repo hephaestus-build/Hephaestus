@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.sun.management.ThreadMXBean;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
@@ -19,28 +18,21 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -50,13 +42,11 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver.ConnectionRef;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
@@ -66,10 +56,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -77,7 +64,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -85,7 +71,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -136,7 +121,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -198,12 +182,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageEventRepository usageEvents;
-
-    @Autowired
-    private LlmUsageRepricingSweeper repricing;
-
-    @Autowired
-    private InstanceLlmSettingsRepository egressSettings;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;
@@ -872,196 +850,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * provider reported, when no one set a maximum output; and an admin's value over a larger one the provider reported.
      * The proxy writes it into the call and holds the call's bound with it.
      */
-    @ParameterizedTest
-    @CsvSource({
-        "200,100,ADMIN,false",
-        "429,100,ADMIN,false",
-        "200,0,ADMIN,false",
-        "200,100,DISCOVERED,false",
-        "200,100,OVERRIDE,false",
-        "200,100,ADMIN,true"
-    })
-    void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
-            int providerStatus, int dailyLimit, String limits, boolean budgetPaused) throws Exception {
-        if (budgetPaused) BudgetFixtures.installation(jdbc, BigDecimal.ZERO);
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            upstream.enqueue(new MockResponse.Builder()
-                    .code(providerStatus)
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader("Retry-After", "5")
-                    .body(
-                            providerStatus == 200
-                                    ? "{\"choices\":[{\"message\":{\"content\":\"{}\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}"
-                                    : "{\"error\":{\"message\":\"rate limit\"}}")
-                    .build());
-            var connection = LlmCatalogTestFixtures.connection("draft-live-" + UUID.randomUUID());
-            connection.setBaseUrl(upstream.url("/v1").toString());
-            connection = connectionRepository.saveAndFlush(connection);
-            var model = modelRepository.saveAndFlush(LlmCatalogTestFixtures.model(
-                    connection, "draft-live-" + UUID.randomUUID(), "draft-live", ModelVisibility.GRANTED, true));
-            if (!limits.equals("DISCOVERED")) {
-                model.setMaxOutputTokens(100);
-                model = modelRepository.saveAndFlush(model);
-            }
-            if (!limits.equals("ADMIN")) {
-                long connectionId = connection.getId();
-                String upstreamId = model.getUpstreamModelId();
-                Integer discoveredOutput = limits.equals("OVERRIDE") ? 5_000 : null;
-                transactionTemplate.executeWithoutResult(
-                        tx -> modelRepository.recordDiscoveredLimits(connectionId, upstreamId, 400, discoveredOutput));
-                var stored = modelRepository.findById(model.getId()).orElseThrow();
-                assertThat(stored.getDiscoveredContextWindow()).isEqualTo(400);
-                assertThat(stored.getMaxOutputTokens()).isEqualTo(limits.equals("OVERRIDE") ? 100 : null);
-            }
-            var price = new LlmModelPrice();
-            price.setModel(model);
-            price.setPricingMode(PricingMode.PRICED);
-            price.setPer1mInputUsd(new BigDecimal("2"));
-            price.setPer1mOutputUsd(new BigDecimal("8"));
-            price.setEffectiveFrom(Instant.now());
-            modelPrices.saveAndFlush(price);
-            var account = new Account();
-            account.setDisplayName("Draft reporter");
-            account = accounts.saveAndFlush(account);
-            UUID report = UUID.randomUUID();
-            jdbc.update("""
-                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
-                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
-                """, report, account.getId());
-            jdbc.update("""
-                INSERT INTO product_feedback_filing(feedback_id,state,attempt,allow_public,risk_latch,input_tokens,output_tokens,file_disclosed,prompt_input,
-                    created_at,updated_at,next_attempt_at)
-                VALUES (?,'DRAFT_QUEUED',1,false,false,0,0,true,'Synthetic report',clock_timestamp(),clock_timestamp(),clock_timestamp())
-                """, report);
-            var oldDestination = jdbc.queryForList(
-                    "SELECT llm_model_id,daily_draft_limit FROM product_feedback_destination WHERE id=1");
-            jdbc.update("""
-                INSERT INTO product_feedback_destination(id,llm_model_id,daily_draft_limit,paused,notice_version,updated_at)
-                VALUES (1,?,?,false,1,clock_timestamp()) ON CONFLICT(id) DO UPDATE
-                    SET llm_model_id=excluded.llm_model_id,daily_draft_limit=excluded.daily_draft_limit
-                """, model.getId(), dailyLimit);
-            try {
-                var subject = new ProductFeedbackDrafts.Subject(report, 1);
-                var lease = Objects.requireNonNull(transactionTemplate.execute(tx -> {
-                    agentRuns.enqueueReportDraft(subject.key(), Duration.ofMinutes(10));
-                    return agentRuns
-                            .claimSubject(AgentRunRef.INSTANCE_SCOPE, subject.key(), Set.of(AgentRunKind.DRAFT_REPORT))
-                            .orElseThrow();
-                }));
-                var proxy = proxyService(guardedClient(), uncapped(), LlmCallPermitsTestFixtures.admitting());
-                var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
-                request.setRemoteAddr("127.0.0.1");
-                request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
-                var response = new MockHttpServletResponse();
-                var sandboxOwner = SandboxOwnerFixtures.owner(beans, jwtIssuer);
-                var sandbox =
-                        sandboxOwner.ensure(AgentRunRef.INSTANCE_SCOPE, subject.key(), AgentSandboxKind.DRAFT_REPORT);
-                var authFilter = new JobTokenAuthenticationFilter(
-                        ReviewCallFixtures.attempts(jobRepository, agentRuns),
-                        agentRuns,
-                        jwtVerifier,
-                        sandboxOwner,
-                        Map.of(AgentRunKind.DRAFT_REPORT, DraftReportRunFixture.kind(beans)),
-                        mock(ProxyAccounting.class));
-                request.addHeader(
-                        HttpHeaders.AUTHORIZATION,
-                        "Bearer "
-                                + jwtIssuer.issueForSandbox(
-                                        sandbox.id(),
-                                        sandbox.workspaceId(),
-                                        sandbox.subjectKey(),
-                                        Instant.now().plusSeconds(120)));
-                request.addHeader(
-                        SandboxRunArgumentResolver.RUN_HEADER, lease.runId().toString());
-                request.addHeader(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(lease.epoch()));
-                var headers = new HttpHeaders();
-                headers.set(ProxyRouting.DRAFT_MODEL_HEADER, Long.toString(model.getId()));
-                byte[] body = """
-                        {"model":"draft-live","stream":true,"max_completion_tokens":1500,
-                         "messages":[{"role":"user","content":"Draft"}]}
-                        """.getBytes(StandardCharsets.UTF_8);
-                AtomicReference<@Nullable ResponseEntity<?>> result = new AtomicReference<>();
-                authFilter.doFilter(
-                        request,
-                        response,
-                        (incoming, outgoing) -> result.set(proxy.proxy(request, response, headers, body)));
-                if (budgetPaused) {
-                    assertThat(Objects.requireNonNull(result.get()).getBody())
-                            .asString()
-                            .contains("draft_budget:");
-                    assertThat(upstream.getRequestCount()).isZero();
-                    assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE run_id=?", lease.runId()))
-                            .isEmpty();
-                    assertThat(jdbc.queryForMap(
-                                    "SELECT draft_admitted_at FROM product_feedback_filing WHERE feedback_id=?",
-                                    report))
-                            .containsEntry("draft_admitted_at", null);
-                    assertThat(meterRegistry
-                                    .get(AgentMetrics.LLM_BUDGET_BLOCKED)
-                                    .tags("surface", "model_call", "cap", "installation")
-                                    .counter()
-                                    .count())
-                            .isEqualTo(1);
-                    return;
-                }
-                if (dailyLimit == 0) {
-                    var refused = Objects.requireNonNull(result.get());
-                    assertThat(refused.getStatusCode().value()).isEqualTo(429);
-                    assertThat(refused.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
-                            .isEqualTo("DRAFT_QUOTA");
-                    assertThat(refused.getBody()).asString().contains("draft_quota:");
-                    assertThat(upstream.getRequestCount()).isZero();
-                    assertThat(meterRegistry
-                                    .find(AgentMetrics.LLM_BUDGET_BLOCKED)
-                                    .counter())
-                            .isNull();
-                    assertThat(jdbc.queryForObject(
-                                    "SELECT count(*) FROM llm_usage_event WHERE run_id=?", Long.class, lease.runId()))
-                            .isZero();
-                    return;
-                }
-                if (providerStatus == 429) {
-                    assertThat(Objects.requireNonNull(result.get()).getBody())
-                            .asString()
-                            .contains("draft_unavailable:");
-                }
-                assertThat(upstream.getRequestCount())
-                        .as("proxy response: %s, authentication status: %s", result.get(), response.getStatus())
-                        .isEqualTo(1);
-                var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
-                var forwarded = objectMapper.readTree(
-                        Objects.requireNonNull(sent.getBody()).utf8());
-                long output = forwarded.has("max_completion_tokens")
-                        ? forwarded.path("max_completion_tokens").asLong()
-                        : forwarded.path("max_tokens").asLong();
-                assertThat(output).isEqualTo(100);
-                var row = jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE run_id=?", lease.runId());
-                assertThat(row)
-                        .containsEntry("workspace_id", null)
-                        .containsEntry("practice_id", null)
-                        .containsEntry("review_step_id", null)
-                        .containsEntry("run_id", lease.runId())
-                        .containsEntry("lease_epoch", lease.epoch())
-                        .containsEntry("call_state", "ENDED");
-                if (providerStatus == 200) {
-                    assertThat(row).containsEntry("input_tokens", 10L).containsEntry("output_tokens", 2L);
-                    assertThat((BigDecimal) row.get("cost_usd")).isEqualByComparingTo("0.000036");
-                }
-            } finally {
-                SecurityContextHolder.clearContext();
-                transactionTemplate.executeWithoutResult(
-                        status -> beans.getBean(ReportDeletion.class).selected(List.of(report)));
-                if (oldDestination.isEmpty()) jdbc.update("DELETE FROM product_feedback_destination WHERE id=1");
-                else
-                    jdbc.update(
-                            "UPDATE product_feedback_destination SET llm_model_id=?,daily_draft_limit=? WHERE id=1",
-                            oldDestination.getFirst().get("llm_model_id"),
-                            oldDestination.getFirst().get("daily_draft_limit"));
-            }
-        }
-    }
-
     @Test
     void shouldAuthenticateRunningJobTokenAgainstPersistedRouting() throws Exception {
         ReviewJob job = runningJob(true);

@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -285,23 +285,23 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void historyRetainsMarkedAndEndedFactsWithoutResurrectingTheirClaims() {
+    void historyRetainsAReplacedResultWhichHoldsAgainOnceTheNewerOneIsMarkedIncorrect() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
-        data.end(old, Instant.now().minusSeconds(60));
-        var current = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var newer = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        long workspace = scenario.workspace().getId();
+        var before = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
+        assertThat(before).extracting(ResultHistoryEntry::resultId).containsExactly(newer.getId(), old.getId());
+        assertThat(before.getFirst().lapsed()).isNull();
+        assertThat(before.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_RESULT);
+
         marks.create(
-                current.getWorkspaceId(),
-                current.getId(),
-                ResultMarkKind.INCORRECT,
-                scenarioAccountId,
-                "The claim has the wrong basis");
-        var rows = history.forDeveloper(scenario.workspace().getId(), scenarioAccountId, Instant.EPOCH, 20);
-        assertThat(rows).extracting(ResultHistoryEntry::resultId).containsExactly(current.getId(), old.getId());
-        assertThat(rows.getFirst().activeMarks()).containsExactly(ResultMarkKind.INCORRECT);
-        assertThat(rows.getLast().endedAt()).isNotNull();
-        assertThat(rows.getLast().endReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(rows.getFirst().endedAt()).isNull();
-        assertThat(rows.getFirst().endReason()).isNull();
+                workspace, newer.getId(), ResultMarkKind.INCORRECT, scenarioAccountId, "The claim has the wrong basis");
+
+        var after = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
+        assertThat(after).extracting(ResultHistoryEntry::resultId).containsExactly(newer.getId(), old.getId());
+        assertThat(after.getFirst().activeMarks()).containsExactly(ResultMarkKind.INCORRECT);
+        assertThat(after.getFirst().lapsed()).isEqualTo(NoLongerHolds.MARKED_INCORRECT);
+        assertThat(after.getLast().lapsed()).isNull();
     }
 
     @ParameterizedTest
@@ -385,16 +385,15 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                     assertThat(recorded.outcome()).isEqualTo(ResultOutcome.NOT_MET);
                     assertThat(recorded.summary()).isEqualTo(original.summary());
                     assertThat(recorded.explanation()).isEqualTo(original.explanation());
-                    assertThat(recorded.itemVersion()).isEqualTo(original.itemVersion());
+                    assertThat(recorded.revision()).isEqualTo(original.revision());
                     assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
-                    assertThat(recorded.endedAt()).isNull();
+                    assertThat(recorded.lapsed()).isNull();
                 });
-        assertThat(read.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspace, negative.getItemId()))
+        assertThat(read.findNewestOfItem(workspace, negative.getItemId()))
                 .extracting(Result::getId)
                 .containsExactly(negative.getId());
 
         var completedAt = recheckAt.plusMillis(1);
-        data.end(negative, completedAt);
         var later = data.result(scenario, ResultOutcome.MET, completedAt);
         assertThat(later.getRecordedAt()).isAfter(responseAt).isAfter(recheckAt);
         assertThat(history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20))
@@ -407,8 +406,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(previous.summary()).isEqualTo(original.summary());
         assertThat(previous.explanation()).isEqualTo(original.explanation());
         assertThat(previous.recordedAt()).isEqualTo(original.recordedAt());
-        assertThat(previous.endedAt()).isEqualTo(completedAt);
-        assertThat(previous.endReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(previous.lapsed()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(history.find(workspace, later.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                         .orElseThrow()
                         .reviewId())
@@ -530,11 +528,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         long workspace = scenario.workspace().getId();
         var now = Instant.now();
         var oldest = data.result(scenario, ResultOutcome.NOT_MET, now.minus(200, ChronoUnit.DAYS));
-        data.end(oldest, now.minus(199, ChronoUnit.DAYS));
-        for (int newer = 90; newer > 0; newer--) {
-            var result = data.result(scenario, ResultOutcome.MET, now.minusSeconds(newer));
-            data.end(result, now);
-        }
+        for (int newer = 90; newer > 0; newer--) data.result(scenario, ResultOutcome.MET, now.minusSeconds(newer));
         assertThat(assessments
                         .observations(workspace, scenarioAccountId, Instant.EPOCH, 90)
                         .entries())
@@ -582,7 +576,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     private UUID problemOf(Result result) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM problem WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 result.getWorkspaceId(),
                 result.getId()));
@@ -663,22 +657,18 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         assertStoredWorkVersion(recorded, "SAME");
-        assertStillAsRecorded(recorded);
     }
 
     @Test
-    void shouldReportADifferentStoredWorkVersionWithoutEndingTheResultWhenOnlyTheDescriptionChanged() {
+    void shouldReportADifferentStoredWorkVersionWhenOnlyTheDescriptionChanged() {
         var work = monitoredPullRequest();
         var recorded = data.result(work, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         var pull = issues.findById(Objects.requireNonNull(work.item().getSourceId()))
                 .orElseThrow();
         pull.setBody("Description that now explains why");
         issues.saveAndFlush(pull);
-        assertThat(storedVersion(work)).isNotEqualTo(recorded.getItemVersion());
-        // No event reconciled the edit, so only the history read could end the result.
-        assertStillAsRecorded(recorded);
+        assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         assertStoredWorkVersion(recorded, "DIFFERENT");
-        assertStillAsRecorded(recorded);
     }
 
     @Test
@@ -695,7 +685,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 itemRows.findById(ref.itemId()).orElseThrow());
         var recorded = data.result(thread, ResultOutcome.NOT_MET, Instant.now(), Instant.now(), "opaque-thread");
         assertStoredWorkVersion(recorded, "UNKNOWN");
-        assertStillAsRecorded(recorded);
     }
 
     @Test
@@ -704,7 +693,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var ref = productItems.require(recorded.getWorkspaceId(), recorded.getItemId());
         assertThatThrownBy(() -> productItems.pin(ref, null)).isInstanceOf(ItemCaptureException.class);
         assertStoredWorkVersion(recorded, "UNKNOWN");
-        assertStillAsRecorded(recorded);
     }
 
     @Test
@@ -721,29 +709,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         verify(productItems, never()).currentWorkVersion(anyLong(), anyLong());
         verify(captureTimes, never()).producingJobs(anyLong(), any());
         verify(custody, never()).capturedAt(anyLong(), any());
-        assertStillAsRecorded(recorded);
-    }
-
-    @Test
-    void shouldCompareAnEndedResultWithoutChangingItsRecordedEnd() {
-        var work = monitoredPullRequest();
-        var recorded = data.result(
-                work,
-                ResultOutcome.NOT_MET,
-                Instant.now().minusSeconds(120),
-                Instant.now().minusSeconds(120),
-                storedVersion(work));
-        data.end(recorded, Instant.now().minusSeconds(60));
-        var ended = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                .orElseThrow();
-
-        assertStoredWorkVersion(recorded, "SAME");
-        var row = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                .orElseThrow();
-        assertThat(row.getEndedAt()).isEqualTo(ended.getEndedAt());
-        assertThat(row.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(row.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(row.getItemVersion()).isEqualTo(recorded.getItemVersion());
     }
 
     /**
@@ -756,8 +721,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var recordedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var other = data.result(
                 work, ResultOutcome.MET, recordedAt.minusSeconds(60), recordedAt.minusSeconds(60), storedVersion(work));
-        var endedAt = recordedAt.minusSeconds(30);
-        data.end(other, endedAt);
         var own = data.result(work, ResultOutcome.NOT_MET, recordedAt, recordedAt, storedVersion(work));
         var job = UUID.randomUUID();
         var capturedAt = recordedAt.minusSeconds(3600);
@@ -776,6 +739,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(capturedAt)
                 .isNotEqualTo(rows.getFirst().recordedAt());
         assertThat(rows.getLast().capturedAt()).isNull();
+        assertThat(rows.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(rows)
                 .extracting(ResultHistoryEntry::storedWorkVersion)
                 .containsOnly(ResultHistoryEntry.StoredWorkVersion.SAME);
@@ -787,16 +751,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(detail.capturedAt()).isEqualTo(capturedAt);
         assertThat(detail.storedWorkVersion()).isEqualTo(ResultHistoryEntry.StoredWorkVersion.SAME);
-        assertStillAsRecorded(own);
-        var storedOther = read.findByIdAndWorkspaceId(other.getId(), workspace).orElseThrow();
-        assertThat(storedOther.getEndedAt()).isEqualTo(endedAt);
-        assertThat(storedOther.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(storedOther.getItemVersion()).isEqualTo(other.getItemVersion());
-        assertThat(storedOther.getOutcome()).isEqualTo(other.getOutcome());
     }
-
-    @Autowired
-    ResultFreshness freshness;
 
     @Autowired
     ReviewPracticeRepository captureDecisions;
@@ -832,7 +787,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
-        assertStillAsRecorded(recorded);
     }
 
     /** A result on monitored work whose captured sources still match the stored work. */
@@ -912,10 +866,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         captureDecisions.saveAndFlush(assignment);
         assertCurrentness(recorded, Currentness.UNVERIFIABLE);
         assertOpenProblem(recorded, 0);
-        assertThat(read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                        .orElseThrow()
-                        .getEndedAt())
-                .isNull();
     }
 
     /** Monitored, mirrored pull request work of the scenario's developer and practice. */
@@ -950,14 +900,5 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
             JsonNode row = json.valueToTree(entry);
             assertThat(row.get("storedWorkVersion")).isEqualTo(fact);
         }
-    }
-
-    private void assertStillAsRecorded(Result recorded) {
-        var row = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
-                .orElseThrow();
-        assertThat(row.getItemVersion()).isEqualTo(recorded.getItemVersion());
-        assertThat(row.getOutcome()).isEqualTo(recorded.getOutcome());
-        assertThat(row.getEndedAt()).isNull();
-        assertThat(row.getEndReason()).isNull();
     }
 }

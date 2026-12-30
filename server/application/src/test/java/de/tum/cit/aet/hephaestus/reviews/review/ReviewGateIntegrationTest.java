@@ -70,14 +70,16 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.refusal(
                         workspaceQueries.findById(ws).orElseThrow(),
                         scenario.item().getId(),
-                        account))
+                        account,
+                        false))
                 .isEmpty();
         scenario.workspace().getFeatures().setPracticeReviewRequestEnabled(false);
         workspaces.saveAndFlush(scenario.workspace());
         assertThat(requests.refusal(
                         workspaceQueries.findById(ws).orElseThrow(),
                         scenario.item().getId(),
-                        account))
+                        account,
+                        false))
                 .contains(ReviewRequestReason.GATE_WITHHELD);
     }
 

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -85,10 +84,10 @@ public final class ReviewTestData {
                 .practiceId(1)
                 .practiceVersionId(version.id())
                 .itemId(itemId)
-                .itemVersion("version-1")
-                .developerId(7L)
+                .revision("version-1")
+                .aboutAccountId(7L)
+                .aboutRole("AUTHOR")
                 .outcome(outcome)
-                .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .recordedAt(at)
                 .build();
         var item = new ItemRefDTO(Long.toString(itemId), kind.value(), null, null, ProviderReference.UNAVAILABLE);

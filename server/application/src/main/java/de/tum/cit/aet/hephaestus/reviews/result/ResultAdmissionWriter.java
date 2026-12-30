@@ -46,7 +46,7 @@ public class ResultAdmissionWriter {
     private final ReviewPracticeRepository practices;
     private final CandidateAssignments assignments;
     private final ResultAdmissionPolicy policy;
-    private final ResultClaimWriter claims;
+    private final ResultAdmission admission;
     private final FeedbackModeQuery feedbackModes;
     private final ResultRepository results;
     private final ResultProofMapper proof;
@@ -79,7 +79,7 @@ public class ResultAdmissionWriter {
         for (var group : groups.values()) {
             var first = group.getFirst();
             var member = assignments.lock(ws, review, jobId, first);
-            if (group.stream().map(ResultCandidate::developerId).distinct().count() != group.size())
+            if (group.stream().map(ResultCandidate::about).distinct().count() != group.size())
                 throw conflict("Give one result per person.");
             if (member.getState() == ReviewItemState.JUDGED || member.getState() == ReviewItemState.TRIED) {
                 if (member.getDetail() == null
@@ -96,11 +96,13 @@ public class ResultAdmissionWriter {
                         : rows.stream()
                                 .map(row -> proof.snapshot(row).candidate())
                                 .toList();
-                if (prior.size() != group.size() || !prior.containsAll(group))
+                // A stored result gives its candidate back without what only the run knew of a quote.
+                if (prior.size() != group.size()
+                        || !prior.containsAll(
+                                group.stream().map(ResultProofMapper::asStored).toList()))
                     throw conflict("The admitted body cannot change.");
                 for (var candidate : group)
-                    for (var row : rows)
-                        if (Objects.equals(row.getDeveloperId(), candidate.developerId())) admitted.add(row.getId());
+                    for (var row : rows) if (row.about().equals(candidate.about())) admitted.add(row.getId());
                 continue;
             }
             if (member.getState() == ReviewItemState.WITHHELD) {
@@ -111,7 +113,7 @@ public class ResultAdmissionWriter {
             for (int index = 0; index < group.size(); index++) {
                 var c = group.get(index);
                 if (index > 0) assignments.lock(ws, review, jobId, c);
-                var reason = assessment.reason(c.developerId());
+                var reason = assessment.reason(c.about().accountId());
                 var refusal = refusal(c);
                 if (reason == null && refusal != null) reason = refusal.wireValue();
                 if (reason != null) {
@@ -133,7 +135,14 @@ public class ResultAdmissionWriter {
                 member.tried();
             } else {
                 for (var c : group)
-                    admitted.add(claims.write(ws, review, c, at, captured, member.getEvidenceCopyId())
+                    admitted.add(admission
+                            .admit(
+                                    ws,
+                                    review,
+                                    new ResultAdmission.Closed(
+                                            c, null, null, null, null, member.getEvidenceCopyId(), captured),
+                                    at)
+                            .result()
                             .getId());
                 var practice = Objects.requireNonNull(practiceById.get(first.practiceId()));
                 if (practice.getSealedFeedbackMode() == null)
@@ -155,7 +164,7 @@ public class ResultAdmissionWriter {
         return detail;
     }
 
-    /** The summary columns of a result and of a problem hold this many characters. */
+    /** A summary of a result or of a problem is one sentence: it has this many characters at most. */
     private static final int SUMMARY = 255;
 
     static @Nullable CandidateRefusal refusal(ResultCandidate c) {

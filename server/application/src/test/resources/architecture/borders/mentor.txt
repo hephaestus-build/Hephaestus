@@ -5,7 +5,6 @@ Connections PayloadParsingException
 Connections RecordedConnections
 Connections SlackEventResources
 Reviews problem writes
-Reviews problem_lineage writes
 Reviews result writes
 Reviews result_mark writes
 Reviews review writes

@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -49,6 +52,42 @@ class ArtifactExpiryTest {
         expiry.sweep();
         verify(records).removed(address);
         verify(cleanup).ended(1, true);
+    }
+
+    @Test
+    void shouldDeleteEverythingThatIsDueAndTakeTurnsBetweenWorkspaces() {
+        var records = mock(ArtifactRecords.class);
+        var objects = mock(EvidenceObjects.class);
+        var fence = mock(PersonDataCopyFence.class);
+        var cleanup = mock(CleanupRuns.Cleanup.class);
+        var spaces = mock(Workspaces.class);
+        var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence, spaces);
+        var broken = new ArtifactRecords.Address(1, UUID.randomUUID());
+        var erased = new ArtifactRecords.Address(3, UUID.randomUUID());
+        when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));
+        when(spaces.allIds()).thenReturn(List.of(2L, 3L));
+        when(records.due(2, 20)).thenReturn(addresses(20), addresses(20), addresses(5));
+        when(records.due(3, 20)).thenReturn(List.of(erased));
+
+        expiry.sweep();
+        verify(cleanup).ended(46, true);
+        var order = inOrder(records);
+        order.verify(records).due(2, 20);
+        order.verify(records).removed(erased);
+        order.verify(records, times(2)).due(2, 20);
+
+        when(spaces.allIds()).thenReturn(List.of(1L, 3L));
+        when(records.due(1, 20)).thenReturn(List.of(broken));
+        doThrow(new IllegalStateException()).when(objects).erase(1, broken.id());
+        assertThatThrownBy(expiry::sweep).isInstanceOf(IllegalStateException.class);
+        verify(records, times(2)).removed(erased);
+        verify(cleanup).failed(1);
+    }
+
+    private static List<ArtifactRecords.Address> addresses(int count) {
+        return Stream.generate(() -> new ArtifactRecords.Address(2, UUID.randomUUID()))
+                .limit(count)
+                .toList();
     }
 
     @Test

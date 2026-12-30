@@ -28,15 +28,19 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
@@ -61,16 +65,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
@@ -97,8 +99,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -194,16 +194,16 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewAdmissionData admissions;
 
     @Autowired
-    MeetingTransactions meetings;
-
-    @Autowired
     ResultStore store;
 
     @Autowired
-    ProblemLineageRepository lineage;
+    ResultAdmission admission;
 
     @Autowired
-    ProblemStandings standings;
+    SightingRepository sightings;
+
+    @Autowired
+    ProblemRecords records;
 
     @Autowired
     ProblemComparison comparison;
@@ -212,7 +212,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ResultRepository results;
 
     @Autowired
-    ResultCurrentness currentness;
+    ResultsNow now;
 
     @Autowired
     PracticeRepository practices;
@@ -334,7 +334,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId())
                 .stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), bob))
+                .filter(r -> Objects.equals(r.getAboutAccountId(), bob))
                 .findFirst()
                 .orElseThrow();
         assertThat(bobsResult.getFacts()).isNotNull();
@@ -366,7 +366,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     assertThat(rows)
                             .singleElement()
                             .satisfies(row -> assertThat(
-                                            row.path("person_account_id").asLong())
+                                            row.path("about_account_id").asLong())
                                     .isEqualTo(bob));
                 }
                 assertThat(rows.toString()).doesNotContain("a quote");
@@ -378,7 +378,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(results.ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId()))
-                .extracting(Result::getDeveloperId)
+                .extracting(Result::getAboutAccountId)
                 .containsExactlyInAnyOrder(scenarioAccountId, clara);
     }
 
@@ -423,7 +423,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             assertThat(store.admit(ws, review, pending.jobId(), 1, answers)).isEqualTo(receipt);
             assertThat(results.ofAssignment(
                             ws, review, practice.getId(), thread.item().getId()))
-                    .extracting(Result::getDeveloperId)
+                    .extracting(Result::getAboutAccountId)
                     .containsExactlyInAnyOrder(alice, bob);
         }
         assertThat(memberRows.multiplePeople(ws, review)).isTrue();
@@ -431,7 +431,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         for (long reader : List.of(alice, bob)) {
             assertThat(results.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))
                     .hasSize(2)
-                    .extracting(Result::getDeveloperId)
+                    .extracting(Result::getAboutAccountId)
                     .containsOnly(reader);
         }
     }
@@ -457,22 +457,20 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doThrow(new AssertionError("Current source materialization is outside this work contract"))
                 .when(productItems)
                 .pin(item, null);
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> assertThat(currentness.prepareClaim(
-                                item.workspaceId(),
-                                Result.builder()
-                                        .id(UUID.randomUUID())
-                                        .workspaceId(item.workspaceId())
-                                        .itemId(item.itemId())
-                                        .reviewId(UUID.randomUUID())
-                                        .practiceId(scenario.practice().getId())
-                                        .build(),
-                                Instant.now()))
-                        .isNull());
+        assertThat(now.lapsed(
+                        item.workspaceId(),
+                        List.of(Result.builder()
+                                .id(UUID.randomUUID())
+                                .workspaceId(item.workspaceId())
+                                .itemId(item.itemId())
+                                .reviewId(UUID.randomUUID())
+                                .practiceId(scenario.practice().getId())
+                                .build())))
+                .isEmpty();
     }
 
     /**
-     * A seal of a board review while the workspace takes no board reviews withholds every candidate with that reason
+     * An admission to a board review while the workspace takes no board reviews withholds every candidate with that reason
      * and writes no result. A workspace takes none until an admin turns them on.
      */
     @Test
@@ -523,18 +521,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldRefuseCurrentnessForAnItemInAnotherWorkspaceWithoutChangingEitherClaim() {
-        var at = Instant.now();
-        var current = data.result(scenario, ResultOutcome.MET, at);
+    void shouldRefuseToSayWhetherAResultOfAnotherWorkspaceHolds() {
+        var current = data.result(scenario, ResultOutcome.MET, Instant.now());
         var other = data.scenario();
-        var untouched = data.result(other, ResultOutcome.MET, at);
-        assertThatThrownBy(() -> new TransactionTemplate(transactions)
-                        .executeWithoutResult(ignored ->
-                                currentness.prepareClaim(other.workspace().getId(), current, Instant.now())))
+        assertThatThrownBy(() -> now.lapsed(other.workspace().getId(), List.of(current)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
-                .isNull();
     }
 
     @Test
@@ -599,27 +590,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void olderLateAdmissionIsEndedOutrankedWithoutReplacingTheNewerClaim() {
+    void shouldNotReplaceANewerResultWithAnOlderReviewAdmittedLate() {
         var older = admissions.pending(scenario, Instant.now().minusSeconds(120), scenarioAccountId);
         var newer = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var current = admit(newer, ResultOutcome.MET).resultIds().getFirst();
         var late = admit(older, ResultOutcome.NOT_MET).resultIds().getFirst();
-        assertThat(results.findByIdAndWorkspaceId(late, scenario.workspace().getId())
-                        .orElseThrow()
-                        .getEndReason())
-                .isEqualTo(ResultEndReason.OUTRANKED);
-        assertThat(results.findCurrentClaim(
-                                scenario.workspace().getId(),
-                                scenario.practice().getId(),
-                                scenario.item().getId(),
-                                scenarioAccountId)
-                        .orElseThrow()
-                        .getId())
-                .isEqualTo(current);
+        assertThat(results.findReplacedIds(scenario.workspace().getId(), new UUID[] {current, late}))
+                .containsExactly(late);
+        assertThat(now.holdsNow(
+                        scenario.workspace().getId(),
+                        scenario.item().getId(),
+                        scenario.practice().getId(),
+                        data.about(scenarioAccountId, scenario.practice())))
+                .extracting(Result::getId)
+                .containsExactly(current);
     }
 
-    /** Seals a new review of the scenario's item at {@code version}, ordered {@code minutesAgo}, as {@code shaped}. */
-    private UUID sealed(
+    /** Admits a new review of the scenario's item at {@code version}, ordered {@code minutesAgo}, as {@code shaped}. */
+    private UUID admitted(
             String version,
             int minutesAgo,
             ResultOutcome outcome,
@@ -644,8 +632,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .getFirst();
     }
 
-    private UUID sealed(String version, int minutesAgo, ResultOutcome outcome, CapturedTextProbe probe) {
-        return sealed(version, minutesAgo, outcome, UnaryOperator.identity(), probe);
+    private UUID admitted(String version, int minutesAgo, ResultOutcome outcome, CapturedTextProbe probe) {
+        return admitted(version, minutesAgo, outcome, UnaryOperator.identity(), probe);
     }
 
     /** What a review was measured with, when it differs from the method of the scenario's other reviews. */
@@ -666,15 +654,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         }
     }
 
-    /** {@link #sealed(String, int, ResultOutcome, UnaryOperator, CapturedTextProbe)}, measured with {@code method}. */
-    private UUID sealedWith(
-            OtherMethod method,
-            String version,
-            int minutesAgo,
-            ResultOutcome outcome,
-            UnaryOperator<ResultCandidate> shaped,
-            CapturedTextProbe probe) {
-        return sealed(
+    /** {@link #admitted(String, int, ResultOutcome, CapturedTextProbe)}, measured with {@code method}. */
+    private UUID admittedWith(
+            OtherMethod method, String version, int minutesAgo, ResultOutcome outcome, CapturedTextProbe probe) {
+        return admitted(
                 version,
                 minutesAgo,
                 outcome,
@@ -688,21 +671,28 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                     .param("version", version)
                                     .update())
                             .isOne();
-                    return shaped.apply(candidate);
+                    return candidate;
                 },
                 probe);
     }
 
-    private UUID problemOf(UUID result) {
-        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
-                .param("result", result)
-                .query(UUID.class)
-                .single();
+    /** The problems that the result saw, in its order. */
+    private List<UUID> seenBy(UUID result) {
+        return sightings.findSeen(scenario.workspace().getId(), List.of(result)).stream()
+                .map(Sighting::getProblemId)
+                .toList();
     }
 
-    private Map<ProblemBaselineState, Long> lineageOf(UUID result) {
-        return lineage.findByWorkspaceIdAndResultId(scenario.workspace().getId(), result).stream()
-                .collect(Collectors.groupingBy(ProblemLineage::getComparison, Collectors.counting()));
+    /** The problems that the result recorded as not present any more. */
+    private List<UUID> notSeenBy(UUID result) {
+        return sightings.findByWorkspaceIdAndResultIdIn(scenario.workspace().getId(), List.of(result)).stream()
+                .filter(sighting -> !sighting.isSeen())
+                .map(Sighting::getProblemId)
+                .toList();
+    }
+
+    private @Nullable ProblemState stateOf(UUID problem) {
+        return records.states(scenario.workspace().getId(), List.of(problem)).get(problem);
     }
 
     private static ResultCandidate withProblems(ResultCandidate c, UnaryOperator<ProblemCandidate> change) {
@@ -710,8 +700,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 c.practiceId(),
                 c.practiceVersionId(),
                 c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
+                c.revision(),
+                c.about(),
                 c.outcome(),
                 c.summary(),
                 c.explanation(),
@@ -747,367 +737,238 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     private static final CapturedTextProbe GONE = cited -> CapturedTextProbe.Presence.GONE;
 
-    /** The candidate of a review that did not read the work whole. */
+    /** The same answer about a problem that the workflow gives another key. */
+    private static ResultCandidate anotherProblem(ResultCandidate c) {
+        return withProblems(
+                c,
+                p -> new ProblemCandidate(
+                        p.position(),
+                        "another-problem",
+                        p.severity(),
+                        p.summary(),
+                        p.explanation(),
+                        p.citations(),
+                        p.basis(),
+                        p.nextStep()));
+    }
+
     @Test
-    void shouldKeepProblemHistoryAcrossADeliveryEditAndEndItWhenCriteriaChange() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+    void shouldKeepAProblemAcrossADeliveryEditAndAChangeOfCriteria() {
+        var problem = seenBy(admitted("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
+                .getFirst();
         var practice = scenario.practice();
         var definition = practiceVersions.definitionOf(practice.getCurrentVersion());
         practiceVersions.append(practice, DefinitionTestFixtures.withLineNotes(definition, false), scenarioAccountId);
-        var next = sealed("v2", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        long workspaceId = scenario.workspace().getId();
-        var comparison = lineage.findByWorkspaceIdAndResultId(workspaceId, next).getFirst();
-        assertThat(comparison.getPriorResultId()).isEqualTo(first);
-        UUID priorProblemId = Objects.requireNonNull(comparison.getPriorProblemId());
-        var cited = List.of(priorProblemId);
-        assertThat(standings.findStanding(workspaceId, cited))
-                .singleElement()
-                .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
+        assertThat(seenBy(admitted("v2", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)))
+                .containsExactly(problem);
 
         practiceVersions.append(
                 practice,
                 DefinitionTestFixtures.withCriteria(definition, "Show the expected result."),
                 scenarioAccountId);
-        var changed = sealed("v3", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(changed)).isEmpty();
-        assertThat(standings.findStanding(workspaceId, cited))
-                .singleElement()
-                .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
+        assertThat(seenBy(admitted("v3", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)))
+                .containsExactly(problem);
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.OPEN);
     }
 
     @ParameterizedTest
     @EnumSource(OtherMethod.class)
     void shouldKeepProblemHistoryAcrossMethods(OtherMethod method) {
-        long workspaceId = scenario.workspace().getId();
-        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var cited = List.of(problemOf(first));
+        var problem = seenBy(admitted("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
+                .getFirst();
 
-        var again =
-                sealedWith(method, "v2", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-        assertThat(lineage.findByWorkspaceIdAndResultId(workspaceId, again))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.getComparison()).isEqualTo(ProblemBaselineState.UNCHANGED);
-                    assertThat(row.getPriorResultId()).isEqualTo(first);
-                });
-        assertStanding(cited, again, "UNCHANGED", false);
+        var again = admittedWith(method, "v2", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(seenBy(again)).containsExactly(problem);
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.OPEN);
 
-        var gone = sealedWith(method, "v3", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
-        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
-        assertStanding(cited, gone, "ABSENT", false);
+        var gone = admittedWith(method, "v3", 20, ResultOutcome.MET, GONE);
+        assertThat(notSeenBy(gone)).containsExactly(problem);
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.REPAIRED);
 
-        var back = sealed("v4", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertStanding(cited, back, "NEW", false);
-    }
-
-    /** Another model that finds nothing repairs nothing: the proof is the one that the same model needs. */
-    @ParameterizedTest
-    @EnumSource(OtherMethod.class)
-    void shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods(OtherMethod method) {
-        sealed("a1", 60, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealedWith(
-                        method,
-                        "a2",
-                        55,
-                        ResultOutcome.MET,
-                        UnaryOperator.identity(),
-                        quoted -> CapturedTextProbe.Presence.PRESENT)))
-                .as("the quoted text is still there")
-                .isEmpty();
-        sealed("b1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealedWith(
-                        method, "b2", 45, ResultOutcome.MET, UnaryOperator.identity(), CapturedTextProbe.NONE)))
-                .as("the capture cannot say whether the quoted text is there")
-                .isEmpty();
-        practiceVersions.append(
-                scenario.practice(),
-                DefinitionTestFixtures.withCriteria(
-                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
-                        "Show the expected result."),
-                scenarioAccountId);
-        sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        practiceVersions.append(
-                scenario.practice(),
-                DefinitionTestFixtures.withCriteria(
-                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
-                        "Show the expected result and its unit."),
-                scenarioAccountId);
-        assertThat(lineageOf(sealedWith(method, "d2", 25, ResultOutcome.MET, UnaryOperator.identity(), GONE)))
-                .as("the practice expects something else now")
-                .isEmpty();
-    }
-
-    private void assertStanding(List<UUID> problem, UUID result, String comparison, boolean unchained) {
-        assertThat(standings.findStanding(scenario.workspace().getId(), problem))
-                .singleElement()
-                .satisfies(standing -> {
-                    assertThat(standing.getResultId()).isEqualTo(result);
-                    assertThat(standing.getComparison()).isEqualTo(comparison);
-                    assertThat(standing.getUnchained()).isEqualTo(unchained);
-                });
-    }
-
-    /**
-     * Releases before the comparison across methods wrote no lineage row between results of two methods. A problem that
-     * one model proved gone and another model found again had no standing then, and it has none now.
-     */
-    @ParameterizedTest
-    @EnumSource(OtherMethod.class)
-    void shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks(OtherMethod method) {
-        long workspaceId = scenario.workspace().getId();
-        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var gone = sealed("v2", 30, ResultOutcome.MET, GONE);
-        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
-                .singleElement()
-                .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
-        var again =
-                sealedWith(method, "v3", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-        unlink(again);
-
-        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
-                .singleElement()
-                .satisfies(standing -> {
-                    assertThat(standing.getResultId()).isEqualTo(gone);
-                    assertThat(standing.getComparison()).isEqualTo("ABSENT");
-                    assertThat(standing.getUnchained()).isTrue();
-                });
-    }
-
-    /** The other method's row can name a result that is older than the cited one: it says nothing about that one. */
-    @Test
-    void shouldReadNoStandingFromAStoredRowThatNamesAResultOlderThanTheCitedOne() {
-        long workspaceId = scenario.workspace().getId();
-        var before = sealedWith(
-                OtherMethod.MODEL, "v1", 50, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-        sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var cited = sealed("v3", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var later = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
-        unlink(later);
-        jdbc.sql("""
-                INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison,
-                  recorded_at)
-                VALUES (gen_random_uuid(), :ws, :later, :before, :problem, 'ABSENT', now())
-                """)
-                .param("ws", workspaceId)
-                .param("later", later)
-                .param("before", before)
-                .param("problem", problemOf(before))
-                .update();
-
-        assertThat(standings.findStanding(workspaceId, List.of(problemOf(cited))))
-                .singleElement()
-                .satisfies(standing -> {
-                    assertThat(standing.getResultId()).isEqualTo(later);
-                    assertThat(standing.getUnchained()).isTrue();
-                });
-    }
-
-    /** The marked result breaks no chain itself, so the row that names it must not hide that two methods meet there. */
-    @Test
-    void shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect() {
-        long workspaceId = scenario.workspace().getId();
-        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var other = sealedWith(
-                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-        unlink(other);
-        var gone = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
-        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
-
-        store.mark(workspaceId, other, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
-
-        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
-    }
-
-    /** The first new review compares with the newest stored result only: what an earlier model found stays unknown. */
-    @Test
-    void shouldLinkANewResultOnlyToTheNewestStoredResult() {
-        var oldest = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        sealed("v2", 35, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var newest = sealedWith(
-                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-        unlink(newest);
-
-        var now = sealedWith(
-                OtherMethod.ENGINE, "v4", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
-
-        assertStanding(List.of(problemOf(oldest)), now, "UNCHANGED", true);
-        assertStanding(List.of(problemOf(newest)), now, "UNCHANGED", false);
-    }
-
-    /** A row does not speak for a problem of other criteria, so the text of that problem can stay. */
-    @Test
-    void shouldRecordAProblemNoLongerPresentWhileATextQuotedUnderOtherCriteriaIsStillThere() {
-        sealed("v0", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var before = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        practiceVersions.append(
-                scenario.practice(),
-                DefinitionTestFixtures.withCriteria(
-                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
-                        "Show the expected result."),
-                scenarioAccountId);
-        sealed(
-                "v2",
-                30,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, p -> quoting(p, "other();")),
-                CapturedTextProbe.NONE);
-
-        var gone = sealed(
-                "v3",
-                20,
-                ResultOutcome.MET,
-                cited -> cited.quote().equals("other();")
-                        ? CapturedTextProbe.Presence.GONE
-                        : CapturedTextProbe.Presence.PRESENT);
-
-        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
-        assertStanding(List.of(problemOf(before)), gone, "ABSENT", true);
+        var back = admitted("v4", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(seenBy(back)).containsExactly(problem);
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.OPEN);
     }
 
     @Test
-    void shouldNotRecordAProblemNoLongerPresentWhileAnEarlierCitationCannotBeRead() {
-        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        sealed("v2", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        jdbc.sql("UPDATE problem SET citations = '[\"unreadable\"]'::jsonb WHERE result_id = :result")
-                .param("result", first)
-                .update();
+    void shouldNotRecordAProblemAsNotSeenWhileTheTextOfAnEarlierQuoteEnded() {
+        var first = admitted("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        admitted("v2", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(jdbc.sql("UPDATE evidence SET quote = NULL WHERE result_id = :result AND problem_id = :problem")
+                        .param("result", first)
+                        .param("problem", seenBy(first).getFirst())
+                        .update())
+                .isOne();
 
-        assertThat(lineageOf(sealed("v3", 20, ResultOutcome.MET, GONE))).isEmpty();
-    }
+        var next = admitted("v3", 20, ResultOutcome.NOT_MET, ResultAdmissionIntegrationTest::anotherProblem, GONE);
 
-    private static ProblemCandidate quoting(ProblemCandidate p, String quote) {
-        var digest = ProblemComparison.sha256(quote);
-        return new ProblemCandidate(
-                p.position(),
-                p.key(),
-                p.severity(),
-                p.summary(),
-                p.explanation(),
-                p.citations().stream()
-                        .map(c -> new EvidenceCitation(
-                                c.sourceKind(),
-                                c.sourcePath(),
-                                c.path(),
-                                c.side(),
-                                c.commit(),
-                                c.startLine(),
-                                c.endLine(),
-                                quote,
-                                new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
-                                null))
-                        .toList(),
-                p.basis(),
-                p.nextStep());
-    }
-
-    /** Leaves {@code result} as a release that compared it with nothing wrote it. */
-    private void unlink(UUID result) {
-        jdbc.sql("DELETE FROM problem_lineage WHERE result_id = :result")
-                .param("result", result)
-                .update();
+        assertThat(notSeenBy(next)).isEmpty();
+        assertThat(stateOf(seenBy(first).getFirst())).isEqualTo(ProblemState.OPEN);
     }
 
     @Test
-    void shouldRecordAProblemUnchangedUpdatedOrNewAgainstThePreviousComparableResult() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(first))
-                .as("the first result has nothing to compare with")
-                .isEmpty();
+    void shouldSeeTheSameProblemAgainUntilItsKeyChanges() {
+        var first = admitted("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var problem = seenBy(first).getFirst();
 
-        // A push moves the head that the citation names. The problem's text and place stay, so it is unchanged.
-        var pushed = sealed(
+        // A push moves the head that the citation names. The problem's text and place stay.
+        var pushed = admitted(
                 "v2",
                 20,
                 ResultOutcome.NOT_MET,
                 c -> withProblems(c, p -> problem(p, p.explanation(), "commit-2")),
                 CapturedTextProbe.NONE);
-        assertThat(lineageOf(pushed)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.UNCHANGED, 1L));
-        var unchanged = lineage.findByWorkspaceIdAndResultId(
-                        scenario.workspace().getId(), pushed)
-                .getFirst();
-        assertThat(unchanged.getPriorResultId()).isEqualTo(first);
-        assertThat(unchanged.getProblemId()).isNotNull();
-        assertThat(unchanged.getPriorProblemId()).isNotNull();
+        assertThat(seenBy(pushed)).containsExactly(problem);
 
-        var updated = sealed(
+        var reworded = admitted(
                 "v3",
                 10,
                 ResultOutcome.NOT_MET,
                 c -> withProblems(c, p -> problem(p, "It also skips the empty case.", "commit-2")),
                 CapturedTextProbe.NONE);
-        assertThat(lineageOf(updated)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.UPDATED, 1L));
+        assertThat(sightings.findSeen(scenario.workspace().getId(), List.of(reworded)))
+                .singleElement()
+                .satisfies(sighting -> {
+                    assertThat(sighting.getProblemId()).isEqualTo(problem);
+                    assertThat(sighting.getExplanation()).isEqualTo("It also skips the empty case.");
+                });
 
-        var renamed = sealed(
+        var renamed = admitted(
                 "v4",
                 5,
                 ResultOutcome.NOT_MET,
-                c -> withProblems(
-                        c,
-                        p -> new ProblemCandidate(
-                                p.position(),
-                                "another-problem",
-                                p.severity(),
-                                p.summary(),
-                                p.explanation(),
-                                p.citations(),
-                                p.basis(),
-                                p.nextStep())),
+                ResultAdmissionIntegrationTest::anotherProblem,
                 cited -> CapturedTextProbe.Presence.PRESENT);
-        assertThat(lineageOf(renamed))
-                .as("a problem under another key is new, and its code still being there repairs nothing")
-                .containsExactlyEntriesOf(Map.of(ProblemBaselineState.NEW, 1L));
+        assertThat(seenBy(renamed))
+                .as("a problem under another key is another problem")
+                .hasSize(1)
+                .doesNotContain(problem);
+        assertThat(notSeenBy(renamed))
+                .as("its code still being there repairs nothing")
+                .isEmpty();
     }
 
-    @Test
-    void shouldRecordAProblemNoLongerPresentWhenAJudgedReviewOfAChangedVersionNoLongerFindsItAndItsTextIsGone() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var gone = sealed("v2", 20, ResultOutcome.MET, GONE);
-        assertThat(lineage.findByWorkspaceIdAndResultId(scenario.workspace().getId(), gone))
+    @ParameterizedTest
+    @CsvSource({"v2,REPAIRED", "v1,WITHDRAWN"})
+    void shouldRecordAProblemAsNotSeenWhenALaterReviewFindsThePracticeMet(String version, ProblemState state) {
+        var problem = seenBy(admitted("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
+                .getFirst();
+        var met = admitted(version, 20, ResultOutcome.MET, CapturedTextProbe.NONE);
+        assertThat(sightings.findByWorkspaceIdAndResultIdIn(scenario.workspace().getId(), List.of(met)))
                 .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.getComparison()).isEqualTo(ProblemBaselineState.ABSENT);
-                    assertThat(row.getProblemId()).isNull();
-                    assertThat(row.getPriorResultId()).isEqualTo(first);
-                    assertThat(row.getPriorProblemId()).isNotNull();
+                .satisfies(sighting -> {
+                    assertThat(sighting.isSeen()).isFalse();
+                    assertThat(sighting.getProblemId()).isEqualTo(problem);
+                    assertThat(sighting.getStatement()).isNull();
                 });
+        assertThat(stateOf(problem)).isEqualTo(state);
+        assertThat(applicationEvents.stream(
+                                ResultsAdmitted.class,
+                                ResultsAdmitted::itemId,
+                                scenario.item().getId())
+                        .flatMap(admission -> admission.results().stream())
+                        .flatMap(admitted -> admitted.problems().stream()))
+                .as("what a listener learns without a read of its own")
+                .containsExactly(
+                        new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.FIRST, "MAJOR"),
+                        new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.valueOf(state.name()), null));
     }
 
     @Test
-    void shouldNotRecordAProblemNoLongerPresentWithoutCompleteProof() {
-        // Its quoted text is still in the work: the model left the problem out, which proves nothing.
-        sealed("a1", 60, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("a2", 55, ResultOutcome.MET, cited -> CapturedTextProbe.Presence.PRESENT)))
+    void shouldLetTheResultsOfTwoWorkflowsHoldForOnePracticeUntilTheSameWorkflowJudgesAgain() {
+        long namingVersion = workflowVersion("naming");
+        var first = admissions.pending(scenario, Instant.now().minusSeconds(120), scenarioAccountId);
+        var naming = admittedBy("naming", namingVersion, first, ResultOutcome.NOT_MET);
+        var tests = admittedBy("tests", workflowVersion("tests"), first, ResultOutcome.MET);
+
+        assertThat(holding()).containsExactlyInAnyOrder(naming, tests);
+        assertThat(notSeenBy(tests))
+                .as("a workflow says nothing about a problem that only another one saw")
+                .isEmpty();
+        assertThat(stateOf(seenBy(naming).getFirst())).isEqualTo(ProblemState.OPEN);
+
+        var next = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        var again = admittedBy("naming", namingVersion, next, ResultOutcome.NOT_MET);
+        assertThat(holding()).containsExactlyInAnyOrder(again, tests);
+        assertThat(seenBy(again)).isEqualTo(seenBy(naming));
+    }
+
+    private long workflowVersion(String key) {
+        return jdbc.sql("""
+                INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+                VALUES (:workspace, :key, 1, :digest, '{"workflow.ts": ""}', now()) RETURNING id
+                """)
+                .param("workspace", scenario.workspace().getId())
+                .param("key", key)
+                .param("digest", CanonicalDigest.sha256Hex(key))
+                .query(Long.class)
+                .single();
+    }
+
+    /** As one of the workflows of the review closes its target. */
+    private UUID admittedBy(String workflow, long version, ReviewAdmissionData.Pending pending, ResultOutcome outcome) {
+        long workspace = scenario.workspace().getId();
+        var closed = new ResultAdmission.Closed(
+                admissions.candidate(pending, outcome), null, null, workflow, version, null, CapturedTextProbe.NONE);
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                        .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
+                .result()
+                .getId();
+    }
+
+    private List<UUID> holding() {
+        return now
+                .holdsNow(
+                        scenario.workspace().getId(),
+                        scenario.item().getId(),
+                        scenario.practice().getId(),
+                        data.about(scenarioAccountId, scenario.practice()))
+                .stream()
+                .map(Result::getId)
+                .toList();
+    }
+
+    @Test
+    void shouldRecordALeftOutProblemAsNotSeenWhenAChangedVersionNoLongerHasItsText() {
+        var problem = seenBy(admitted("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
+                .getFirst();
+        var next = admitted("v2", 20, ResultOutcome.NOT_MET, ResultAdmissionIntegrationTest::anotherProblem, GONE);
+        assertThat(notSeenBy(next)).containsExactly(problem);
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.REPAIRED);
+    }
+
+    @Test
+    void shouldNotRecordALeftOutProblemAsNotSeenWithoutCompleteProof() {
+        UnaryOperator<ResultCandidate> leavesItOut = ResultAdmissionIntegrationTest::anotherProblem;
+        var problem = seenBy(admitted("a1", 60, ResultOutcome.NOT_MET, CapturedTextProbe.NONE))
+                .getFirst();
+        // Its quoted text is still in the work: the workflow left the problem out, which proves nothing.
+        assertThat(notSeenBy(admitted(
+                        "a2", 55, ResultOutcome.NOT_MET, leavesItOut, cited -> CapturedTextProbe.Presence.PRESENT)))
                 .isEmpty();
         // The capture cannot say: a path that the change no longer touches, or a cut capture.
-        sealed("b1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("b2", 45, ResultOutcome.MET, CapturedTextProbe.NONE)))
+        assertThat(notSeenBy(admitted("b2", 45, ResultOutcome.NOT_MET, leavesItOut, CapturedTextProbe.NONE)))
                 .isEmpty();
         // A review that could not decide says nothing about the work.
-        sealed("c1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("c2", 35, ResultOutcome.COULD_NOT_DETERMINE, GONE)))
+        assertThat(notSeenBy(admitted("c2", 35, ResultOutcome.COULD_NOT_DETERMINE, GONE)))
                 .isEmpty();
         // The same version again: nothing changed that could repair it.
-        sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("d1", 25, ResultOutcome.MET, GONE))).isEmpty();
-        // A person accepted the earlier result: a marked result proves no repair.
-        var accepted = sealed("f1", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        store.mark(scenario.workspace().getId(), accepted, ResultMarkKind.ACCEPTED, scenarioAccountId, "Accepted");
-        assertThat(lineageOf(sealed("f2", 5, ResultOutcome.MET, GONE))).isEmpty();
-    }
-
-    @Test
-    void shouldCompareWithNoResultThatAPersonMarkedIncorrect() {
-        var incorrect = sealed("g1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        store.mark(scenario.workspace().getId(), incorrect, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
-        assertThat(lineageOf(sealed("g2", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)))
+        assertThat(notSeenBy(admitted("a1", 25, ResultOutcome.NOT_MET, leavesItOut, GONE)))
                 .isEmpty();
+        assertThat(stateOf(problem)).isEqualTo(ProblemState.OPEN);
     }
 
     @Test
-    void shouldWriteTheIdentityOfEachProblemThatTheSealWrites() {
+    void shouldSayNothingAboutAProblemThatOnlyAResultMarkedIncorrectSaw() {
+        var incorrect = admitted("g1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        store.mark(scenario.workspace().getId(), incorrect, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
+        assertThat(notSeenBy(admitted("g2", 10, ResultOutcome.MET, GONE))).isEmpty();
+    }
+
+    @Test
+    void shouldStoreTheKeyOfEachProblem() {
         var keyless = new ArrayList<ProblemCandidate>();
-        var sealed = sealed(
+        var result = admitted(
                 "h1",
                 10,
                 ResultOutcome.NOT_MET,
@@ -1126,8 +987,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                             c.practiceId(),
                             c.practiceVersionId(),
                             c.itemId(),
-                            c.itemVersion(),
-                            c.developerId(),
+                            c.revision(),
+                            c.about(),
                             c.outcome(),
                             c.summary(),
                             c.explanation(),
@@ -1138,8 +999,15 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 },
                 CapturedTextProbe.NONE);
 
-        // A keyed problem is its key; one without a key is the comparison's hash of its first citation.
-        assertThat(identitiesOf(sealed))
+        // The key that the workflow chose; without one it is the hash of the first citation.
+        assertThat(jdbc.sql("""
+                        SELECT p.key FROM sighting s JOIN problem p ON p.id = s.problem_id AND p.workspace_id = s.workspace_id
+                        WHERE s.workspace_id = :ws AND s.result_id = :result ORDER BY s.position
+                        """)
+                        .param("ws", scenario.workspace().getId())
+                        .param("result", result)
+                        .query(String.class)
+                        .list())
                 .containsExactly(
                         "key:problem-1",
                         comparison.identity(
@@ -1147,65 +1015,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldRecordTheIdentityOfAPreviousProblemSealedWithoutOneWhenLineageNamesIt() {
-        var first = sealed("j1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        // A problem sealed before problems recorded their identity.
-        jdbcTemplate.update(
-                "UPDATE problem SET identity = NULL WHERE workspace_id = ? AND result_id = ?",
-                scenario.workspace().getId(),
-                first);
-
-        var second = sealed("j2", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-
-        assertThat(lineageOf(second)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.UNCHANGED, 1L));
-        assertThat(identitiesOf(first)).containsExactly("key:problem-1");
-    }
-
-    /**
-     * The seal gives the identity of the ended result's problem, which changes that result, and it holds the open result
-     * then. A text holds both in id order. So the seal must lock the ended result with the open one.
-     */
-    @Test
-    void shouldLockTheEndedResultWhoseProblemHasNoIdentityInIdOrderToo() {
-        long ws = scenario.workspace().getId();
-        UUID ended;
-        UUID open;
-        int round = 0;
-        // The ids are random, and the ended result must come first.
-        do {
-            ended = sealed("k" + round, 60 - round, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-            store.endCurrent(ws, scenario.item().getId(), ResultEndReason.WORK_CHANGED, Instant.now());
-            var colleague = new ReviewIntegrationData.Scenario(
-                    scenario.workspace(), data.member(ws), scenario.practice(), scenario.item());
-            open = data.result(colleague, ResultOutcome.NOT_MET, Instant.now()).getId();
-            round++;
-        } while (open.toString().compareTo(ended.toString()) < 0);
-        jdbcTemplate.update("UPDATE problem SET identity = NULL WHERE workspace_id = ? AND result_id = ?", ws, ended);
-        var inIdOrder = List.of(ended, open);
-
-        var outcome = meetings.meet(
-                Tx.stopping(
-                        () -> new TransactionTemplate(transactions).execute(status -> {
-                            for (var id : inIdOrder)
-                                jdbcTemplate.queryForList("SELECT id FROM result WHERE id=? FOR SHARE", id);
-                            return "held";
-                        }),
-                        "FOR SHARE"),
-                Tx.running(() -> sealed("newer", 1, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)));
-
-        assertThat(outcome.secondWaited()).isTrue();
-        assertThat(identitiesOf(ended)).containsExactly("key:problem-1");
-    }
-
-    private List<@Nullable String> identitiesOf(UUID result) {
-        return jdbc.sql("SELECT identity FROM problem WHERE workspace_id = ? AND result_id = ? ORDER BY position")
-                .params(scenario.workspace().getId(), result)
-                .query(String.class)
-                .list();
-    }
-
-    @Test
-    void markedCurrentClaimStillOccupiesUntilANewerAdmissionReplacesIt() {
+    void shouldReplaceAResultMarkedIncorrectWithANewerOne() {
         var first = admissions.pending(scenario, Instant.now().minusSeconds(120), scenarioAccountId);
         var current = admit(first, ResultOutcome.NOT_MET).resultIds().getFirst();
         store.mark(
@@ -1216,9 +1026,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 "The claim is incorrect");
         var next = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var replacement = admit(next, ResultOutcome.MET).resultIds().getFirst();
-        assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(results.findById(replacement).orElseThrow().getEndedAt()).isNull();
-        assertThat(proof.ended(scenario.workspace().getId(), List.of(current, replacement)))
+        assertThat(results.findReplacedIds(scenario.workspace().getId(), new UUID[] {current, replacement}))
                 .containsExactly(current);
     }
 
@@ -1308,7 +1116,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // The port that ReviewOutputService.prepareStage records a verification refusal through.
         REFUSED_AT_VERIFICATION("DONE", null),
         VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
-        // An ended version seals the review before capture decides the practice, so the practice is still queued.
+        // An ended version closes the review before capture decides the practice, so the practice is still queued.
         VERSION_ENDED_WHILE_QUEUED("WITHHELD", "VERSION_UNAVAILABLE"),
         LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
@@ -1345,8 +1153,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 kept.practiceId(),
                 kept.practiceVersionId(),
                 kept.itemId(),
-                kept.itemVersion(),
-                kept.developerId(),
+                kept.revision(),
+                kept.about(),
                 kept.outcome(),
                 " ",
                 kept.explanation(),
@@ -1478,7 +1286,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // A copy of a real result row that names the trial: only the trial guard can refuse it.
         assertThatThrownBy(() -> jdbc.sql("INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)"
                                 + " || jsonb_build_object('id', CAST(:id AS text), 'review_id', CAST(:trial AS text),"
-                                + " 'item_version', CAST(:version AS text)))).* FROM result r WHERE r.id=:saved")
+                                + " 'revision', CAST(:version AS text)))).* FROM result r WHERE r.id=:saved")
                         .param("id", UUID.randomUUID().toString())
                         .param("trial", trial.review().getId().toString())
                         .param("version", trial.review().getItemVersion())
@@ -1496,27 +1304,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(receipt.resultIds()).hasSize(1);
         var result = results.findById(receipt.resultIds().getFirst()).orElseThrow();
         assertThat(result.getOutcome()).isEqualTo(outcome);
-        assertThat(result.getSeverity()).isEqualTo(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null);
-    }
-
-    @Test
-    void shouldSealTheReviewAtItsFirstResultAndKeepTheSealThroughASaveOfTheLoadedReview() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getSealedAt())
-                .isNull();
-
-        var result = admit(pending, ResultOutcome.MET).resultIds().getFirst();
-        var loaded = reviews.findById(pending.review().getId()).orElseThrow();
-        assertThat(loaded.requestCancel()).isTrue();
-        reviews.saveAndFlush(loaded);
-
-        assertThat(jdbc.sql("SELECT r.sealed_at = s.recorded_at FROM review r JOIN result s"
-                                + " ON s.review_id = r.id AND s.workspace_id = r.workspace_id WHERE s.id = :result")
-                        .param("result", result)
-                        .query(Boolean.class)
-                        .single())
-                .as("the seal is the first result, and a later save of the review keeps it")
-                .isTrue();
+        assertThat(records.worstSeen(scenario.workspace().getId(), List.of(result.getId())))
+                .isEqualTo(outcome == ResultOutcome.NOT_MET ? Map.of(result.getId(), Severity.MAJOR) : Map.of());
     }
 
     @ParameterizedTest
@@ -1532,8 +1321,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate.practiceId(),
                 candidate.practiceVersionId(),
                 candidate.itemId(),
-                candidate.itemVersion(),
-                candidate.developerId(),
+                candidate.revision(),
+                candidate.about(),
                 candidate.outcome(),
                 candidate.summary(),
                 candidate.explanation(),
@@ -1791,8 +1580,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 Objects.requireNonNull(
                                         remaining.getCurrentVersion().getId()),
                                 finished.itemId(),
-                                finished.itemVersion(),
-                                finished.developerId(),
+                                finished.revision(),
+                                finished.about(),
                                 finished.outcome(),
                                 finished.summary(),
                                 finished.explanation(),
@@ -2005,6 +1794,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 null,
+                null,
+                null,
                 null));
     }
 
@@ -2024,7 +1815,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, ResultOutcome.MET).resultIds().getFirst();
-        assertThat(results.findById(id).orElseThrow().getDeveloperId()).isNull();
+        assertThat(results.findById(id).orElseThrow().getAboutAccountId()).isNull();
     }
 
     @Test
@@ -2137,34 +1928,22 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldEndCurrentResultsWhenAnScmChangeEventIsRecordedWithoutEndingLaterResultsOnReplay() {
+    void shouldSayWhyAResultNoLongerHoldsOnceItsWorkChangedAndANewerResultCame() {
         var input = eventInput();
         var at = input.occurredAt().truncatedTo(ChronoUnit.MICROS);
+        long workspace = input.workspaceId();
         var current = data.result(scenario, ResultOutcome.NOT_MET, at.minusSeconds(30));
         captureFingerprint(current, "a".repeat(64));
-        var source = productItems.require(input.workspaceId(), input.itemId());
+        var source = productItems.require(workspace, input.itemId());
         doReturn(new ProductItemQuery.FingerprintRead(
                         Map.of(new SourceKind("scm.pull-request.core"), "b".repeat(64)), null))
                 .when(productItems)
                 .read(eq(source), anySet(), any(), isNull());
         var other = data.scenario();
         var untouched = data.result(other, ResultOutcome.MET, at.minusSeconds(30));
-        var changed = new ItemEventInput(
-                input.workspaceId(),
-                input.itemId(),
-                new ItemEventName("scm.pull_request.edited"),
-                Objects.requireNonNull(input.itemVersion()),
-                at,
-                input.foundBy(),
-                input.actorUserId(),
-                input.requestedById());
-        var reconciledAfter = Instant.now();
-        var eventId = itemIndex.record(changed);
-        var ended = results.findById(current.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
-        assertThat(ended.getEndedAt()).isAfterOrEqualTo(reconciledAfter);
-        assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
-                .isNull();
+        assertThat(now.lapsed(workspace, List.of(current)))
+                .isEqualTo(Map.of(current.getId(), NoLongerHolds.WORK_CHANGED));
+        assertThat(now.lapsed(other.workspace().getId(), List.of(untouched))).isEmpty();
         var later = data.result(
                 scenario,
                 ResultOutcome.MET,
@@ -2172,48 +1951,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 at.plusSeconds(1),
                 Objects.requireNonNull(input.itemVersion()));
         captureFingerprint(later, "b".repeat(64));
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> publishedEvents.publishEvent(
-                        new ItemEventRecorded(changed.workspaceId(), eventId, changed.itemId())));
-        assertThat(results.findById(later.getId()).orElseThrow().getEndedAt()).isNull();
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isEqualTo(ended.getEndedAt());
+        assertThat(now.lapsed(workspace, List.of(current, later)))
+                .isEqualTo(Map.of(current.getId(), NoLongerHolds.NEWER_RESULT));
     }
 
     @Test
-    void shouldKeepANewerResultCurrentWhenAnOlderRecordedScmEventIsDelivered() {
-        var input = eventInput();
-        var orderedAt = input.occurredAt().plusSeconds(1);
-        var current = data.result(
-                scenario, ResultOutcome.MET, orderedAt, orderedAt, Objects.requireNonNull(input.itemVersion()));
-        var eventId = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
-            eventRows.insertIfAbsent(
-                    eventId,
-                    input.workspaceId(),
-                    input.itemId(),
-                    input.name().value(),
-                    Objects.requireNonNull(input.itemVersion()),
-                    null,
-                    input.occurredAt(),
-                    input.foundBy().name(),
-                    input.actorUserId(),
-                    input.requestedById(),
-                    null,
-                    null,
-                    null);
-            publishedEvents.publishEvent(new ItemEventRecorded(input.workspaceId(), eventId, input.itemId()));
-        });
-        assertThat(eventRows
-                        .findByIdAndWorkspaceId(eventId, input.workspaceId())
-                        .map(OccasionHistory::of)
-                        .orElseThrow()
-                        .getState())
-                .isEqualTo(ItemEventState.STARTED);
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-    }
-
-    @Test
-    void shouldEndCurrentResultsAsRemovedWhenAnScmDeletionIsRecorded() {
+    void shouldSayThatTheWorkIsGoneAndStartNoReviewWhenAnScmDeletionIsRecorded() {
         var kind = new ItemKind("scm.issue");
         scenario = data.scenario(
                 kind,
@@ -2228,15 +1971,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     workspace,
                     item,
                     new ItemEventName("scm.issue.deleted"),
-                    Objects.requireNonNull(current.getItemVersion()),
+                    Objects.requireNonNull(current.getRevision()),
                     at,
                     FoundBy.WEBHOOK,
                     null,
                     null));
         }));
-        var ended = results.findById(current.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REMOVED);
-        assertThat(ended.getEndedAt()).isAfterOrEqualTo(at);
+        assertThat(now.lapsed(workspace, List.of(current))).isEqualTo(Map.of(current.getId(), NoLongerHolds.WORK_GONE));
         var event = eventRows
                 .findByIdAndWorkspaceId(eventId, workspace)
                 .map(OccasionHistory::of)
@@ -2318,9 +2059,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         offeredAt.plus(eventProperties.pendingRetryAfter()).minusSeconds(1),
                         Instant.now().plus(eventProperties.pendingRetryAfter()).plusSeconds(1));
         assertThat(reviews.findByWorkspaceIdAndEventId(input.workspaceId(), id)).isEmpty();
-        var laterAt = Instant.now();
-        var later =
-                data.result(scenario, ResultOutcome.MET, laterAt, laterAt, Objects.requireNonNull(input.itemVersion()));
         when(budget.canRequest(input.workspaceId())).thenReturn(true);
         driver.run(
                 input.workspaceId(),
@@ -2339,7 +2077,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .orElseThrow()
                         .getOrigin())
                 .isEqualTo(ReviewOrigin.EVENT);
-        assertThat(results.findById(later.getId()).orElseThrow().getEndedAt()).isNull();
     }
 
     @Test

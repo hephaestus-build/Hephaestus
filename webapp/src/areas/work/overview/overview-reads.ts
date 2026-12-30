@@ -13,8 +13,11 @@ export interface OverviewReads {
 	period: { label: string; previous: string };
 	/** The people read of the same period: `getActivityPeopleOptions`. */
 	people?: ActivityPeople;
-	/** The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. */
-	summary: SourceActivitySummary;
+	/**
+	 * The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. The read
+	 * counts only what is outside code repositories, so a scope with only code has none.
+	 */
+	summary?: SourceActivitySummary;
 	/** The same read for the last year, `range=1y`: the calendar of each tool. */
 	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
@@ -165,10 +168,14 @@ export function overviewFromReads({
 	activityLabel,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
-	const measures = measuresOf(summary, activityLabel);
+	const measures = summary === undefined ? [] : measuresOf(summary, activityLabel);
 	const years = year === undefined ? [] : yearsOf(year, activityLabel);
+	const counted = summary?.current ?? people;
 	return {
-		period: { ...period, span: { from: summary.current.from, to: summary.current.to } },
+		period: {
+			...period,
+			span: counted === undefined ? undefined : { from: counted.from, to: counted.to },
+		},
 		coverage: people === undefined ? undefined : coverageOf(people),
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		measures: measures.length > 0 ? measures : undefined,

@@ -212,7 +212,12 @@ public class LlmUsageRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> openInstallation(OpenCall call, LlmBudget.Choice choice) {
         Instant at = usageRepository.databaseClock();
-        if (!budgetService.fitsInstallation(choice, call, at)) return Optional.empty();
+        if (!budgetService.fitsInstallation(choice, call, at)) {
+            meterRegistry
+                    .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "installation")
+                    .increment();
+            return Optional.empty();
+        }
         return Optional.of(insert(call, at));
     }
 
@@ -374,8 +379,8 @@ public class LlmUsageRecorder {
     }
 
     /**
-     * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls
-     * and mentor attempts' calls. Late measurement stays possible.
+     * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls,
+     * mentor attempts' calls and report drafts. Late measurement stays possible.
      */
     @Transactional
     public void recoverInstanceCalls() {

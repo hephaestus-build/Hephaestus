@@ -25,6 +25,8 @@ export interface Env {
 	MENTOR: DurableObjectNamespace<Mentor>;
 	CALIBRATION: DurableObjectNamespace<Calibration>;
 	FLOW: Workflow<Assignment>;
+	/** The objects behind FLOW, whose class is part of workerd. */
+	INSTANCES: { getByName: (name: string) => { abort: () => Promise<void> } };
 	TOKEN: string;
 	MODELS: string;
 	JAVA: Fetcher;
@@ -132,6 +134,8 @@ export class Host {
 	binding: Binding;
 	mode: Start["mode"];
 	owner: { kind: "run"; id: string };
+	/** When the run must have its answer. A review has its own limits. */
+	deadline = Number.POSITIVE_INFINITY;
 	registry: DurableObjectStub<Run>;
 	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string, mode: Start["mode"]) {
 		this.mode = mode;
@@ -203,6 +207,7 @@ export class Host {
 						["denied", "WITHHELD"],
 						["conflict", "WORKFLOW_FAILED"],
 						["stale", "SUPERSEDED"],
+						["gone", "UNAVAILABLE"],
 					] as const);
 					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
 				}

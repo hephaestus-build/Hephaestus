@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -133,6 +135,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Autowired
     private ResultRepository results;
+
+    @Autowired
+    private EvidenceRepository evidence;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -303,20 +308,23 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .satisfies(result -> {
                         assertThat(result.getId()).isEqualTo(accepted.getResultId());
                         assertThat(result.getPracticeId()).isEqualTo(first.getId());
-                        assertThat(result.getDeveloperId()).isEqualTo(author);
+                        assertThat(result.getAboutAccountId()).isEqualTo(author);
                         assertThat(result.getItemId()).isEqualTo(item);
                         assertThat(result.getOutcome()).isEqualTo(ResultOutcome.MET);
-                        assertThat(result.citations())
-                                .extracting(c -> c.path("quote").asString())
+                        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
+                                workspace, List.of(result.getId()));
+                        assertThat(quotes)
+                                .extracting(Evidence::getQuote)
                                 .containsExactlyInAnyOrder(
                                         "355\t+\t\tif (snapshot === TIMED_OUT) {",
                                         "386\t+\tconst settled = await awaitOutcome(lateRead([rendered, finished]),"
                                                 + " STORY, 20, 5);\n"
                                                 + "387\t+\tassert.equal(settled.outcome, \"passed\");");
-                        assertThat(result.citations()).allSatisfy(citation -> {
-                            assertThat(citation.path("commit").asString()).isEqualTo(change.head());
-                            assertThat(citation.at("/verification/status").asString())
-                                    .isEqualTo("VERIFIED");
+                        assertThat(quotes).allSatisfy(quote -> {
+                            assertThat(quote.getRevision()).isEqualTo(change.head());
+                            assertThat(quote.getSourceDigest())
+                                    .as("the source that the quote was verified in")
+                                    .isNotNull();
                         });
                         if (audience == ReviewAudience.PERSONAL)
                             assertThat(events.of(ResultAccepted.class, ResultAccepted::reviewId, review))

@@ -68,18 +68,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /**
-     * Writes the review's first seal once: its earliest result, or {@code at}. A review whose first results the
-     * previous release recorded thus keeps the earliest of them.
-     */
-    @Modifying
+    /** When each of the reviews recorded its first result. A review without a result is absent. Nothing stores it. */
     @Query(value = """
-        UPDATE review SET sealed_at = LEAST(:at, (SELECT min(s.recorded_at) FROM result s
-            WHERE s.workspace_id = review.workspace_id AND s.review_id = review.id))
-        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
+        SELECT r.review_id AS "reviewId", min(r.recorded_at) AS "at" FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.review_id IN (:reviewIds) GROUP BY r.review_id
         """, nativeQuery = true)
-    int recordFirstSeal(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
+    List<FirstResult> firstResultTimes(
+            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
+    interface FirstResult {
+        UUID getReviewId();
+
+        Instant getAt();
+    }
 
     /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
@@ -99,14 +100,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
     /**
-     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
-     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review.
+     * Whether newer reviews of the same item, not trials, ended complete or partial with a result and judged every
+     * practice that this review judged (RV3 V6). A practice that no newer review measured keeps this review.
      */
     @Query(value = """
         WITH newer AS (
           SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
-            AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+            AND r.ordered_at>o.ordered_at AND r.status IN ('COMPLETE','PARTIAL')
+            AND EXISTS(SELECT 1 FROM result first WHERE first.workspace_id=r.workspace_id AND first.review_id=r.id))
         SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
           SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
             AND m.state='JUDGED' AND NOT EXISTS(
@@ -307,31 +309,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     Optional<BoardRequester> boardRequester(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /**
-     * The version that the newest earlier closed review read for the practice, of the same item as
-     * {@code reviewId}, a trial aside. Review rows stay when the results of an ended version are deleted, so this names
-     * the baseline also then.
-     */
-    @Query(value = """
-        SELECT r.item_version FROM review current
-        JOIN review r ON r.workspace_id = current.workspace_id AND r.item_id = current.item_id
-          AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
-        JOIN review_practice p ON p.review_id = r.id AND p.workspace_id = r.workspace_id
-        WHERE current.workspace_id = :workspaceId AND current.id = :reviewId AND p.practice_id = :practiceId
-          AND r.kind = 'ITEM' AND r.completed_at IS NOT NULL
-        ORDER BY r.ordered_at DESC, r.created_at DESC, r.id DESC LIMIT 1
-        """, nativeQuery = true)
-    Optional<String> findBaselineVersion(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("practiceId") long practiceId);
-
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** The request of a board review ({@link BoardReviews}); empty for any other review. */
+    /** The request of a board review ({@link BoardReviews}) or of a review with a question; empty for any other review. */
     @Query(
             value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
-                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + BoardReviews.REVIEW_V,
+                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND (" + BoardReviews.REVIEW_V
+                    + " OR v.question IS NOT NULL)",
             nativeQuery = true)
     Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
@@ -92,9 +93,10 @@ class RuntimePaymentsTest {
             new LlmCallPoolProperties(Duration.ofMinutes(1), Duration.ofMinutes(5)),
             models,
             mock(LlmModelResolver.class),
+            mock(LlmAdmissionService.class),
             mapper);
     private final RuntimePayments.Attempt attempt =
-            new RuntimePayments.Attempt(4, UUID.randomUUID(), UUID.randomUUID(), "call", 1, "digest");
+            new RuntimePayments.Attempt(4L, UUID.randomUUID(), UUID.randomUUID(), "call", 1, "digest");
     private final ModelRoute route = mock(ModelRoute.class);
 
     private LlmUsageEvent grant() {
@@ -111,7 +113,7 @@ class RuntimePaymentsTest {
                 .put("role", "judge");
         state.putObject("binding").put("id", "a");
         row.setRuntimeAttempt(state);
-        when(ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(4, attempt.run(), "call", 1))
+        when(ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(4L, attempt.run(), "call", 1))
                 .thenReturn(Optional.of(row));
         return row;
     }
@@ -170,7 +172,7 @@ class RuntimePaymentsTest {
                 .put("cooldownMs", 100);
         payments.settle(attempt, refused, "refused");
         row.setCallState(UsageCallState.ENDED);
-        var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
+        var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
         assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                 .hasMessage("unbound");
@@ -272,11 +274,11 @@ class RuntimePaymentsTest {
         payments.settle(attempt, body, "failed");
         verifyNoInteractions(usage);
         assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
-        var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
+        var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
         assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                 .hasMessage("unbound");
-        var other = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "other");
+        var other = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "other");
         assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true))
                 .hasMessage("conflict");
     }
@@ -284,7 +286,7 @@ class RuntimePaymentsTest {
     @Test
     void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
         grant();
-        var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
+        var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);

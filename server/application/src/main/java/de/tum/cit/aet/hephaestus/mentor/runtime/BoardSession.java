@@ -79,7 +79,7 @@ public class BoardSession {
                 .findFirst()
                 .orElseThrow(SecurityException::new);
         var candidate = row.result().candidate();
-        if (candidate.developerId() != null
+        if (candidate.about().accountId() != null
                 || candidate.itemId() != item.itemId()
                 || !(results.holdForBoard(ws, List.of(row.versionId()), List.of(result), List.of())
                                 .get(result)
@@ -112,7 +112,7 @@ public class BoardSession {
             return reply.put("review", review)
                     .put("result", result)
                     .put("work", Long.toString(candidate.itemId()))
-                    .put("revision", candidate.itemVersion())
+                    .put("revision", candidate.revision())
                     .put("outcome", candidate.outcome().name())
                     .put("summary", candidate.summary())
                     .put("explanation", candidate.explanation());

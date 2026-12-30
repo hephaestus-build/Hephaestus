@@ -189,7 +189,6 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Result review(ReviewIntegrationData.Scenario work, Instant at) {
         var result = data.result(work, ResultOutcome.NOT_MET, at, at, MARKER);
-        data.digestQuotes(result);
         UUID job = data.job(result);
         var detail = json.createObjectNode();
         detail.set("custody", json.valueToTree(new HistoryCustody(true, false, List.of(), List.of(), List.of(job))));

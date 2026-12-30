@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.reviews.result.MigratedProofText;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -39,7 +40,8 @@ class ReviewOperationPrivacyDatabaseTest {
         var jdbc = new JdbcTemplate(source);
         jdbc.execute("""
             INSERT INTO account(id,display_name,status) VALUES(979200,'Other operator','ACTIVE');
-            UPDATE review SET requested_by_id=978003,checks='{"private":"Other developer words"}'::jsonb
+            UPDATE review SET requested_by_id=978003,checks='{"private":"Other developer words"}'::jsonb,
+              question='Is the new helper used?',question_sources='[{"id":"diff","digest":"d"}]'::jsonb
             WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_batch(id,workspace_id,kind,from_at,to_at,requested_by_account_id,confirmed_by_account_id)
             VALUES('00000000-0000-0000-0000-000000979201',978001,'scm.pull_request',now()-interval '1 day',now(),978003,979200),
@@ -64,6 +66,7 @@ class ReviewOperationPrivacyDatabaseTest {
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 mock(FeedbackResultErasure.class),
+                mock(MigratedProofText.class),
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
@@ -83,7 +86,7 @@ class ReviewOperationPrivacyDatabaseTest {
             assertThat(store.erase(selection, scope)).isEqualTo(selection.rows().size());
         }
         assertThat(jdbc.queryForObject(
-                        "SELECT requested_by_id IS NULL FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
+                        "SELECT num_nonnulls(requested_by_id,question,question_sources)=0 FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
                         Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForList("""

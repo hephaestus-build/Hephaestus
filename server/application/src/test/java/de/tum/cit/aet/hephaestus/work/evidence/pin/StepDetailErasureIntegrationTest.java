@@ -2,22 +2,34 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,6 +46,9 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataCopyFence fence;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -81,7 +96,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         for (long id : List.of(workspace, other)) {
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(id);
-                jdbc.update("DELETE FROM artifact WHERE workspace_id=? AND id=?", id, detail);
+                jdbc.update("DELETE FROM artifact WHERE workspace_id=?", id);
             });
             jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", id, "proof-" + id);
         }
@@ -105,6 +120,40 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(objects.recover(workspace, detail)).isEmpty();
         assertThat(records.due(workspace, 20)).isEmpty();
+        assertUntouched(other);
+    }
+
+    @Test
+    void shouldEndTheCopiesOfAnItemInTwoWorkspacesTogetherWithItsDeletion() {
+        transactions.executeWithoutResult(deletion -> {
+            erase();
+            deletion.setRollbackOnly();
+        });
+        for (long id : List.of(workspace, other)) assertUntouched(id);
+
+        transactions.executeWithoutResult(_ -> erase());
+        for (long id : List.of(workspace, other)) assertRetired(id);
+    }
+
+    private void erase() {
+        for (long id : List.of(workspace, other)) {
+            // The deletion holds each workspace's context until it ends.
+            context.exclude(List.of(id));
+            erasure.erased(new SourceErased(id, "origin/item"));
+        }
+    }
+
+    @Test
+    void shouldEndOnlyTheNamedStep() {
+        records.retireRequests(workspace, List.of("another step"));
+        assertUntouched(workspace);
+
+        records.retireRequests(workspace, List.of(KEY));
+        records.retireRequests(workspace, List.of(KEY));
+
+        assertRetired(workspace);
+        sweep(objects);
+        assertThat(objects.recover(workspace, detail)).isEmpty();
         assertUntouched(other);
     }
 
@@ -139,6 +188,59 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(objects.recover(id, detail)).isEmpty();
     }
 
+    /** The writer of a comment had no account when the review captured it, so the copies name only the identity. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRemoveTheTextsOfAWriterWithoutAnAccountAtCapture(boolean linkedLater) {
+        var writer = new PersonIdentity(positiveId(), "42", null);
+        var run = UUID.randomUUID();
+        var sources = mock(SourceOperations.class);
+        when(sources.permits(any(), any(), any(), any())).thenReturn(true);
+        when(sources.capture(any(), any(), any()))
+                .thenReturn(Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        Instant.now(),
+                        Instant.now().plusSeconds(3600),
+                        List.of("origin/item", SourceDependencies.writer(writer)),
+                        List.of(person),
+                        List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
+                        "proof")));
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var pin = evidence.pin(
+                new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
+                review,
+                4,
+                "a");
+        String step = "b".repeat(64);
+        evidence.keepDetail(
+                new PinnedSources.Access(workspace, person, "run", run.toString(), 1, "PERSONAL"),
+                review,
+                run,
+                pin,
+                new PinnedEvidence.DetailPart(step, step, 1, 1, "text"));
+        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        Long account = linkedLater ? positiveId() : null;
+        var scope = new PersonScope(account, List.of(writer), List.of());
+
+        var named = transactions.execute(_ -> {
+            if (account != null) owners.ofJob(account);
+            var selection = store.select(scope);
+            store.erase(selection, scope);
+            return selection.rows().stream()
+                    .map(row -> UUID.fromString(row.columns().get("id")))
+                    .toList();
+        });
+        assertThat(named).hasSize(2).doesNotContain(detail);
+        assertThat(named)
+                .allSatisfy(id -> assertThat(objects.recover(workspace, id)).isPresent());
+        sweep(objects);
+
+        assertThat(named)
+                .allSatisfy(id -> assertThat(objects.recover(workspace, id)).isEmpty());
+        assertUntouched(workspace);
+        assertUntouched(other);
+    }
+
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenTheWorkspaceIsErased() {
         transactions.executeWithoutResult(_ -> {
@@ -146,6 +248,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
             erasure.deleteBoundRows(workspace);
         });
         assertRetired(workspace);
+        jdbc.update("DELETE FROM workspace WHERE id=?", workspace);
 
         sweep(objects);
 
@@ -155,7 +258,9 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     private void sweep(InMemoryEvidenceObjects bucket) {
         var spaces = mock(Workspaces.class);
-        when(spaces.allIds()).thenReturn(List.of(workspace, other));
+        when(spaces.allIds())
+                .thenReturn(
+                        jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
         new ArtifactExpiry(records, bucket, _ -> mock(CleanupRuns.Cleanup.class), fence, spaces).sweep();
     }
 

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -57,6 +57,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("unit")
 class RunOutcomesTest {
     private final JsonMapper json = JsonMapper.builder().build();
+    /** The published version of the workflow that the run executes. */
+    private final ObjectNode version = json.createObjectNode().put("id", "3").put("workflow", "default");
+
     private final Review review = Review.builder()
             .id(UUID.randomUUID())
             .workspaceId(7)
@@ -67,9 +70,9 @@ class RunOutcomesTest {
             .audience(ReviewAudience.PERSONAL)
             .build();
     private final ReviewRun run =
-            new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
+            new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
     private final ReviewTarget target = new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR");
-    private final ResultClaimWriter claims = mock(ResultClaimWriter.class);
+    private final ResultAdmission admission = mock(ResultAdmission.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
@@ -87,7 +90,7 @@ class RunOutcomesTest {
             practices,
             items,
             mock(FeedbackModeQuery.class),
-            claims,
+            admission,
             closure,
             json,
             events,
@@ -159,7 +162,7 @@ class RunOutcomesTest {
         outcomes.close(locked, body, evidence);
         outcomes.close(locked, body, evidence);
         assertThat(target.getReason()).isEqualTo(reason);
-        verifyNoInteractions(claims);
+        verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -167,7 +170,8 @@ class RunOutcomesTest {
     @Test
     void shouldKeepAnOfficialResultAndNotifyItsPersonOnceAcrossReplays() {
         var result = Result.builder().id(UUID.randomUUID()).build();
-        when(claims.write(eq(7L), eq(review), any(), any(), any(), isNull())).thenReturn(result);
+        when(admission.admit(eq(7L), eq(review), any(), any()))
+                .thenReturn(new ResultAdmission.Admitted(result, null, List.of()));
         var locked = selected();
         var body = answer();
         var first = outcomes.close(locked, body, evidence);
@@ -177,10 +181,16 @@ class RunOutcomesTest {
         assertThat(outcomes.close(locked, body, evidence)).isEqualTo(first);
         body.put("kind", "unchecked");
         assertThatThrownBy(() -> outcomes.close(locked, body, evidence)).isInstanceOf(IllegalArgumentException.class);
-        verify(claims).write(eq(7L), eq(review), any(), any(), any(), isNull());
+        verify(admission)
+                .admit(
+                        eq(7L),
+                        eq(review),
+                        argThat(closed ->
+                                target.getId().equals(closed.targetId()) && "default".equals(closed.workflowKey())),
+                        any());
         verify(events).publishEvent(new ResultAccepted(7, review.getId(), result.getId(), 13));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
-        verifyNoMoreInteractions(claims, events);
+        verifyNoMoreInteractions(admission, events);
     }
 
     @Test
@@ -191,7 +201,7 @@ class RunOutcomesTest {
         assertThat(reply.path("kind").asString()).isEqualTo("trial");
         assertThat(review.getReport()).isNotNull();
         assertThat(target.getResultId()).isNull();
-        verifyNoInteractions(claims);
+        verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -201,7 +211,8 @@ class RunOutcomesTest {
         when(reviews.pinBoardFeedback(7, review.getId())).thenReturn(1);
         review.setAudience(ReviewAudience.BOARD);
         var result = Result.builder().id(UUID.randomUUID()).build();
-        when(claims.write(eq(7L), eq(review), any(), any(), any(), isNull())).thenReturn(result);
+        when(admission.admit(eq(7L), eq(review), any(), any()))
+                .thenReturn(new ResultAdmission.Admitted(result, null, List.of()));
         var locked = selected();
         outcomes.close(locked, answer(), evidence);
         outcomes.close(locked, answer(), evidence);
@@ -263,7 +274,7 @@ class RunOutcomesTest {
         assertThat(target.getResultId()).isEqualTo(result);
         verify(entityManager).persist(any(RunEvent.class));
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
-        verifyNoInteractions(claims);
+        verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -309,7 +320,7 @@ class RunOutcomesTest {
         assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
         assertThat(target.getResultId()).isEqualTo(result);
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
-        verifyNoInteractions(claims);
+        verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -317,7 +328,8 @@ class RunOutcomesTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldEndAllRunsOnReplacementOrCancellationAndKeepAnAcceptedResult(boolean replaced) {
-        var sibling = new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
+        var sibling =
+                new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
         var other = new ReviewTarget(sibling, 8, 10, 9, 15L, "AUTHOR");
         var result = UUID.randomUUID();
         if (!replaced) target.close("first", answer(), result, null, Instant.EPOCH);
@@ -338,7 +350,7 @@ class RunOutcomesTest {
             assertThat(target.getResultId()).isEqualTo(result);
             assertThat(target.getReason()).isNull();
         }
-        verifyNoInteractions(claims, closure);
+        verifyNoInteractions(admission, closure);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
         verifyNoMoreInteractions(events);
@@ -408,7 +420,7 @@ class RunOutcomesTest {
         assertThat(ResultNotificationAccess.seal(review, List.of(target, foreign)))
                 .isEmpty();
         var otherWorkspace =
-                new ReviewRun(8, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
+                new ReviewRun(8, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
         var other = new ReviewTarget(otherWorkspace, 5, 6, 9, 13L, "AUTHOR");
         other.close("third", answer(), UUID.randomUUID(), null, Instant.EPOCH);
         assertThat(ResultNotificationAccess.seal(review, List.of(target, other)))
@@ -473,7 +485,7 @@ class RunOutcomesTest {
         assertThat(run.getEndedAt()).isNotNull();
         verify(controls).stop(review, run);
         verify(payments).stopWaiting(7, run.getRunId());
-        verifyNoInteractions(claims);
+        verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -486,6 +498,6 @@ class RunOutcomesTest {
         assertThatThrownBy(() -> outcomes.close(locked, body, evidence))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("gone");
-        verifyNoInteractions(events, claims);
+        verifyNoInteractions(events, admission);
     }
 }

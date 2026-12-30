@@ -185,7 +185,6 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now(clock);
         var old = now.minus(Duration.ofDays(2));
         var prior = reviews.operationalResult(scenario, ResultOutcome.MET, old);
-        reviews.end(prior, old.plusSeconds(1));
         var review = admissions.pending(scenario, now, reader);
         long workspace = review.review().getWorkspaceId();
         var content = """

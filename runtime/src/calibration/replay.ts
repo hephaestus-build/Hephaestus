@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
-import { equal, query, type Start } from "#src/schema.ts";
+import { equal, query, type ReviewStart } from "#src/schema.ts";
 import { sha, type Host } from "#src/transport.ts";
 
 const packet = z.strictObject({
@@ -55,18 +55,17 @@ async function kept(host: Host, op: "step" | "earlier", id: string) {
 }
 // What a step of the earlier run read and concluded. A text that is gone gives nothing, and the step starts from zero.
 export async function earlierStep(host: Host, path: string[]) {
-	let found: z.infer<typeof packet> | undefined;
+	let last: z.infer<typeof packet> | undefined;
+	const steps: string[] = [];
 	for (let round = 1; ; round += 1) {
-		const raw = await kept(
-			host,
-			"earlier",
-			await sha(JSON.stringify(["agent", ...path, String(round)])),
-		);
+		const id = await sha(JSON.stringify(["agent", ...path, String(round)]));
+		const raw = await kept(host, "earlier", id);
 		const saved = raw === undefined ? undefined : packet.safeParse(JSON.parse(raw)).data;
 		if (!saved) {
-			return found;
+			return last && { last, steps };
 		}
-		found = saved;
+		last = saved;
+		steps.push(id);
 	}
 }
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {
@@ -115,7 +114,7 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 	);
 }
 
-export async function replay(host: Host, a: Start) {
+export async function replay(host: Host, a: ReviewStart) {
 	if (a.mode !== "trial" || !("originalOutput" in a.trial)) {
 		return;
 	}

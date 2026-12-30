@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param coalesced for an event review, the older occasions of its quiet window, which its review coalesces
  * @param commentAnswer for a request made by a comment on the work, the comment to answer
  * @param practiceVersionId for a trial, the version it tries, which need not be current; null tries the current one
+ * @param cause what asked for the review, when it is not the event, the batch or the person of this request
+ * @param question what the review is asked to look at again
  * @param audience who reads the review (ADR 0167 decision 3). By default a trial is operational and an item review is personal.
  */
 @Builder(toBuilder = true)
@@ -36,9 +38,11 @@ public record ReviewRequest(
         @Nullable CommentAnswer commentAnswer,
         @Nullable Long practiceVersionId,
         @Nullable ReviewAudience audience,
-        @Nullable OccasionClaim claim) {
+        @Nullable OccasionClaim claim,
+        @Nullable ReviewCause cause,
+        @Nullable ReviewQuestion question) {
     /** The due occasion can be an older member of the window that starts this review. */
-    public record OccasionClaim(UUID id, UUID token, boolean observation) {}
+    public record OccasionClaim(UUID id, UUID token) {}
 
     /** The provider comment and, when available, the address for an immediate answer without a feedback send. */
     public record CommentAnswer(

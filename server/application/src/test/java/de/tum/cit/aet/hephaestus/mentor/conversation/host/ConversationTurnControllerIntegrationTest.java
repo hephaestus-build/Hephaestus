@@ -634,7 +634,6 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 Instant.EPOCH,
                 null,
                 null,
-                null,
                 AssessmentPort.StoredWorkVersion.UNKNOWN,
                 List.of(),
                 Stream.of(problems)

@@ -28,7 +28,8 @@ import tools.jackson.databind.JsonNode;
         },
         indexes = {
             @Index(name = "idx_review_assignment_pending", columnList = "workspace_id,start_ack_at,queued_at"),
-            @Index(name = "idx_review_assignment_job", columnList = "workspace_id,job_id")
+            @Index(name = "idx_review_assignment_job", columnList = "workspace_id,job_id"),
+            @Index(name = "idx_review_assignment_earlier", columnList = "workspace_id,earlier_run_id")
         })
 @Getter
 @NoArgsConstructor
@@ -44,6 +45,10 @@ class ReviewRun {
     private UUID reviewId;
 
     private @Nullable UUID jobId;
+
+    /** The run of the same workflow on the same item that this one continues. Chosen once, when the run is created. */
+    @Column(name = "earlier_run_id", updatable = false)
+    private @Nullable UUID earlierRunId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "workflow_version", columnDefinition = "jsonb", nullable = false)
@@ -61,12 +66,14 @@ class ReviewRun {
     private @Nullable Instant endedAt;
     private long lastPosition;
 
-    ReviewRun(long workspace, UUID review, JsonNode version, JsonNode dependencies, Instant now) {
+    ReviewRun(
+            long workspace, UUID review, JsonNode version, JsonNode dependencies, @Nullable UUID earlier, Instant now) {
         this.runId = UUID.randomUUID();
         this.workspaceId = workspace;
         this.reviewId = review;
         this.version = version;
         this.dependencies = dependencies;
+        this.earlierRunId = earlier;
         this.queuedAt = now;
     }
 

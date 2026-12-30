@@ -3,13 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -41,14 +39,12 @@ public class ReviewOccasionWorker {
     private final WorkspaceQueries workspaces;
     private final ReviewService reviews;
     private final ReviewRepository reviewRows;
-    private final ResultCurrentness currentness;
     private final Clock clock;
     private final ReviewRequestTransactions transactions;
     private final ReviewReplacement replacement;
 
     /**
-     * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
-     * review request. Under the workspace lock, an item that left the index settles the newest occasion. An
+     * The review request can fetch from the provider, so it runs with no transaction. Under the workspace lock, an item that left the index settles the newest occasion. An
      * unavailable model leaves the window waiting. Both outcomes finish the check, as does a capture
      * failure that {@link OccasionSettlement} records as an occasion's stop. Other faults leave it for retry.
      */
@@ -56,15 +52,11 @@ public class ReviewOccasionWorker {
         long workspaceId = recorded.workspaceId();
         long itemId = recorded.itemId();
         // A publication sent again after the ledger dropped its occasion has nothing left to decide.
-        var found = events.find(workspaceId, recorded.eventId());
-        if (found.isEmpty()) return;
-        var event = found.orElseThrow();
-        var stale = event.name().value().startsWith("scm.") ? currentness.stale(workspaceId, itemId) : Set.<UUID>of();
+        if (events.find(workspaceId, recorded.eventId()).isEmpty()) return;
         var window = transactions.write(() -> {
             lockWorkspace(workspaceId);
             transactions.lockItem(workspaceId, itemId);
             if (!events.owns(workspaceId, itemId, claim)) return Optional.<ReadyWindow>empty();
-            currentness.end(workspaceId, itemId, stale);
             if (!reviewStarts.enabled()) return Optional.<ReadyWindow>empty();
             return window(recorded);
         });
@@ -299,16 +291,6 @@ public class ReviewOccasionWorker {
             }
         }
         if (!held.isEmpty()) events.hold(workspaceId, itemId, held, Objects.requireNonNull(holdReason), holdUntil);
-    }
-
-    void on(ItemSourceObserved observed, ReviewRequest.OccasionClaim claim) {
-        var stale = currentness.stale(observed.workspaceId(), observed.itemId());
-        transactions.run(() -> {
-            lockWorkspace(observed.workspaceId());
-            if (!transactions.lockItemIfPresent(observed.workspaceId(), observed.itemId())
-                    || !events.owns(observed.workspaceId(), observed.itemId(), claim)) return;
-            currentness.end(observed.workspaceId(), observed.itemId(), stale);
-        });
     }
 
     private void lockWorkspace(long workspaceId) {

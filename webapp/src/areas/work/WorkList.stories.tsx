@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import { apiPull, openPull, sam } from "@/integrations/items/token-examples";
@@ -95,6 +95,14 @@ export const Mixed = meta.story({
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
 		);
+		await canvas.findByRole("img", { name: /Merge request/u });
+		await waitFor(async () => {
+			const titles = canvas
+				.getAllByRole("link")
+				.filter((link) => link.getAttribute("href")?.startsWith("#work-") === true);
+			await expect(titles).toHaveLength(mixed.page.content.length);
+			await expect(new Set(titles.map((title) => title.getBoundingClientRect().left)).size).toBe(1);
+		});
 		await expectNoPageOverflow();
 	},
 });

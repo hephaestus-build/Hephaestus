@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -101,7 +101,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 .thenReturn(List.of(new ProblemHistoryEntry(
                         problemId, Severity.MAJOR, "The catch block drops the error.", "src/app.ts", 53)));
         var withheld = mock(ResultHistoryEntry.class);
-        when(withheld.developerAccountId()).thenReturn(2L);
+        when(withheld.aboutAccountId()).thenReturn(2L);
         when(withheld.item()).thenReturn(pullRequest);
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(shown, withheld));
@@ -171,7 +171,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         UUID id = UUID.randomUUID();
         var entry = mock(ResultHistoryEntry.class);
         when(entry.copyAuthorityComplete()).thenReturn(true);
-        when(entry.developerAccountId()).thenReturn(9L);
+        when(entry.aboutAccountId()).thenReturn(9L);
         when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(entry))
                 .thenReturn(Optional.empty());
@@ -274,48 +274,44 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCarryTheRecordedEndToOverviewAndDetailWhenAResultEnded() {
+    void shouldSayInOverviewAndDetailWhyAResultNoLongerHolds() {
         var results = mock(ResultHistoryQuery.class);
         var pullRequest = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
-        UUID endedId = UUID.randomUUID();
+        UUID oldId = UUID.randomUUID();
         UUID openId = UUID.randomUUID();
-        Instant endedAt = Instant.parse("2026-10-15T11:30:00Z");
-        var ended = notMet(
-                endedId,
+        var old = notMet(
+                oldId,
                 pullRequest,
                 Instant.parse("2026-10-14T09:00:00Z"),
                 "scm.pull_request:v1:" + "a".repeat(40) + ":" + "b".repeat(40) + ":" + "c".repeat(64));
-        when(ended.endedAt()).thenReturn(endedAt);
-        when(ended.endReason()).thenReturn(ResultEndReason.WORK_CHANGED);
+        when(old.lapsed()).thenReturn(NoLongerHolds.WORK_CHANGED);
         var open = notMet(
                 openId,
                 pullRequest,
                 Instant.parse("2026-10-16T08:00:00Z"),
                 "scm.pull_request:v1:" + "a".repeat(40) + ":" + "d".repeat(40) + ":" + "e".repeat(64));
-        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(open, ended));
-        when(results.find(1, endedId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(Optional.of(ended));
+        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(open, old));
+        when(results.find(1, oldId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(old));
         when(results.find(1, openId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(open));
         var source = source(results, mock(RegisteredItemLabels.class));
 
         var rows = source.buildPayload(1L, 2L).path("results");
         var openRow = rows.get(0);
-        var endedRow = rows.get(1);
+        var oldRow = rows.get(1);
         var openDetail = source.inspect(1, 2, openId).path("result");
-        var endedDetail = source.inspect(1, 2, endedId).path("result");
+        var oldDetail = source.inspect(1, 2, oldId).path("result");
 
-        for (var row : List.of(endedRow, endedDetail)) {
-            assertThat(row.path("resultId").asString()).isEqualTo(endedId.toString());
+        for (var row : List.of(oldRow, oldDetail)) {
+            assertThat(row.path("resultId").asString()).isEqualTo(oldId.toString());
             assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
             assertThat(row.path("summary").asString()).isEqualTo("The description omits why.");
-            assertThat(row.path("endedAt").asString()).isEqualTo(endedAt.toString());
             assertThat(row.path("endReason").asString()).isEqualTo("WORK_CHANGED");
         }
         for (var row : List.of(openRow, openDetail)) {
             assertThat(row.path("resultId").asString()).isEqualTo(openId.toString());
             assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
-            assertThat(row.has("endedAt")).isFalse();
             assertThat(row.has("endReason")).isFalse();
             assertThat(row.toString()).doesNotContain("CURRENT").doesNotContain("REPAIRED");
         }
@@ -349,7 +345,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
             assertThat(shown.path("storedWorkVersion").asString()).isEqualTo("DIFFERENT");
             assertThat(shown.path("itemVersion").asString()).isEqualTo("opaque-version");
             assertThat(shown.path("outcome").asString()).isEqualTo("NOT_MET");
-            assertThat(shown.has("endedAt")).isFalse();
+            assertThat(shown.has("endReason")).isFalse();
         }
     }
 
@@ -375,12 +371,12 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         lenient().when(entry.practiceName()).thenReturn("Explains why");
         when(entry.itemId()).thenReturn(item.itemId());
         when(entry.itemKind()).thenReturn(item.kind().value());
-        when(entry.itemVersion()).thenReturn(itemVersion);
+        when(entry.revision()).thenReturn(itemVersion);
         when(entry.outcome()).thenReturn(ResultOutcome.NOT_MET);
         when(entry.recordedAt()).thenReturn(recordedAt);
         when(entry.item()).thenReturn(item);
         when(entry.copyAuthorityComplete()).thenReturn(true);
-        when(entry.developerAccountId()).thenReturn(2L);
+        when(entry.aboutAccountId()).thenReturn(2L);
         // Read only where copy authority allows the result's words.
         lenient().when(entry.summary()).thenReturn("The description omits why.");
         lenient().when(entry.explanation()).thenReturn("The captured description names the change but not its reason.");
@@ -397,7 +393,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         when(entry.itemId()).thenReturn(item.itemId());
         when(entry.item()).thenReturn(item);
         when(entry.copyAuthorityComplete()).thenReturn(true);
-        when(entry.developerAccountId()).thenReturn(2L);
+        when(entry.aboutAccountId()).thenReturn(2L);
         when(entry.storedWorkVersion()).thenReturn(ResultHistoryEntry.StoredWorkVersion.UNKNOWN);
         when(entry.itemKind()).thenReturn(item.kind().value());
         return entry;

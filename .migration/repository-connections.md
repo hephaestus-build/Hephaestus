@@ -1,4 +1,4 @@
-#### 🔴 Stop every role before the upgrade binds repositories to connections
+#### 🔴 Stop every role for the repository and event migrations
 
 - **When:** before the window, in the window, after the upgrade
 - **Action:** Check the membership, Slack and result counts. Stop every role. Verify the database backup before the migration. Check the repository selection after the next sync.
@@ -196,7 +196,10 @@ WHERE (i.kind LIKE 'scm.%' OR i.kind='docs.document')
 2. Stop every role. Run the counts again. If any of the first four counts is positive, start the previous release and correct the problem.
 3. Back up the database.
 4. Verify that you can restore the backup.
-5. Run the migration.
+5. Run both migrations in the same window. Keep all roles stopped until both migrations finish.
+   The second migration updates the event and listener names in `event_publication`.
+   A process from the previous release can write an old name after the migration updates the rows.
+   The new release cannot deliver that event.
 6. Compare the counts in the migration log with your records.
 7. Start the new release.
 8. After the next sync, check the selected repositories and filters.

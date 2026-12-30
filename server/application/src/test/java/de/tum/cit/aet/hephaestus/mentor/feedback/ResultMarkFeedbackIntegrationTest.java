@@ -37,7 +37,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     FeedbackGate gate;
 
     @Test
-    void shouldWithholdUnsentFeedbackWithoutEndingItsResultOnAnIncorrectMark() {
+    void shouldWithholdUnsentFeedbackOnAnIncorrectMark() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = result();
         bind(parent, result);
@@ -45,7 +45,6 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var row = feedback.findById(parent.getId()).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-        assertThat(results.findById(result.getId()).orElseThrow().getEndedAt()).isNull();
     }
 
     @Test
@@ -80,7 +79,6 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
         marks.remove(workspace.getId(), result.getId(), mark.getId(), developerId, "Reconsider the tradeoff");
         assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(results.findById(result.getId()).orElseThrow().getEndedAt()).isNull();
     }
 
     @Test
@@ -123,7 +121,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         // A mark names its result by id. The thread decision reads whose work the result judged, and what the marked
         // feedback rests on, only in the workspace of the mark.
         assertThat(threads.owner(workspace.getId(), result.getId()))
-                .contains(new ThreadEvidence.Owner(result.getDeveloperId(), result.getItemId()));
+                .contains(new ThreadEvidence.Owner(result.getAboutAccountId(), result.getItemId()));
         assertThat(threads.basis(workspace.getId(), parent.getId()))
                 .extracting(ResultFacts::id)
                 .containsExactly(result.getId());

@@ -186,8 +186,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                 SELECT copy.* FROM result r
                 JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=:review
                 CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object(
-                    'id', gen_random_uuid(), 'ended_at', r.recorded_at, 'end_reason', 'REPLACED',
-                    'review_id', p.review_id, 'item_version', CAST(:version AS text),
+                    'id', gen_random_uuid(), 'review_id', p.review_id, 'revision', CAST(:version AS text),
                     'practice_id', p.practice_id, 'practice_version_id', p.practice_version_id)) copy
                 WHERE r.workspace_id=:ws AND r.id=:template
                 RETURNING id

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -53,6 +54,10 @@ class EvidenceServiceTest {
     }
 
     private void prepare(PinnedSources.Access access) {
+        prepare(access, now.plusSeconds(60));
+    }
+
+    private void prepare(PinnedSources.Access access, Instant expires) {
         var entry = new SourceOperations.Entry(
                 "s",
                 "a",
@@ -67,7 +72,7 @@ class EvidenceServiceTest {
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
-                now.plusSeconds(60),
+                expires,
                 List.of("origin"),
                 List.of(3L),
                 List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
@@ -87,6 +92,13 @@ class EvidenceServiceTest {
             return "ver";
         });
         when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> bytes.get());
+    }
+
+    @Test
+    void shouldKeepACopyFor30DaysAtMost() {
+        prepare(owner, now.plus(Duration.ofDays(365)));
+        evidence.pin(owner, review, 4, "a");
+        assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
     }
 
     @Test

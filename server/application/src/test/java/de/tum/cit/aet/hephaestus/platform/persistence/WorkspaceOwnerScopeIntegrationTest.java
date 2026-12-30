@@ -41,6 +41,29 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRunAStepInAnotherWorkspaceAndReturnToTheFirst() {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            for (long workspace : new long[] {12, 13})
+                owners.inWorkspaceJob(workspace, () -> {
+                    owners.ofWorkspaceJob(workspace);
+                    assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
+                });
+            owners.ofWorkspaceJob(11);
+            owners.inWorkspaceJob(12, () -> owners.ofWorkspaceJob(12));
+            owners.ofWorkspaceJob(11);
+        });
+        transaction.executeWithoutResult(status -> {
+            owners.ofJob(13);
+            assertThatThrownBy(() -> owners.inWorkspaceJob(11, () -> {})).isInstanceOf(IllegalStateException.class);
+        });
+        transaction.executeWithoutResult(status -> {
+            owners.ofBoardJob(11, 15);
+            assertThatThrownBy(() -> owners.inWorkspaceJob(12, () -> {})).isInstanceOf(IllegalStateException.class);
+        });
+    }
+
+    @Test
     void shouldRefuseAWorkspaceAfterAnAccountOrBoard() {
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {

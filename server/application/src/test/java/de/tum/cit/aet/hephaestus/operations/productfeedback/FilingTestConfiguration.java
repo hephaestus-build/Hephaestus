@@ -4,7 +4,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftFixture;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -23,7 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
 @Profile("test")
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
-@Import(DraftReportRunFixture.class)
+@Import(ReportDraftFixture.class)
 class FilingTestConfiguration {
     private volatile boolean capturing;
 

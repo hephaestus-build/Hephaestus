@@ -171,7 +171,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .when(productItems)
                 .pin(any(), any());
 
-        assertThatThrownBy(() -> requests.request(workspaceId, scenario.item().getId(), accountId))
+        assertThatThrownBy(() -> requests.request(workspaceId, scenario.item().getId(), accountId, null))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal ->
@@ -487,7 +487,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .audience(ReviewAudience.PERSONAL)
                 .practiceIds(List.of(program))
                 .build();
-        when(models.modelsForRequester(workspace, requester))
+        when(models.modelsForRequester(eq(workspace), eq(requester), any()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             status.setRollbackOnly();

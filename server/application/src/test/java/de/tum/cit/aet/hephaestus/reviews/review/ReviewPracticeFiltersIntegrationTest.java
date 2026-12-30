@@ -114,10 +114,14 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepCountsAndProblemOrderWhenFilteringOnePractice() {
         jdbc.update("""
-                INSERT INTO problem(id,workspace_id,result_id,position,key,severity,summary,explanation,citations,basis,next_step)
-                SELECT gen_random_uuid(),workspace_id,result_id,1,'problem-2',severity,summary,explanation,citations,basis,next_step
-                FROM problem WHERE workspace_id=? AND result_id=? AND position=0
-                """, ws, result.getId());
+                WITH added AS (
+                  INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)
+                  SELECT gen_random_uuid(),workspace_id,item_id,practice_id,about_account_id,about_role,'key:problem-2'
+                  FROM result WHERE workspace_id=? AND id=? RETURNING id)
+                INSERT INTO sighting(workspace_id,result_id,problem_id,seen,position,severity,statement,explanation,basis,next_step)
+                SELECT s.workspace_id,s.result_id,added.id,true,1,s.severity,s.statement,s.explanation,s.basis,s.next_step
+                FROM sighting s CROSS JOIN added WHERE s.workspace_id=? AND s.result_id=?
+                """, ws, result.getId(), ws, result.getId());
         anotherResult();
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
         assertThat(reviewRows.search(ws, filter, PAGE).getContent())

@@ -16,17 +16,23 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -45,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,7 +68,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -149,7 +155,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ResultRepository results;
 
     @Autowired
-    protected ProblemRepository problems;
+    protected SightingRepository sightings;
+
+    @Autowired
+    protected StoredResults stored;
 
     @Autowired
     protected JsonMapper mapper;
@@ -365,7 +374,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     workspace.getId());
         });
-        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
+        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
+    }
+
+    /** When a result is recorded. The time that a copy on the work has starts here. */
+    protected Instant recordedAt() {
+        return AT;
     }
 
     /**
@@ -408,57 +422,36 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     private Result resultRow(long practiceId, @Nullable Long versionId, ResultOutcome outcome, Instant recordedAt) {
-        var evidence = AdmittedResultFixtures.evidence("scm.pull-request.core");
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            var row = results.saveAndFlush(Result.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(workspace.getId())
-                    .reviewId(reviewId)
-                    .practiceId(practiceId)
-                    .practiceVersionId(versionId)
-                    .itemId(itemId)
-                    .itemKind(itemKind)
-                    .itemVersion("v1")
-                    .developerId(developerId)
-                    .outcome(outcome)
-                    .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
-                    .summary(
-                            outcome == ResultOutcome.NOT_MET
-                                    ? "Cover the failure" + " case."
-                                    : "The tests cover the" + " failure" + " case.")
-                    .explanation("The recorded test coverage" + " supports this result.")
-                    .facts(JsonNodeFactory.instance
-                            .objectNode()
-                            .put("source", "host")
-                            .put("complete", true)
-                            .put("reads", 1)
-                            .put("truncatedReads", 0)
-                            .put("failedReads", 0)
-                            .set("receipts", JsonNodeFactory.instance.arrayNode()))
-                    .evidence(evidence)
-                    .evidenceVersion((short) 1)
-                    .recordedAt(recordedAt)
-                    .build());
-            if (outcome == ResultOutcome.NOT_MET) {
-                problems.saveAndFlush(Problem.builder()
-                        .id(UUID.randomUUID())
-                        .workspaceId(workspace.getId())
-                        .resultId(row.getId())
-                        .position(0)
-                        .severity(Severity.MAJOR)
-                        .summary("Cover the failure case.")
-                        .explanation("The captured event requires" + " regression coverage.")
-                        .citations(evidence.path("citations"))
-                        .basis(JsonNodeFactory.instance
-                                .objectNode()
-                                .put("type", "duty")
-                                .put("criterionQuote", "Cover failures.")
-                                .put("event", 0)
-                                .put("explanation", "The captured event" + " requires" + " regression" + " coverage."))
-                        .build());
-            }
-            return row;
-        }));
+        var quote = AdmittedResultFixtures.citation("scm.pull-request.core");
+        boolean negative = outcome == ResultOutcome.NOT_MET;
+        var problem = new ProblemCandidate(
+                0,
+                null,
+                Severity.MAJOR,
+                "Cover the failure case.",
+                "The captured event requires regression coverage.",
+                List.of(quote),
+                new DutyBasis("Cover failures.", 0, "The captured event requires regression coverage."),
+                null);
+        return stored.store(
+                workspace.getId(),
+                reviewId,
+                itemKind,
+                new ResultCandidate(
+                        practiceId,
+                        Objects.requireNonNull(versionId),
+                        itemId,
+                        "v1",
+                        About.account(developerId, AboutRole.AUTHOR.name()),
+                        outcome,
+                        negative ? "Cover the failure case." : "The tests cover the failure case.",
+                        "The recorded test coverage supports this result.",
+                        new ResultEvidence(List.of(quote), null, null, List.of()),
+                        null,
+                        WorkflowFacts.empty(),
+                        negative ? List.of(problem) : List.of()),
+                null,
+                recordedAt);
     }
 
     protected void bind(Feedback parent, Result result) {
