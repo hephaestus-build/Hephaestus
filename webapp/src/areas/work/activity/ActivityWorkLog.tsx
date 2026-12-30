@@ -1,7 +1,13 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
+import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
+import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { groupCount } from "@/integrations/items/phrasing";
 import { isVisibleReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
+import type { ActivityPeriod } from "./activity-period";
+import { byLatestPlace, type PlaceActivity } from "./activity-timeline";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
@@ -17,8 +23,8 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
-import { RefGroup, ItemScope } from "@/integrations/items/ItemReference";
-import { formatTime, formatWeekdayDay } from "@/lib/dates";
+import { ItemReference, RefGroup, ItemScope } from "@/integrations/items/ItemReference";
+import { formatDayTime, formatTime, formatWeekdayDay } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
@@ -41,8 +47,10 @@ export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOcc
  * range as text; without it, the region offers no copy action.
  */
 export type ActivityWorkLogState = PanelState<
-	{
-		items: ActivityWorkLogItem[];
+	(
+		| { period: ActivityPeriod; workspaceSlug: string; items: ActivityWork[] }
+		| { period?: undefined; items: ActivityWorkLogItem[] }
+	) & {
 		stale: boolean;
 		copy?: CopyWorkActionProps;
 		/** A sync is running, so an empty list may not stay empty. */
@@ -63,7 +71,7 @@ export interface ActivityWorkLogProps {
 
 const SKELETON_ROWS = 4;
 
-/** Each item appears once, grouped by the local day of its latest activity. */
+/** Members see work by place. Public reads group work by the local day of its latest activity. */
 export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
@@ -105,6 +113,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 		);
 	}
 	const today = new Date(nowMs);
+	const places = state.period && !state.stale ? byLatestPlace(state.items) : undefined;
 	return (
 		<div
 			aria-busy={state.stale || state.isLoadingMore || undefined}
@@ -112,25 +121,37 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 			data-stale={state.stale}
 		>
 			{refreshAlert}
-			<ItemScope items={workLogReferences(state.items)}>
-				{groupByDay(state.items).map(({ day, items }) => (
-					<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
-						{items.map((item) => (
-							<WorkLogRow
-								key={item.id}
-								item={item}
-								subject={subject}
-								when={
-									<time dateTime={item.lastOccurredAt.toISOString()}>
-										{formatTime(item.lastOccurredAt)}
-									</time>
-								}
-							/>
+			<ItemScope
+				items={[
+					...workLogReferences(state.items),
+					...(places?.flatMap((group) => (group.place ? [group.place] : [])) ?? []),
+				]}
+			>
+				{places && state.hasMore && (
+					<p className="text-sm text-muted-foreground">Counts include the items loaded so far.</p>
+				)}
+				{places
+					? places.map((group) => (
+							<PlaceGroup key={group.key} group={group} today={today} subject={subject} />
+						))
+					: groupByDay(state.items).map(({ day, items }) => (
+							<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
+								{items.map((item) => (
+									<WorkLogRow
+										key={item.id}
+										item={item}
+										subject={subject}
+										when={
+											<time dateTime={item.lastOccurredAt.toISOString()}>
+												{formatTime(item.lastOccurredAt)}
+											</time>
+										}
+									/>
+								))}
+							</DayGroup>
 						))}
-					</DayGroup>
-				))}
 			</ItemScope>
-			{/* An earlier page starts at an earlier day, so its placeholder is a day of rows. */}
+
 			{state.isLoadingMore && <DayGroupSkeleton rows={LOADING_MORE_ROWS} />}
 			<LoadMore
 				hasMore={state.hasMore}
@@ -185,6 +206,56 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 	);
 }
 
+const INITIAL_ITEMS = 5;
+
+function PlaceGroup({
+	group: { items, place },
+	subject,
+	today,
+}: {
+	group: PlaceActivity;
+	subject: WorkLogSubject;
+	today: Date;
+}) {
+	const labelId = useId();
+	const [all, setAll] = useState(false);
+	const shown = all ? items : items.slice(0, INITIAL_ITEMS);
+	return (
+		<div className="flex min-w-0 flex-col gap-2">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<SectionLabel id={labelId} className="min-w-0 text-foreground">
+					{place ? <ItemReference to={place} level="placed" /> : "Other activity"}
+				</SectionLabel>
+				{place && (
+					<span className="text-sm text-muted-foreground">
+						{groupCount(items.flatMap(({ work }) => (work ? [work.reference] : [])))}
+					</span>
+				)}
+				{items.length > INITIAL_ITEMS && (
+					<Button variant="ghost" size="sm" className="ms-auto" onClick={() => setAll(!all)}>
+						{all ? "Show fewer" : `Show all ${formatNumber(items.length)}`}
+					</Button>
+				)}
+			</div>
+			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
+				{shown.map((item) => (
+					<WorkLogRow
+						key={item.id}
+						item={item}
+						subject={subject}
+						when={
+							<time dateTime={item.lastOccurredAt.toISOString()}>
+								{formatDayTime(item.lastOccurredAt, today)}
+							</time>
+						}
+						linkedWork={<LinkedWorkAction item={item} />}
+					/>
+				))}
+			</ItemGroup>
+		</div>
+	);
+}
+
 export function workLogReferences(items: readonly ActivityWorkLogItem[]) {
 	return items.flatMap(({ work }) =>
 		work
@@ -201,10 +272,12 @@ export function WorkLogRow({
 	item,
 	subject,
 	when,
+	linkedWork,
 }: {
 	item: ActivityWorkLogItem;
 	subject: WorkLogSubject;
 	when: ReactNode;
+	linkedWork?: ReactNode;
 }) {
 	const { work } = item;
 	const provider = isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined;
@@ -234,6 +307,7 @@ export function WorkLogRow({
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
+				{linkedWork}
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
 					<RefGroup items={item.people.map((user) => user.reference)} variant="stack" />
 				)}

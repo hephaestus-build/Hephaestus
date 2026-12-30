@@ -1,18 +1,24 @@
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { ActivityWork } from "@/api/types.gen";
 import {
 	ada,
 	GITLAB_WORK_LOG,
 	LONG_WORK_LOG,
 	WORK_LOG,
 	WORKSPACE_WORK_LOG,
+	gitLabMergeRequest,
+	gitLabUser,
+	chen,
+	hephaestusRepo,
 } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { ActivityWorkLog } from "./ActivityWorkLog";
+import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 
 const onLoadMore = fn();
@@ -320,5 +326,87 @@ export const Failed = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+const issues: ActivityWork[] = [
+	"Restore a backup on a clean host",
+	"Keep failed backups for seven days",
+	"Check the archive before upload",
+	"Notify the team when a backup fails",
+	"Document how to rotate backup keys",
+	"Verify the database after a restore",
+].map((title, index) => {
+	const id = index + 201;
+	const lastOccurredAt = new Date(2026, 8, 24, 15, 50 - index);
+	return {
+		id: `work:${id}`,
+		lastOccurredAt,
+		people: [ada],
+		actions: [{ kind: "ISSUE_OPENED", count: 1 }],
+		work: {
+			id,
+			author: ada,
+			type: "ISSUE",
+			state: "OPEN",
+			isDraft: false,
+			createdAt: lastOccurredAt,
+			updatedAt: lastOccurredAt,
+			repository: hephaestusRepo,
+			reference: exampleReference({
+				provider: "GITHUB",
+				kind: "scm.issue",
+				id: String(id),
+				title,
+				nativeLabel: `#${id}`,
+				state: { code: "OPEN", name: "Open" },
+				place: hephaestusRepo.reference,
+				url: `https://github.com/hephaestus-build/Hephaestus/issues/${id}`,
+			}),
+		},
+	};
+});
+const approvedAt = new Date(2026, 8, 24, 14);
+const approval: ActivityWork = {
+	id: "work:300",
+	work: { ...gitLabMergeRequest, createdAt: new Date(2026, 8, 23, 11), updatedAt: approvedAt },
+	people: [gitLabUser(chen)],
+	lastOccurredAt: approvedAt,
+	actions: [{ kind: "REVIEW_APPROVED", count: 1 }],
+};
+const memberState = {
+	status: "ready",
+	stale: false,
+	hasMore: false,
+	isLoadingMore: false,
+	onLoadMore,
+	workspaceSlug: "atlas",
+	period: { kind: "custom", from: new Date(2026, 8, 21), to: new Date(2026, 8, 27) },
+	items: [...issues, approval],
+} satisfies ActivityWorkLogState;
+
+/** A member sees both places. The smaller project stays visible when the repository has more than five items. */
+export const ByPlace = meta.story({
+	args: { state: memberState, subject: { people: "several" } },
+	play: async ({ canvas, userEvent }) => {
+		const repository = canvas.getByRole("list", { name: /hephaestus-build\/Hephaestus/u });
+		const project = canvas.getByRole("list", { name: /aet\/pipelines/u });
+		await expect(canvas.getByText("6 issues")).toBeVisible();
+		await expect(canvas.getByText("1 merge request")).toBeVisible();
+		await expect(within(repository).getAllByRole("listitem")).toHaveLength(5);
+		await expect(within(project).getByRole("link", { name: /!42/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show all 6" }));
+		await expect(within(repository).getByText(/Verify the database/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
+		await expect(within(repository).queryByText(/Verify the database/u)).toBeNull();
+	},
+});
+
+/** This reader has access only to the project. Its counts and item list come from that response alone. */
+export const RestrictedMember = meta.story({
+	args: { state: { ...memberState, items: [approval] }, subject: { people: "several" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/hephaestus-build|issues|restore/iu)).toBeNull();
+		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });
