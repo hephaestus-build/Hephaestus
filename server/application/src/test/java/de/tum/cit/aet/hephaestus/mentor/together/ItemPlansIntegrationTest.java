@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Look;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Send;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Start;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -42,6 +42,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemPlans plans;
+
+    @Autowired
+    private ItemSends sends;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -95,10 +98,10 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-2", P1, Look.CHANGED)))
                 .containsExactlyInAnyOrder(work, mayas);
         assertThat(wokenBy(() -> plans.push(ws, item, "push-1", "B"))).containsExactly(work);
-        assertThat(wokenBy(() -> plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)))))
+        assertThat(wokenBy(() -> sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)))))
                 .isEmpty();
         // The tool refused the text after the session had ended its turn, so the session hears it.
-        assertThat(wokenBy(() -> plans.failed(ws, item, "w1", "no access"))).containsExactly(work);
+        assertThat(wokenBy(() -> sends.failed(ws, item, "w1", "no access"))).containsExactly(work);
     }
 
     @Test
@@ -124,7 +127,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key)
                 .containsExactly(key(P1, jonas, Place.PRIVATE));
-        assertThat(plans.send(ws, item, tell("w0", n(), List.of(), key(P1, jonas, Place.PRIVATE))))
+        assertThat(sends.send(ws, item, tell("w0", n(), List.of(), key(P1, jonas, Place.PRIVATE))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
     }
@@ -138,7 +141,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key)
                 .containsExactly(new EntryKey(P1, outsider, Place.WORK));
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), new EntryKey(P1, outsider, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), new EntryKey(P1, outsider, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -150,13 +153,13 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.reply(ws, item, "reply-here", "t1");
 
         Answer<Intent> refused =
-                plans.send(ws, item, tell("w1", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK)));
+                sends.send(ws, item, tell("w1", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK)));
 
         assertThat(refused).isInstanceOfSatisfying(Refused.class, answer -> {
             assertThat(answer.reason()).isEqualTo(Reason.STALE);
             assertThat(newsIds(answer)).containsExactly("reply-other", "reply-here");
         });
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -166,7 +169,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         plans.reply(ws, item, "reply-other", "t2");
 
-        assertThat(plans.send(ws, item, tell("w0", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w0", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -176,14 +179,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         plans.reply(ws, item, "reply-1", "t1");
         List<String> thread = List.of(Touch.thread("t1"));
-        assertThat(plans.send(ws, item, tell("w1", seen, thread, key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", seen, thread, key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
         long read = n();
         // The thread stays busy after the sender read it.
         plans.reply(ws, item, "reply-2", "t1");
         plans.reply(ws, item, "reply-3", "t1");
 
-        assertThat(plans.send(ws, item, tell("w2", read, thread, key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", read, thread, key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -193,12 +196,12 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         plans.push(ws, item, "push-1", "B");
 
-        assertThat(plans.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
         // A reading does not let a sender pass a revision that it decided before.
-        assertThat(plans.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
-        assertThat(plans.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -207,16 +210,16 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review("review-1", "A", open(P1, maya));
         Send first = tell("w1", n(), List.of(), key(P1, maya, Place.WORK));
 
-        Answer<Intent> saved = plans.send(ws, item, first);
+        Answer<Intent> saved = sends.send(ws, item, first);
 
         assertThat(saved).isInstanceOf(Done.class);
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held)
                 .containsExactly(Entry.State.SAYING, "w1");
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
-        assertThat(plans.send(ws, item, first))
+        assertThat(sends.send(ws, item, first))
                 .isInstanceOfSatisfying(
                         Done.class, again -> assertThat(again.value()).isEqualTo(((Done<Intent>) saved).value()));
     }
@@ -224,39 +227,39 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSayAnEntryOnlyFromAReceipt() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        assertThat(plans.attempt(ws, item, "w1").go()).isTrue();
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
 
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.receipt(ws, item, "w1", "comment-9");
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::receipt, Entry::owes)
                 .containsExactly(Entry.State.SAID, null, "comment-9", false);
-        assertThat(plans.attempt(ws, item, "w1").go()).isFalse();
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
     }
 
     @Test
     void shouldNotStartASendThatARevisionMadeUnwantedAndFreeItsEntryWhenItEnds() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
         plans.push(ws, item, "push-1", "B");
 
-        ItemPlans.Go go = plans.attempt(ws, item, "w1");
+        ItemSends.Go go = sends.attempt(ws, item, "w1");
 
         // The answer no changes nothing: the caller's transaction rolls back and reports the end on its own.
         assertThat(go.start()).isEqualTo(Start.STOPPED_BEFORE_A_TRY);
         assertThat(go.intent()).extracting(Intent::state).isEqualTo(Intent.State.SAVED);
         assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.SAYING);
         // The caller died before it reported the end: whoever asks again gets the same no and can end it.
-        assertThat(plans.attempt(ws, item, "w1")).isEqualTo(go);
+        assertThat(sends.attempt(ws, item, "w1")).isEqualTo(go);
 
-        plans.notAttempted(ws, item, "w1");
-        assertThat(plans.attempt(ws, item, "w1").start()).isEqualTo(Start.ENDED);
+        sends.notAttempted(ws, item, "w1");
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.ENDED);
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held)
                 .containsExactly(Entry.State.PLANNED, null);
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
     }
@@ -264,52 +267,52 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldHoldTheEntryOfAnUnwantedSendWhoseTryMayStillLand() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
         plans.push(ws, item, "push-1", "B");
 
-        assertThat(plans.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
-        assertThat(plans.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held)
                 .containsExactly(Entry.State.SAYING, "w1");
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.receipt(ws, item, "w1", "comment-9");
         assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.SAID);
     }
 
     @Test
     void shouldLetATryStartAgainWhileTheSendIsStillWanted() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
 
-        assertThat(plans.attempt(ws, item, "w1").go()).isTrue();
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
         // A try that met a rate limit wrote nothing and starts again.
-        assertThat(plans.attempt(ws, item, "w1").go()).isTrue();
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
         plans.reply(ws, item, "reply-1", "t1");
-        assertThat(plans.attempt(ws, item, "w1").go()).isTrue();
-        assertThat(plans.attempt(ws, item, "unknown").intent()).isNull();
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
+        assertThat(sends.attempt(ws, item, "unknown").intent()).isNull();
     }
 
     @Test
     void shouldFreeTheEntryWithTheReasonWhenTheToolRefusesTheSend() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
         long seen = n();
 
-        plans.failed(ws, item, "w1", "The line is not part of the change.");
+        sends.failed(ws, item, "w1", "The line is not part of the change.");
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::reason)
                 .containsExactly(Entry.State.PLANNED, null, "The line is not part of the change.");
-        assertThat(plans.attempt(ws, item, "w1").go()).isFalse();
-        assertThat(plans.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class,
                         refused -> assertThat(newsWhat(refused))
                                 .containsExactly("the tool refused the text: The line is not part of the change."));
-        assertThat(plans.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
         assertThat(entry(P1, maya, Place.WORK).reason()).isNull();
     }
@@ -317,20 +320,20 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldHoldAnEntryWhoseSendNobodyCanProveUntilAPersonSaysItIsNotThere() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
 
-        plans.uncertain(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
                 .containsExactly(Entry.State.SAYING, "w1", true);
-        assertThat(plans.attempt(ws, item, "w1").go()).isFalse();
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
 
-        plans.settle(ws, item, "w1", false);
+        sends.settle(ws, item, "w1", false);
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
@@ -340,15 +343,15 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSayAnUnprovenSendWhenAPersonSawItOrItsReceiptArrives() {
         review("review-1", "A", open(P1, maya), open(P2, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
-        plans.attempt(ws, item, "w2");
-        plans.uncertain(ws, item, "w1");
-        plans.uncertain(ws, item, "w2");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.attempt(ws, item, "w2");
+        sends.uncertain(ws, item, "w1");
+        sends.uncertain(ws, item, "w2");
 
-        plans.settle(ws, item, "w1", true);
-        plans.receipt(ws, item, "w2", "comment-9");
+        sends.settle(ws, item, "w1", true);
+        sends.receipt(ws, item, "w2", "comment-9");
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::unsure, Entry::receipt)
@@ -361,16 +364,16 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldStopEverySendWhenAnEndedSendLandedAfterAll() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
         plans.push(ws, item, "push-1", "B");
-        plans.notAttempted(ws, item, "w1");
+        sends.notAttempted(ws, item, "w1");
         long seen = n();
 
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.receipt(ws, item, "w1", "comment-9");
 
         assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
-        assertThat(plans.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(newsWhat(refused)).containsExactly("sent after all"));
     }
@@ -378,9 +381,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldOweTheCorrectionWhenAToldResultIsWithdrawn() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-9");
 
         plans.resultChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
 
@@ -400,9 +403,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "",
                 null,
                 Map.of());
-        assertThat(plans.send(ws, item, takeBack)).isInstanceOf(Done.class);
-        plans.attempt(ws, item, "w2");
-        plans.receipt(ws, item, "w2", "comment-10");
+        assertThat(sends.send(ws, item, takeBack)).isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w2");
+        sends.receipt(ws, item, "w2", "comment-10");
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::owes, Entry::tookBack, Entry::receipt)
                 .containsExactly(Entry.State.SAID, false, true, "comment-9");
@@ -411,11 +414,11 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldOweTheCorrectionWhenTheResultChangesWhileItIsSent() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
         plans.resultChanged(ws, item, "look-1", P1, Look.CHANGED);
 
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.receipt(ws, item, "w1", "comment-9");
 
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::owes)
@@ -425,9 +428,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNotSayAgainWhatALaterReviewSeesAgainAndCloseWhatIsRepaired() {
         review("review-1", "A", open(P1, maya), open(P2, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
-        plans.attempt(ws, item, "w1");
-        plans.receipt(ws, item, "w1", "comment-9");
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-9");
         plans.push(ws, item, "push-1", "B");
 
         review(
@@ -495,7 +498,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review("review-1", "A", open(P1, maya), open(P2, maya));
         String mentor = Sessions.mentor(ws, maya);
 
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
         assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false))
                 .isInstanceOfSatisfying(
@@ -504,22 +507,22 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
 
         plans.take(ws, item, mentor, "turn-2", List.of(key(P2, maya, Place.PRIVATE)), false);
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.TOLD));
         // The Mentor never answered: the work session can say it.
         plans.spoken(ws, item, mentor, "turn-2", null);
-        assertThat(plans.send(ws, item, tell("w3", n(), List.of(), key(P2, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
     @Test
     void shouldOpenThePrivatePlaceAgainWhenTheTextOnTheWorkNeverCame() {
         review("review-1", "A", open(P1, maya));
-        plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
         assertThat(entry(P1, maya, Place.PRIVATE).elsewhere()).isTrue();
 
-        plans.notAttempted(ws, item, "w1");
+        sends.notAttempted(ws, item, "w1");
 
         assertThat(entry(P1, maya, Place.PRIVATE))
                 .extracting(Entry::state, Entry::elsewhere, Entry::reason)
@@ -539,7 +542,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(Problem::serious)
                 .containsExactly(true);
         assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -559,19 +562,19 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(plans.quietUntil(ws, maya)).isCloseTo(day, within(1, ChronoUnit.MILLIS));
         // The news stops what was decided before she said it.
-        assertThat(plans.send(ws, item, tell("w0", seen, List.of(), key(P2, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w0", seen, List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.QUIET));
         assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.QUIET));
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
         // The work session may leave out a serious finding, with a reason.
-        plans.notAttempted(ws, item, "w2");
+        sends.notAttempted(ws, item, "w2");
         assertThat(plans.leave(ws, item, work, key(P2, maya, Place.WORK), "not now", null))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NO_REASON));
@@ -584,7 +587,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         Entry.Because.SAID_THERE))
                 .isInstanceOf(Done.class);
         assertThat(entry(P2, maya, Place.WORK).because()).isEqualTo(Entry.Because.SAID_THERE);
-        assertThat(plans.send(ws, item, tell("w3", n(), List.of(), key(P3, jonas, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P3, jonas, Place.WORK))))
                 .isInstanceOf(Done.class);
 
         long before = n();
@@ -592,7 +595,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(n()).isGreaterThan(before);
         assertThat(plans.quietUntil(ws, maya)).isNull();
-        assertThat(plans.send(ws, item, tell("w4", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w4", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -610,7 +613,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(n()).isEqualTo(before + 1);
         assertThat(clock.end(Instant.now())).isZero();
-        assertThat(plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -647,7 +650,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         List<EntryKey> both = List.of(key(P1, maya, Place.WORK), key(P2, maya, Place.WORK));
         String text = "What does `nightly()` do if the upload fails?";
 
-        assertThat(plans.send(
+        assertThat(sends.send(
                         ws, item, new Send("w1", work, Intent.Kind.TELL, both, List.of(), n(), text, null, Map.of())))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_IN_TEXT));
@@ -660,7 +663,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         tuple(List.of(new Where("src/csv.ts", 5, null)), List.of("toCsv")));
         // The same key with a text that stands at the second problem's line is a new send.
         Where anchor = new Where("src/csv.ts", 5, null);
-        assertThat(plans.send(
+        assertThat(sends.send(
                         ws, item, new Send("w1", work, Intent.Kind.TELL, both, List.of(), n(), text, anchor, Map.of())))
                 .isInstanceOf(Done.class);
     }
@@ -746,9 +749,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(Advice::person, Advice::kind, Advice::text)
                 .containsExactly(tuple(maya, Advice.Kind.WAIT, "until Friday"));
         assertThat(plans.since(ws, item, mentor, seen)).isEmpty();
-        assertThat(plans.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
-        assertThat(plans.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
 
@@ -758,13 +761,13 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         plans.briefingChanged(ws, item, "briefing-1", Sessions.mentor(ws, maya), maya);
 
-        assertThat(plans.send(ws, item, tell("w1", seen, List.of(), key(P2, jonas, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P2, jonas, Place.WORK))))
                 .isInstanceOf(Done.class);
-        assertThat(plans.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
         long read = n();
         plans.briefingChanged(ws, item, "briefing-2", "workspace:" + ws, null);
-        assertThat(plans.send(ws, item, tell("w3", read, List.of(), key(P1, maya, Place.WORK))))
+        assertThat(sends.send(ws, item, tell("w3", read, List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Refused.class);
     }
 
@@ -793,20 +796,20 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review("review-1", "A", open(P1, maya));
         long seen = n();
         CountDownLatch start = new CountDownLatch(1);
-        List<CompletableFuture<Answer<Intent>>> sends = List.of("w1", "w2").stream()
+        List<CompletableFuture<Answer<Intent>>> tries = List.of("w1", "w2").stream()
                 .map(key -> CompletableFuture.supplyAsync(() -> {
                     try {
                         start.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    return plans.send(ws, item, tell(key, seen, List.of(), key(P1, maya, Place.WORK)));
+                    return sends.send(ws, item, tell(key, seen, List.of(), key(P1, maya, Place.WORK)));
                 }))
                 .toList();
         start.countDown();
 
         List<Answer<Intent>> answers =
-                List.of(sends.get(0).get(30, TimeUnit.SECONDS), sends.get(1).get(30, TimeUnit.SECONDS));
+                List.of(tries.get(0).get(30, TimeUnit.SECONDS), tries.get(1).get(30, TimeUnit.SECONDS));
 
         assertThat(answers).filteredOn(Done.class::isInstance).hasSize(1);
         assertThat(answers).filteredOn(Refused.class::isInstance).hasSize(1);
