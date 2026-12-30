@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { EvidenceCitation, Problem, ResultDetail } from "@/api/types.gen";
+import type { EvidenceCitation, Problem, ResultDetail, ResultFollowUp } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
 import {
@@ -69,15 +69,17 @@ const later: ResultDetail = {
 		inapplicability: null,
 	},
 };
-const link: ResultDetail["followUps"][number] = {
+const absent = {
 	resultId: nextId,
 	priorProblemId: problem.id,
 	comparison: "ABSENT",
-	problemId: null,
 	recordedAt: later.recordedAt,
+} as const;
+const link = {
+	...absent,
 	itemVersion: second.version,
 	reviewedHead: second.version,
-};
+} satisfies ResultFollowUp;
 const earlier: ResultDetail = {
 	...later,
 	id: priorId,
@@ -169,7 +171,7 @@ function instruction(quote: string): EvidenceCitation {
 	};
 }
 const item = { id: "142", kind: original.source.kind, reference: original.source };
-const docLink = { ...link, itemVersion: revision.version, reviewedHead: null };
+const docLink = { ...absent, itemVersion: revision.version } satisfies ResultFollowUp;
 const docProblem = {
 	...problem,
 	summary: "The sign instructions give a date for departure only.",
