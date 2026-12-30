@@ -259,6 +259,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(titles(workspace, "/items?person=github.account.999999999")).isEmpty();
 
         get(workspace, "/counts?by=day").expectStatus().isBadRequest().expectBody(Void.class);
+        // The age of a request selects the reader's own reviews, and never those of another person.
+        String old = "?waits=review&olderThan=P7D";
+        get(workspace, "/items" + old + "&waitsFor=me").expectStatus().isOk().expectBody(Void.class);
+        get(workspace, "/items" + old + "&waitsFor=member.1")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        get(workspace, "/items" + old + "&person=member.1")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        get(workspace, "/counts" + old + "&by=person").expectStatus().isBadRequest().expectBody(Void.class);
         get(workspace, "/durations").expectStatus().isBadRequest().expectBody(Void.class);
 
         // Hidden stays hidden when the account is no longer linked.

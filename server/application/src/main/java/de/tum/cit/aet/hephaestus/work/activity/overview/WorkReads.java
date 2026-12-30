@@ -127,6 +127,8 @@ public class WorkReads {
             throw new InvalidInputException("Count by stage alone, without a stage and for pull or merge requests.");
         if (by.contains("person") && query.has("person"))
             throw new InvalidInputException("Count by person without a person in the filter.");
+        if (by.contains("person") && query.has("olderThan"))
+            throw new InvalidInputException("The age of a review request is not counted by person.");
         if (by.contains("day") && by.contains("week")) throw new InvalidInputException("Count by day or by week.");
         if ((by.contains("day") || by.contains("week"))
                 && (!Set.of("opened", "merged").contains(String.valueOf(query.get("stage"))) || !query.has("to")))
