@@ -10,9 +10,11 @@ export function useQueryReadRefusal(queryKey: QueryKey, isError: boolean, error:
 		if (!isError || problemIsRetryable(error)) {
 			return;
 		}
-		const cached = queryClient.getQueryCache().find({ queryKey, exact: true });
-		if (cached !== undefined && cached.state.error === error && cached.state.data !== undefined) {
-			cached.setState({ data: undefined, dataUpdatedAt: 0 });
+		// Different readers can share a generated key and use distinct query hashes.
+		for (const cached of queryClient.getQueryCache().findAll({ queryKey, exact: true })) {
+			if (cached.state.error === error && cached.state.data !== undefined) {
+				cached.setState({ data: undefined, dataUpdatedAt: 0 });
+			}
 		}
 	}, [queryClient, queryKey, isError, error]);
 }
