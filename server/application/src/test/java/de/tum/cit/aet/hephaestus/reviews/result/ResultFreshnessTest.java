@@ -277,11 +277,9 @@ class ResultFreshnessTest {
     }
 
     @Test
-    void shouldReadTheCaptureTimeFromTheReadinessDecisionThatACaptureRecords() {
+    void shouldKeepTheCaptureTimeOfAResultWhoseWorkCannotBeRead() {
         var result = result();
-        ObjectNode facts = new JsonMapper().createObjectNode().put("capturedAt", CAPTURED_AT.toString());
-        facts.putObject("sourceFingerprints").put(LINKED.value(), FINGERPRINT);
-        captured(result, facts);
+        captured(result, decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)));
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(), null));
 
