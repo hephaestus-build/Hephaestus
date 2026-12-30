@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -131,14 +133,9 @@ public class MentorController {
             @Nullable UUID parentEntryId,
             @Nullable String roomId) {}
 
-    public record MentorSearchDTO(
+    private record Search(
             @NonNull List<MentorMatchDTO> matches,
-            @NonNull List<String> scope,
-            @NonNull String coverage,
             @NonNull List<String> omitted,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long position,
 
             @Nullable String cursor) {}
 
@@ -207,7 +204,7 @@ public class MentorController {
     }
 
     @GetMapping("/conversations/search")
-    public MentorSearchDTO searchMessages(
+    public CursorPageDTO<MentorMatchDTO> searchMessages(
             WorkspaceContext workspace,
             @RequestParam String query,
             @RequestParam @Nullable String conversation,
@@ -215,17 +212,16 @@ public class MentorController {
         var search = query("search").put("query", query);
         if (conversation != null) search.putArray("conversations").add(conversation);
         if (cursor != null) search.put("cursor", cursor);
-        return json.treeToValue(operations.inspect(workspace.id(), search), MentorSearchDTO.class);
+        var result = json.treeToValue(operations.inspect(workspace.id(), search), Search.class);
+        if (!result.omitted().isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return new CursorPageDTO<>(result.matches(), result.cursor());
     }
 
     @GetMapping("/mentor/activity")
     public CursorPageDTO<MentorActivityDTO> getMentorActivity(
-            WorkspaceContext workspace,
-            @RequestParam(defaultValue = "0") long after,
-            @RequestParam @Nullable String cursor) {
+            WorkspaceContext workspace, @RequestParam @Nullable String cursor) {
         var rows = operations.inspect(
-                workspace.id(),
-                query("activity").put("after", cursor == null ? after : MentorOperations.position(cursor)));
+                workspace.id(), query("activity").put("after", cursor == null ? 0 : MentorOperations.position(cursor)));
         var entries = StreamSupport.stream(rows.spliterator(), false)
                 .limit(50)
                 .map(row -> {
