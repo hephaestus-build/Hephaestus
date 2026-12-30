@@ -798,3 +798,19 @@ export const LinkedFinding = meta.story({
 		);
 	},
 });
+
+const mention = selectItem(world, world.picks.mondayPullRequest).links.find(
+	({ there }) => there?.part === "COMMENT",
+)?.there;
+if (!mention) {
+	throw new Error("The pull request needs a comment on the issue.");
+}
+export const Mention = meta.story({
+	args: { state: busyItem(world.picks.mondayIssue), at: mention, frame: "panel" },
+	play: async ({ canvas, canvasElement }) => {
+		const text = await canvas.findByText(mention.text);
+		const marks = canvasElement.querySelectorAll("[data-arrival-highlight]");
+		await expect(marks).toHaveLength(1);
+		await expect(marks[0]?.parentElement).toContainElement(text);
+	},
+});

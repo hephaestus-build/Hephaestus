@@ -21,6 +21,7 @@ import { GitHubChecks } from "@/integrations/github/items/pull-request/Checks";
 import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/FilesChanged";
 import { GitHubReviewers } from "@/integrations/github/items/pull-request/MergeBox";
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
+import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { commentLine, ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
@@ -434,9 +435,11 @@ export function WorkPage({
 						author: commentAuthor(work.author?.reference),
 						when: work.createdAt && <Timestamp at={work.createdAt} asOf={now} />,
 						body: hasText(body) ? (
-							<div className={UNTRUSTED_MARKDOWN_PROSE}>
-								<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{body}</UntrustedMarkdown>
-							</div>
+							<ArrivalTarget part="DESCRIPTION" id="description">
+								<div className={UNTRUSTED_MARKDOWN_PROSE}>
+									<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{body}</UntrustedMarkdown>
+								</div>
+							</ArrivalTarget>
 						) : (
 							""
 						),

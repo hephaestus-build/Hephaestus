@@ -7,6 +7,7 @@ import type { ItemParts } from "@/integrations/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/Review";
 import { AccountRef } from "@/integrations/items/AccountRef";
+import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";
 import { placeName } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -329,7 +330,9 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 			{available && hasText(detail.body) && (
 				<section className={page.block} aria-label="Description">
 					<Title className="sr-only">Description</Title>
-					<Markdown text={detail.body} level={level} />
+					<ArrivalTarget part="DESCRIPTION" id="description">
+						<Markdown text={detail.body} level={level} />
+					</ArrivalTarget>
 				</section>
 			)}
 			{request && (
