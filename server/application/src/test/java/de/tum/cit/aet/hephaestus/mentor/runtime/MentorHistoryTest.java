@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,10 +14,38 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class MentorHistoryTest {
+    @Test
+    void shouldPreserveErasuresAndRefuseAnIncompleteExportWhenTheRuntimeIsOffline() {
+        var clients = new DefaultListableBeanFactory().getBeanProvider(RuntimeClient.class);
+        var memberships = mock(WorkspaceMemberships.class);
+        var people = mock(MembershipPageQuery.class);
+        var events = new ArrayList<>();
+        var history = new MentorHistory(mock(MentorAbsorption.class), clients, memberships, people, events::add);
+        when(memberships.workspaceIds(7)).thenReturn(List.of(11L, 12L));
+        when(people.isCurrentMember(11, 7)).thenReturn(true);
+        when(people.accountIdsEverJoined(12)).thenReturn(List.of(7L, 8L));
+
+        assertThatThrownBy(() -> history.sections(7, new JsonMapper()))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        history.eraseAccount(7);
+        assertThat(events).containsExactly(new EraseHistory(11, 7), new EraseHistory(12, 7));
+        assertThatThrownBy(() -> history.erase(new EraseHistory(11, 7))).isInstanceOf(ResponseStatusException.class);
+        events.clear();
+        history.deleteWorkspaceData(12L);
+        assertThat(events).containsExactly(new EraseHistory(12, 7), new EraseHistory(12, 8));
+        when(memberships.workspaceIds(8)).thenReturn(List.of(12L));
+        assertThat(history.sections(8, new JsonMapper()).getFirst().value().isNull())
+                .isTrue();
+    }
+
     @Test
     void exportsOnlyCurrentMembershipsButPurgesFormerMembershipsToo() {
         var runtime = mock(RuntimeClient.class);

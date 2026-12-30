@@ -13,9 +13,11 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -30,12 +32,11 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
 
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
-        var client = clients.getIfAvailable();
         var result = mapper.createArrayNode();
         for (long workspace : memberships.workspaceIds(accountId)) {
             if (!people.isCurrentMember(workspace, accountId)) continue;
             absorption.check(workspace, accountId);
-            if (client == null) continue;
+            var client = requireClient();
             String cursor = null;
             do {
                 var body = MentorOperations.owner(accountId, "owner")
@@ -73,7 +74,8 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
     // Include people who left. An inactive membership prevents a read but does not remove the person's rows.
     @Override
     public void eraseAccount(long accountId) {
-        for (long workspace : memberships.workspaceIds(accountId)) scheduleErasure(workspace, accountId);
+        for (long workspace : memberships.workspaceIds(accountId))
+            events.publishEvent(new EraseHistory(workspace, accountId));
     }
 
     @Override
@@ -83,19 +85,21 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        for (long account : people.accountIdsEverJoined(workspaceId)) scheduleErasure(workspaceId, account);
+        for (long account : people.accountIdsEverJoined(workspaceId))
+            events.publishEvent(new EraseHistory(workspaceId, account));
     }
 
-    private void scheduleErasure(long workspace, long account) {
-        if (clients.getIfAvailable() != null || absorption.pending(workspace, account))
-            events.publishEvent(new EraseHistory(workspace, account));
+    private RuntimeClient requireClient() {
+        var client = clients.getIfAvailable();
+        if (client == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        return client;
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void erase(EraseHistory event) {
         long account = event.accountId();
         var body = MentorOperations.owner(account, "owner").put("op", "erase").put("generation", 1);
-        var reply = clients.getObject()
+        var reply = requireClient()
                 .post("control", event.workspaceId(), "mentor:" + account, "system", 1, "PERSONAL", "erase", body);
         if (!reply.required("ok").asBoolean()
                 || !"canceled".equals(reply.required("value").required("state").asString()))

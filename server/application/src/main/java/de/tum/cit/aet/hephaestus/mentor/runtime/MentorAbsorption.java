@@ -40,12 +40,9 @@ public class MentorAbsorption implements AccountAbsorptionContributor {
         }
     }
 
-    boolean pending(long workspace, long account) {
-        return publications.hasOpenTransfer(Transfer.class, workspace, account);
-    }
-
     public void check(long workspace, long account) {
-        if (pending(workspace, account)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        if (publications.hasOpenTransfer(Transfer.class, workspace, account))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
