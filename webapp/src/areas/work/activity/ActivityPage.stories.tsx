@@ -318,7 +318,6 @@ const sources = activitySources([
 /** Maya sees all five sources. The copy includes the five code items. */
 export const AllSources = meta.story({
 	args: {
-		itemsOnly: true,
 		period: atlasWeek.period,
 		sourcePicker: <ActivitySourcePicker choices={sources} onChange={fn()} onSelectAll={fn()} />,
 		overview: { status: "loading" },
@@ -342,7 +341,7 @@ export const AllSources = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
 			"All sources",
 		);

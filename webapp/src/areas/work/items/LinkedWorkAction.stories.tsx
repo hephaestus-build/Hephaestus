@@ -12,6 +12,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("link")[0]?.closest("[data-agent-hidden]")).not.toBeNull();
 		const link = canvas.getByRole("link", { name: /^Linked work for Save the last stop #18/u });
 		await expect(link).toHaveAttribute("href", expect.stringContaining("9401"));
 	},

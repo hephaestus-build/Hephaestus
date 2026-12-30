@@ -66,7 +66,7 @@ function reviewEvent({
 		reviewId,
 		decisive: true,
 		icon: HephaestusMark,
-		label: ["Reviewed", totals.join(", ")].filter(Boolean).join(" · "),
+		label: ["Your review", totals.join(", ")].filter(Boolean).join(" · "),
 	};
 }
 

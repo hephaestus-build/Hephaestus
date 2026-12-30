@@ -54,7 +54,7 @@ it("counts omissions and locates the cutoff independently of an authorized revie
 	expect(row.cutoff).toBe(at);
 	expect(row.events.map((event) => event.label)).toStrictEqual([
 		"Commented on code",
-		"Reviewed · 2 met, 1 not met",
+		"Your review · 2 met, 1 not met",
 	]);
 });
 
@@ -75,5 +75,5 @@ it("names the other reported outcomes and omits codes with no result", () => {
 		},
 		{},
 	);
-	expect(row.events[1]?.label).toBe("Reviewed · 1 does not apply, 2 could not determine");
+	expect(row.events[1]?.label).toBe("Your review · 1 does not apply, 2 could not determine");
 });

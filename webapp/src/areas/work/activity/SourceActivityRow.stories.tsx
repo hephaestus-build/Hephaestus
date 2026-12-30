@@ -112,9 +112,9 @@ export const ReviewedVersion = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Reviewed · 1 not met/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /Your review · 1 not met/u }));
 		await expect(await canvas.findByText("Submitted")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Reviewed · 1 not met" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Your review · 1 not met" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("2204bb23-7e06-415d-bc55-09fdef3beff0"),
 		);

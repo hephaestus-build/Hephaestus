@@ -18,7 +18,7 @@ export function LinkedWork({ links, level = 2 }: { links: readonly WorkLink[]; l
 		return null;
 	}
 	return (
-		<Section title="Linked work" level={level}>
+		<Section data-agent-hidden title="Linked work" level={level}>
 			<ItemScope items={links.map(({ reference }) => reference)}>
 				<ul className="@container/links divide-y border-y text-sm">
 					{links.map(({ label, reference, link }) => (

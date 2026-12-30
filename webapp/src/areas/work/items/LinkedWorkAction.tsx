@@ -26,6 +26,7 @@ export function LinkedWorkAction({ item }: LinkedWorkActionProps) {
 			<TooltipTrigger
 				render={
 					<InlineLink
+						data-agent-hidden
 						render={<DetailStackLink entry={{ kind: "item", id: itemId }} />}
 						className="inline-grid size-8 place-items-center"
 						aria-label={`Linked work for ${refText(work.reference, "placed")}`}

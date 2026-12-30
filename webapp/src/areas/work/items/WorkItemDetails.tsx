@@ -88,7 +88,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 		}
 		case "ready": {
 			description = (
-				<div className="grid gap-2">
+				<div data-agent-hidden className="grid gap-2">
 					<ItemSource item={state.reference} />
 					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
 						{hasText(state.revision) && (
@@ -154,7 +154,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			<>
 				<LevelHeader
 					current={item ? capitalise(item.noun.one) : "Work"}
-					title={title}
+					title={<span data-agent-hidden>{title}</span>}
 					path={frame.path}
 					nested={frame.nested}
 					loading={state.status === "loading"}
@@ -172,7 +172,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 		);
 	}
 	return (
-		<PageLayout width="reading">
+		<PageLayout width="reading" data-agent-hidden>
 			<PageHeader title={title} description={description} back={frame.back} />
 			{body}
 		</PageLayout>

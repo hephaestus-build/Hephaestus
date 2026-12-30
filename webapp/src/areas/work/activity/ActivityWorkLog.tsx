@@ -265,7 +265,7 @@ function PlaceGroup({
 	const frame = { columns, today, workspaceSlug, inPlace: place !== undefined };
 	const source = place?.origin ?? origin;
 	return (
-		<div className="min-w-0 border-b last:border-b-0">
+		<div data-agent-hidden className="min-w-0 border-b last:border-b-0">
 			<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-muted/50 px-3 py-1">
 				<SectionLabel
 					id={labelId}

@@ -362,7 +362,7 @@ export function ActivityTimelineFrame({
 	const [latest] = events;
 	const shown = events.filter((event) => event.reviewId === undefined).length;
 	return (
-		<li>
+		<li data-agent-hidden>
 			<Collapsible>
 				<div
 					className={cn(

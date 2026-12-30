@@ -17,6 +17,7 @@ const meta = preview.meta({
 /** A matching number does not make the destinations interchangeable. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("link")[0]?.closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(canvas.getByRole("link", { name: /Closed by.*#18/u })).toHaveAttribute(
 			"href",
 			"#1801",

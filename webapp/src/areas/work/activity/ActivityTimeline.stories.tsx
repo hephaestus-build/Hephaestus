@@ -119,7 +119,7 @@ export const PartialHistory = meta.story({
 		const dated = within(history).getAllByRole("listitem");
 		await expect(dated).toHaveLength(20);
 		await expect(dated.at(-1)).toHaveTextContent(/Approved.*Chen Wei/u);
-		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 		await userEvent.click(trigger);
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 	},
@@ -129,8 +129,8 @@ export const PartialHistory = meta.story({
 export const OwnReview = meta.story({
 	render: (args) => <ActivityTimelineStory columns={args.columns} own />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Reviewed/u }));
-		const result = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Your review/u }));
+		const result = await canvas.findByRole("link", { name: "Your review · 2 met, 1 not met" });
 		await expect(result).toHaveAttribute(
 			"href",
 			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),

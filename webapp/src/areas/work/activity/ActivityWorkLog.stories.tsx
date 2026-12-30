@@ -405,6 +405,11 @@ export const ByPlace = meta.story({
 			3 * Number.parseFloat(getComputedStyle(name).lineHeight),
 		);
 		await expect(canvas.getByText("6 issues")).toBeVisible();
+		await expect(
+			within(project)
+				.getByRole("button", { name: /Events for/u })
+				.closest("[data-agent-hidden]"),
+		).not.toBeNull();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 		await expect(within(repository).getAllByRole("listitem")).toHaveLength(5);
 		await expect(within(project).getByRole("link", { name: /!42/u })).toBeVisible();
@@ -425,7 +430,7 @@ export const RestrictedMember = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/hephaestus-build|issues|restore/iu)).toBeNull();
 		await expect(canvas.queryByRole("link", { name: /Linked work/u })).toBeNull();
-		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 		await expect(
 			canvas.getByRole("button", { name: /Events for.*Approved.*Chen Wei/u }),
 		).toBeVisible();
@@ -468,8 +473,8 @@ export const Author = meta.story({
 		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/aet\/pipelines/u);
 		const link = canvas.getByRole("link", { name: /Linked work for.*!42/u });
 		await expect(link).toHaveAttribute("href", expect.stringContaining("8300"));
-		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Reviewed/u }));
-		const own = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Your review/u }));
+		const own = await canvas.findByRole("link", { name: "Your review · 2 met, 1 not met" });
 		await expect(own).toHaveAttribute(
 			"href",
 			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
@@ -487,7 +492,7 @@ export const Administrator = meta.story({
 		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/hephaestus-build/u);
 		await expect(canvas.getByRole("link", { name: /Linked work for.*!42/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Approved/u }));
-		await expect(canvas.queryByRole("link", { name: /Reviewed/u })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /Your review/u })).toBeNull();
 		await expect(canvas.queryByRole("img", { name: "Hephaestus" })).toBeNull();
 	},
 });
@@ -497,7 +502,7 @@ export const Refused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toBeVisible();
 		await expect(canvas.queryByRole("list")).toBeNull();
-		await expect(canvas.queryByText(/Reviewed|pipelines|issues/u)).toBeNull();
+		await expect(canvas.queryByText(/Your review|pipelines|issues/u)).toBeNull();
 	},
 });
 
@@ -516,8 +521,8 @@ export const ReviewOutsidePeriod = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/hephaestus-build/u);
 		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Approved/u }));
-		await expect(canvas.queryByRole("link", { name: /Reviewed/u })).toBeNull();
-		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /Your review/u })).toBeNull();
+		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 	},
 });
 
@@ -678,9 +683,9 @@ export const AtlasWeek = meta.story({
 		await expect(
 			await canvas.findByRole("button", { name: /Trail planning.*Submitted/u }),
 		).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /Events for.*#219.*Reviewed/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*#219.*Your review/u }));
 		await expect(
-			await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" }),
+			await canvas.findByRole("link", { name: "Your review · 2 met, 1 not met" }),
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
