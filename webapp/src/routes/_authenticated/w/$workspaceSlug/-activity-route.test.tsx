@@ -352,7 +352,11 @@ describe("Your activity", () => {
 				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 			),
 			http.get("*/workspaces/:workspaceSlug", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(adaMembership("MEMBER")),
@@ -401,6 +405,13 @@ describe("Your activity", () => {
 		"keeps the selected connection on your totals, comparisons and work (%s)",
 		async (view) => {
 			server.use(
+				http.get("*/workspaces/:workspaceSlug", () =>
+					HttpResponse.json({
+						...workspaceListItem("acme"),
+						hasScmIdentity: false,
+						ownActivitySources: ["17", "18"],
+					}),
+				),
 				http.get("*/workspaces", () =>
 					HttpResponse.json([
 						workspaceListItem("acme", {
@@ -726,6 +737,23 @@ describe("Your activity", () => {
 		expect(dialog.queryByRole("button", { name: /^Copy/u })).toBeNull();
 	});
 
+	it("does not use a linked account on another source for personal activity", async () => {
+		listSources(["17", "18"]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["17"],
+				}),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
+		await screen.findByRole("heading", { name: "No connected account" }, ROUTE_RENDER_WAIT);
+		expect(readsOf("/activity/me")).toStrictEqual([]);
+		expect(readsOf("/activity/me/open-work")).toStrictEqual([]);
+	});
+
 	it("tells a member with no connected account in the workspace how to connect one", async () => {
 		server.use(
 			http.get("*/workspaces", () =>
@@ -738,7 +766,11 @@ describe("Your activity", () => {
 				]),
 			),
 			http.get("*/workspaces/:workspaceSlug", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: false,
+					ownActivitySources: [],
+				}),
 			),
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
@@ -756,7 +788,11 @@ describe("Your activity", () => {
 				HttpResponse.json([workspaceListItem("acme", { activitySources: [] })]),
 			),
 			http.get("*/workspaces/:workspaceSlug", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: false,
+					ownActivitySources: [],
+				}),
 			),
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
@@ -1115,7 +1151,11 @@ describe("Your activity", () => {
 					]),
 				),
 				http.get("*/workspaces/beta", () =>
-					HttpResponse.json({ ...workspaceListItem("beta"), hasScmIdentity: true }),
+					HttpResponse.json({
+						...workspaceListItem("beta"),
+						hasScmIdentity: true,
+						ownActivitySources: [],
+					}),
 				),
 				http.get("*/workspaces/beta/activity/me/open-work", () =>
 					HttpResponse.json({
@@ -1322,7 +1362,7 @@ describe("Your activity", () => {
 			{
 				answer: "names the same work from another import",
 				context: (url: string) => {
-					const reference = ownPullRequest.reference;
+					const { reference } = ownPullRequest;
 					return HttpResponse.json({
 						...reviewContext(url),
 						item: {
@@ -1545,7 +1585,11 @@ describe("Workspace activity", () => {
 			http.get("*/user", () => HttpResponse.json({ ...currentUser, username: "ada" })),
 			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 			http.get("*/workspaces/:workspaceSlug", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(adaMembership(role)),
@@ -1912,7 +1956,11 @@ describe("Workspace activity", () => {
 					HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 				),
 				http.get("*/workspaces/other", () =>
-					HttpResponse.json({ ...workspaceListItem("other"), hasScmIdentity: true }),
+					HttpResponse.json({
+						...workspaceListItem("other"),
+						hasScmIdentity: true,
+						ownActivitySources: [],
+					}),
 				),
 			);
 			const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
@@ -2045,7 +2093,11 @@ describe("Workspace activity", () => {
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 			),
 			http.get("*/workspaces/other", () =>
-				HttpResponse.json({ ...workspaceListItem("other"), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("other"),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/other/activity/facets", ({ request }) => {
 				record(request);
@@ -2700,7 +2752,11 @@ describe("Workspace activity", () => {
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
 			http.get("*/workspaces/beta", () =>
-				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("beta", { id: 2 }),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.patch(
 				"*/workspaces/acme/activity/people/8/automation",
@@ -2821,7 +2877,11 @@ describe("Workspace activity", () => {
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
 			http.get("*/workspaces/beta", () =>
-				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("beta", { id: 2 }),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/acme/activity/people", ({ request }) => {
 				record(request);
@@ -3239,7 +3299,11 @@ describe("Workspace activity", () => {
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
 			http.get("*/workspaces/beta", () =>
-				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("beta", { id: 2 }),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.patch(
 				"*/workspaces/acme/activity/people/8/public-visibility",
@@ -3299,7 +3363,11 @@ describe("Workspace activity", () => {
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("beta", { id: 2 })]),
 			),
 			http.get("*/workspaces/beta", () =>
-				HttpResponse.json({ ...workspaceListItem("beta", { id: 2 }), hasScmIdentity: true }),
+				HttpResponse.json({
+					...workspaceListItem("beta", { id: 2 }),
+					hasScmIdentity: true,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/beta/members/me", async () => {
 				membershipRequested = true;

@@ -175,6 +175,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 		updatedAt: listed.createdAt,
 		hasRoster: true,
 		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

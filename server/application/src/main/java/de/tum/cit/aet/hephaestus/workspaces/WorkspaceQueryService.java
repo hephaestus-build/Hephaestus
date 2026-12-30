@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -35,6 +36,7 @@ public class WorkspaceQueryService implements PublicActivity {
     private final ModelLinkHosts linkHosts;
     private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
+    private final GitProviderRegistry actors;
 
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
@@ -43,7 +45,9 @@ public class WorkspaceQueryService implements PublicActivity {
             ConnectedProvider provider,
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
-            WorkspaceAddress addresses) {
+            WorkspaceAddress addresses,
+            GitProviderRegistry actors) {
+        this.actors = actors;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
@@ -60,14 +64,24 @@ public class WorkspaceQueryService implements PublicActivity {
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         var context = WorkspaceContextHolder.getContext();
         var sources = provider.activeSources(workspace.getId());
+        boolean current = context != null && context.id() == workspace.getId().longValue();
         return WorkspaceDTO.from(
                 workspace,
                 sources.size() == 1 ? sources.getFirst() : null,
                 addresses.of(workspace.getWorkspaceSlug()),
                 MembershipByLink.membersFollowProviderRoster(workspace, sources),
-                context != null
-                        && context.id() == workspace.getId().longValue()
-                        && CurrentScmIdentityHolder.getUserId().isPresent());
+                current && CurrentScmIdentityHolder.getUserId().isPresent(),
+                current ? ownActivitySources(sources) : List.of());
+    }
+
+    private List<String> ownActivitySources(List<ConnectedProvider.Provider> sources) {
+        var ids = CurrentScmIdentityHolder.getAccountActorIds();
+        if (sources.isEmpty() || ids.isEmpty()) return List.of();
+        var members = actors.actors(ids).values();
+        return sources.stream()
+                .filter(source -> members.stream().filter(source::matches).count() == 1)
+                .map(source -> Long.toString(source.connectionId()))
+                .toList();
     }
 
     /**

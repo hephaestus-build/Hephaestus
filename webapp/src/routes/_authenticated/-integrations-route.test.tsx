@@ -82,6 +82,7 @@ function mockIntegrationPage(entry = SLACK) {
 		kind: entry.kind === "SLACK" ? undefined : entry.kind,
 		hasRoster: true,
 		hasScmIdentity: true,
+		ownActivitySources: [],
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,

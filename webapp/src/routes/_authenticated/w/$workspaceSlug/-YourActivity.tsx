@@ -70,7 +70,9 @@ export function YourActivity() {
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const account = accountOf(
 		combinePanelStates([queryLoadState(membership), queryLoadState(details)]),
-		details.data?.hasScmIdentity === true,
+		selection.sourceKey === undefined
+			? details.data?.hasScmIdentity === true
+			: details.data?.ownActivitySources.includes(selection.sourceKey) === true,
 		workspace?.activitySources.some((site) => site.availability === "AVAILABLE") === true,
 	);
 

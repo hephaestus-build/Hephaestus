@@ -108,7 +108,11 @@ describe("the tab that an entry opens", () => {
 			"MEMBER",
 			WORK,
 			http.get("*/workspaces/acme", () =>
-				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: false,
+					ownActivitySources: [],
+				}),
 			),
 			http.get("*/workspaces/acme/activity/me", ({ request }) => {
 				reads.push(request.url);

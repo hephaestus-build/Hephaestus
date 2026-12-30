@@ -86,7 +86,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						...getWorkspaceOptions({ path: params }),
 						retry: false,
 					});
-					if (!workspace.hasScmIdentity) {
+					if (
+						!(selection.sourceKey === undefined
+							? workspace.hasScmIdentity
+							: workspace.ownActivitySources.includes(selection.sourceKey))
+					) {
 						return false;
 					}
 					const { counts } = await context.queryClient.query({

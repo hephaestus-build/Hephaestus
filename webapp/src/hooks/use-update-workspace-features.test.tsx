@@ -42,6 +42,7 @@ const detail: Workspace = {
 	...workspace,
 	hasRoster: true,
 	hasScmIdentity: true,
+	ownActivitySources: [],
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
