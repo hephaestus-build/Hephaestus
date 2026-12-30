@@ -17,8 +17,6 @@ export interface OverviewLinks {
 	personLink?: (key: string) => ReactElement | undefined;
 	/** A piece of work, and the part of it a mark points to: a line, a message, a passage. */
 	itemLink?: (id: string, at?: string) => ReactElement | undefined;
-	/** The problems behind a number of the review results, by the query of the problems read: `practice=…&place=…&state=open`. */
-	problemsLink?: (query: string) => ReactElement | undefined;
 	/** All repositories, or channels, or another kind of one tool, by the query of the places read: `tool=github&kind=scm.repository`. */
 	placesLink?: (query: string) => ReactElement | undefined;
 }
@@ -58,9 +56,11 @@ export interface ReviewSectionTitles {
 	failed: string;
 }
 
-/** Something that waits for the reader, under the title of its section in the tool. */
+/** Something that waits for the reader or for a team of theirs, under the title of its section in the tool. */
 export interface OverviewAttention {
 	key: string;
+	/** Asked of a team of the reader, not of the reader. */
+	team?: boolean;
 	/** The title of the section, from the tool's declaration: "Review requests", "Failing checks". */
 	label: string;
 	count: number;
@@ -88,14 +88,12 @@ export interface OverviewLaneItem extends WaitingItem {
 export interface OverviewLane extends Omit<WaitingLane, "items"> {
 	items: readonly OverviewLaneItem[];
 	query: string;
-	/** The tool of the lane, for its mark, where the lane has no icon of its own. */
-	provider?: string;
 }
 
 /** The open work of one kind of one tool, by its state there and by how long it is open. */
 export interface OverviewOpenWork {
 	key: string;
-	/** "Open pull requests", "Open merge requests". */
+	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
 	provider: string;
 	/**
@@ -108,19 +106,6 @@ export interface OverviewOpenWork {
 	axis: string;
 	/** The filter of the list of all of them, behind "Show all". */
 	query?: string;
-}
-
-/**
- * The open requests that wait for a review, by how long. It is about the requests, never about a
- * person: no lane, no row and no number names a reviewer.
- */
-export interface OverviewWaitingForReview {
-	/** One lane per tool, under the tool's own word for its requests: "Pull requests", "Merge requests". */
-	lanes: readonly OverviewLane[];
-	/** What the axis measures: "Open for". */
-	axis: string;
-	/** The filter of the list of all of them, behind "Show all". */
-	query: string;
 }
 
 /** One step on the way to the merge, by its standard name: "Time to first review". */
@@ -219,42 +204,6 @@ export interface OverviewReviewing {
 	distribution?: { reviewers: number; halfBy: number };
 }
 
-/** Open problems of one practice, by the repository or project they stand in. */
-export interface OverviewPracticeRow {
-	key: string;
-	name: string;
-	/** Open problems now, by the key of an entry in {@link OverviewPractices.places}. */
-	open: Readonly<Record<string, number>>;
-	/** Open problems now everywhere else. */
-	elsewhere: number;
-	/** Problems fixed in the period and in the previous one. Left out where no read knows a fix. */
-	fixed?: number;
-	fixedBefore?: number;
-}
-
-/**
- * What the reviews of Hephaestus found, as a picture of the team's work: which practices the
- * open problems are about and where they gather. It names works and never people.
- */
-export interface OverviewPractices {
-	/** The few repositories or projects where open problems gather, as columns, in the tools' own order. */
-	places: readonly { key: string; reference: ProviderReference }[];
-	/** The heading of the column for every other place, in the tool's own word: "Other repositories". */
-	other: string;
-	rows: readonly OverviewPracticeRow[];
-	/** The newest open problems, each with the part of the work it points to. */
-	newest: readonly {
-		key: string;
-		practice: string;
-		item: OverviewItem;
-		/** The part as its tool names it, "SaveFlow.kt:44", and its anchor for the link. */
-		part?: { label: string; at: string };
-		foundAt: Date;
-	}[];
-	/** How much of the work of the period was reviewed. Work without a review is still work. */
-	reviewed?: { count: number; of: number; noun: Noun };
-}
-
 export interface OverviewNewcomer {
 	person: UserInfo;
 	/** The first recorded contribution. Left out where the read names only its day. */
@@ -304,15 +253,14 @@ export interface WorkOverviewData {
 	};
 	/** What the numbers rest on, when that is not everything or not current. */
 	coverage?: OverviewCoverage;
-	/** What waits for the reader. */
+	/**
+	 * Needs your attention. Left out where no tool of the reader declares review sections: the
+	 * section is then absent. An empty list is the section with one line.
+	 */
 	attention?: readonly OverviewAttention[];
 	since?: OverviewSince;
-	/** Waiting for review: the open requests of every tool that wait for a review. */
-	waitingForReview?: OverviewWaitingForReview;
-	/** Open pull requests, open merge requests: one entry per kind of one tool. */
+	/** The types with states in "All work": the open pull requests and merge requests, one entry per type of one tool. */
 	openWork?: readonly OverviewOpenWork[];
-	/** Review results: what the reviews of Hephaestus found. */
-	practices?: OverviewPractices;
 	/** Time to merge, one entry per kind of one tool. */
 	flows?: readonly OverviewFlow[];
 	/** What else was counted in the period and is not in a flow: issues closed, messages, documents. */

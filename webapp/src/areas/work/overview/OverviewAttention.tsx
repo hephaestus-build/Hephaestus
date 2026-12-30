@@ -16,15 +16,12 @@ export interface OverviewAttentionProps extends Pick<OverviewLinks, "listLink"> 
 }
 
 /**
- * What waits for the reader, by its state in the tool and under the tool's own words. Each state
- * opens its work, oldest first. The list has no heading of its own: its entries name themselves.
+ * What waits for the reader and for their teams, under the titles of each tool's review sections.
+ * Each entry opens its work, oldest first.
  */
 export function OverviewAttention({ attention, listLink }: OverviewAttentionProps) {
 	return (
-		<ul
-			aria-label={attention.map((entry) => entry.label).join(", ")}
-			className="flex flex-wrap gap-3"
-		>
+		<ul className="flex flex-wrap gap-3">
 			{attention.map((entry) => (
 				<li key={entry.key} className="min-w-64 flex-1 @2xl:flex-none">
 					<Entry entry={entry} listLink={listLink} />
@@ -44,6 +41,9 @@ function Entry({ entry, listLink }: { entry: Attention } & Pick<OverviewLinks, "
 				<InlineLink tone="inherit" lines={1} render={listLink?.(entry.query)}>
 					{entry.label}
 				</InlineLink>
+				{entry.team === true && (
+					<span className="shrink-0 font-normal text-muted-foreground">Your teams</span>
+				)}
 			</p>
 			<p className="flex shrink-0 items-baseline gap-2">
 				{entry.oldest !== undefined && (

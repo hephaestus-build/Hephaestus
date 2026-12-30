@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
 
 import { worldOverview } from "./world-overview";
-import { findPlace, reviewResults, waitingForReview } from "./world/world-api";
+import { findPlace, waitingForReview } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
 
 // The world on its own fixed clock: the numbers of a test must not move with the day it runs on.
@@ -105,21 +105,9 @@ function numbersOf(placeId: string | undefined) {
 				})),
 		};
 	};
-	const practices = overview.practices?.rows ?? [];
 	return {
 		tools: TOOLS.map((tool) => ofTool(tool)),
 		tables: tables.map((table) => ({ total: table.total, rows: table.rows.length })),
-		problems: {
-			inBlock: sum(practices.flatMap((row) => [row.elsewhere, ...Object.values(row.open)])),
-			// The read of the world: one for the workspace, one for each repository of a team.
-			inWorld: sum(
-				(places ?? [undefined]).flatMap((place) =>
-					reviewResults(world, { placeId: place }).byPractice.map(
-						(practice) => practice.openProblems,
-					),
-				),
-			),
-		},
 	};
 }
 
@@ -133,11 +121,6 @@ describe.each([
 		for (const { lanes } of numbers.tools) {
 			expect(lanes.listed).toStrictEqual(lanes.open);
 		}
-	});
-
-	it("counts in the review results the problems that the world counts", () => {
-		expect(numbers.problems.inWorld).toBeGreaterThan(0);
-		expect(numbers.problems.inBlock).toBe(numbers.problems.inWorld);
 	});
 
 	it("counts in the tables the open requests of the world", () => {

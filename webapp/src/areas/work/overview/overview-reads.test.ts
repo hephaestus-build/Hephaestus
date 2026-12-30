@@ -78,6 +78,13 @@ describe("attentionOf", () => {
 			["requests-GITHUB", groups["review-requested"].length],
 			["changes-GITHUB", 1],
 			["failed-GITHUB", 1],
+			["team-requests-GITHUB", OPEN_WORK.teamReviewRequests.content.length],
+		]);
+		expect(attention.map(({ team }) => team)).toStrictEqual([
+			undefined,
+			undefined,
+			undefined,
+			true,
 		]);
 		expect(groups["review-requested"].length).toBeLessThan(OPEN_WORK.reviewRequests.content.length);
 	});
@@ -161,7 +168,6 @@ describe("overviewFromReads", () => {
 	it("leaves out every block that no read fills", () => {
 		const overview = overviewFromReads({
 			period: { label: "Last 30 days", previous: "Previous 30 days" },
-			openWork: NOTHING_OPEN,
 			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
 			activityLabel: label,
 			reviewSections: sections,
@@ -199,5 +205,16 @@ describe("yearsOf", () => {
 			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
 		};
 		expect(yearsOf(unnamed, label)).toStrictEqual([]);
+	});
+
+	it("keeps the reader's section, with nothing in it, when their open work is empty", () => {
+		const overview = overviewFromReads({
+			period: { label: "Last 30 days", previous: "Previous 30 days" },
+			openWork: NOTHING_OPEN,
+			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
+			activityLabel: label,
+			reviewSections: sections,
+		});
+		expect(overview.attention).toStrictEqual([]);
 	});
 });

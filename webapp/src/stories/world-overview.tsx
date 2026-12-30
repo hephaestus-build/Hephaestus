@@ -20,11 +20,9 @@ import type {
 	OverviewOpenWork,
 	OverviewPlace,
 	OverviewPlaceTable,
-	OverviewPractices,
 	OverviewReleases,
 	OverviewReviewing,
 	OverviewSince,
-	OverviewWaitingForReview,
 	OverviewYear,
 	WorkOverviewData,
 } from "@/areas/work/overview/work-overview";
@@ -43,7 +41,6 @@ import {
 	placeIdsUnder,
 	placeReference,
 	releasesIn,
-	reviewResults,
 	since,
 	userInfo,
 	waitingForReview,
@@ -60,7 +57,6 @@ import {
 	type WorldSize,
 } from "./world/world-model";
 import { selectPeople } from "./world/world-people-api";
-import { practiceReview } from "./world/world-practice";
 import { DAY, WEEK } from "./world/world-types";
 
 /**
@@ -100,8 +96,6 @@ const PULL_REQUEST: Noun = { one: "pull request", many: "pull requests" };
 const MERGE_REQUEST: Noun = { one: "merge request", many: "merge requests" };
 
 const TREND_WEEKS = 12;
-const PRACTICE_PLACES = 3;
-const NEWEST_PROBLEMS = 5;
 
 const WEEKDAY = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "long" });
 
@@ -343,7 +337,7 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 		const open = scope.items.filter((item) => item.tool === tool && isOpenChange(item));
 		return {
 			key: CHANGES[tool].key,
-			title: `Open ${CHANGES[tool].noun.many}`,
+			title: CHANGES[tool].title,
 			provider: tool,
 			axis: "Open for",
 			query: queryOf(scope, `kind=${CHANGE_KIND[tool]}&state=open`),
@@ -364,39 +358,6 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 			})).filter((lane) => lane.items.length > 0),
 		};
 	});
-}
-
-/**
- * The open requests of every tool that wait for a review: the lane "Review requested" of each
- * tool, under the tool's word for its requests.
- */
-function waitingForReviewOf(
-	scope: Scope,
-	open: readonly OverviewOpenWork[],
-): OverviewWaitingForReview | undefined {
-	const lanes = CHANGE_TOOLS.flatMap((tool) => {
-		const lane = open
-			.find(({ provider }) => provider === tool)
-			?.lanes.find(({ key }) => key === "review");
-		return lane === undefined
-			? []
-			: [
-					{
-						key: tool,
-						label: CHANGES[tool].title,
-						provider: tool,
-						query: lane.query,
-						items: lane.items,
-					},
-				];
-	});
-	return lanes.length > 0
-		? {
-				lanes,
-				axis: "Open for",
-				query: queryOf(scope, "kind=scm.pull_request&state=open&waits=review"),
-			}
-		: undefined;
 }
 
 // What waits for the reader
@@ -934,121 +895,6 @@ function coverageOf(scope: Scope): OverviewCoverage | undefined {
 	};
 }
 
-// Review results
-
-type Problem = OverviewPractices["newest"][number] & { placeId: string };
-
-/** The open problems: each result of open work that the last review of Hephaestus did not find met. Newest first. */
-function openProblems(scope: Scope): Problem[] {
-	const problems: Problem[] = [];
-	for (const item of scope.items.filter((work) => work.state === "OPEN" && work.readable)) {
-		const review = practiceReview(scope.world, item);
-		const head = review?.commits.at(-1)?.sha;
-		for (const point of review?.points ?? []) {
-			// A problem of the last commit was found when its review was recorded. An older one was
-			// found with the commit that first had it, and the world keeps only the time of that push.
-			const found =
-				point.firstSeenSha === head
-					? undefined
-					: review?.commits.find((commit) => commit.sha === point.firstSeenSha)?.at;
-			problems.push({
-				key: point.resultId,
-				placeId: item.placeId,
-				practice: point.practiceName,
-				item: overviewItem(scope.world, item),
-				part: {
-					label: `${point.path.split("/").at(-1) ?? point.path}:${point.line}`,
-					at: `${point.path}#L${point.line}`,
-				},
-				foundAt: found ?? review?.outcome.recordedAt ?? item.createdAt,
-			});
-		}
-	}
-	return problems.sort((one, other) => other.foundAt.getTime() - one.foundAt.getTime());
-}
-
-/** The world has no key of a practice. Its name in the form of a key stands for it. */
-const practiceKey = (name: string) =>
-	name
-		.toLowerCase()
-		.replaceAll(/[^a-z0-9]+/gu, "-")
-		.replaceAll(/^-|-$/gu, "");
-
-/**
- * The review results by practice and place. Which practices have problems, where the open ones
- * gather and how many are closed come from the world's read. The read has no count for one
- * practice in one place, so each cell counts the open problems themselves. The world does not
- * say whether somebody fixed a problem, so no row has a count of fixed ones.
- */
-function practicesOf(scope: Scope): OverviewPractices | undefined {
-	const { world } = scope;
-	const withOpen = new Set<string>();
-	const openIn = new Map<string, number>();
-	for (const read of scope.reads) {
-		const results = reviewResults(world, read);
-		for (const practice of results.byPractice) {
-			if (practice.openProblems > 0) {
-				withOpen.add(practice.practiceName);
-			}
-		}
-		for (const place of results.byPlace) {
-			openIn.set(place.placeId, (openIn.get(place.placeId) ?? 0) + place.openProblems);
-		}
-	}
-	if (withOpen.size === 0) {
-		return undefined;
-	}
-	// The few places with the most open problems become columns, in the order of the world.
-	const most = new Set(
-		[...openIn]
-			.filter(([, open]) => open > 0)
-			.sort((one, other) => other[1] - one[1])
-			.slice(0, PRACTICE_PLACES)
-			.map(([placeId]) => placeId),
-	);
-	const problems = openProblems(scope);
-	const opened = scope.items.filter(
-		(item) =>
-			isChange(item) &&
-			item.createdAt.getTime() >= scope.from &&
-			item.createdAt.getTime() < scope.now,
-	);
-	const [tool, ...others] = new Set(opened.map((item) => item.tool));
-	const oneTool = others.length === 0 ? tool : undefined;
-	const columns = world.places.filter((place) => most.has(place.id));
-	return {
-		places: columns.map((place) => ({ key: place.id, reference: placeReference(place) })),
-		other: columns.every((place) => place.tool === "GITLAB")
-			? "Other projects"
-			: "Other repositories",
-		rows: [...withOpen]
-			.sort((one, other) => one.localeCompare(other))
-			.map((name) => {
-				const mine = problems.filter((problem) => problem.practice === name);
-				const open: Record<string, number> = {};
-				for (const problem of mine.filter((entry) => most.has(entry.placeId))) {
-					open[problem.placeId] = (open[problem.placeId] ?? 0) + 1;
-				}
-				return {
-					key: practiceKey(name),
-					name,
-					open,
-					elsewhere: mine.filter((problem) => !most.has(problem.placeId)).length,
-				};
-			}),
-		newest: problems.slice(0, NEWEST_PROBLEMS).map(({ placeId: _placeId, ...problem }) => problem),
-		// One count holds one tool's requests. Two tools would be a sum, so they give none.
-		reviewed:
-			opened.length === 0 || oneTool === undefined
-				? undefined
-				: {
-						count: opened.filter((item) => practiceReview(world, item) !== undefined).length,
-						of: opened.length,
-						noun: oneTool === "GITLAB" ? MERGE_REQUEST : PULL_REQUEST,
-					},
-	};
-}
-
 // Code reviews
 
 /**
@@ -1349,9 +1195,7 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 		coverage: coverageOf(scope),
 		attention: attentionOf(scope),
 		since: sinceOf(scope),
-		waitingForReview: waitingForReviewOf(scope, openWork),
 		openWork: openWork.length > 0 ? openWork : undefined,
-		practices: practicesOf(scope),
 		flows: flows.length > 0 ? flows : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		reviewing: reviewingOf(scope),

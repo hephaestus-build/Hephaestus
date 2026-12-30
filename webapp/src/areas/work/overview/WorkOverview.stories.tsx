@@ -52,10 +52,10 @@ const peopleOf = (world: World, placeId?: string) => (
 );
 
 /**
- * The first tab of the Work page, and the first block of a repository, a team or a channel in the
- * drawer. It answers what waits, where problems gather, how long a merge takes and who is new,
- * and every number opens the list it counts. A block with no data is absent: it has no heading
- * and no empty state. Each tool keeps its own blocks, and no number adds two tools.
+ * The sections of the Work page for the workspace and for the reader's own work, and the first
+ * block of a repository, a team or a channel in the drawer. `overview-order.ts` has the order of
+ * each view. Every number opens the list that it counts. A section with no data is absent: it has
+ * no heading and no empty state. Each tool keeps its own blocks, and no number adds two tools.
  *
  * Every story but the states reads the story world, so each block shows amounts in the shape of
  * real work: five tools, 26 weeks, requests that are open for a day and for a year.
@@ -76,31 +76,36 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD) },
 		...links,
-		problemsLink: (query) => link(`problems:${query}`),
 		placesLink: (query) => link(`places:${query}`),
 	},
 });
 
-/** The whole workspace: two tools with requests, so two blocks of open work and two times to merge. */
+const slot = (text: string) => (
+	<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{text}</p>
+);
+
+/**
+ * The whole workspace: the people, then "All work" with the pull requests and the merge requests
+ * side by side, the places, and "Activity". What waits for the reader is not on this view.
+ */
 export const Workspace = meta.story({
 	args: { people: peopleOf(WORLD) },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: /^Open pull requests/u })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: /^Open merge requests/u })).toBeVisible();
+		await expect(
+			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+		).toStrictEqual([expect.stringMatching(/^Since /u), "People", "All work", "Activity"]);
+		await expect(canvas.queryByRole("heading", { name: "Needs your attention" })).toBeNull();
+		await expect(canvas.getByRole("heading", { name: /^Pull requests/u, level: 3 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: /^Merge requests/u, level: 3 })).toBeVisible();
 		opened.mockClear();
-		// The two requests to the reader of the world open the list of them.
-		await userEvent.click(canvas.getByRole("button", { name: "Review requests" }));
-		await expect(opened).toHaveBeenCalledWith(
-			"list:kind=github.pull_request&waits=review&waitsFor=me",
-		);
-		// One lane per tool, and one list of all of them.
-		const waiting = canvas.getByRole("list", { name: "Waiting for review" });
-		await expect(within(waiting).getByText("Pull requests")).toBeVisible();
-		await expect(within(waiting).getByText("Merge requests")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Show all waiting for review" }));
+		// The name of a lane opens its requests, and "Show all" every open request of the type.
+		const lanes = canvas.getByRole("list", { name: "Open pull requests" });
+		await userEvent.click(within(lanes).getByRole("button", { name: "Review requested" }));
 		await expect(opened).toHaveBeenLastCalledWith(
-			"list:kind=scm.pull_request&state=open&waits=review",
+			"list:kind=github.pull_request&state=open&waits=review",
 		);
+		await userEvent.click(canvas.getByRole("button", { name: "Show all pull requests" }));
+		await expect(opened).toHaveBeenLastCalledWith("list:kind=github.pull_request&state=open");
 	},
 });
 
@@ -119,7 +124,7 @@ export const Repository = meta.story({
 		people: peopleOf(WORLD, REPOSITORY),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: /^Open merge requests/u })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: /^Merge requests/u, level: 3 })).toBeNull();
 		await expect(canvas.getByText(/merged since v/u)).toBeVisible();
 	},
 });
@@ -136,7 +141,7 @@ export const TwoPeople = meta.story({
 export const Channel = meta.story({
 	args: { state: { status: "ready", overview: worldOverview(WORLD, { placeId: "sl:dev-core" }) } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { name: /^Open pull requests/u })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: /^Pull requests/u, level: 3 })).toBeNull();
 		await expect(canvas.getByText("Messages")).toBeVisible();
 	},
 });
@@ -161,11 +166,7 @@ export const InALevel = meta.story({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) },
 		view: "level",
-		openWork: (
-			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-				Pull requests of this repository
-			</p>
-		),
+		openWork: slot("Pull requests of this repository"),
 	},
 	decorators: [
 		(Story) => (
@@ -176,24 +177,33 @@ export const InALevel = meta.story({
 	],
 });
 
-/** The reader's own view: what needs them, their open work from the page, the year and the trends. */
+/**
+ * The reader's own view: what needs them under each tool's own titles, what happened since their
+ * last visit, their work from the page, and their activity.
+ */
 export const Yours = meta.story({
+	args: { view: "yours", openWork: slot("Your work"), trends: slot("Your trends") },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "All work" })).toBeNull();
+		opened.mockClear();
+		// The two requests to the reader of the world open the list of them.
+		await userEvent.click(canvas.getByRole("button", { name: "Review requests" }));
+		await expect(opened).toHaveBeenCalledWith(
+			"list:kind=github.pull_request&waits=review&waitsFor=me",
+		);
+	},
+});
+
+/** Nothing is asked of the reader: the section stays, with one line. */
+export const YoursWithNothingAsked = meta.story({
 	args: {
 		view: "yours",
-		openWork: (
-			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-				Your open work
-			</p>
-		),
-		trends: (
-			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-				Your trends
-			</p>
-		),
+		state: { status: "ready", overview: { ...worldOverview(WORLD), attention: [] } },
+		openWork: slot("Your work"),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Review requests" })).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: /^Open pull requests/u })).toBeNull();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 	},
 });
 

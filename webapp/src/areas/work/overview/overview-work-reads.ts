@@ -15,7 +15,6 @@ import type {
 	OverviewLaneItem,
 	OverviewOpenWork,
 	OverviewReviewing,
-	OverviewWaitingForReview,
 	ReviewSectionTitles,
 } from "./work-overview";
 
@@ -110,46 +109,9 @@ function laneItemsOf(page: WorkItemPage | undefined): OverviewLaneItem[] {
 	return items;
 }
 
-export interface WaitingForReviewReads {
-	/** `kind=scm.pull_request&waits=review&by=tool` */
-	counts: WorkCounts;
-	/** The first rows of each tool by its code in capitals, oldest opening first: `tool=…&kind=scm.pull_request&waits=review&sort=openedAt&size=50`. */
-	pages: Readonly<Partial<Record<string, WorkItemPage>>>;
-	/** A tool's own word for its requests: "Pull requests", "Merge requests". A tool without one has no lane. */
-	title: (provider: string) => string | undefined;
-}
-
-/**
- * The open requests that wait for a review, one lane per tool, because two tools never add up. A
- * lane holds as many as its group counts, also when its page gave fewer rows. The total's own
- * query is the list of all of them. Without a request that waits there is no block.
- */
-export function waitingForReviewFromCounts({
-	counts,
-	pages,
-	title,
-}: WaitingForReviewReads): OverviewWaitingForReview | undefined {
-	const lanes: OverviewLane[] = [];
-	for (const { by, count } of counts.groups) {
-		const provider = by.tool?.toUpperCase();
-		const label = provider === undefined ? undefined : title(provider);
-		if (provider !== undefined && label !== undefined && count.count > 0) {
-			lanes.push({
-				key: provider,
-				label,
-				provider,
-				items: laneItemsOf(pages[provider]),
-				count: count.count,
-				query: count.query,
-			});
-		}
-	}
-	return lanes.length === 0 ? undefined : { lanes, axis: "Open for", query: counts.total.query };
-}
-
 export interface OpenWorkReads {
 	key: string;
-	/** "Open pull requests", "Open merge requests". */
+	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
 	provider: string;
 	/** `tool=…&kind=scm.pull_request&by=lane` */

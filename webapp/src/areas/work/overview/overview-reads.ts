@@ -15,7 +15,10 @@ import type {
 export interface OverviewReads {
 	/** The period as the page says it: "Last 30 days" and "Previous 30 days". */
 	period: { label: string; previous: string };
-	/** The reader's own open work: `getOpenWorkOptions`. */
+	/**
+	 * The reader's own open work: `getOpenWorkOptions`. With it the overview has "Needs your
+	 * attention", so pass it only where a connected tool declares review sections.
+	 */
 	openWork?: OpenWork;
 	/** The people read of the same period: `getActivityPeopleOptions`. */
 	people?: ActivityPeople;
@@ -47,8 +50,8 @@ function oldestOf(items: readonly WorkItem[]): Date | undefined {
 /**
  * What waits for the reader, from their own open work, by the page's own grouping: a review that
  * is requested from them and that nobody covered, and their own pull requests that came back. A
- * request to one of their teams is not in it. Each tool has its own entries under its own titles,
- * because two tools never add up. A section with nothing has no entry.
+ * request to one of their teams comes last, marked as the team's. Each tool has its own entries
+ * under its own titles, because two tools never add up. A section with nothing has no entry.
  */
 export function attentionOf(
 	open: OpenWork,
@@ -59,12 +62,14 @@ export function attentionOf(
 	const sections = [
 		{
 			key: "requests",
+			title: "requests",
 			query: "waits=review&waitsFor=me",
 			items: groups["review-requested"],
 			more: open.reviewRequests.hasMore,
 		},
 		{
 			key: "changes",
+			title: "changes",
 			query: `${mine}&waits=author`,
 			items: groups.returned.filter(
 				(item) => item.checks !== "FAILURE" || item.reviewDecision === "CHANGES_REQUESTED",
@@ -73,9 +78,19 @@ export function attentionOf(
 		},
 		{
 			key: "failed",
+			title: "failed",
 			query: `${mine}&waits=checks`,
 			items: groups.returned.filter((item) => item.checks === "FAILURE"),
 			more: open.pullRequests.hasMore,
+		},
+		// Asked of a team of the reader: after everything that is asked of the reader.
+		{
+			key: "team-requests",
+			title: "requests",
+			query: "waits=review&waitsFor=my-teams",
+			items: groups["team-requested"],
+			more: open.teamReviewRequests.hasMore,
+			team: true,
 		},
 	] as const;
 	const entries: OverviewAttention[] = [];
@@ -92,7 +107,8 @@ export function attentionOf(
 			if (titles !== undefined) {
 				entries.push({
 					key: `${section.key}-${provider}`,
-					label: titles[section.key],
+					label: titles[section.title],
+					...("team" in section && { team: true }),
 					count: items.length,
 					more: section.more,
 					oldest: oldestOf(items),
@@ -256,7 +272,7 @@ export function overviewFromReads({
 	return {
 		period: { ...period, span: { from: summary.current.from, to: summary.current.to } },
 		coverage: people === undefined ? undefined : coverageOf(people),
-		attention: attention.length > 0 ? attention : undefined,
+		attention: openWork === undefined ? undefined : attention,
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		years: years.length > 0 ? { tools: years } : undefined,

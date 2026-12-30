@@ -15,7 +15,6 @@ import {
 	openWorkFromLanes,
 	placeRowsFromCounts,
 	reviewingFromCounts,
-	waitingForReviewFromCounts,
 } from "./overview-work-reads";
 
 const AS_OF = new Date("2026-12-30T16:20:00Z");
@@ -157,65 +156,12 @@ describe("attentionFromCounts", () => {
 	});
 });
 
-const title = (provider: string) =>
-	({ GITHUB: "Pull requests", GITLAB: "Merge requests" })[provider];
-
-describe("waitingForReviewFromCounts", () => {
-	it("gives one lane per tool under the tool's word, with the count's query and the rows of its page", () => {
-		const openedAt = "2026-12-20T09:12:00Z";
-		const waiting = waitingForReviewFromCounts({
-			counts: counts([
-				group({ tool: "github" }, 14, "tool=github&waits=review"),
-				group({ tool: "gitlab" }, 3, "tool=gitlab&waits=review"),
-				// A tool that waits for nothing and a tool without a word for its requests have no lane.
-				group({ tool: "bitbucket" }, 0, "tool=bitbucket&waits=review"),
-				group({ tool: "outline" }, 2, "tool=outline&waits=review"),
-			]),
-			pages: { GITHUB: page([item("8396", openedAt, "Work reads like the tool")]) },
-			title,
-		});
-		expect(waiting).toStrictEqual({
-			axis: "Open for",
-			query: "all",
-			lanes: [
-				{
-					key: "GITHUB",
-					label: "Pull requests",
-					provider: "GITHUB",
-					count: 14,
-					query: "tool=github&waits=review",
-					items: [
-						{
-							key: "8396",
-							label: "#8396 Work reads like the tool",
-							since: new Date(openedAt),
-							reference: reference("#8396", "Work reads like the tool"),
-						},
-					],
-				},
-				{
-					key: "GITLAB",
-					label: "Merge requests",
-					provider: "GITLAB",
-					count: 3,
-					query: "tool=gitlab&waits=review",
-					items: [],
-				},
-			],
-		});
-	});
-
-	it("is absent when no request waits for a review", () => {
-		expect(waitingForReviewFromCounts({ counts: counts([]), pages: {}, title })).toBeUndefined();
-	});
-});
-
 const lane = (key: string, count: number) => group({ lane: key }, count, `lane=${key}`);
 
 describe("openWorkFromLanes", () => {
 	const words = {
 		key: "github-pull-requests",
-		title: "Open pull requests",
+		title: "Pull requests",
 		provider: "GITHUB",
 		failedChecksLabel: "Checks failing",
 		noneLabel: "No review requested",
@@ -246,7 +192,7 @@ describe("openWorkFromLanes", () => {
 		]);
 		expect({ ...open, lanes: open.lanes.slice(0, 1) }).toStrictEqual({
 			key: "github-pull-requests",
-			title: "Open pull requests",
+			title: "Pull requests",
 			provider: "GITHUB",
 			axis: "Open for",
 			query: "all",
