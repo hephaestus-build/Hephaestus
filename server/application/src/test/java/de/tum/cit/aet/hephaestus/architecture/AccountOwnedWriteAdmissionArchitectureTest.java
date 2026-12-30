@@ -475,9 +475,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
                                 + " ORDER BY id FOR UPDATE ) DELETE FROM account_export WHERE id IN (SELECT id FROM locked)");
         var expiry = classes.get(AccountExportRepository.class).getMethod("expireReadyForOwner", long.class);
-        assertThat(exportDml(SourceSql.annotationSql(expiry, false)))
+        assertThat(SourceSql.annotationQueries(expiry, true))
                 .as("A source change may only expire the owner's ready exports and clear their payload")
-                .containsExactly(
+                .singleElement()
+                .asString()
+                .isEqualToNormalizingWhitespace(
                         "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
                                 + " AND status = 'READY' ORDER BY id FOR UPDATE ) UPDATE account_export SET status = 'EXPIRED',"
                                 + " payload = NULL WHERE id IN (SELECT id FROM locked)");
