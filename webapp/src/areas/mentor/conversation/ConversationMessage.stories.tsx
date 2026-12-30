@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -170,7 +170,8 @@ export const FeedbackLinks = meta.story({
 		]);
 		await expect(canvas.queryByRole("figure")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
-		await expect(await canvas.findByRole("figure")).toHaveTextContent(header.source.title);
+		const work = within(await canvas.findByRole("figure"));
+		await expect(await work.findByText(header.source.title)).toBeVisible();
 	},
 });
 
