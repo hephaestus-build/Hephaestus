@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitorCandidate;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Instant;
 import java.util.List;
@@ -72,14 +70,11 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     @Mock
     private ScmItemSourceAccess sources;
 
-    @Mock
-    private WorkspaceTeamRepositorySettingsRepository settings;
-
     private ItemReadersAdapter readers;
 
     @BeforeEach
     void setUp() {
-        readers = new ItemReadersAdapter(work, access, repositories, providers, sources, settings);
+        readers = new ItemReadersAdapter(work, access, repositories, providers, sources);
         var stored = Map.ofEntries(
                 repository(PRIVATE),
                 repository(OTHER_PRIVATE),
@@ -185,16 +180,6 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(readers.readableByEveryReaderOf(WORKSPACE, REMOVED, List.of(PUBLIC_ISSUE)))
                 .isEmpty();
-    }
-
-    /** The setting names the stored repository, whose id can be the id of another repository's item. */
-    @Test
-    void shouldNameOnlyTheItemsOfARepositoryThatATeamHides() {
-        var asked = List.of(PLACE, ISSUE_OF_SAME_REPOSITORY, PRIVATE_ELSEWHERE, 999L);
-        assertThat(readers.hiddenFromContributions(WORKSPACE, asked)).isEmpty();
-        when(settings.findHiddenRepositoryIdsByWorkspace(WORKSPACE)).thenReturn(Set.of(source(PRIVATE), OTHER_PRIVATE));
-        assertThat(readers.hiddenFromContributions(WORKSPACE, asked))
-                .containsExactlyInAnyOrder(PLACE, ISSUE_OF_SAME_REPOSITORY);
     }
 
     private static long source(long id) {

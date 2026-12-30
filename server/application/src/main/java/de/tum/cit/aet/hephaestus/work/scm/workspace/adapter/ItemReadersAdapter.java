@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitorCandidate;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -39,7 +38,6 @@ class ItemReadersAdapter implements ItemReaders {
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final ScmItemSourceAccess sources;
-    private final WorkspaceTeamRepositorySettingsRepository settings;
 
     /** An item with the id of its repository, which is not the id of the repository's own item. */
     private record Located(Stored item, long repositoryId) {}
@@ -70,17 +68,6 @@ class ItemReadersAdapter implements ItemReaders {
                         ? onGitHub.contains(found.repositoryId())
                                 || found.item().kind().equals(place.item().kind())
                         : open.contains(found.repositoryId()))
-                .map(found -> found.item().id())
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<Long> hiddenFromContributions(long workspaceId, Collection<Long> itemIds) {
-        var hidden = settings.findHiddenRepositoryIdsByWorkspace(workspaceId);
-        if (hidden.isEmpty()) return Set.of();
-        return locate(workspaceId, Set.copyOf(itemIds)).values().stream()
-                .filter(found -> hidden.contains(found.repositoryId()))
                 .map(found -> found.item().id())
                 .collect(Collectors.toUnmodifiableSet());
     }

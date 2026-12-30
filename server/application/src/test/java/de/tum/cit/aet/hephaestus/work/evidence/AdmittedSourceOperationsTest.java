@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
@@ -91,7 +90,6 @@ class AdmittedSourceOperationsTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final Members members = mock(Members.class);
-    private final ItemReaders readers = mock(ItemReaders.class);
     private final Connections connections = mock(Connections.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
@@ -252,11 +250,6 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
         var system = new Access(1, 0, "mentor", "conversation", 1, "PERSONAL");
         assertThat(operations.capture(system, "9", null)).isEmpty();
-        // A team hides the repository. What the Mentor could read before is closed too, and a review goes on.
-        when(readers.hiddenFromContributions(1, List.of(9L))).thenReturn(Set.of(9L));
-        assertThat(operations.permits(mentor, "9", "v2", answer.dependencies())).isFalse();
-        assertThat(operations.capture(mentor, "9", null)).isEmpty();
-        assertThat(operations.permits(REVIEW, "9", "v2", review.dependencies())).isTrue();
     }
 
     @Test
@@ -467,7 +460,6 @@ class AdmittedSourceOperationsTest {
                 List.of(access),
                 new ClasspathSourceCatalogRegistry(mapper),
                 members,
-                readers,
                 clock);
     }
 }
