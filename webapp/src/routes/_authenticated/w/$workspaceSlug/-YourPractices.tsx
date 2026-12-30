@@ -22,6 +22,7 @@ import {
 } from "@/areas/mentor/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/areas/mentor/hooks/use-practice-profile-overview";
+import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
 import {
 	offersGuide,
 	PracticeGuidance,
@@ -86,8 +87,10 @@ import {
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
+import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
@@ -332,6 +335,8 @@ export function YourPractices() {
 					workspaceSlug={workspaceSlug}
 					resultId={result.id}
 					practiceSlug={result.practiceSlug}
+					practice={detail.practice ?? detail.described}
+					onGuide={() => setView({ practiceTab: "guide" })}
 				/>
 			),
 			skeletonRows: REVIEW_PAGE_SIZE,
@@ -549,11 +554,17 @@ function OwnObservationDetail({
 	workspaceSlug,
 	resultId,
 	practiceSlug,
+	practice,
+	onGuide,
 }: {
+	practice?: PracticeGroupDetail["practice"] | PracticeGroupDetail["described"];
+	onGuide: () => void;
 	workspaceSlug: string;
 	resultId: string;
 	practiceSlug: string;
 }) {
+	const navigate = Route.useNavigate();
+	const canAsk = useConversationAnswers();
 	// The asked observation's own read fills this cache entry first; opening its row reuses it.
 	const result = useQuery({
 		...getOwnResultOptions({ path: { workspaceSlug, resultId } }),
@@ -580,8 +591,25 @@ function OwnObservationDetail({
 			</p>
 		);
 	}
+	function askAboutObservation() {
+		prefillConversationDraft(workspaceSlug, `What can I learn from my observation ${resultId}?`);
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	}
 	return (
 		<ReviewResultDetails
+			onAsk={canAsk ? askAboutObservation : undefined}
+			practiceGuide={
+				practice?.slug === practiceSlug &&
+				hasText(practice.whyItMatters) && (
+					<PracticeLead>
+						<InlineLink tone="prose" onClick={onGuide}>
+							{practice.name}
+						</InlineLink>
+						{" · "}
+						{practice.whyItMatters}
+					</PracticeLead>
+				)
+			}
 			ownEvidence
 			result={result.data}
 			renderFeedback={(feedback) => (

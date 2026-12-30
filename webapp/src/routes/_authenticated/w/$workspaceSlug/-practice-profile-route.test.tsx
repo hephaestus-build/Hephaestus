@@ -19,6 +19,11 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
+import {
+	clearDrafts,
+	mainConversationDraftKey,
+	readDraft,
+} from "@/areas/mentor/lib/composer-drafts";
 import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
@@ -202,6 +207,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	clearDrafts();
 	vi.useRealTimers();
 });
 
@@ -667,6 +673,46 @@ describe("practice profile route", () => {
 		await reviewTable();
 		expect(stack(router)).toStrictEqual(openReview);
 		expect(router.state.location.search.observation).toBeUndefined();
+	});
+
+	it("opens a private draft with the observation ID and keeps the question out of the address", async () => {
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
+		// The feed replaces the standalone observation with its row when it arrives.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		fireEvent.click(await screen.findByRole("button", { name: "Ask Hephaestus" }, SETTLE_WAIT));
+		await waitFor(
+			() => expect(router.state.location.href).toBe("/w/acme/conversation"),
+			SETTLE_WAIT,
+		);
+		expect(readDraft(mainConversationDraftKey("acme"))).toBe(
+			`What can I learn from my observation ${observation.id}?`,
+		);
+	});
+
+	it("offers the matching practice guide without a conversation when the member chose No AI", async () => {
+		const reason = "A small change gives reviewers time to check each branch.";
+		server.use(
+			onboardingAnswers({ getStartedHidden: true, conversationRefusal: "NO_AI" }),
+			http.get(STANDINGS, () => HttpResponse.json([{ ...practice, whyItMatters: reason }])),
+		);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(explanation, undefined, ROUTE_RENDER_WAIT);
+		// The feed replaces the standalone observation with its row when it arrives.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+		const guide = await screen.findByText(new RegExp(reason, "u"), undefined, SETTLE_WAIT);
+		fireEvent.click(within(guide).getByRole("button", { name: practice.name }));
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				practiceTab: "guide",
+				observation: observation.id,
+			}),
+		);
 	});
 
 	it("keeps a linked observation through the Guide and a timeframe, and lets go of it on a search and on close", async () => {

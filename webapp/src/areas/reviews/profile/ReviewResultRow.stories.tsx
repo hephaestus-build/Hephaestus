@@ -1,4 +1,4 @@
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
 import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
@@ -21,7 +21,7 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
-import { ObservationDetailSkeleton, ReviewResultRow } from "./ReviewResultRow";
+import { ObservationDetailSkeleton, ReviewResultDetails, ReviewResultRow } from "./ReviewResultRow";
 
 /** The section a detail label heads. */
 function sectionOf(label: HTMLElement): HTMLElement {
@@ -152,8 +152,20 @@ export const OpenedCitation = meta.story({
 	},
 });
 
+const openDraft = fn();
+
+/** The signed-in author can open an unsent question when Hephaestus can answer. */
+export const AskAboutObservation = meta.story({
+	args: { details: <ReviewResultDetails result={strength} ownEvidence onAsk={openDraft} /> },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));
+		await expect(openDraft).toHaveBeenCalledOnce();
+	},
+});
+
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getByText("Explain significant decisions")).toBeVisible();
