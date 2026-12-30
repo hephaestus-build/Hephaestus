@@ -58,7 +58,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 import { formatNumber } from "@/lib/numbers";
 
-import { WorkReference, WorkRow } from "@/areas/work/items/WorkRow";
+import { WorkReference, WorkRow } from "@/integrations/items/WorkRow";
 import { useActivityGrammar } from "./activity-grammar";
 import { ACTIVITY_KINDS } from "./activity-kind-defs";
 import { ambiguousKeys } from "./activity-options";
