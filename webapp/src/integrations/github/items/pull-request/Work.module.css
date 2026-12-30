@@ -141,3 +141,16 @@
 .check small {
 	margin-inline-start: auto;
 }
+
+/* The line under the selected view takes GitHub's color. */
+.views {
+	--highlight: var(--gh-current);
+}
+.viewRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gh-8);
+	border-block-end: var(--gh-1) solid var(--gh-border);
+}
