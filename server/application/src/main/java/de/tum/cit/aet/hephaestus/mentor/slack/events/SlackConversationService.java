@@ -285,9 +285,10 @@ public class SlackConversationService {
      */
     public void replyAfterEdit(
             String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
-        if (mentor != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
+        var recipient = mentor;
+        if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
             writes.storedWorkspace(teamId)
-                    .ifPresent(ws -> mentor.revise(
+                    .ifPresent(ws -> recipient.revise(
                             ws, teamId, channelId, slackUserId, edited.ts(), edited.editedTs(), edited.text()));
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
