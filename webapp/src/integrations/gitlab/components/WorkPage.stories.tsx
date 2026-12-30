@@ -1,3 +1,4 @@
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { EvidenceDiff } from "@/api/types.gen";
@@ -81,6 +82,22 @@ function parts(reference: ItemParts["reference"], level: 2 | 3 = 2) {
 /** The merge request with a project that the reader can open. */
 const request = { ...merge, place: { ...merge.place, url: web } };
 
+/** Where the side column stands against the open tab: beside it, or below it. */
+async function expectSide(
+	canvas: StoryContext<WorkPageProps>["canvas"],
+	placed: "beside" | "below",
+) {
+	const side = canvas.getByRole("complementary").getBoundingClientRect();
+	const content = canvas.getByRole("tabpanel").getBoundingClientRect();
+	if (placed === "beside") {
+		await expect(side.left).toBeGreaterThanOrEqual(content.right);
+		await expect(side.top).toBeLessThan(content.bottom);
+	} else {
+		await expect(side.top).toBeGreaterThanOrEqual(content.bottom);
+		await expect(side.left).toBe(content.left);
+	}
+}
+
 const meta = preview.meta({
 	component: WorkPage,
 	args: { detail: mergeRequestDetail, ...parts(request) },
@@ -152,6 +169,7 @@ export const Default = meta.story({
 		await expect(side.getByRole("heading", { name: "Labels" })).toAppearBefore(
 			side.getByRole("heading", { name: "Linked work" }),
 		);
+		await expectSide(canvas, "beside");
 		await expectNoPageOverflow();
 	},
 });
@@ -269,13 +287,13 @@ export const Issue = meta.story({
 	},
 });
 
-/** In a drawer level the title is one step lower, and the side column stands below the content. */
+/** In a drawer level the title is one step lower. Below 1024 px the side column stands below the content. */
 export const DrawerLevel = meta.story({
 	tags: ["drawer-level"],
 	args: parts(request, 3),
 	decorators: [
 		(Story) => (
-			<div className="max-w-[64.5rem]">
+			<div className="max-w-[63.5rem]">
 				<Story />
 			</div>
 		),
@@ -287,6 +305,25 @@ export const DrawerLevel = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Activity", level: 3 })).toAppearBefore(
 			canvas.getByRole("heading", { name: "2 Reviewers", level: 3 }),
 		);
+		await expectSide(canvas, "below");
+	},
+});
+
+/** A drawer level of 1080 px has the width for the side column beside the content. */
+export const WideDrawerLevel = meta.story({
+	tags: ["drawer-level"],
+	args: parts(request, 3),
+	decorators: [
+		(Story) => (
+			<div className="max-w-[67.5rem]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(merge.title);
+		await expectSide(canvas, "beside");
+		await expectNoPageOverflow();
 	},
 });
 
@@ -354,20 +391,23 @@ export const Phone = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Activity" })).toAppearBefore(
 			canvas.getByRole("heading", { name: "2 Reviewers" }),
 		);
+		await expectSide(canvas, "below");
 		await expectNoPageOverflow();
 	},
 });
 
 export const Tablet = meta.story({
 	globals: { viewport: { value: "tablet" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		await expectSide(canvas, "below");
 		await expectNoPageOverflow();
 	},
 });
 
 export const Wide = meta.story({
 	globals: { viewport: { value: "wide" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		await expectSide(canvas, "beside");
 		await expectNoPageOverflow();
 	},
 });

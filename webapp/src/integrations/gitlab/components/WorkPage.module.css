@@ -123,18 +123,19 @@
 	padding-block-start: var(--gl-space-5);
 	border-block-start: 1px solid var(--gl-border);
 }
-@container (width >= 52rem) {
-	.page[data-density="page"] .body:has(> .side) {
+/* The side column stands beside the content where the page itself is wide, in a route or in a drawer level. */
+@container (width >= 64rem) {
+	.body:has(> .side) {
 		grid-template-columns: minmax(0, 1fr) clamp(15rem, 25%, 18.125rem);
 		gap: var(--gl-space-7);
 	}
-	.page[data-density="page"] .side {
+	.side {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--gl-space-5);
 		padding-block-start: 0;
 		border-block-start: 0;
 	}
-	.page[data-density="page"] .side > * + * {
+	.side > * + * {
 		padding-block-start: var(--gl-space-5);
 		border-block-start: 1px solid var(--gl-border);
 	}
