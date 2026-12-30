@@ -59,7 +59,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -5955,7 +5955,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareWebhookCommand(IdentityProviderType type) {
         if (type != IdentityProviderType.GITLAB) return prepare(type, false);
-        var fixture = fixture(type, context.getBean(GitLabCalls.class).defaultServerUrl());
+        var fixture = fixture(type, context.getBean(GitLabServers.class).require(null));
         return prepare(fixture, false, Map.of(), false, List.of(), null);
     }
 
@@ -6027,7 +6027,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBean(GitLabServers.class).require(null),
                 context.getBeanProvider(ProviderEventProof.class)
                         .orderedStream()
                         .toList());

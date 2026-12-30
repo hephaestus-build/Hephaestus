@@ -90,13 +90,6 @@ public class GitLabProjectSyncService {
         this.observations = observations;
     }
 
-    private long resolveProviderId() {
-        return identityProviders
-                .findId(IdentityProviderType.GITLAB, gitlab.defaultServerUrl())
-                .orElseThrow(() -> new IllegalStateException(
-                        "IdentityProvider not found for type=GITLAB, serverUrl=" + gitlab.defaultServerUrl()));
-    }
-
     /**
      * Syncs a single GitLab project by its full path.
      * <p>
@@ -104,16 +97,20 @@ public class GitLabProjectSyncService {
      * entity exists before linking it to the Repository.
      *
      * @param scopeId         the workspace/scope ID for authentication
+     * @param serverUrl       the address of the GitLab server, as its provider is registered
      * @param projectFullPath the full path of the project (e.g., {@code org/my-project})
      * @return the synced Repository entity, or empty if not found or on error
      */
-    public Optional<Repository> syncProject(Long scopeId, @Nullable String projectFullPath) {
+    public Optional<Repository> syncProject(Long scopeId, String serverUrl, @Nullable String projectFullPath) {
         if (projectFullPath == null || projectFullPath.isBlank()) {
             log.warn("Skipped project sync: reason=nullOrBlankProjectPath, scopeId={}", scopeId);
             return Optional.empty();
         }
         try {
-            long providerId = resolveProviderId();
+            long providerId = identityProviders
+                    .findId(IdentityProviderType.GITLAB, serverUrl)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "IdentityProvider not found for type=GITLAB, serverUrl=" + serverUrl));
             var read = admission.captureConnection(scopeId, providerId).orElse(null);
             if (read == null) return Optional.empty();
             var metadata = admission.beginRepositoryReads(read);
@@ -129,7 +126,7 @@ public class GitLabProjectSyncService {
                             read,
                             extractEntityId(project.id()),
                             Objects.requireNonNull(project.fullPath()),
-                            gitlab.defaultServerUrl(),
+                            serverUrl,
                             () -> persistProject(
                                             project, providerId, metadata.forRepository(extractEntityId(project.id())))
                                     .orElse(null)));
@@ -192,9 +189,9 @@ public class GitLabProjectSyncService {
                 .findFirst();
     }
 
-    /** Checks whether the configured instance reports a project-specific miss without a workspace credential. */
-    public boolean isPublicProjectMissing(long nativeId) {
-        String origin = ScmOrigin.of(gitlab.defaultServerUrl()).orElseThrow();
+    /** Checks whether the server reports a project-specific miss without a workspace credential. */
+    public boolean isPublicProjectMissing(String serverUrl, long nativeId) {
+        String origin = ScmOrigin.of(serverUrl).orElseThrow();
         try {
             gitlab.withoutToken(origin).read(gitLabProperties.graphqlTimeout(), Void.class, "/projects/{id}", nativeId);
             return false;
@@ -264,16 +261,10 @@ public class GitLabProjectSyncService {
     public void recheckPublicAccess(ProjectRead read, ReadersRead metadata) {
         if (metadata.credential() == null
                 || !Objects.equals(metadata.syncTargetId(), read.monitorId())
-                || identityProviders
-                        .findId(
-                                IdentityProviderType.GITLAB,
-                                ScmOrigin.of(gitlab.defaultServerUrl()).orElseThrow())
-                        .filter(id -> id == read.connection().providerId())
-                        .isEmpty()
                 || !observations.isPublic(read.repositoryId())) return;
         Instant checkedAt = observations.databaseTime();
         try {
-            if (!isPublicProjectMissing(read.nativeId())) return;
+            if (!isPublicProjectMissing(read.connection().serverUrl(), read.nativeId())) return;
         } catch (RuntimeException e) {
             log.info(
                     "Public project check unavailable during scheduled sync: projectId={}, error={}",
@@ -290,12 +281,10 @@ public class GitLabProjectSyncService {
         });
     }
 
-    /** Stores {@code project} and its group as GitLab reported them, in the caller's transaction when there is one. */
-    public Optional<Repository> persistProject(GitLabProjectResponse project, ReadersRead read) {
-        return persistProject(project, resolveProviderId(), read);
-    }
-
-    /** Keeps a fetched project on the caller's provider, including self-hosted GitLab instances. */
+    /**
+     * Stores {@code project} and its group as the server of {@code providerId} reported them, in the caller's transaction
+     * when there is one.
+     */
     public Optional<Repository> persistProject(GitLabProjectResponse project, long providerId, ReadersRead read) {
         Long organization = null;
         GitLabGroupResponse groupData = project.group();

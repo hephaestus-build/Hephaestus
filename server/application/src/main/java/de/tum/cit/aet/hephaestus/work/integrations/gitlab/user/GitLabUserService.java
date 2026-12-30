@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
@@ -63,7 +64,7 @@ public class GitLabUserService {
 
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabCalls gitLabInstance;
+    private final IdentityProviderLookup identityProviders;
     private final GitLabSyncProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
@@ -71,13 +72,13 @@ public class GitLabUserService {
     public GitLabUserService(
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabCalls gitLabInstance,
+            IdentityProviderLookup identityProviders,
             GitLabSyncProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {
         this.userRepository = userRepository;
         this.erased = erased;
-        this.gitLabInstance = gitLabInstance;
+        this.identityProviders = identityProviders;
         this.gitLabProperties = gitLabProperties;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -140,14 +141,19 @@ public class GitLabUserService {
      * Resolves a GitLab avatar URL, prepending the server base URL for relative paths.
      * GitLab self-hosted instances return relative paths like {@code /uploads/-/system/user/avatar/123/avatar.png}.
      */
-    private String resolveAvatarUrl(@Nullable String avatarUrl) {
+    private String resolveAvatarUrl(@Nullable String avatarUrl, long providerId) {
         if (avatarUrl == null || avatarUrl.isEmpty()) {
             return "";
         }
         if (avatarUrl.startsWith("/")) {
-            return gitLabInstance.defaultServerUrl() + avatarUrl;
+            return serverUrlOf(providerId) + avatarUrl;
         }
         return avatarUrl;
+    }
+
+    private String serverUrlOf(long providerId) {
+        return GitLabCalls.serverUrlOf(
+                identityProviders.findById(providerId).orElseThrow().serverUrl());
     }
 
     /**
@@ -252,9 +258,8 @@ public class GitLabUserService {
             userRepository.freeLoginConflicts(username, nativeId, providerId);
         }
         String resolvedName = lookup.name() != null ? lookup.name() : username;
-        String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl());
-        String resolvedHtmlUrl =
-                lookup.webUrl() != null ? lookup.webUrl() : (gitLabInstance.defaultServerUrl() + "/" + username);
+        String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl(), providerId);
+        String resolvedHtmlUrl = lookup.webUrl() != null ? lookup.webUrl() : (serverUrlOf(providerId) + "/" + username);
         String resolvedEmail =
                 (lookup.publicEmail() != null && !lookup.publicEmail().isBlank()) ? lookup.publicEmail() : null;
 

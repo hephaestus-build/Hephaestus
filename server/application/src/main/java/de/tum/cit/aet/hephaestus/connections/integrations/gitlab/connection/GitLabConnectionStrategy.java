@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Prov
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * GitLab connection lifecycle strategy.
  *
- * <p>For a reconnect, {@link #initiate} lists the disconnected groups on the configured server. The controller
+ * <p>For a reconnect, {@link #initiate} lists the disconnected groups on the declared servers. The controller
  * selects the requested connection before it checks the token.
  *
  * <p>{@link GitLabResourceAdapter} removes the webhooks with the token that the disconnect keeps for it. Then it revokes
@@ -31,11 +30,11 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     private final StoredConnectionQuery connections;
-    private final ConfiguredGitLabInstance instance;
+    private final GitLabServers servers;
 
-    public GitLabConnectionStrategy(StoredConnectionQuery connections, ConfiguredGitLabInstance instance) {
+    public GitLabConnectionStrategy(StoredConnectionQuery connections, GitLabServers servers) {
         this.connections = connections;
-        this.instance = instance;
+        this.servers = servers;
     }
 
     @Override
@@ -45,20 +44,19 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     @Override
     public boolean reconnectsSource(boolean appInstallation) {
-        return instance.isConfigured();
+        return servers.isConfigured();
     }
 
     @Override
     public ConnectInitiation.CheckDisconnected initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
-        String serverUrl = instance.require(null);
-        var server = ScmOrigin.of(serverUrl);
+        servers.requireConfigured();
         var disconnected = connections.findAll(request.workspaceId(), IntegrationKind.GITLAB).stream()
-                .filter(row -> !row.active()
-                        && row.config() instanceof GitLabConfig config
-                        && ScmOrigin.of(config.serverUrl()).equals(server))
-                .map(row -> new ConnectInitiation.Disconnected(
-                        row.id(), new Question(serverUrl, token, row.config().providerAccountId(), List.of())))
+                .filter(row -> !row.active() && row.config() instanceof GitLabConfig)
+                .flatMap(row -> servers.find(((GitLabConfig) row.config()).serverUrl()).stream()
+                        .map(serverUrl -> new ConnectInitiation.Disconnected(
+                                row.id(),
+                                new Question(serverUrl, token, row.config().providerAccountId(), List.of()))))
                 .toList();
         if (disconnected.isEmpty()) {
             throw new InvalidInputException(

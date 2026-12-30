@@ -8,7 +8,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSy
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -61,7 +60,6 @@ public class GitLabGroupSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabGroupProcessor groupProcessor;
     private final GitLabProjectProcessor projectProcessor;
-    private final GitLabCalls gitLabInstance;
     private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
@@ -72,7 +70,6 @@ public class GitLabGroupSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabGroupProcessor groupProcessor,
             GitLabProjectProcessor projectProcessor,
-            GitLabCalls gitLabInstance,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,
@@ -81,7 +78,6 @@ public class GitLabGroupSyncService {
         this.responseHandler = responseHandler;
         this.groupProcessor = groupProcessor;
         this.projectProcessor = projectProcessor;
-        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.admission = admission;
@@ -100,8 +96,7 @@ public class GitLabGroupSyncService {
      *
      * @param scopeId       the workspace/scope ID for authentication
      * @param groupFullPath the full path of the group
-     * @param serverUrl     workspace's GitLab base URL; null or blank falls back to the configured
-     *                      default server URL
+     * @param serverUrl     workspace's GitLab base URL; null or blank aborts the sync
      * @return structured result with synced repositories, page counts, and error counts
      */
     // Note: intentionally NOT @Transactional — this is an orchestrator that makes multiple
@@ -112,6 +107,10 @@ public class GitLabGroupSyncService {
             Long scopeId, @Nullable String groupFullPath, @Nullable String serverUrl) {
         if (groupFullPath == null || groupFullPath.isBlank()) {
             log.warn("Skipped group projects sync: reason=nullOrBlankGroupPath, scopeId={}", scopeId);
+            return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, Collections.emptyList(), 0, 0);
+        }
+        if (serverUrl == null || serverUrl.isBlank()) {
+            log.warn("Skipped group projects sync: reason=nullOrBlankServerUrl, scopeId={}", scopeId);
             return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, Collections.emptyList(), 0, 0);
         }
         String safeGroupPath = sanitizeForLog(groupFullPath);
@@ -131,12 +130,10 @@ public class GitLabGroupSyncService {
         Set<Long> listedNativeIds = new HashSet<>();
 
         try {
-            String effectiveUrl =
-                    serverUrl == null || serverUrl.isBlank() ? gitLabInstance.defaultServerUrl() : serverUrl;
             long providerId = identityProviders
-                    .findId(IdentityProviderType.GITLAB, effectiveUrl)
+                    .findId(IdentityProviderType.GITLAB, serverUrl)
                     .orElseThrow(() -> new IllegalStateException(
-                            "IdentityProvider not found for type=GITLAB, serverUrl=" + effectiveUrl));
+                            "IdentityProvider not found for type=GITLAB, serverUrl=" + serverUrl));
             var read = admission.captureConnection(scopeId, providerId).orElse(null);
             Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
             if (read == null || groupId == null) {
@@ -234,7 +231,7 @@ public class GitLabGroupSyncService {
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), effectiveUrl, () -> {
+                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), serverUrl, () -> {
                                     Long projectOrg = resolveProjectOrganization(project, root, providerId);
                                     return Optional.ofNullable(projectProcessor.processGraphQlResponse(
                                             project, projectOrg, providerId, metadata.forRepository(nativeId)));
@@ -337,7 +334,7 @@ public class GitLabGroupSyncService {
                         groupFullPath,
                         groupId,
                         topLevelOrganization,
-                        effectiveUrl,
+                        serverUrl,
                         read,
                         syncedRepositories,
                         listedNativeIds);
