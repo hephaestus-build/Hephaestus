@@ -55,7 +55,7 @@ export function GitLabIdentity({ actor, register }: { actor: Actor; register: Re
 	const native = register === "native";
 	return (
 		<span className={cn(css.base, css.row)}>
-			<GitLabAvatar actor={actor} size={native ? glSize.profile : glSize.icon} />
+			<GitLabAvatar actor={actor} size={native ? glSize.profile : glSize.large} />
 			<span className={native ? css.stack : css.row}>
 				<bdi className={css.strong}>{actor.name}</bdi>
 				<bdi className={css.subtle} dir="ltr">

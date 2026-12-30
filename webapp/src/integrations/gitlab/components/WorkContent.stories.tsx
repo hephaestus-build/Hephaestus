@@ -134,7 +134,7 @@ export const Reviewers = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("2 Reviewers")).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "Nia Vale" })).toHaveTextContent(/^N$/u);
+		await expect(canvas.getByRole("img", { name: "Nia Vale" })).toHaveTextContent(/^NV$/u);
 		await expect(canvas.getByRole("link", { name: /Nia Vale/u })).toHaveAttribute(
 			"href",
 			"https://code.example.org/nia",
@@ -152,6 +152,7 @@ export const Reviewers = meta.story({
 export const PipelineJobs = meta.story({
 	args: { detail: latest },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("img", { name: "Sam Lee" })).toHaveTextContent(/^SL$/u);
 		await expect(canvas.getByRole("link", { name: /Sam Lee/u })).toHaveAttribute(
 			"href",
 			latest.work.author.reference.url,

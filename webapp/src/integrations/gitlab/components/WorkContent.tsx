@@ -125,7 +125,7 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 					</ProviderLink>
 				) : (
 					<>
-						<GitLabAvatar size={16} actor={actor} />
+						<GitLabAvatar actor={actor} />
 						<AccountRef provider={adapter.provider} name={actor.name} login={login} />
 					</>
 				);

@@ -81,10 +81,7 @@ export function GitLabReviewers({
 				const Icon = value.icon;
 				return (
 					<div key={actor.id ?? actor.handle} className={css.reviewer}>
-						<GitLabAvatar
-							actor={actor}
-							size={register === "compact" ? glSize.icon : glSize.large}
-						/>
+						<GitLabAvatar actor={actor} />
 						<bdi className={css.grow}>{label ?? actor.name}</bdi>
 						{register === "native" ? (
 							<StatusHint label={`${actor.name} · ${value.label}`}>
