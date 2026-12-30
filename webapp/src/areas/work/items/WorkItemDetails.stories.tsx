@@ -424,7 +424,7 @@ function reviewedChange(
 		sourceKind: "scm.pull-request.diff",
 		sourcePath: null,
 		quote: selected.text,
-		commit: changes.headSha,
+		commit: version ?? changes.headSha,
 		verification: null,
 		piece: {
 			...location,

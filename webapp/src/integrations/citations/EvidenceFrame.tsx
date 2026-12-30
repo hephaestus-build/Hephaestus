@@ -23,7 +23,6 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
-import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { isAvailableReference } from "@/lib/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
@@ -71,23 +70,7 @@ function Jump({
 	onNavigate?: () => void;
 }) {
 	return (
-		<InlineLink
-			href={`#${id}`}
-			tone="action"
-			onClick={(event) => {
-				if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
-					return;
-				}
-				event.preventDefault();
-				const root = event.currentTarget.ownerDocument;
-				onNavigate?.();
-				requestAnimationFrame(() => {
-					const target = root.getElementById(id);
-					target?.scrollIntoView({ block: "center" });
-					focusOnArrival(target);
-				});
-			}}
-		>
+		<InlineLink href={`#${id}`} tone="action" onClick={onNavigate}>
 			{children}
 		</InlineLink>
 	);
