@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -206,7 +207,7 @@ public class ProviderEventDispatch {
                 context.handler().eventType(),
                 workspaceId,
                 context.stored().receivedAt(),
-                context.stored().contentAsText(),
+                connection instanceof VerifiedJson verified ? verified.content() : context.stored().contentAsText(),
                 connection);
         return switch (handler.handle(event, context)) {
             case EventHandler.Answer.Done() -> true;

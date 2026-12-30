@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.events;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +30,10 @@ public abstract class WorkEventHandling<T> implements EventHandler {
     public Answer handle(Event event, EventSteps steps) {
         T payload;
         try {
-            payload = Objects.requireNonNull(eventMapper).readValue(event.content(), payloadType());
+            var mapper = Objects.requireNonNull(eventMapper);
+            payload = event.connection() instanceof VerifiedJson verified
+                    ? mapper.treeToValue(verified.payload(), payloadType())
+                    : mapper.readValue(event.content(), payloadType());
         } catch (JacksonException failure) {
             Throwable root = failure;
             for (int depth = 0; depth < 16 && root.getCause() != null; depth++) {
