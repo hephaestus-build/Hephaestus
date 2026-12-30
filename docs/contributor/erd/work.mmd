@@ -27,6 +27,27 @@ erDiagram
         TIMESTAMPTZ ingested_at "NOT NULL"
     }
 
+    Artifact {
+        BIGINT workspace_id PK,UK
+        UUID id PK
+        UUID review_id
+        VARCHAR(64) request_key UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TEXT object_version
+        JSONB metadata
+        TIMESTAMPTZ erased_at
+    }
+
+    ArtifactDependency {
+        BIGINT workspace_id PK,FK
+        UUID artifact_id PK,FK
+        INTEGER ordinal PK
+        BIGINT account_id
+        TEXT source_key
+    }
+
     CapturedVersion {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -681,6 +702,7 @@ erDiagram
     User ||--o{ ActivityEvent : references
     Repository ||--o{ ActivityEvent : has
     Workspace ||--o{ ActivityEvent : has
+    Artifact ||--o{ ArtifactDependency : references
     CapturedWork ||--o{ CapturedVersion : has
     Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has

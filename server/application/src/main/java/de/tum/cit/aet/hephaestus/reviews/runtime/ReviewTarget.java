@@ -30,21 +30,21 @@ class ReviewTarget {
     @Id
     private UUID id;
 
-    @Column(name = "workspace_id")
+    @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Column(name = "review_id")
+    @Column(name = "review_id", nullable = false)
     private UUID reviewId;
 
-    @Column(name = "run_id")
+    @Column(name = "run_id", nullable = false)
     private UUID runId;
 
-    @Column(name = "practice_version_id")
+    @Column(name = "practice_version_id", nullable = false)
     private long practiceVersionId;
 
     private long practiceId;
 
-    @Column(name = "item_id")
+    @Column(name = "item_id", nullable = false)
     private long itemId;
 
     @Column(name = "person_account_id")

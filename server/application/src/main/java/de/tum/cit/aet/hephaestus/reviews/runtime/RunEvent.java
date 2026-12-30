@@ -36,10 +36,11 @@ class RunEvent {
     @jakarta.persistence.Id
     private long position;
 
+    @Column(nullable = false)
     private String digest;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "jsonb", nullable = false)
     private JsonNode event;
 
     private @Nullable UUID stepId;

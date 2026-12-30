@@ -144,6 +144,22 @@ erDiagram
         UUID saved_case_id FK
         VARCHAR(16) feedback_writing
         TIMESTAMPTZ work_feedback_at
+        JSONB runtime_pin
+        UUID runtime_manifest_id FK
+    }
+
+    ReviewAssignment {
+        UUID run_id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        UUID job_id
+        JSONB workflow_version "NOT NULL"
+        JSONB dependencies "NOT NULL"
+        TIMESTAMPTZ queued_at "NOT NULL"
+        TIMESTAMPTZ last_start_attempt_at
+        TIMESTAMPTZ start_ack_at
+        TIMESTAMPTZ ended_at
+        BIGINT last_position "NOT NULL"
     }
 
     ReviewAttemptInput {
@@ -261,17 +277,15 @@ erDiagram
         VARCHAR(128) name
         TEXT item_version
         TIMESTAMPTZ occurred_at
-        TIMESTAMPTZ wake_retry_at
         VARCHAR(16) state "NOT NULL"
         VARCHAR(48) reason
         TIMESTAMPTZ decided_at "NOT NULL"
         TIMESTAMPTZ last_attempted_at
         TIMESTAMPTZ retry_at
-        UUID wake_id
-        TIMESTAMPTZ wake_at
-        TIMESTAMPTZ wake_offered_at
-        TIMESTAMPTZ wake_attempted_at
         BOOLEAN source_unavailable "NOT NULL"
+        UUID claim_id
+        TIMESTAMPTZ claim_until
+        TIMESTAMPTZ waiting_since
     }
 
     ReviewPractice {
@@ -344,8 +358,37 @@ erDiagram
         UUID reader_key
     }
 
+    ReviewTarget {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        UUID run_id FK "NOT NULL"
+        BIGINT practice_version_id FK "NOT NULL"
+        BIGINT practice_id "NOT NULL"
+        BIGINT item_id "NOT NULL"
+        BIGINT person_account_id
+        VARCHAR(32) role
+        TEXT thread
+        UUID result_id FK
+        VARCHAR(255) closure_digest
+        TIMESTAMPTZ closed_at
+        VARCHAR(255) reason
+        JSONB closure
+    }
+
+    RunEvent {
+        BIGINT workspace_id PK,FK
+        UUID run_id PK,FK
+        BIGINT position PK
+        UUID step_id
+        UUID evidence_copy_id
+        VARCHAR(255) digest "NOT NULL"
+        JSONB event "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     AgentRun["AgentRun · Agent Runs"]
+    Artifact["Artifact · Work"]
     Item["Item · Work"]
     ItemEvent["ItemEvent · Work"]
     Membership["Membership · Workspaces"]
@@ -385,8 +428,10 @@ erDiagram
     ItemEvent ||--o{ Review : reviewed
     Item ||--o{ Review : reviewed
     Account ||--o{ Review : reviewed
+    Artifact ||--o{ Review : reviewed
     CalibrationCapture ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
+    Review ||--o{ ReviewAssignment : reviewed
     PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
     ReviewJob ||--o{ ReviewAttemptInput : reviewed
     Workspace ||--o{ ReviewAttemptInput : reviewed
@@ -412,6 +457,10 @@ erDiagram
     ReviewJob ||--o{ ReviewStep : reviewed
     ReviewStep ||--o{ ReviewStep : reviewed
     Account ||--o{ ReviewStep : reviewed
+    ReviewAssignment ||--o{ ReviewTarget : reviewed
+    PracticeVersion ||--o{ ReviewTarget : reviewed
+    Result ||--o{ ReviewTarget : reviewed
+    ReviewAssignment ||--o{ RunEvent : references
 
     %% Many-to-Many relationships
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
@@ -428,6 +477,7 @@ erDiagram
 
     class Account referenceEntity
     class AgentRun referenceEntity
+    class Artifact referenceEntity
     class Item referenceEntity
     class ItemEvent referenceEntity
     class Membership referenceEntity

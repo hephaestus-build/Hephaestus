@@ -42,7 +42,7 @@ class WorkflowHead {
     @Column(name = "conversion_refusals", nullable = false, columnDefinition = "jsonb", updatable = false)
     private Map<String, String> conversionRefusals = Map.of();
 
-    @Column(name = "setting_revision")
+    @Column(name = "setting_revision", nullable = false)
     private long settingRevision;
 
     record Id(long workspaceId, String workflowKey) implements Serializable {}

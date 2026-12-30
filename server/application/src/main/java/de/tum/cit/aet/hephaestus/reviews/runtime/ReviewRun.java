@@ -37,22 +37,23 @@ class ReviewRun {
     @Column(name = "run_id")
     private UUID runId;
 
-    @Column(name = "workspace_id")
+    @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @Column(name = "review_id")
+    @Column(name = "review_id", nullable = false)
     private UUID reviewId;
 
     private @Nullable UUID jobId;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "workflow_version", columnDefinition = "jsonb")
+    @Column(name = "workflow_version", columnDefinition = "jsonb", nullable = false)
     private JsonNode version;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "jsonb", nullable = false)
     private JsonNode dependencies;
 
+    @Column(nullable = false)
     private Instant queuedAt;
     private @Nullable Instant startAckAt;
     private @Nullable Instant lastStartAttemptAt;
