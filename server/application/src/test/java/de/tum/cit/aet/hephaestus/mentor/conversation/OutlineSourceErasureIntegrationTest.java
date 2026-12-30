@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -18,12 +17,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
@@ -39,9 +38,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomDocuments;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomStore;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -58,21 +54,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -641,58 +633,55 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .containsExactly(true, false, false);
     }
 
-    @Nested
-    @Import({QuillroomConnection.class, QuillroomWork.class})
-    class TwoDocumentTools {
-        @Autowired
-        private ItemIndexService index;
+    @Autowired
+    private ItemIndexService index;
 
-        @Autowired
-        private QuillroomStore store;
+    @Test
+    void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheSameNumberOnOutline() {
+        var wiki = document("Plan");
+        index.importRoot(
+                new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null, null), connection.getId());
+        var peer = answerReadingArchive(List.of(wiki), readCall(FILE), "Published.");
+        var mixed = answerReadingArchive(List.of(wiki), readCall(FILE), "Published and draft.");
 
-        @Autowired
-        private QuillroomDocuments reader;
-
-        @AfterEach
-        void removeTestToolSettings() {
-            databaseTestUtils.cleanDatabase();
-        }
-
-        @Test
-        void shouldRedactAMixedAnswerAndKeepThePeerThatReadTheSameDocumentNumber() {
-            var wiki = document("Plan");
-            var quill = new Connection(
-                    ws,
-                    QuillroomConnection.KIND,
-                    new QuillroomConnection.Settings(QuillroomConnection.SERVER, "drafts"));
-            ConnectionFixtures.reachState(quill, ConnectionState.ACTIVE);
-            var stored = connections.saveAndFlush(quill);
-            var registration = new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null, null);
-            var item = index.importRoot(registration, stored.getId());
-            index.importRoot(registration, connection.getId());
-            store.select(item);
-            reader.handle(
-                    new Event(
-                            "quillroom",
-                            "document",
-                            ws,
-                            Instant.EPOCH,
-                            "{\"title\":\"Plan\",\"body\":\"Draft\"}",
-                            new QuillroomDocuments.Delivery(item)),
-                    EventSteps.untracked());
-            store.attest(item, Set.of(new PersonIdentity(9L, "ari", null)));
-            var first = new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, wiki.getId(), FILE);
-            var second = new ConversationBasis.Source(SourceKind.DOCUMENT_ITEM, item.itemId(), FILE);
-            var peer = answerFromSources(List.of(first), readCall(FILE), "Published.");
-            var mixed = answerFromSources(List.of(first, second), readCall(FILE), "Published and draft.");
-            for (int attempt = 0; attempt < 2; attempt++)
-                transactions.executeWithoutResult(status -> modules.forEach(module ->
-                        module.eraseDocuments(stored.toRef(), List.of(wiki.getId()), ItemErasure.Reason.REMOVED_HERE)));
-            assertThat(redacted(peer.answer(), peer.toolResult(), mixed.answer(), mixed.toolResult()))
-                    .containsExactly(false, false, true, true);
-            tombstone(wiki);
-            assertThat(redacted(peer.answer())).containsExactly(true);
-        }
+        // Restore the second source of an existing answer. A withdrawn adapter cannot admit a new read.
+        long id = Objects.requireNonNull(schemaOwner.queryForObject(
+                """
+                INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, origin, server_url, config)
+                VALUES (?, ?, ?, 'DISCONNECTED', ?, ?, '{"mode":"QUILLROOM"}') RETURNING id
+                """,
+                Long.class,
+                ws,
+                QuillroomConnection.KIND.name(),
+                UUID.randomUUID().toString(),
+                QuillroomConnection.SERVER,
+                QuillroomConnection.SERVER));
+        var source = new WorkspaceConnectionRef(QuillroomConnection.KIND, ws, null, id);
+        long item = Objects.requireNonNull(schemaOwner.queryForObject(
+                """
+                INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
+                VALUES (?, ?, ?, ?, ?) RETURNING id
+                """,
+                Long.class,
+                ws,
+                DocumentEvents.DOCUMENT.value(),
+                wiki.getId(),
+                id,
+                source.kind().name()));
+        assertThat(schemaOwner.update("""
+                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
+                SELECT workspace_id, basis_id, turn_id, 'DOCUMENT_ITEM', ?, via, file
+                  FROM text_source
+                 WHERE workspace_id = ? AND turn_id = ? AND source_kind = 'OUTLINE_DOCUMENT'
+                """, Long.toString(item), ws, mixed.turn()))
+                .isEqualTo(1);
+        for (int attempt = 0; attempt < 2; attempt++)
+            transactions.executeWithoutResult(status -> modules.forEach(
+                    module -> module.eraseDocuments(source, List.of(wiki.getId()), ItemErasure.Reason.REMOVED_HERE)));
+        assertThat(redacted(peer.answer(), peer.toolResult(), mixed.answer(), mixed.toolResult()))
+                .containsExactly(false, false, true, true);
+        tombstone(wiki);
+        assertThat(redacted(peer.answer())).containsExactly(true);
     }
 
     /** The rows go with their turn, and a second tombstone of the same document finds nothing new. */

@@ -43,10 +43,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
