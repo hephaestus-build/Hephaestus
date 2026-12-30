@@ -42,7 +42,7 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     void shouldSendTheStoredTokenToTheServerOfTheConnection() {
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "glpat");
 
-        assertThat(sentToken(granted(source().find(1L, CLONE_URL)))).isEqualTo("glpat");
+        assertThat(sentToken(granted(source().find(1L, 5L, CLONE_URL)))).isEqualTo("glpat");
     }
 
     @ParameterizedTest
@@ -50,7 +50,18 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNothingForACloneUrlOnAnotherServer(String cloneUrl) {
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "glpat");
 
-        assertThat(source().find(1L, cloneUrl)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 5L, cloneUrl)).isEqualTo(new GitAccess.None());
+    }
+
+    @Test
+    void shouldNeverRetryWithAnotherConnectionAtTheSameServer() {
+        credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "original");
+        var credential = granted(source().findForSync(1L, 5L, CLONE_URL));
+        credentials.connect(1L, gitLab(6L, 42L, SERVER_URL), "peer");
+
+        assertThat(credential.afterRefusal()).isEqualTo(GitRefusal.Reason.UNKNOWN);
+        assertThat(source().find(1L, 5L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(reads).isEmpty();
     }
 
     @Test
@@ -74,7 +85,7 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     void shouldGiveNothingWhenTheWorkspaceHasNoAccess(Optional<Row> access) {
         access.ifPresent(row -> credentials.connect(1L, row));
 
-        assertThat(source().find(1L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().find(1L, 5L, CLONE_URL)).isEqualTo(new GitAccess.None());
     }
 
     static Stream<Arguments> answersOfTheApi() {
@@ -90,7 +101,7 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     @MethodSource("answersOfTheApi")
     void shouldAskTheApiForTheProjectAfterGitWasRefused(HttpStatus answer, GitRefusal.Reason reason) {
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "glpat");
-        var credential = granted(source().find(1L, SERVER_URL + "/group/sub/a%20project.git"));
+        var credential = granted(source().find(1L, 5L, SERVER_URL + "/group/sub/a%20project.git"));
         apiAnswer = answer;
 
         assertThat(credential.afterRefusal()).isEqualTo(reason);
@@ -101,7 +112,7 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     @Test
     void shouldNotBlameATokenThatWasReplacedDuringTheFetch() {
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "old");
-        var credential = granted(source().find(1L, CLONE_URL));
+        var credential = granted(source().find(1L, 5L, CLONE_URL));
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "new");
 
         assertThat(credential.afterRefusal())
