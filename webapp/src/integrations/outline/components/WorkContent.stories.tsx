@@ -9,6 +9,7 @@ import {
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
+import { documentDetail, documentOrigin } from "./work-example";
 import { WorkContent, DocumentRevisions } from "./WorkContent";
 
 const author = exampleReference({
@@ -26,6 +27,7 @@ Use the busiest day in the full date range to set the top of the axis. When some
 Check the result with a week that includes a release. Hide the release series, then show it again. The other bars should stay the same height.`;
 
 const empty = { comments: [], revisions: [] };
+const guide = documentDetail.text ?? "";
 const meta = preview.meta({
 	component: WorkContent,
 	render: (args) => (
@@ -41,31 +43,44 @@ const meta = preview.meta({
 	},
 });
 
+/** The whole document as Outline sets it, then every comment with a face, a name and its age. */
+export const Complete = meta.story({
+	args: { origin: documentOrigin, detail: documentDetail },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.findByRole("heading", { name: "What the rider sees", level: 3 }),
+		).resolves.toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "When every stop is closed", level: 3 }),
+		).toBeVisible();
+		await expect(canvas.getAllByRole("list")).toHaveLength(2);
+		// Jean Park wrote one comment and resolved the thread.
+		await expect(canvas.getAllByText("Jean Park")).toHaveLength(2);
+		await expect(canvas.getAllByText("Lena Ortiz")).toHaveLength(2);
+		await expect(canvas.getByText("Tomás Reyes")).toBeVisible();
+		const sent = canvas.getByText("4 days ago");
+		// The exact time is on hover, to the minute.
+		await expect(sent.title).toMatch(/^\d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m$/u);
+		await expect(canvas.getByText(/Resolved by/u)).toHaveTextContent(
+			"Resolved by Jean Park · 2 days ago",
+		);
+		await expect(canvas.queryByText("Unknown account")).toBeNull();
+	},
+});
+
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Lena Ortiz/u })).toHaveAttribute(
-			"href",
-			author.url,
-		);
-		await expect(canvas.getByText("Lena Ortiz").closest("[data-agent-hidden]")).not.toBeNull();
 		const paragraph = await canvas.findByText(/Keep the same scale/u);
 		await expect(paragraph.closest("[data-agent-hidden]")).not.toBeNull();
-		await expect(canvas.getByRole("time")).toHaveAttribute("datetime", publishedAt.toISOString());
-		await expect(canvas.queryByText(/Revision/u)).toBeNull();
+		// The facts beside the text name the author and the date.
+		await expect(canvas.queryByText("Lena Ortiz")).toBeNull();
+		await expect(canvas.queryByRole("time")).toBeNull();
 	},
 });
 
 export const Drawer = meta.story({
 	args: { level: 3, detail: { ...empty, author, publishedAt, revision: "18", text } },
 	globals: { theme: "dark" },
-});
-
-export const PublicationOnly = meta.story({
-	args: { detail: { ...empty, publishedAt, author: { ...author, availability: "REMOVED" } } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Lena Ortiz")).toBeNull();
-		await expect(canvas.getByRole("time")).toBeVisible();
-	},
 });
 
 export const TextOnly = meta.story({
@@ -87,7 +102,7 @@ export const TextOnly = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { detail: { ...empty } },
+	args: { detail: { ...empty, author, publishedAt } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading")).toBeNull();
 	},
@@ -96,57 +111,16 @@ export const Empty = meta.story({
 export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
+		origin: documentOrigin,
 		detail: {
-			...empty,
-			author: { ...author, title: undefined, nativeLabel: "lena.ortiz" },
-			text: "See `chart_axis_stays_fixed_when_the_release_series_is_hidden_and_restored`.",
+			...documentDetail,
+			text: `${guide}\n\nSee \`route_keeps_its_shape_when_a_closed_stop_is_skipped_and_named_in_the_first_step\`.`,
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("lena.ortiz")).toBeVisible();
-		await expect(canvas.findByText(/chart_axis_stays/u)).resolves.toBeVisible();
+		await expect(canvas.findByText(/route_keeps_its_shape/u)).resolves.toBeVisible();
+		await expect(canvas.getByText("Tomás Reyes")).toBeVisible();
 		await expectNoPageOverflow();
-	},
-});
-
-const collection = exampleReference({
-	provider: "OUTLINE",
-	kind: "docs.collection",
-	id: "charts",
-	title: "Chart guidelines",
-	url: "https://notes.example.org/collection/charts",
-});
-export const InCollection = meta.story({
-	args: {
-		place: collection,
-		detail: {
-			...empty,
-			author,
-			publishedAt,
-			text,
-			revision: "18",
-			collectionIcon: "📊",
-			collectionColor: "#0356D6",
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("📊")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /Chart guidelines/u })).toHaveAttribute(
-			"href",
-			collection.url,
-		);
-		await expect(canvas.getByText("18")).toBeVisible();
-	},
-});
-export const UnavailableCollection = meta.story({
-	args: {
-		place: { availability: "UNAVAILABLE" },
-		detail: { ...empty, text, collectionIcon: "📊", collectionColor: "#0356D6" },
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("📊")).toBeNull();
-		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(canvas.findByText(/Keep the same scale/u)).resolves.toBeVisible();
 	},
 });
 
@@ -224,6 +198,7 @@ const failed = withComparison({
 	pending: false,
 });
 
+/** A comment can carry a bare account. It takes the name that the same account has elsewhere on the page. */
 export const CommentAttribution = meta.story({
 	args: {
 		detail: {
@@ -239,10 +214,35 @@ export const CommentAttribution = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Lena Ortiz")).toHaveLength(2);
+		await expect(canvas.getByText("Lena Ortiz")).toBeVisible();
+		await expect(canvas.getByText("Unknown account")).toBeVisible();
 		await expect(canvas.queryByText("Person")).toBeNull();
 		await expect(canvas.getByText("Can I try the new filter?")).toBeVisible();
 		await expect(canvas.getAllByRole("time")).toHaveLength(2);
+	},
+});
+
+/** The comment stays. The account that wrote it no longer has a name or a face. */
+export const RemovedCommenter = meta.story({
+	args: {
+		detail: {
+			...empty,
+			text,
+			comments: [
+				{
+					id: "1",
+					author: { ...editor, availability: "REMOVED", title: "Jean Park" },
+					createdAt: publishedAt,
+					updatedAt: publishedAt,
+					body: "Can I try the new filter?",
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Removed account")).toBeVisible();
+		await expect(canvas.queryByText("Jean Park")).toBeNull();
+		await expect(canvas.getByText("Can I try the new filter?")).toBeVisible();
 	},
 });
 
@@ -262,7 +262,7 @@ export const Discussion = meta.story({
 		const reply = canvas.getByText("I added the keyboard check.");
 		await expect(first.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		await expect(canvas.getByText("Hide the release series")).toBeVisible();
-		await expect(canvas.getByText(/Resolved/u)).toBeVisible();
+		await expect(canvas.getByText(/Resolved by/u)).toHaveTextContent(/Resolved by Jean Park/u);
 		await expect(canvas.queryByText("Other workspace")).toBeNull();
 		await expect(canvas.queryByText("Keep the scale fixed.")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));

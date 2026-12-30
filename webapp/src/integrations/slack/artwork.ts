@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { createElement, Fragment, lazy, Suspense } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -22,6 +22,8 @@ import {
 	Workflow,
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
+import { isAvailableReference } from "@/lib/item-reference";
+import { firstNonBlank } from "@/lib/text";
 import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
@@ -66,7 +68,56 @@ export function channelTraits(
 		external: connect ? true : undefined,
 	};
 }
+const ThreadFacts = lazy(async () => {
+	const facts = await import("./items/thread/ThreadFacts");
+	return { default: facts.ThreadFacts };
+});
+
 export const adapter = {
+	// The item page renders the messages. This adds what Slack shows beside them.
+	workDetail({ discussion, item, history }) {
+		const { reference } = item;
+		if (!discussion || discussion.messages.length === 0 || !isAvailableReference(reference)) {
+			return;
+		}
+		const { place, origin } = reference;
+		const name =
+			isAvailableReference(place) && (place.kind === "chat.channel" || place.kind === "channel")
+				? firstNonBlank(place.nativeLabel, place.title)
+				: undefined;
+		const channel =
+			name !== undefined && isAvailableReference(place)
+				? {
+						name,
+						...channelTraits(place.traits),
+						archived: place.state?.code === "ARCHIVED" ? true : undefined,
+					}
+				: undefined;
+		const actors = history.flatMap(({ actor }) =>
+			isAvailableReference(actor) &&
+			actor.kind === "person" &&
+			actor.origin.provider === origin.provider &&
+			actor.origin.sourceKey === origin.sourceKey
+				? [actor]
+				: [],
+		);
+		const { messages, threadTs, partial } = discussion;
+		// Part of a thread proves no count. Without its channel or first message, nothing is left to show.
+		const facts =
+			channel !== undefined ||
+			!partial ||
+			messages.some((message) => !message.reply && message.ts === threadTs);
+		return {
+			content: createElement(Fragment),
+			sidebar: facts
+				? createElement(
+						Suspense,
+						{ fallback: null },
+						createElement(ThreadFacts, { discussion, actors, channel }),
+					)
+				: undefined,
+		};
+	},
 	...integration,
 	discussion: lazy(async () => {
 		const { ThreadMessages } = await import("./items/thread/ThreadMessages");

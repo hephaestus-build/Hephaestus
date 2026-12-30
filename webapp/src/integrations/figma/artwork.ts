@@ -1,4 +1,4 @@
-import { createElement, lazy } from "react";
+import { createElement, lazy, Suspense } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -55,13 +55,25 @@ const WorkContent = lazy(async () => {
 	return { default: content.WorkContent };
 });
 
+const BoardFacts = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.BoardFacts };
+});
+
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
 	workDetail({ figma }, level) {
 		if (!figma) {
 			return;
 		}
-		return { content: createElement(WorkContent, { detail: figma, level }) };
+		return {
+			content: createElement(WorkContent, { detail: figma, level }),
+			sidebar: createElement(
+				Suspense,
+				{ fallback: null },
+				createElement(BoardFacts, { detail: figma }),
+			),
+		};
 	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),

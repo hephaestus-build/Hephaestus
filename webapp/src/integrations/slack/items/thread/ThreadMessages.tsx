@@ -1,10 +1,10 @@
 import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
-import { formatDate, formatTime, formatDateTime } from "@/lib/dates";
-import { address } from "@/lib/external-address";
+import { useNow } from "@/hooks/use-now";
+import { Timestamp } from "@/integrations/slack/components/Timestamp";
 import { formatNumber } from "@/lib/numbers";
-import { firstNonBlank, hasText } from "@/lib/text";
 import { SlackFile } from "./File";
 import { SlackMessage, SlackReactions } from "./Message";
+import { threadAuthors } from "./thread-facts";
 
 // Keep the shortcode when a workspace uses a custom emoji.
 const reactions = new Map([
@@ -29,15 +29,8 @@ export function ThreadMessages({
 	discussion: Discussion;
 	actors?: readonly VisibleReference[];
 }) {
-	const people = new Map(actors?.map((actor) => [actor.id, actor]));
-	function messageAuthor(author: string, authorName?: string) {
-		const actor = people.get(author);
-		const name = firstNonBlank(authorName, actor?.title, actor?.nativeLabel, author);
-		return {
-			name: !hasText(name) || /^[UW][A-Z0-9]+$/u.test(name) ? "Someone" : name,
-			photo: address(actor?.avatarUrl)?.href,
-		};
-	}
+	const now = useNow();
+	const messageAuthor = threadAuthors(actors);
 	return (
 		<div className="grid min-w-0 grid-cols-1 gap-1">
 			{discussion.partial && (
@@ -50,9 +43,10 @@ export function ThreadMessages({
 						<SlackMessage
 							message={{
 								state: edited ? "edited" : "sent",
-								author: messageAuthor(author, authorName),
+								author: messageAuthor({ author, authorName }),
 								timeUrl: url,
 								time: sentAt,
+								now,
 								text,
 							}}
 						>
@@ -77,15 +71,9 @@ export function ThreadMessages({
 											}}
 										/>
 									))}
-									<small className="text-muted-foreground">
-										As of{" "}
-										<time
-											dateTime={details.observedAt.toISOString()}
-											title={formatDateTime(details.observedAt)}
-										>
-											{formatDate(details.observedAt)}, {formatTime(details.observedAt)}
-										</time>
-									</small>
+									<span className="text-xs text-muted-foreground">
+										As of <Timestamp time={details.observedAt} now={now} />
+									</span>
 								</div>
 							)}
 						</SlackMessage>

@@ -1,4 +1,4 @@
-import { createElement, lazy } from "react";
+import { createElement, lazy, Suspense } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -73,6 +73,11 @@ const WorkContent = lazy(async () => {
 	return { default: content.WorkContent };
 });
 
+const DocumentFacts = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.DocumentFacts };
+});
+
 const DocumentRevisions = lazy(async () => {
 	const content = await import("./components/WorkContent");
 	return { default: content.DocumentRevisions };
@@ -96,12 +101,12 @@ export const adapter = {
 				revisions.length > 0
 					? createElement(DocumentRevisions, { revisions, level, itemId: item.id })
 					: undefined,
-			content: createElement(WorkContent, {
-				detail,
-				level,
-				place: item.reference.place,
-				origin,
-			}),
+			content: createElement(WorkContent, { detail, level, origin }),
+			sidebar: createElement(
+				Suspense,
+				{ fallback: null },
+				createElement(DocumentFacts, { detail, place: item.reference.place, origin }),
+			),
 		};
 	},
 	...integration,
