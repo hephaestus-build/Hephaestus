@@ -52,7 +52,7 @@ export const Default = meta.story({
 });
 
 /**
- * The sources an answer used, in the order it first used them. The person's goal links to Personal goal, where they keep
+ * The sources an answer used, in the order it first used them. The person's goal links to the page where they keep
  * it. No source shows a name: the wire carries none yet.
  */
 export const Sources = meta.story({
