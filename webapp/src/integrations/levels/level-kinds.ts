@@ -4,8 +4,10 @@ import {
 } from "@/components/patterns/details/drawer/detail-stack";
 
 /**
- * The levels a work page opens over itself, the same on Work, People, a place and the public page:
- * page → place or person → (list →) item → part → result. A page passes the kinds it can render.
+ * The levels a page opens over itself, the same in every area. A level answers one question, and a
+ * stack asks each question once, in this order: who or where (a place, a person, a list), what
+ * (an item), where exactly (a part, or a result that has no part). A page passes the kinds it can
+ * render.
  */
 export const WORK_LEVEL_KINDS = [
 	"place",
@@ -69,13 +71,89 @@ export function levelContextAt(stack: readonly WorkLevel[], depth: number): Work
 	return context;
 }
 
-/** A part and a result say something about an item, so an address without that item opens neither. */
-const NEEDS_ITEM = new Set<WorkLevelKind>(["part", "result"]);
+const CONTEXT = 0;
+const WORK = 1;
+const EXACT = 2;
+
+const SLOT = {
+	place: CONTEXT,
+	person: CONTEXT,
+	list: CONTEXT,
+	activity: CONTEXT,
+	item: WORK,
+	part: EXACT,
+	result: EXACT,
+} as const satisfies Record<WorkLevelKind, number>;
 
 /**
- * The levels the address opens, up to the first one that it could not have reached by a link: a
- * part or a result without its item, or a level the page refuses, such as an id it cannot read.
- * A level past that point would open a drawer with nothing true to fill it.
+ * The one context that may stand over another, by the kind it stands over: a person in a place is
+ * another answer than the person or the place alone, and a category narrows a person the same way.
+ * No other two contexts stack, which is what keeps a stack at four levels.
+ */
+const NARROWS: Partial<Record<WorkLevelKind, WorkLevelKind>> = {
+	person: "place",
+	activity: "person",
+};
+
+function sameLevel(a: WorkLevel, b: WorkLevel): boolean {
+	return a.kind === b.kind && a.id === b.id;
+}
+
+/** The context that stays under a context link: only the one it narrows, and only from a context. */
+function contextKept(stack: readonly WorkLevel[], level: WorkLevel): WorkLevel[] {
+	const outer = stack[0];
+	const fromContext = stack.every((entry) => SLOT[entry.kind] === CONTEXT);
+	return outer !== undefined && fromContext && NARROWS[level.kind] === outer.kind ? [outer] : [];
+}
+
+export interface PlacedWorkLevel {
+	stack: WorkLevel[];
+	/**
+	 * Whether the level opened over everything that was open. If not, it took the place of a level:
+	 * a step of its own in history, so Back returns to what it replaced.
+	 */
+	pushed: boolean;
+}
+
+/**
+ * The stack after a link to `level`. A level goes where its question is asked: levels that ask an
+ * earlier question stay, and the level that asked the same one goes with everything over it. So an
+ * issue linked from a pull request takes its place over the same list, and a person linked from a
+ * pull request starts over as that person alone. A level already open is closed down to. A part or
+ * a result with no item to belong to is not opened.
+ */
+export function placeWorkLevel(stack: readonly WorkLevel[], level: WorkLevel): PlacedWorkLevel {
+	const open = stack.findIndex((entry) => sameLevel(entry, level));
+	if (open !== -1) {
+		return { stack: stack.slice(0, open + 1), pushed: false };
+	}
+	const slot = SLOT[level.kind];
+	if (slot === EXACT && !stack.some((entry) => entry.kind === "item")) {
+		return { stack: [...stack], pushed: false };
+	}
+	const kept =
+		slot === CONTEXT ? contextKept(stack, level) : stack.filter((entry) => SLOT[entry.kind] < slot);
+	return { stack: [...kept, level], pushed: kept.length === stack.length };
+}
+
+/** Whether a link could have put `level` over `levels`: see {@link placeWorkLevel}. */
+function follows(levels: readonly WorkLevel[], level: WorkLevel): boolean {
+	const under = levels.at(-1);
+	if (under === undefined) {
+		return SLOT[level.kind] !== EXACT;
+	}
+	if (SLOT[level.kind] === SLOT[under.kind]) {
+		return levels.length === 1 && NARROWS[level.kind] === under.kind;
+	}
+	return (
+		SLOT[level.kind] > SLOT[under.kind] && (SLOT[level.kind] !== EXACT || under.kind === "item")
+	);
+}
+
+/**
+ * The levels the address opens, up to the first one that no link could have put there: a second
+ * item, a part without its item, a place over a person, or a level the page refuses, such as an id
+ * it cannot read. A level past that point would open a drawer with nothing true to fill it.
  */
 export function parseWorkLevels<TKind extends WorkLevelKind>(
 	raw: string[] | undefined,
@@ -84,8 +162,7 @@ export function parseWorkLevels<TKind extends WorkLevelKind>(
 ): WorkLevel<TKind>[] {
 	const levels: WorkLevel<TKind>[] = [];
 	for (const level of parseDetailStack(raw, kinds)) {
-		const context = levelContextAt(levels, levels.length);
-		if ((NEEDS_ITEM.has(level.kind) && context.item === undefined) || !accepts(level, context)) {
+		if (!follows(levels, level) || !accepts(level, levelContextAt(levels, levels.length))) {
 			break;
 		}
 		levels.push(level);
