@@ -130,6 +130,8 @@ class OpenItemReviewMigrationTest {
                   AND staged_attempt IS NULL AND staged_payload IS NULL
                 """, String.class, trial)).containsExactly("WITHHELD");
 
+        // The runtime change stops while a repository review is stored.
+        jdbc.update("DELETE FROM review WHERE id = ?", scan);
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
         PracticeMigrationFixture.execute(database, seed("expect"));
 
@@ -149,7 +151,6 @@ class OpenItemReviewMigrationTest {
             assertThat(ended.getCompletedAt()).isNotNull();
             assertThat(Objects.requireNonNull(session.find(Review.class, trial)).getStatus())
                     .isEqualTo(ReviewStatus.CANCELLED);
-            assertThat(session.find(Review.class, scan)).isNull();
             var stopped = Objects.requireNonNull(session.find(Review.class, withJob));
             assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
             assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);

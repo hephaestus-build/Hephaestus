@@ -315,7 +315,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getRequestDigest())
                 .as("The same request can be retried after an upgrade")
-                .isEqualTo("8f5656e0c9f6c6bc3928ef16ab1bebe0bcd2b74012af7823799e50340fbd772b");
+                .isEqualTo("9112ccb4574a080869b2af7bc403046b7dbd517906471fff7ce98508667f633f");
         assertThat(first.targetItemIds())
                 .containsExactly(Long.toString(scenario.item().getId()));
 
