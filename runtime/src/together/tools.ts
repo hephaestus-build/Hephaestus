@@ -214,7 +214,9 @@ export function together<C>(seat: Seat<C>) {
 					seat.call("send", { ...request, key }),
 				);
 				if (!answer.ok) {
-					return `Refused: ${answer.detail ?? answer.reason}. Do not send it again unless something is new.`;
+					return answer.reason === "loop"
+						? `Refused: ${answer.detail ?? answer.reason}. Do not send it again unless something is new.`
+						: `Refused: ${answer.detail ?? answer.reason}. In "answers", give only the id of a message that was sent to you, such as message-1. Correct it and send again.`;
 				}
 				const deliveries = answer.deliveries.map((one) =>
 					one.state === "impossible"
@@ -276,7 +278,7 @@ export function together<C>(seat: Seat<C>) {
 					return "Refused: a point rests on a result that is for one person only. That never goes into a briefing. Tell the person in private.";
 				}
 				return answer.proposal.state === "asked"
-					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices. Tell them in one sentence, as "you", that you would like to write this way on their work. Do not act as if it is decided.`
+					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices, and do not ask for permission in your reply. If they asked for this, say in a few words that you will write that way as soon as they confirm the words below. If it is your idea, say so. Do not act as if it is decided.`
 					: "Refused: these words come from a conversation that the readers of the receiver may not open, and no one person can release them.";
 			},
 		}),

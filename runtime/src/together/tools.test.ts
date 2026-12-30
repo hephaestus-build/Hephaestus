@@ -138,6 +138,28 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 	);
 });
 
+await test("an answer with a wrong id can be corrected; the same question again cannot", async () => {
+	const db = database();
+	const work = together<Turn>({
+		...seat(db, work7),
+		cause: async (turn) => ({ source: "event", id: turn.turn, root: "one event" }),
+	});
+	const ask = async (turn: string, answered?: string) =>
+		work.send.run(
+			{
+				to: [mayas],
+				about: ["item:pr-7"],
+				text: "Is it known?",
+				expects: "answer",
+				...(answered === undefined ? {} : { answers: answered }),
+			},
+			{ ...onWork, turn },
+		);
+	assert.match(await ask("w1", '["message-1"]'), /^Refused: .*Correct it and send again/u);
+	assert.match(await ask("w1"), /delivered/u);
+	assert.match(await ask("w2"), /^Refused: .*Do not send it again unless something is new/u);
+});
+
 await test("private words: not delivered as a message, and a briefing waits for the person", async () => {
 	const db = database();
 	const mentor = together(seat(db, mayas));
