@@ -568,7 +568,7 @@ config:
 ---
 sequenceDiagram
     accTitle: One conversation turn
-    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. The session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
+    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. For a question from the app, the session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
     autonumber
     participant A as App
     participant L as Slack
@@ -590,9 +590,11 @@ sequenceDiagram
     X->>X: Store it, queue the turn
     X-->>S: Position
     loop Until the model decides
-        X->>S: Profile and inbox
-        S->>DB: Read
-        S-->>X: Rows of now
+        opt App
+            X->>S: Profile and inbox
+            S->>DB: Read
+            S-->>X: Rows of now
+        end
         X->>S: Reserve the call
         S->>DB: Open usage row
         X->>M: Model call

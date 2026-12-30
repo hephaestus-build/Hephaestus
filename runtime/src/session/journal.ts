@@ -10,6 +10,7 @@ import type {
 	Input,
 	Recorded,
 	Said,
+	Surface,
 } from "#src/contract/session.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Ref } from "#src/together/forms.ts";
@@ -105,6 +106,10 @@ function newerRevision(previous: Posted, revision: string, at: string) {
 	}
 	return Number(revision) > Number(previous.revision);
 }
+// The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
+// turn there knows only what was said there. A turn in the app knows the whole conversation.
+export const toolOf = (surface: Surface | undefined) =>
+	surface?.kind === "tool" ? surface.connection : undefined;
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
 
@@ -423,13 +428,19 @@ export class Journal {
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
-	rests(turn: Turn, opened: readonly Posted[] | undefined) {
-		const room = this.messages(turn.room);
+	rests(turn: Turn, given: readonly Posted[], fresh: boolean) {
+		const place = toolOf(turn.asked?.surface);
+		const room = this.messages(turn.room).filter((m) => toolOf(m.surface) === place);
 		const last = room.findLastIndex((m) => m.sender === self);
 		this.observe(turn, [
-			...(opened ?? room.slice(Math.max(0, last))),
+			...given,
+			...(fresh ? [] : room.slice(Math.max(0, last))),
 			...room.filter((m) => m.turnId === turn.id),
 		]);
+	}
+	// The newest message that the model of this turn could read.
+	newest(turn: Turn) {
+		return Math.max(0, ...(this.kv.get<number[]>(`pi:uses:${turn.position}`) ?? []));
 	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
@@ -462,11 +473,13 @@ export class Journal {
 			? this.rows<Posted>("message:").find((m) => m.id === room.slice(7) && m.deleted !== true)
 			: undefined;
 	}
-	// A conversation finds only what all its readers may open.
-	history(query: History, from: Conversation): HistoryPage {
+	// A conversation finds only what all its readers may open, and a direct message only its own.
+	history(query: History, from: Conversation, place?: string): HistoryPage {
 		const permitted = this.rooms().filter((r) => opens(from.readers, r.readers) === "yes");
 		const requested = query.op === "messages" ? [query.conversation] : query.conversations;
 		const scope = permitted.filter((r) => !requested || requested.includes(r.id)).map((r) => r.id);
+		const shown = (m: Posted) =>
+			scope.includes(m.conversation) && (place === undefined || toolOf(m.surface) === place);
 		const omitted = requested?.filter((id) => !scope.includes(id)) ?? [];
 		const meta = {
 			scope,
@@ -475,7 +488,7 @@ export class Journal {
 			coverage: omitted.length > 0 ? ("partial" as const) : ("complete" as const),
 		};
 		if (query.op === "messages") {
-			const messages = this.rows<Posted>("message:").filter((m) => scope.includes(m.conversation));
+			const messages = this.rows<Posted>("message:").filter(shown);
 			const index = messages.findLastIndex((m) => m.nativeId === query.message);
 			if (index === -1) {
 				return { ...meta, op: "messages", coverage: "unavailable", messages: [] };
@@ -491,7 +504,7 @@ export class Journal {
 		for (const [, m] of this.kv.list<Posted>({ prefix: "message:", reverse: true })) {
 			if (
 				m.deleted === true ||
-				!scope.includes(m.conversation) ||
+				!shown(m) ||
 				(query.cursor !== undefined && m.position >= Number(query.cursor)) ||
 				(query.from !== undefined && Date.parse(m.at) < Date.parse(query.from)) ||
 				(query.to !== undefined && Date.parse(m.at) > Date.parse(query.to)) ||

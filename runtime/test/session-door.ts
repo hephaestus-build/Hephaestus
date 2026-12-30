@@ -8,7 +8,7 @@ import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
-	members: ["7", "8", "9"],
+	members: ["6", "7", "8", "9"],
 	admins: [],
 	places: {},
 	items: {},
@@ -296,6 +296,103 @@ console.log("ok the web app");
 	await world.forgets(["And now?"]);
 }
 console.log("ok a direct message, a closed history and erasure");
+
+// An answer in a direct message of a tool knows only what was said there. That tool keeps every
+// message, so nothing of the app gets into it. The app knows what was said in both.
+{
+	const noor = world.mentor("6");
+	const surface = { kind: "tool", connection: "T", channel: "D6" };
+	const write = async (nativeId: string, text: string, more: object = {}) =>
+		world.post(
+			noor,
+			"event",
+			nativeId,
+			{ ...said(nativeId, text, more, "6"), to: noor, cause: cause(nativeId, "6") },
+			"6",
+		);
+	const replies = async (n: number) =>
+		world.until(`${String(n)} answers to Noor`, async () => {
+			const all = await world.answers("6");
+			return all.length === n;
+		});
+	const { script } = world;
+	const wanted = {
+		"In the app": [
+			{
+				name: "note",
+				arguments: { id: "n", text: "Noor fears the audit", about: [], sources: [] },
+			},
+		],
+		"In the tool": [
+			{ name: "history", arguments: { request: '{"op":"search","query":"app"}' } },
+			{ name: "practices", arguments: {} },
+			{ name: "look", arguments: { about: "item:pr1" } },
+			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
+			{ name: "profile", arguments: { change: "{}" } },
+		],
+	};
+	const told: string[][] = [];
+	world.script = (view, owner) => {
+		const calls = Object.entries(wanted).find(([asked]) => asked === view.asked)?.[1] ?? [];
+		if (view.asked === "In the tool") {
+			told.push(view.results);
+		}
+		return calls[view.results.length] ?? script(view, owner);
+	};
+	await accepted(write("noor-1", "In the app"));
+	await replies(1);
+	const before = world.prompts.length;
+	await accepted(write("ts-6", "In the tool", { surface }));
+	await replies(2);
+	const direct = world.prompts.slice(before).map(({ raw }) => raw);
+	assert.equal(direct.length, 6);
+	for (const raw of direct) {
+		assert.match(raw, /"name":"practices","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read)","description"/u);
+		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
+	}
+	const [found, practices, ...refusals] = told.at(-1) ?? [];
+	assert.match(found ?? "", /"matches":\[\]/u);
+	assert.match(practices ?? "", /Payments uses these practices:\n- p1: Errors are handled/u);
+	assert.equal(refusals.length, 3);
+	for (const refusal of refusals) {
+		assert.match(refusal, /not available/u);
+	}
+	// The app reads what was said in the tool, once.
+	await accepted(write("noor-2", "And in the app again"));
+	await replies(3);
+	const both = world.prompts.at(-1)?.raw ?? "";
+	assert.match(both, /Goal of/u);
+	assert.match(both, /the audit/u);
+	assert.equal(both.split("You said: In the tool").length, 2);
+	await accepted(write("noor-3", "Once more"));
+	await replies(4);
+	assert.equal(world.prompts.at(-1)?.raw.split("You said: In the tool").length, 2);
+	// A second direct message goes on where the first ended, still without the app.
+	await accepted(write("ts-7", "Again in the tool", { surface }));
+	await replies(5);
+	const second = world.prompts.at(-1)?.raw ?? "";
+	assert.match(second, /In the tool/u);
+	assert.doesNotMatch(second, /In the app|in the app again|Once more|the audit|Goal of/u);
+	// Its deletion in the tool takes back every answer that could have read it.
+	await accepted(
+		world.post(
+			noor,
+			"event",
+			"delete",
+			{
+				to: noor,
+				at,
+				cause: cause("delete", "6"),
+				body: { kind: "edited", surface, nativeId: "ts-6", revision: "2", text: null },
+			},
+			"6",
+		),
+	);
+	assert.deepEqual(await world.answers("6"), ["You said: In the app"]);
+	world.script = script;
+}
+console.log("ok a direct message knows only what was said there");
 
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.

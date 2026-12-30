@@ -12,11 +12,16 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,13 +40,20 @@ class SessionCallsTest {
     private final TogetherCalls together = mock(TogetherCalls.class);
     private final SessionRetention retention = mock(SessionRetention.class);
     private final Members members = mock(Members.class);
+    private final FeedbackPractices practices = mock(FeedbackPractices.class);
+    private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionModel models = mock(SessionModel.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             Clock.systemUTC(),
             models,
             new SessionCalls(
-                    new TransactionTemplate(mock(PlatformTransactionManager.class)), models, retention, together));
+                    new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                    models,
+                    retention,
+                    together,
+                    practices,
+                    workspaces));
 
     private ObjectNode call(String op) {
         return (ObjectNode) json.readTree("""
@@ -69,9 +81,34 @@ class SessionCallsTest {
     }
 
     @Test
+    void shouldShowThePracticesOfItsOwnWorkspaceOnly() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(workspaces.find(11))
+                .thenReturn(Optional.of(
+                        new WorkspaceFacts(11, "payments", "Payments", false, WorkspaceFacts.State.ACTIVE)));
+        when(practices.list(11))
+                .thenReturn(List.of(new CatalogPractice(
+                        "errors",
+                        "Errors are handled",
+                        "Each error has an owner",
+                        "A silent one hides",
+                        null,
+                        null,
+                        null)));
+        assertThat(work.invoke(WORK, "practices", json.readTree("{\"workspace\":12}")))
+                .isEqualTo(json.readTree("""
+                        {"workspace":"Payments","practices":[{"id":"errors","title":"Errors are handled",
+                        "criteria":"Each error has an owner","whyItMatters":"A silent one hides"}]}
+                        """));
+        verify(practices, never()).list(12);
+    }
+
+    @Test
     void shouldGiveNothingToASessionThatMayNotGoOn() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
         assertThatThrownBy(() -> work.invoke(WORK, "together", call("inbox"))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "practices", json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> work.invoke(WORK, "model", json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))

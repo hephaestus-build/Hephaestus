@@ -104,7 +104,7 @@ It stores each such call with its reason and repeats it until the server confirm
 ### What the model reads [#context-of-a-turn]
 
 1. The instructions of the kind. They are the same for each turn.
-2. The transcript of the conversation. Each conversation has its own.
+2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
 3. The input of the turn: what the person wrote, or what arrived.
 4. The rows of now, as the last message. For a Mentor, this is the profile. For a work session, it is the state of the item.
    Each session also adds its notes that every reader of this conversation may open.
@@ -114,6 +114,18 @@ If the session cannot read them, it does not send the request.
 
 The model finds older messages with `history` and reads work with `read`.
 `history` reads a conversation only if everyone who reads this conversation can also read that one.
+Both kinds read the practices that people of the workspace see with `practices`.
+
+### In a direct message of a tool [#a-direct-message]
+
+Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
+
+- Its transcript, its opening and `history` have only the messages of that direct message. The app conversation is not in them.
+- It gets no profile, no notes and no inbox.
+- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/mentor/kind.ts`). A call to another tool does not run.
+
+A turn in the app reads both parts. It gets each message of the direct message once.
+`runtime/test/session-door.ts` tests both directions.
 
 ### A full context [#compaction]
 
