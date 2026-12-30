@@ -63,7 +63,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.oldest_review_wake()",
             "public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)",
             "public.recorded_review_occasions(event_keys uuid[])",
-            "public.due_review_wakes(due timestamp with time zone, max_rows integer)",
             "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
             "public.person_review_feedback_calls()",

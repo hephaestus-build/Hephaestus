@@ -92,6 +92,7 @@ public class ReviewServiceImpl implements ReviewService {
                                     yield replay.reviewId();
                                 }
                                 case ReviewRequestAdmission.Admission.Admitted locked -> {
+                                    requireClaim(request);
                                     requirePinnedVersion(request, pinned);
                                     requireSource(request, locked.item(), pinned);
                                     var reviewId = recorder.record(
@@ -144,6 +145,7 @@ public class ReviewServiceImpl implements ReviewService {
      * and this update requires the newest one still open, so whichever of the two commits first wins.
      */
     private void settleRecorded(ReviewRequest request) {
+        requireClaim(request);
         var eventId = request.eventId();
         if (eventId == null) return;
         var window = new HashSet<>(request.coalesced());
@@ -181,6 +183,7 @@ public class ReviewServiceImpl implements ReviewService {
      * release did not commit. An older occasion stays eligible.
      */
     private void settleReplayed(ReviewRequest request) {
+        requireClaim(request);
         var eventId = request.eventId();
         if (eventId == null) return;
         for (var waiting : events.open(request.workspaceId(), request.itemId()))
@@ -207,10 +210,37 @@ public class ReviewServiceImpl implements ReviewService {
      * occasion's version, which {@link ReviewPlanner#plan} checks against the occasion.
      */
     private void requirePinnedVersion(ReviewRequest request, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem() || occasion(request) != null) return;
+        var event = occasion(request);
+        if (event != null) {
+            if (!events.undated(request.workspaceId(), event)) return;
+            var version = pinned.version().value();
+            if (!(items.currentWorkVersion(request.workspaceId(), request.itemId())
+                            instanceof ProductItemQuery.CurrentWorkVersion.Known current)
+                    || !current.value().equals(version))
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The observed revision is no longer current.");
+            if (events.reviewed(request.workspaceId(), request.itemId(), version))
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        "This revision already has a review.",
+                        ReviewRequestReason.CONCURRENT_DUPLICATE);
+            return;
+        }
+        if (!request.kind().checksOneItem()) return;
         if (items.currentWorkVersion(request.workspaceId(), request.itemId())
                         instanceof ProductItemQuery.CurrentWorkVersion.Known current
                 && !current.value().equals(pinned.version().value())) throw versionChanged(null);
+    }
+
+    private void requireClaim(ReviewRequest request) {
+        var claim = request.claim();
+        if (claim == null) return;
+        if (claim.observation()
+                || (!claim.id().equals(request.eventId())
+                        && !request.coalesced().contains(claim.id()))
+                || !events.owns(request.workspaceId(), request.itemId(), claim))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.PRACTICES_CHANGED, "The review occasion claim expired.");
     }
 
     private static ReviewRequestRejected versionChanged(@Nullable Throwable cause) {

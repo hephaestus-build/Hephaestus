@@ -59,10 +59,10 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewWakeEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
@@ -198,6 +198,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewOccasionRepository reviewOccasions;
+
+    @Autowired
+    private ReviewDue driver;
 
     @Autowired
     private ScmItemService sources;
@@ -2224,10 +2227,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(sourcePublications(item)).isEmpty();
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        var missed = pendingWake(item, null);
+        var missed = pendingCheck(item, null);
         // Replay the old wake after the work changed again. It must read today's source.
         changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
+        driver.run(item.workspaceId(), item.itemId(), missed, Instant.now().plusSeconds(301), true, Instant.EPOCH);
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
 
         changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
@@ -2312,7 +2315,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 item.itemId()));
         assertThat(occasionId).isNotNull();
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        var missed = pendingWake(item, occasionId);
+        var missed = pendingCheck(item, occasionId);
         // Apply the reaper's terminal transition only to this fixture's delayed occasion.
         assertThat(decisions.decide(
                         item.workspaceId(),
@@ -2322,9 +2325,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ReviewRequestReason.PENDING_DEADLINE_EXCEEDED))
                 .isTrue();
 
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
-        assertThat(reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE))
-                .doesNotContain(missed);
+        driver.run(item.workspaceId(), item.itemId(), missed, Instant.now().plusSeconds(301), true, Instant.EPOCH);
+        assertThat(dueChecks(item)).doesNotContain(missed);
         assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(events.findByIdAndWorkspaceId(occasionId, item.workspaceId())
@@ -2450,14 +2452,20 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
     }
 
-    private ReviewWakeEvent pendingWake(ItemRef item, @Nullable UUID event) {
-        var pending = reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE).stream()
-                .filter(wake -> wake.workspaceId() == item.workspaceId()
-                        && wake.itemId() == item.itemId()
-                        && Objects.equals(event, wake.eventId()))
-                .toList();
+    private UUID pendingCheck(ItemRef item, @Nullable UUID event) {
+        var pending = dueChecks(item);
         assertThat(pending).hasSize(1);
+        if (event != null) assertThat(pending).containsExactly(event);
         return pending.getFirst();
+    }
+
+    private List<UUID> dueChecks(ItemRef item) {
+        return reviewOccasions
+                .claimDue(Instant.now().plusSeconds(301), Instant.EPOCH, Instant.EPOCH, true, Integer.MAX_VALUE, 0)
+                .stream()
+                .filter(key -> key.getWorkspaceId() == item.workspaceId() && key.getItemId() == item.itemId())
+                .map(ReviewOccasionRepository.DueEvent::getId)
+                .toList();
     }
 
     private List<Map<String, @Nullable Object>> sourcePublications(ItemRef item) {

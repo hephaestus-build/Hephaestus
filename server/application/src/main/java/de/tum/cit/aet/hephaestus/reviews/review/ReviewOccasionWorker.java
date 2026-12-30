@@ -48,10 +48,10 @@ public class ReviewOccasionWorker {
     /**
      * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
      * review request. Under the workspace lock, an item that left the index settles the newest occasion. An
-     * unavailable model leaves the window waiting. Both outcomes complete the wake, as does a capture
+     * unavailable model leaves the window waiting. Both outcomes finish the check, as does a capture
      * failure that {@link OccasionSettlement} records as an occasion's stop. Other faults leave it for retry.
      */
-    void on(ItemEventRecorded recorded) {
+    void on(ItemEventRecorded recorded, ReviewRequest.OccasionClaim claim) {
         long workspaceId = recorded.workspaceId();
         long itemId = recorded.itemId();
         // A publication sent again after the ledger dropped its occasion has nothing left to decide.
@@ -62,11 +62,12 @@ public class ReviewOccasionWorker {
         var window = transactions.write(() -> {
             lockWorkspace(workspaceId);
             transactions.lockItem(workspaceId, itemId);
+            if (!events.owns(workspaceId, itemId, claim)) return Optional.<ReadyWindow>empty();
             currentness.end(workspaceId, itemId, stale);
             if (!reviewStarts.enabled()) return Optional.<ReadyWindow>empty();
             return window(recorded);
         });
-        window.ifPresent(ready -> edge(workspaceId, itemId, ready));
+        window.ifPresent(ready -> edge(workspaceId, itemId, ready, claim));
     }
 
     private record ReadyWindow(ItemKind kind, List<ReviewOccasions.Open> occasions) {}
@@ -130,7 +131,7 @@ public class ReviewOccasionWorker {
      * ({@link OccasionSettlement.Outcome#RECORDED}). A practice that an earlier review of the item still measures holds
      * the window until that review ends.
      */
-    private void edge(long workspaceId, long itemId, ReadyWindow ready) {
+    private void edge(long workspaceId, long itemId, ReadyWindow ready, ReviewRequest.OccasionClaim claim) {
         var window = ready.occasions();
         replacement.replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
@@ -143,6 +144,7 @@ public class ReviewOccasionWorker {
                     .version(new ItemVersion(newest.itemVersion(), null))
                     .origin(ReviewOrigin.EVENT)
                     .eventId(newest.id())
+                    .claim(claim)
                     .practiceIds(List.of())
                     .occasions(window.stream().map(ReviewOccasions.Open::name).collect(Collectors.toSet()))
                     .coalesced(window.stream()
@@ -157,6 +159,7 @@ public class ReviewOccasionWorker {
             boolean withdrawn = transactions.write(() -> {
                 lockWorkspace(workspaceId);
                 if (!transactions.lockItemIfPresent(workspaceId, itemId)) return true;
+                if (!events.owns(workspaceId, itemId, claim)) return true;
                 if (items.find(workspaceId, itemId).isPresent()) return false;
                 events.find(workspaceId, newest.id())
                         .ifPresent(event -> settleWithdrawn(workspaceId, itemId, newest.id(), event.state()));
@@ -182,6 +185,7 @@ public class ReviewOccasionWorker {
         transactions.run(() -> {
             lockWorkspace(workspaceId);
             transactions.lockItem(workspaceId, itemId);
+            if (!events.owns(workspaceId, itemId, claim)) return;
             var ids = window.stream().map(ReviewOccasions.Open::id).collect(Collectors.toSet());
             // Another offer of the item may have decided some of these occasions since the window was read.
             var open = events.ready(workspaceId, itemId).stream()
@@ -238,7 +242,7 @@ public class ReviewOccasionWorker {
             case ITEM_INELIGIBLE ->
                 Objects.requireNonNullElse(refusal.eventReason(), ReviewRequestReason.NO_ACTIVE_PRACTICE);
             case REQUEST_CONFLICT -> ReviewRequestReason.VERSION_SUPERSEDED;
-            // Nothing is decided: the wake stays pending.
+            // Nothing is decided: the occasion stays pending.
             case PRACTICES_CHANGED, ERASURE_RUNNING -> throw refusal;
             case SCAN_ACTIVE, REF_UNSUPPORTED, VERSION_CHANGED ->
                 throw new IllegalStateException("An item review cannot compete with a scan", refusal);
@@ -297,10 +301,12 @@ public class ReviewOccasionWorker {
         if (!held.isEmpty()) events.hold(workspaceId, itemId, held, Objects.requireNonNull(holdReason), holdUntil);
     }
 
-    void on(ItemSourceObserved observed) {
+    void on(ItemSourceObserved observed, ReviewRequest.OccasionClaim claim) {
         var stale = currentness.stale(observed.workspaceId(), observed.itemId());
         transactions.run(() -> {
             lockWorkspace(observed.workspaceId());
+            if (!transactions.lockItemIfPresent(observed.workspaceId(), observed.itemId())
+                    || !events.owns(observed.workspaceId(), observed.itemId(), claim)) return;
             currentness.end(observed.workspaceId(), observed.itemId(), stale);
         });
     }

@@ -8,21 +8,21 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
-class ReviewWakesTest {
+class ReviewDueTest {
     private static final Instant NOW = Instant.parse("2026-12-27T12:00:00Z");
 
     private final ReviewOccasionRepository occasions = mock(ReviewOccasionRepository.class);
 
-    /** One server alone runs the pass, but the alert reads the maximum over all of them. */
+    /** The alert reads the maximum over all servers. */
     @Test
     void shouldReturnTheWaitToZeroOnAServerThatRunsNoPass() {
         var meters = new SimpleMeterRegistry();
@@ -52,14 +52,14 @@ class ReviewWakesTest {
     private StoredGauges gauges(SimpleMeterRegistry meters, boolean agent) {
         var clock = new ControlledClock(NOW);
         var gauges = new StoredGauges(meters, clock);
-        new ReviewWakes(
+        new ReviewDue(
                         mock(OwnerScope.class),
                         occasions,
                         mock(ReviewOccasions.class),
                         mock(ItemIndexService.class),
                         mock(ReviewOccasionWorker.class),
                         mock(ReviewRequestTransactions.class),
-                        mock(ApplicationEventPublisher.class),
+                        mock(ItemEventTiming.class),
                         clock,
                         gauges,
                         new ReviewStarts(agent))

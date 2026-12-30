@@ -39,10 +39,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
@@ -175,6 +175,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ApplicationEventPublisher publishedEvents;
+
+    @Autowired
+    ReviewDue driver;
 
     @Autowired
     PlatformTransactionManager transactions;
@@ -2032,6 +2035,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 null,
+                null,
                 null));
     }
 
@@ -2355,9 +2359,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var later =
                 data.result(scenario, ResultOutcome.MET, laterAt, laterAt, Objects.requireNonNull(input.itemVersion()));
         when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored ->
-                        publishedEvents.publishEvent(new ItemEventOffered(input.workspaceId(), id, input.itemId())));
+        driver.run(
+                input.workspaceId(),
+                input.itemId(),
+                id,
+                Objects.requireNonNull(waiting.getRetryAt()),
+                true,
+                Instant.EPOCH);
         assertThat(eventRows
                         .findByIdAndWorkspaceId(id, input.workspaceId())
                         .map(OccasionHistory::of)

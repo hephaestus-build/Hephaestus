@@ -6,15 +6,12 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /** Preserve both publication addresses across upgrades. The worker reads the source only after commit. */
 @Component
@@ -26,48 +23,32 @@ public class ItemEventReviewListener {
     private final ReviewOccasions decisions;
     private final ItemIndexService items;
     private final ReviewOccasionRepository occasions;
-    private final ApplicationEventPublisher publisher;
+    private final ReviewRequestTransactions transactions;
+    private final ReviewDue due;
+    private final ReviewStarts starts;
     private final Clock clock;
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
         recover(recorded);
     }
 
     void recover(ItemEventRecorded recorded) {
-        if (items.lockIfPresent(recorded.workspaceId(), recorded.itemId()).isPresent() && decisions.record(recorded))
-            enqueue(recorded);
-    }
-
-    /** The sweep already stored a retry time. If this offer is lost, the next sweep will try again. */
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void onOffered(ItemEventOffered offered) {
-        offer(new ItemEventRecorded(offered.workspaceId(), offered.eventId(), offered.itemId()));
-    }
-
-    void offer(ItemEventRecorded recorded) {
         long workspace = recorded.workspaceId();
-        if (items.lockIfPresent(workspace, recorded.itemId()).isEmpty()) return;
-        enqueue(recorded);
+        long item = recorded.itemId();
+        if (transactions.write(() -> items.lockIfPresent(workspace, item).isPresent() && decisions.record(recorded)))
+            due.run(workspace, item, recorded.eventId(), clock.instant(), starts.enabled(), Instant.EPOCH);
     }
 
-    private void enqueue(ItemEventRecorded recorded) {
-        long workspace = recorded.workspaceId();
-        owners.ofWorkspaceJob(workspace);
-        var wake = UUID.randomUUID();
-        if (occasions.offer(workspace, recorded.itemId(), recorded.eventId(), wake, clock.instant()) == 1)
-            publisher.publishEvent(new ReviewWakeEvent(workspace, recorded.itemId(), recorded.eventId(), wake));
-    }
-
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemSourceObserved observed) {
         long workspace = observed.workspaceId();
-        if (items.lockIfPresent(workspace, observed.itemId()).isEmpty()) return;
-        owners.ofWorkspaceJob(workspace);
-        var wake = UUID.randomUUID();
-        if (occasions.observe(workspace, observed.itemId(), wake, clock.instant()) == 1)
-            publisher.publishEvent(new ReviewWakeEvent(workspace, observed.itemId(), null, wake));
+        long item = observed.itemId();
+        var id = transactions.write(() -> {
+            if (items.lockIfPresent(workspace, item).isEmpty()) return null;
+            owners.ofWorkspaceJob(workspace);
+            return occasions.observe(workspace, item, UUID.randomUUID(), clock.instant());
+        });
+        if (id != null) due.run(workspace, item, id, clock.instant(), starts.enabled(), Instant.EPOCH);
     }
 }

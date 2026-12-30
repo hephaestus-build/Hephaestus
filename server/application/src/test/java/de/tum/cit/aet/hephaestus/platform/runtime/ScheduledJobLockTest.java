@@ -49,6 +49,7 @@ class ScheduledJobLockTest {
     private static final Map<String, String> UNLOCKED = Map.ofEntries(
             Map.entry("AgentRunSampler#sample", "LOCAL"),
             Map.entry("ReviewModelToolChoiceGauge#sample", "LOCAL"),
+            Map.entry("ReviewOccasionPass#tick", "ROW"),
             Map.entry("ActionExecutor#runDue", "ROW"),
             Map.entry("RestoreChecks#runDue", "ROW"),
             Map.entry("ActionBacklogSampler#sample", "LOCAL"),

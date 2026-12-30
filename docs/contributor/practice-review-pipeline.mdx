@@ -47,17 +47,18 @@ Reviews stores each decision in `review_occasion`, including the reason and the 
 Work can commit several events of one version together, such as a push and the edit of its head.
 The first event that Reviews handles also opens the occasions of the others, so one window decides them.
 The event keeps the version and the evidence.
-The listener records a request for the worker in the same row.
-
-The worker reads the source after commit.
+The listener stores the due time in the same row as the decision.
+Every 10 seconds, `ReviewOccasionPass` checks for expired and due occasions.
+The listener and the pass both claim the row before the worker reads the source.
+If the server stops after it stores the due time, another server can claim the occasion.
+An active claim expires after ten minutes.
+Reviews checks the claim and the pinned revision again before it records the review.
 If a read fails, Reviews tries again after five minutes.
-If no worker takes the request, Reviews offers it again after one minute.
-An active worker has ten minutes before a new worker can take over.
-Each offer gets a new ID so a late reply cannot clear the new request.
 
-Every 10 seconds, `ReviewJobCompletionService` checks for expired occasions.
-When the agent is enabled, `ReviewOccasionPass` also offers due occasions and one event for each closed window.
-Every 15 minutes, Work retries missing versions and removes expired evidence.
+When the provider gives no time for an observation, the time stays unknown.
+That observation can start a review only if its revision is current and has no item review.
+
+Work removes expired evidence every 15 minutes.
 Reviews checks for missed publications after a minute of grace, at most once every 15 minutes per server.
 
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.

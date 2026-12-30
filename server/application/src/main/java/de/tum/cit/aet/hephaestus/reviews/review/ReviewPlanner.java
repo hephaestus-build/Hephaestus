@@ -148,7 +148,7 @@ class ReviewPlanner {
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
             occasions.add(new ItemEventName(fact.name()));
-            occurredAt = fact.occurredAt();
+            if (!this.occasions.undated(request.workspaceId(), request.eventId())) occurredAt = fact.occurredAt();
         }
         List<PracticeFacts> selected;
         List<PracticeVersionFacts> gatedVersions = List.of();

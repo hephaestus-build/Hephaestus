@@ -192,7 +192,7 @@ AS $function$
     SELECT q.workspace_id, q.event_id, q.state,
            CASE WHEN q.source_unavailable AND q.state IN ('RECORDED', 'WAITING')
                 THEN 'SOURCE_UNAVAILABLE'::varchar ELSE q.reason END,
-           q.decided_at, q.last_attempted_at, coalesce(q.wake_retry_at, q.retry_at)
+           q.decided_at, q.last_attempted_at, q.retry_at
     FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 

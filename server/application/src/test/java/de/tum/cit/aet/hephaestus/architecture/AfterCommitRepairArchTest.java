@@ -68,20 +68,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.conversation.ConversationTimeline.conversation",
                             false)),
             Map.entry(
-                    "reviews.review.ReviewWakes.run",
-                    new Repair(
-                            RepairKind.POLL,
-                            "The next sweep offers each wake that the worker did not acknowledge.",
-                            "reviews.job.ReviewJobCompletionService.tick",
-                            true)),
-            Map.entry(
-                    "reviews.review.ItemEventReviewListener.onOffered",
-                    new Repair(
-                            RepairKind.POLL,
-                            "The review occasion keeps the next retry time. The pending event sweep offers due occasions again.",
-                            "reviews.job.ReviewJobCompletionService.tick",
-                            true)),
-            Map.entry(
                     "work.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,

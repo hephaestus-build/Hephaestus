@@ -426,7 +426,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             var initial = decisions.open(input.workspaceId(), input.itemId()).getFirst();
             assertThat(occasions.claimDue(initial.decidedAt(), Instant.EPOCH, Instant.EPOCH, true, 100, 0))
                     .extracting(ReviewOccasionRepository.DueEvent::getId)
-                    .doesNotContain(id);
+                    .contains(id);
             assertThat(decisions.decide(
                             input.workspaceId(),
                             id,

@@ -78,9 +78,9 @@ class DatabaseReaderDatabaseTest {
                     + ITEM_ID + ", 'github.issue', 42)");
             statement.execute("""
                     INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
-                        retry_at,wake_id,wake_at,wake_attempted_at,wake_retry_at,source_unavailable)
+                        retry_at,waiting_since,source_unavailable)
                     VALUES ('%s',%d,%d,'%s','scm.issue.opened',now(),'WAITING','QUIET_WINDOW',now(),
-                        now()+interval '1 minute',gen_random_uuid(),now(),now(),'2026-01-02T00:05:00Z',true)
+                        '2026-01-02T00:05:00Z',now(),true)
                     """.formatted(JOB_ID, ITEM_ID, ITEM_ID, JOB_ID));
             statement.execute("""
                     INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
