@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -48,6 +49,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final AgentActions actions;
     private final StoredEvents events;
     private final SlackPersonalContextGrantRepository personalContext;
+    private final ToolDisconnects mentors;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -82,6 +84,9 @@ public class SlackDataEraser implements ConnectionDataErasure {
             throw new IllegalStateException(
                     "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
         eraseRows(ref.workspaceId());
+        // Without a team, no message was admitted over this connection.
+        String team = ref.providerAccountId();
+        if (team != null) mentors.forgetTool(ref.workspaceId(), team);
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
         return ErasureProgress.DONE;
     }

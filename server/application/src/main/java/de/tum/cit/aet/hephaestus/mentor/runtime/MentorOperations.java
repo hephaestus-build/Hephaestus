@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
@@ -35,6 +36,7 @@ public class MentorOperations {
     private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
     private final Members members;
+    private final Removals removals;
     private final TransactionTemplate transactions;
     private final ConversationAdmission admission;
     private final SessionRecordRepository sessions;
@@ -71,13 +73,20 @@ public class MentorOperations {
 
     /** A body that names the Mentor as its owner. */
     static ObjectNode body(long workspace, long account) {
+        return body(address(workspace, account));
+    }
+
+    static ObjectNode body(String address) {
         var node = JsonNodeFactory.instance.objectNode();
-        node.putObject("owner").put("kind", "session").put("address", address(workspace, account));
+        node.putObject("owner").put("kind", "session").put("address", address);
         return node;
     }
 
     private void check(long workspace, long account, boolean writes) {
         transactions.executeWithoutResult(status -> {
+            // An erasure that starts now waits, so it finds the row of a store that this call makes.
+            if (writes && !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             switch (members.tryHold(workspace, account)) {
                 case ACTIVE -> absorption.check(workspace, account);
                 case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -86,7 +95,7 @@ public class MentorOperations {
             if (writes) {
                 // The store can exist from now on, also when the answer of the runtime is lost.
                 owners.ofWorkspaceJob(workspace);
-                sessions.record(address(workspace, account), workspace, account);
+                sessions.record(address(workspace, account), workspace, account, clock.instant());
             }
         });
     }
@@ -187,7 +196,11 @@ public class MentorOperations {
 
     static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {
         var envelope = JsonNodeFactory.instance.objectNode().put("to", session).put("at", at.toString());
-        envelope.putObject("cause").put("source", source).put("id", id).put("root", root);
+        envelope.putObject("cause")
+                .put("source", source)
+                .put("id", id)
+                .put("at", at.toString())
+                .put("root", root);
         envelope.set("body", input);
         return envelope;
     }

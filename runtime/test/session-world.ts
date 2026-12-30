@@ -74,6 +74,8 @@ export class World extends AsyncDisposableStack {
 	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
+	// The goals that the Mentors made, beside the one that the person has.
+	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
 	// Wakes for sessions that this package does not run.
@@ -154,6 +156,22 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			case "profile": {
+				const asked = z
+					.object({
+						change: z.object({
+							goal: z.object({ id: z.string().optional(), words: z.string(), state: z.string() }),
+						}),
+					})
+					.safeParse(body).data?.change.goal;
+				if (asked) {
+					const id = asked.id ?? `made-${key}`;
+					const goal = this.goals.find((one) => one.id === id);
+					if (goal) {
+						Object.assign(goal, { words: asked.words, state: asked.state });
+					} else if (asked.id === undefined) {
+						this.goals.push({ id, words: asked.words, startedBy: "mentor", state: asked.state });
+					}
+				}
 				return {
 					goals: [
 						{
@@ -162,6 +180,7 @@ export class World extends AsyncDisposableStack {
 							startedBy: "person",
 							state: "active",
 						},
+						...this.goals.filter((one) => one.state !== "ended"),
 					],
 					preferences: [{ on: "always", words: "Ask one question before you explain" }],
 					note: { text: "I lead the payments work.", revision: 1 },
@@ -478,7 +497,7 @@ export class World extends AsyncDisposableStack {
 			{
 				to: this.mentor(person),
 				at,
-				cause: { source: "person", id: person, root: key },
+				cause: { source: "person", id: person, at, root: key },
 				body: {
 					kind: "said",
 					message: {
@@ -537,10 +556,11 @@ export class World extends AsyncDisposableStack {
 			if (this.hold(wake.session)) {
 				continue;
 			}
+			const at = new Date().toISOString();
 			const sent = await this.post(wake.session, "event", wake.key, {
 				to: wake.session,
-				at: new Date().toISOString(),
-				cause: { source: "event", id: wake.key, root: wake.key },
+				at,
+				cause: { source: "event", id: wake.key, at },
 				body: { kind: "wake" },
 			}).catch(() => undefined);
 			if (sent?.ok === true) {

@@ -124,7 +124,7 @@ public class MentorController {
 
     @PatchMapping("/conversations/{id}")
     public MentorConversationDTO archiveOrReopen(
-            WorkspaceContext workspace, @PathVariable String id, @RequestBody MentorConversationChangeDTO change) {
+            WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody MentorConversationChangeDTO change) {
         change(workspace, id, change.archived() ? "archive" : "reopen");
         return new MentorConversationDTO(id, change.archived());
     }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,9 +29,14 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SessionRecord {
-    enum State {
+    enum State implements Lifecycle<State> {
         OPEN,
-        CLOSED
+        CLOSED;
+
+        @Override
+        public boolean canTransitionTo(State next) {
+            return this == OPEN && next == CLOSED;
+        }
     }
 
     /** {@code mentor:<workspace>/<account>} or {@code work:<item>}. */

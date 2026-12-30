@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -47,6 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("unit")
 class MentorSlackTest {
     private static final String TS = "1700000000.000001";
+    private static final MentorSlack.Message SAID = new MentorSlack.Message("T", "D", TS);
     private static final String KEY = "a".repeat(64);
     private static final String PREFIX = "slack_notice:11:T:D:" + TS + ":mentor:";
     private static final UUID ANSWER = UUID.fromString("b17d596a-2f85-4cfa-91f5-74caf77b94a7");
@@ -98,11 +98,11 @@ class MentorSlackTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(7L));
 
-        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Not mine");
-        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Not linked");
+        slack.revise(11, SAID, "U", "1700000001.000001", "Not mine");
+        slack.revise(11, SAID, "U", "1700000001.000001", "Not linked");
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
-        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Corrected");
+        slack.revise(11, SAID, "U", "1700000001.000001", "Corrected");
         var sent = ArgumentCaptor.forClass(ObjectNode.class);
         verify(operations).submit(eq(11L), eq(7L), eq("slack:T:D:" + TS + "/1700000001.000001"), any(), sent.capture());
         assertThat(sent.getValue()).isEqualTo(json.readTree("""
@@ -119,7 +119,7 @@ class MentorSlackTest {
         answered(7L, "{\"channelId\":\"D\",\"ts\":\"1700000050.000001\",\"recipient\":null}");
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(8L));
 
-        slack.revise(11, "T", "D", user, TS, null, null);
+        slack.revise(11, SAID, user, null, null);
 
         var sent = ArgumentCaptor.forClass(ObjectNode.class);
         verify(operations).submit(eq(11L), eq(7L), eq("slack:T:D:" + TS + "/deleted"), any(), sent.capture());
@@ -136,11 +136,11 @@ class MentorSlackTest {
 
     @Test
     void shouldFindTheMentorOfAnUnansweredMessageByTheDirectMessageWhenADeletionNamesNoSender() {
-        slack.revise(11, "T", "D", "", TS, null, null);
+        slack.revise(11, SAID, "", null, null);
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
         when(actions.newestSubjectInLane(11, "slack_dm:11:D")).thenReturn(Optional.of(7L));
-        slack.revise(11, "T", "D", "", TS, null, null);
+        slack.revise(11, SAID, "", null, null);
         verify(operations).submit(eq(11L), eq(7L), any(), any(), any());
     }
 
@@ -155,10 +155,28 @@ class MentorSlackTest {
                 .thenReturn(json.readTree("{\"messages\":[]}"))
                 .thenReturn(json.readTree("{\"messages\":[{\"nativeId\":\"" + TS + "\"}]}"));
 
-        assertThatThrownBy(() -> slack.submit(11, 7, "T", "D", TS, null, "Newer words"))
+        assertThatThrownBy(() -> slack.submit(11, 7, SAID, null, "Newer words", false))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatCode(() -> slack.submit(11, 7, "T", "D", TS, null, "Newer words"))
-                .doesNotThrowAnyException();
+        assertThat(slack.submit(11, 7, SAID, null, "Newer words", false)).isTrue();
+    }
+
+    @Test
+    void shouldSayThatAFileIsUnreadAndNotRepeatAMessageThatTheSessionRefusesForGood() {
+        when(operations.said(anyLong(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> json.readTree("{\"message\":{}}"));
+        when(operations.submit(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new MentorOperations.MentorPositionDTO(1))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+
+        assertThat(slack.submit(11, 7, SAID, null, "With a file", true)).isTrue();
+        assertThat(slack.submit(11, 7, SAID, null, "Without", false)).isFalse();
+
+        var sent = ArgumentCaptor.forClass(ObjectNode.class);
+        verify(operations, times(2)).submit(eq(11L), eq(7L), any(), any(), sent.capture());
+        assertThat(sent.getAllValues())
+                .extracting(input -> input.at("/message/unreadFile").booleanValue(false))
+                .containsExactly(true, false);
+        assertThat(sent.getValue().at("/message").has("unreadFile")).isFalse();
     }
 
     @Test

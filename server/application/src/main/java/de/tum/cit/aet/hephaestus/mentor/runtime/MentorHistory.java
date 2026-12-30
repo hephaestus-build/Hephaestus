@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,93 +15,97 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
+/**
+ * Exports and erases the stores of sessions. The rows of {@code session} name them, not the memberships: a store
+ * outlives a membership.
+ */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
+@ErasesColumns("session.account_id")
 @RequiredArgsConstructor
-public class MentorHistory implements MentorContent, MentorAccountErasure, WorkspacePurgeContributor {
+public class MentorHistory implements MentorContent, MentorAccountErasure {
     private final MentorAbsorption absorption;
     private final MentorRuntime runtime;
-    private final WorkspaceMemberships memberships;
-    private final MembershipPageQuery people;
+    private final SessionRecordRepository sessions;
+    private final OwnerScope owners;
     private final ApplicationEventPublisher events;
 
+    /** A person who left a workspace still gets their own conversations there. */
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
+        owners.ofJob(accountId);
         var result = mapper.createArrayNode();
-        for (long workspace : memberships.workspaceIds(accountId)) {
-            if (!people.isCurrentMember(workspace, accountId)) continue;
-            absorption.check(workspace, accountId);
-            var client = runtime.requireClient();
-            String cursor = null;
-            do {
-                var body = MentorOperations.body(workspace, accountId)
-                        .put("op", "export")
-                        .put("generation", 1);
-                if (cursor != null) body.put("cursor", cursor);
-                var reply = client.post(
-                        "control",
-                        workspace,
-                        MentorOperations.owner(workspace, accountId),
-                        "account:" + accountId,
-                        1,
-                        "PERSONAL",
-                        "export",
-                        body);
-                var page = reply.required("value");
-                if (!reply.required("ok").asBoolean()
-                        || !"finished".equals(page.required("state").asString())
-                        || !page.required("rows").isArray())
-                    throw new IllegalStateException("Incomplete conversation export");
-                if (!page.required("rows").isEmpty())
-                    result.addObject().put("workspace", workspace).set("rows", page.required("rows"));
-                String next = page.path("cursor").asString(null);
-                if (next != null && next.equals(cursor))
-                    throw new IllegalStateException("Nonadvancing conversation export");
-                cursor = next;
-            } while (cursor != null);
-            absorption.check(workspace, accountId);
-        }
+        for (var session : sessions.findByAccountIdOrderByAddress(accountId))
+            export(session.getWorkspaceId(), accountId, result);
         return List.of(new Section(PortableField.MENTOR_HISTORY, result.isEmpty() ? mapper.nullNode() : result));
     }
 
-    public record EraseHistory(long workspaceId, long accountId) {}
+    private void export(long workspace, long account, ArrayNode result) {
+        absorption.check(workspace, account);
+        var client = runtime.requireClient();
+        String cursor = null;
+        do {
+            var body = MentorOperations.body(workspace, account)
+                    .put("op", "export")
+                    .put("generation", 1);
+            if (cursor != null) body.put("cursor", cursor);
+            var reply = client.post(
+                    "control",
+                    workspace,
+                    MentorOperations.owner(workspace, account),
+                    "account:" + account,
+                    1,
+                    "PERSONAL",
+                    "export",
+                    body);
+            var page = reply.required("value");
+            if (!reply.required("ok").asBoolean()
+                    || !"finished".equals(page.required("state").asString())
+                    || !page.required("rows").isArray())
+                throw new IllegalStateException("Incomplete conversation export");
+            if (!page.required("rows").isEmpty())
+                result.addObject().put("workspace", workspace).set("rows", page.required("rows"));
+            String next = page.path("cursor").asString(null);
+            if (next != null && next.equals(cursor))
+                throw new IllegalStateException("Nonadvancing conversation export");
+            cursor = next;
+        } while (cursor != null);
+        absorption.check(workspace, account);
+    }
 
-    // Include people who left. An inactive membership prevents a read but does not remove the person's rows.
+    /**
+     * The transaction that removes the row of a session stores this publication. It then names the store, until the
+     * runtime has confirmed that the store is erased.
+     */
+    public record EraseSession(
+            long workspaceId, @ContentFree String address) {}
+
     @Override
     public void eraseAccount(long accountId) {
-        for (long workspace : memberships.workspaceIds(accountId))
-            events.publishEvent(new EraseHistory(workspace, accountId));
-    }
-
-    @Override
-    public int getOrder() {
-        return -151;
-    }
-
-    @Override
-    public void deleteWorkspaceData(Long workspaceId) {
-        for (long account : people.accountIdsEverJoined(workspaceId))
-            events.publishEvent(new EraseHistory(workspaceId, account));
+        owners.ofJob(accountId);
+        for (var session : sessions.findByAccountIdOrderByAddress(accountId))
+            events.publishEvent(new EraseSession(session.getWorkspaceId(), session.getAddress()));
+        sessions.deleteByAccountId(accountId);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void erase(EraseHistory event) {
-        long account = event.accountId();
-        long workspace = event.workspaceId();
-        var body = MentorOperations.body(workspace, account).put("op", "erase").put("generation", 1);
+    public void erase(EraseSession event) {
+        String address = event.address();
         var reply = runtime.requireClient()
                 .post(
                         "control",
-                        workspace,
-                        MentorOperations.owner(workspace, account),
+                        event.workspaceId(),
+                        "session:" + address,
                         "system",
                         1,
-                        "PERSONAL",
+                        address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
                         "erase",
-                        body);
+                        MentorOperations.body(address).put("op", "erase").put("generation", 1));
         if (!reply.required("ok").asBoolean()
                 || !"canceled".equals(reply.required("value").required("state").asString()))
-            throw new IllegalStateException("The runtime has not erased the conversation.");
+            throw new IllegalStateException("The runtime has not erased the session.");
     }
 }

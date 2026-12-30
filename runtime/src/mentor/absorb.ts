@@ -46,7 +46,7 @@ function row(kv: SyncKvStorage, key: string) {
 	if (key.startsWith("room:")) {
 		return { kind: "room", value: kv.get<Conversation>(key) } as const;
 	}
-	if (/^(?:parent|conversation|erased|original|slack):/u.test(key)) {
+	if (/^(?:parent|conversation|erased|original|slack|forgot):/u.test(key)) {
 		return { kind: "link", value: kv.get<string | boolean>(key) } as const;
 	}
 }

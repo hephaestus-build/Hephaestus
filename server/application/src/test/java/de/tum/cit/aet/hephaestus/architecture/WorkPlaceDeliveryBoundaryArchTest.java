@@ -103,7 +103,11 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
-            new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
+            new Door(
+                    SLACK + "conversation.SlackNoticeActions",
+                    Set.of("reply"),
+                    // The answer of a person's own Mentor, in their direct message.
+                    Set.of(SLACK + "conversation.")),
             new Door(
                     SLACK + "messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),

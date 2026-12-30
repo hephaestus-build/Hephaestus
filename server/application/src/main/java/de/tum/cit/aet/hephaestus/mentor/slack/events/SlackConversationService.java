@@ -220,9 +220,11 @@ public class SlackConversationService {
         }
         if (mentor != null) {
             var recipient = mentor;
-            recipient.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, text);
+            var said = new MentorSlack.Message(teamId, channelId, messageTs);
+            boolean taken = recipient.submit(workspaceId, accountId, said, replyTs, text, message.withFile());
+            if (!taken) log.info("Slack DM not answered: workspace={} reason=refused_for_good", workspaceId);
             try {
-                if (message.withFile())
+                if (taken && message.withFile())
                     reply(
                             source,
                             teamId,
@@ -236,10 +238,10 @@ public class SlackConversationService {
                             attempt);
                 else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
             } catch (ConnectionEndedException ended) {
-                // The erasure of a disconnect can reach the session before this message did. A new token erases
-                // nothing.
+                // The erasure of a disconnect tells the Mentors that it knows. This message can be the first of its
+                // person, and its Mentor can start after that. A new token erases nothing.
                 if (writes.storedWorkspace(teamId).isEmpty())
-                    recipient.revise(workspaceId, teamId, channelId, slackUserId, messageTs, null, null);
+                    recipient.revise(workspaceId, said, slackUserId, null, null);
                 throw ended;
             }
             return;
@@ -315,7 +317,11 @@ public class SlackConversationService {
         if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
             writes.storedWorkspace(teamId)
                     .ifPresent(ws -> recipient.revise(
-                            ws, teamId, channelId, slackUserId, edited.ts(), edited.editedTs(), edited.text()));
+                            ws,
+                            new MentorSlack.Message(teamId, channelId, edited.ts()),
+                            slackUserId,
+                            edited.editedTs(),
+                            edited.text()));
     }
 
     private void pointToHelp(
@@ -413,8 +419,8 @@ public class SlackConversationService {
                 }));
         var recipient = mentor;
         if (recipient != null)
-            stored.ifPresent(workspaceId ->
-                    recipient.revise(workspaceId, teamId, channelId, slackUserId, deletedTs, null, null));
+            stored.ifPresent(workspaceId -> recipient.revise(
+                    workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null));
     }
 
     /** The developer pressed Helpful or Not helpful under one of Hephaestus's answers. */

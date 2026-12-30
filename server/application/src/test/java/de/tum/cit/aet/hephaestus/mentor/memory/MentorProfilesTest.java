@@ -16,11 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveOwnNoteDTO;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
@@ -79,12 +83,13 @@ class MentorProfilesTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> profiles.saveNote(UUID.randomUUID(), new SaveOwnNoteDTO(1, "Other")))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> profiles.saveNewNote(new AddOwnNoteDTO("Other")))
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> profiles.removeNote(id, 2)).isInstanceOf(ResponseStatusException.class);
         verify(notes, never()).saveAndFlush(any());
         verify(notes, never()).delete(any());
 
         // The goal is gone, so a page that still shows it does not bring it back.
-        when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.empty());
         assertThatThrownBy(() ->
                         profiles.saveGoal(id, new SaveLearningGoalDTO(3, "Review faster", LearningGoal.State.ACTIVE)))
                 .isInstanceOf(ResponseStatusException.class);
@@ -92,12 +97,64 @@ class MentorProfilesTest {
     }
 
     @Test
-    void shouldRecordEachDeletionSoThatARestoreRepeatsIt() {
-        var id = UUID.randomUUID();
-        when(notes.findByAccountId(7)).thenReturn(Optional.of(new OwnNote(id, 7, "I am new to Java")));
-        profiles.removeNote(id, 1);
-        profiles.removeNote(UUID.randomUUID(), 1);
-        verify(journal).record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
+    void shouldGiveARecreatedRecordAnIdThatNoDeletionNames() {
+        var stored = new ArrayList<LearningGoal>();
+        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(stored);
+        when(goals.saveAndFlush(any())).thenAnswer(call -> {
+            stored.add(call.getArgument(0));
+            return call.getArgument(0);
+        });
+        profiles.saveNewGoal(new AddLearningGoalDTO("Review faster"));
+        profiles.saveNewGoal(new AddLearningGoalDTO("Review faster"));
+        assertThat(stored).hasSize(1);
+        var first = stored.getFirst().getId();
+        when(goals.findByIdAndAccountId(first, 7)).thenReturn(Optional.of(stored.getFirst()));
+        profiles.removeGoal(first, 1);
+        verify(journal).record(first, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", first));
+        stored.clear();
+        profiles.saveNewGoal(new AddLearningGoalDTO("Review faster"));
+        assertThat(stored)
+                .singleElement()
+                .satisfies(goal -> assertThat(goal.getId()).isNotEqualTo(first));
+
+        // A restore brings the first goal back beside the second one, and only the first goes again.
+        var second = stored.getFirst();
+        var restored = new LearningGoal(
+                first, 7, LearningGoal.StartedBy.PERSON, "Review faster", LearningGoal.State.ACTIVE, Instant.EPOCH);
+        stored.addFirst(restored);
+        profiles.removeAgain(7, Set.of(first));
+        verify(goals).deleteAll(List.of(restored));
+        assertThat(second.getId()).isNotEqualTo(first);
+    }
+
+    @Test
+    void shouldConfirmARepeatedRemovalOnlyFromTheJournalAlsoBesideANewerNote() {
+        var removed = UUID.randomUUID();
+        var newer = new OwnNote(UUID.randomUUID(), 7, "I lead a team now");
+        when(notes.findByAccountId(7)).thenReturn(Optional.of(newer));
+        when(journal.confirmIfRecorded(
+                        removed, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", removed)))
+                .thenReturn(true);
+        profiles.removeNote(removed, 1);
+        profiles.removeGoal(removed, 1);
+        profiles.removePreference(removed);
+        var unknown = UUID.randomUUID();
+        assertThatThrownBy(() -> profiles.removeNote(unknown, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> profiles.removeGoal(unknown, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> profiles.removePreference(unknown)).isInstanceOf(ResponseStatusException.class);
+        verify(notes, never()).delete(any());
+        verify(journal, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void shouldNameEachRecordThatARemovedOneTookIn() {
+        var joined = UUID.randomUUID();
+        var note = new OwnNote(UUID.randomUUID(), 7, "I am new to Java");
+        ReflectionTestUtils.setField(note, "joinedIds", new UUID[] {joined});
+        when(notes.findByAccountId(7)).thenReturn(Optional.of(note));
+        profiles.removeNote(note.getId(), 1);
+        for (var id : List.of(note.getId(), joined))
+            verify(journal).record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
     }
 
     @Test
@@ -119,31 +176,46 @@ class MentorProfilesTest {
         when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7))
                 .thenReturn(List.of(forgotten, kept))
                 .thenReturn(List.of(kept));
-        profiles.deleteAgain(7, Set.of(forgotten.getId()));
+        profiles.removeAgain(7, Set.of(forgotten.getId()));
         verify(goals).deleteAll(List.of(forgotten));
-        profiles.deleteAgain(7, Set.of(forgotten.getId()));
+        profiles.removeAgain(7, Set.of(forgotten.getId()));
         verify(goals).deleteAll(List.of());
         verify(goals, never()).saveAndFlush(any());
     }
 
     @Test
-    void shouldFindTheGoalThatARepeatedCallOfTheMentorMade() {
+    void shouldMakeTheGoalOfACallOnceAndNeverAfterThePersonRemovedIt() {
+        var made = new ArrayList<LearningGoal>();
         when(goals.saveAndFlush(any())).thenAnswer(call -> {
             LearningGoal saved = call.getArgument(0);
-            when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(List.of(saved));
+            if (!made.contains(saved)) made.add(saved);
+            when(goals.findByIdAndAccountId(saved.getId(), 7)).thenReturn(Optional.of(saved));
             return saved;
         });
-        profiles.mentorSetsGoal(7, "tests", "call", "Write smaller tests", "active");
-        var made = profiles.forSession(7).goals().getFirst();
-        assertThat(made.startedBy()).isEqualTo(LearningGoal.StartedBy.MENTOR);
-        profiles.mentorSetsGoal(7, "tests", "call", "Write smaller tests", "active");
-        assertThat(profiles.forSession(7).goals()).containsExactly(made);
-        profiles.mentorSetsGoal(7, made.id().toString(), "later call", "Write smaller tests", "reached");
+        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(made);
+        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
+        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
+        assertThat(made).singleElement().satisfies(goal -> {
+            assertThat(goal.getStartedBy()).isEqualTo(LearningGoal.StartedBy.MENTOR);
+            assertThat(goal.getRevision()).isEqualTo(1);
+        });
+        var id = made.getFirst().getId();
+        profiles.mentorSetsGoal(7, id, "later call", "Write smaller tests", "reached");
         assertThat(profiles.forSession(7).goals()).singleElement().satisfies(goal -> {
-            assertThat(goal.id()).isEqualTo(made.id());
             assertThat(goal.state()).isEqualTo(LearningGoal.State.REACHED);
             assertThat(goal.revision()).isEqualTo(2);
         });
+        profiles.mentorSetsGoal(7, id, "last call", "Write smaller tests", "ended");
+        assertThat(profiles.forSession(7).goals()).isEmpty();
+        assertThat(profiles.read().goals()).hasSize(1);
+
+        made.clear();
+        when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.empty());
+        when(journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", id)))
+                .thenReturn(true);
+        profiles.mentorSetsGoal(7, null, "call", "Write smaller tests", "active");
+        profiles.mentorSetsGoal(7, id, "later call", "Write smaller tests", "active");
+        assertThat(made).isEmpty();
     }
 
     @Test
@@ -151,14 +223,10 @@ class MentorProfilesTest {
         var id = UUID.randomUUID();
         when(preferences.findByAccountIdOrderById(7))
                 .thenReturn(List.of(new FeedbackPreference(id, 7, "practice", "3", "Short")));
-        assertThatThrownBy(() -> profiles.savePreference(
-                        UUID.randomUUID(), new SaveFeedbackPreferenceDTO("practice", "3", "Long")))
+        assertThatThrownBy(() -> profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", null, "Long")))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.savePreference(id, new SaveFeedbackPreferenceDTO(null, null, "Long")))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.savePreference(id, new SaveFeedbackPreferenceDTO("practice", null, "Long")))
-                .isInstanceOf(ResponseStatusException.class);
-        profiles.mentorSetsPreference(7, "practice", "3", "Long");
+        profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", "3", "With an example"));
+        profiles.mentorSetsPreference(7, "practice", "3", "call", "Long");
         assertThat(profiles.forSession(7).preferences()).singleElement().satisfies(one -> {
             assertThat(one.id()).isEqualTo(id);
             assertThat(one.words()).isEqualTo("Long");
@@ -169,10 +237,9 @@ class MentorProfilesTest {
     void shouldChangeNothingWhileTheAccountIsBeingErased() {
         when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.RECORD)))
                 .thenReturn(false);
-        assertThatThrownBy(() -> profiles.mentorSetsPreference(7, null, null, "Short"))
+        assertThatThrownBy(() -> profiles.mentorSetsPreference(7, null, null, "call", "Short"))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() ->
-                        profiles.savePreference(UUID.randomUUID(), new SaveFeedbackPreferenceDTO(null, null, "Short")))
+        assertThatThrownBy(() -> profiles.savePreference(new SaveFeedbackPreferenceDTO(null, null, "Short")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(preferences, never()).saveAndFlush(any());
     }

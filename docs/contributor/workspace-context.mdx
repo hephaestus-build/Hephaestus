@@ -184,6 +184,8 @@ It takes the workspace and the IDs, and returns only the packages of that worksp
 The purge of a personal space runs while its account is bound.
 Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
 While another workspace is bound, both functions refuse the call.
+`SessionRecordRepository` takes the `session` rows of a purge or an account claim through the owner function `take_sessions`.
+The caller stores a publication for each row that the function returns, so each store keeps a name until it is erased.
 
 The publication of a practice version also binds its workspace.
 The export and the erasure of a person are bound to an account and span workspaces.

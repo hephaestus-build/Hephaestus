@@ -72,28 +72,41 @@ public class MentorSlack implements SessionReplies {
         }
     }
 
-    private ObjectNode place(String team, String channel) {
-        return operations.input("tool").put("connection", team).put("channel", channel);
+    /** One message in the direct message, as Slack names it. */
+    public record Message(String team, String channel, String ts) {
+        private String key() {
+            return "slack:" + team + ":" + channel + ":" + ts;
+        }
     }
 
-    public void submit(
-            long workspace,
-            long account,
-            String team,
-            String channel,
-            String ts,
-            @Nullable String thread,
-            String text) {
-        var at = Objects.requireNonNull(SlackTs.toInstant(ts));
-        var input = operations.said(account, CONVERSATION, place(team, channel), ts, at, text);
-        var message = input.withObject("message").put("revision", ts);
+    private ObjectNode place(Message said) {
+        return operations.input("tool").put("connection", said.team()).put("channel", said.channel());
+    }
+
+    /**
+     * Brings a message to the Mentor of the person.
+     *
+     * @param withFile the message has a file, which Hephaestus does not read
+     * @return false when the Mentor never takes the message: the person left the workspace, or the connection that they
+     *     wrote over was disconnected
+     */
+    public boolean submit(
+            long workspace, long account, Message said, @Nullable String thread, String text, boolean withFile) {
+        var at = Objects.requireNonNull(SlackTs.toInstant(said.ts()));
+        var input = operations.said(account, CONVERSATION, place(said), said.ts(), at, text);
+        var message = input.withObject("message").put("revision", said.ts());
         if (thread != null) message.put("replyTo", thread);
+        // The session refuses a false.
+        if (withFile) message.put("unreadFile", true);
         try {
-            operations.submit(workspace, account, "slack:" + team + ":" + channel + ":" + ts, at, input);
+            operations.submit(workspace, account, said.key(), at, input);
+            return true;
         } catch (ResponseStatusException refused) {
+            if (refused.getStatusCode().value() == 403) return false;
             // A repeated delivery can carry the words of a later edit under the key of the message. The event of the
             // edit brings them, so a message that the session holds is not lost.
-            if (refused.getStatusCode().value() != 409 || !holds(workspace, account, ts)) throw refused;
+            if (refused.getStatusCode().value() != 409 || !holds(workspace, account, said.ts())) throw refused;
+            return true;
         }
     }
 
@@ -112,42 +125,42 @@ public class MentorSlack implements SessionReplies {
     }
 
     /** The person edited or deleted a message in the direct message. {@code text} is null for a deletion. */
-    public void revise(
-            long workspace,
-            String team,
-            String channel,
-            String user,
-            String ts,
-            @Nullable String edit,
-            @Nullable String text) {
-        var original = SlackTs.toInstant(ts);
-        if (original == null || !channel.startsWith("D")) return;
+    public void revise(long workspace, Message said, String user, @Nullable String edit, @Nullable String text) {
+        var original = SlackTs.toInstant(said.ts());
+        if (original == null || !said.channel().startsWith("D")) return;
         var at = edit == null ? original : SlackTs.toInstant(edit);
         if (at == null) return;
         var linked = user.isBlank()
                 ? null
-                : identities.resolveActiveAccountId(workspace, team, user).orElse(null);
+                : identities
+                        .resolveActiveAccountId(workspace, said.team(), user)
+                        .orElse(null);
         // An edit can take all words of a message that has a file. Nothing of it is left to keep.
         boolean deleted = text == null || text.isBlank();
         Long account;
         if (deleted) {
-            account = delivery.takeBackMentor(workspace, team, channel, ts, linked, clock.instant());
+            account =
+                    delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
             if (account == null) {
                 log.warn("Slack deletion reached no Mentor: workspace={} reason=sender_unknown", workspace);
                 return;
             }
         } else {
             // The answer to the earlier words still goes out: the session gives no second answer to an edited message.
-            account = linked != null && delivery.mentorAnswers(workspace, team, channel, ts, linked) ? linked : null;
+            account =
+                    linked != null && delivery.mentorAnswers(workspace, said.team(), said.channel(), said.ts(), linked)
+                            ? linked
+                            : null;
             if (account == null) return;
         }
         String revision = Objects.requireNonNullElse(edit, "deleted");
-        var input = operations.input("edited").put("nativeId", ts).put("revision", revision);
-        input.set("surface", place(team, channel));
+        var input = operations.input("edited").put("nativeId", said.ts()).put("revision", revision);
+        input.set("surface", place(said));
         input.put("text", deleted ? null : text);
-        operations.submit(workspace, account, "slack:" + team + ":" + channel + ":" + ts + "/" + revision, at, input);
+        operations.submit(workspace, account, said.key() + "/" + revision, at, input);
         // The session can have answered between the first look and the deletion that it holds now.
-        if (deleted) delivery.takeBackMentor(workspace, team, channel, ts, linked, clock.instant());
+        if (deleted)
+            delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
     }
 
     /** Whether the answer may still go out: to the same connection, the same person and their direct message. */

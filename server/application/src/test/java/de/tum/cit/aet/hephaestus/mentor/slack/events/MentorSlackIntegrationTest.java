@@ -329,6 +329,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .singleElement()
                 .extracting(SlackMessageService.Outgoing::text)
                 .isEqualTo(SlackConversationService.FILE_NOT_READ);
+        assertThat(session.unreadFiles).containsExactly(ts);
     }
 
     @Test
@@ -396,6 +397,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         deliver();
 
         assertThat(posts).hasSize(1);
+        assertThat(session.messages(owner(account))).isEmpty();
+        assertThat(session.said)
+                .as("a message after the end reaches no session")
+                .isEqualTo(2);
         assertNoWordsLeft();
     }
 
@@ -577,6 +582,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private final Map<String, Map<String, String>> held = new LinkedHashMap<>();
         private final List<String> receipts = new ArrayList<>();
         private final List<String> erased = new ArrayList<>();
+        private final List<String> unreadFiles = new ArrayList<>();
         private int said;
 
         Map<String, String> messages(String owner) {
@@ -606,12 +612,18 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         messages.put(
                                 message.required("nativeId").asString(),
                                 message.required("text").asString());
+                        if (message.path("unreadFile").booleanValue(false))
+                            unreadFiles.add(message.required("nativeId").asString());
                         said++;
                     }
                     case "edited" -> {
                         String id = input.required("nativeId").asString();
                         if (input.required("text").isNull()) messages.remove(id);
                         else messages.replace(id, input.required("text").asString());
+                    }
+                    case "forget" -> {
+                        assertThat(input.required("connection").asString()).isEqualTo(TEAM);
+                        messages.clear();
                     }
                     case "receipt" -> receipts.add(input.required("state").asString());
                     default -> throw new AssertionError("The test session takes no such input");
