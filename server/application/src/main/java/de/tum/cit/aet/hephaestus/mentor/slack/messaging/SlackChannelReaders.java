@@ -70,29 +70,41 @@ class SlackChannelReaders implements ChannelReaders {
 
     @Override
     public Optional<Proof> check(long workspaceId, long reader, long threadId) {
-        return Optional.ofNullable(
-                checkBatch(workspaceId, reader, List.of(threadId)).get(threadId));
+        return checkBatch(workspaceId, reader, List.of(threadId)).map(batch -> (account, team, channel) -> {
+            if (account != reader) return false;
+            var checked = batch.recheck().get(threadId);
+            return checked != null
+                    && checked.team().equals(team)
+                    && checked.thread().getSlackChannelId().equals(channel);
+        });
     }
 
     @Override
-    public Map<Long, Proof> checkBatch(long workspaceId, long reader, Collection<Long> threadIds) {
-        if (TransactionSynchronizationManager.isActualTransactionActive() || reader <= 0) return Map.of();
+    public Optional<Batch> checkBatch(long workspaceId, long reader, Collection<Long> threadIds) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() || reader <= 0 || threadIds.isEmpty())
+            return Optional.empty();
+        var requested = new HashSet<>(threadIds);
+        var rows = transactions.execute(status -> candidates(workspaceId, reader, requested));
+        if (rows == null || rows.isEmpty()) return Optional.empty();
         var checks = new HashMap<Reader, Boolean>();
-        var proofs = new HashMap<Long, Proof>();
+        var authorized = new HashMap<Long, Reader>();
         var budget = new Budget();
-        for (long threadId : threadIds) {
-            Reader candidate = transactions.execute(status -> candidate(workspaceId, reader, threadId));
-            if (candidate == null || refusals.getIfPresent(candidate) != null) continue;
-            if (!checks.containsKey(candidate) && checks.size() >= 10) continue;
-            if (!checks.computeIfAbsent(candidate, key -> allowed(workspaceId, key, budget))) continue;
-            proofs.put(
-                    threadId,
-                    (account, current, place) -> reader == account
-                            && candidate.team().equals(current)
-                            && candidate.channel().equals(place)
-                            && candidate.equals(candidate(workspaceId, account, threadId)));
-        }
-        return Map.copyOf(proofs);
+        rows.forEach((id, row) -> {
+            var candidate = row.reader();
+            if (refusals.getIfPresent(candidate) != null || (!checks.containsKey(candidate) && checks.size() >= 10))
+                return;
+            if (checks.computeIfAbsent(candidate, key -> allowed(workspaceId, key, budget)))
+                authorized.put(id, candidate);
+        });
+        if (authorized.isEmpty()) return Optional.empty();
+        return Optional.of(() -> {
+            var result = new HashMap<Long, Checked>();
+            candidates(workspaceId, reader, authorized.keySet()).forEach((id, current) -> {
+                if (current.reader().equals(authorized.get(id)))
+                    result.put(id, new Checked(current.reader().team(), current.thread()));
+            });
+            return Map.copyOf(result);
+        });
     }
 
     private static final class Budget {
@@ -148,29 +160,43 @@ class SlackChannelReaders implements ChannelReaders {
         };
     }
 
-    private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
-        var thread = threads.findConsentedCandidateRow(workspaceId, threadId).orElse(null);
-        Long source = thread == null ? null : thread.getConnectionId();
-        if (thread == null
-                || source == null
-                || thread.getConsentId() == null
-                || thread.getIngestAfter() == null
-                || !memberships.isActiveMember(workspaceId, account)) return null;
-        var team = teams.findUse(workspaceId, source).allowed().orElse(null);
-        if (team == null
-                || team.workspaceId() != workspaceId
-                || team.teamId().isBlank()
-                || team.connection().connectionId() != source
-                || thread.getWorkspaceId() != workspaceId
-                || thread.getThreadId() != threadId
-                || !team.teamId().equals(thread.getSlackTeamId())
-                || thread.getSlackChannelId().isBlank()
-                || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) return null;
-        var identity = link(account, team);
-        return identity == null
-                ? null
-                : new Reader(
-                        team, thread.getSlackChannelId(), identity, thread.getConsentId(), thread.getIngestAfter());
+    private record Candidate(Reader reader, SlackThreadRepository.SettledCandidateRow thread) {}
+
+    private record Link(MessageTeam team, IdentityView identity) {}
+
+    private Map<Long, Candidate> candidates(long workspaceId, long account, Collection<Long> ids) {
+        if (!memberships.isActiveMember(workspaceId, account)) return Map.of();
+        var links = new HashMap<Long, Optional<Link>>();
+        var candidates = new HashMap<Long, Candidate>();
+        for (var thread : threads.findConsentedCandidates(workspaceId, ids)) {
+            var source = thread.getConnectionId();
+            if (source == null
+                    || thread.getConsentId() == null
+                    || thread.getIngestAfter() == null
+                    || thread.getWorkspaceId() != workspaceId
+                    || !ids.contains(thread.getThreadId())
+                    || thread.getSlackChannelId().isBlank()
+                    || Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) continue;
+            var linked = links.computeIfAbsent(
+                            source,
+                            id -> teams.findUse(workspaceId, id)
+                                    .allowed()
+                                    .filter(team -> team.workspaceId() == workspaceId
+                                            && !team.teamId().isBlank()
+                                            && team.connection().connectionId() == id)
+                                    .flatMap(team -> Optional.ofNullable(link(account, team))
+                                            .map(identity -> new Link(team, identity))))
+                    .orElse(null);
+            if (linked == null || !linked.team().teamId().equals(thread.getSlackTeamId())) continue;
+            var reader = new Reader(
+                    linked.team(),
+                    thread.getSlackChannelId(),
+                    linked.identity(),
+                    thread.getConsentId(),
+                    thread.getIngestAfter());
+            candidates.put(thread.getThreadId(), new Candidate(reader, thread));
+        }
+        return candidates;
     }
 
     private @Nullable IdentityView link(long account, MessageTeam team) {

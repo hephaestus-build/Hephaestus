@@ -190,13 +190,13 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     List<SettledCandidateRow> findSettledCandidateRows(@Param("minMessageCount") int minMessageCount);
 
     /**
-     * One thread by id, carrying the same consent condition the sweep applies.
+     * Selected threads by id, carrying the same consent condition the sweep applies.
      *
      * <p>Workspace-pinned, and the {@code ACTIVE} join is not optional: this is the lookup the pending-
      * signal reaper uses days after the fact, and a channel whose consent was withdrawn in the meantime
      * must stop producing reviews immediately rather than at the next sweep.
      */
-    @Query("""
+    String CONSENTED_THREADS = """
         SELECT t.workspaceId AS workspaceId,
                t.id AS threadId,
                c.connectionId AS connectionId,
@@ -213,11 +213,15 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         JOIN SlackMonitoredChannel c ON c.workspaceId = t.workspaceId AND c.connectionId = t.connectionId AND c.slackTeamId = t.slackTeamId AND c.slackChannelId = t.slackChannelId
         WHERE c.consentState = de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
           AND t.workspaceId = :workspaceId
-          AND t.id = :threadId
           AND t.lastTs IS NOT NULL
-        """)
+        """;
+
+    @Query(CONSENTED_THREADS + " AND t.id = :threadId")
     Optional<SettledCandidateRow> findConsentedCandidateRow(
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId);
+
+    @Query(CONSENTED_THREADS + " AND t.id IN :threadIds")
+    List<SettledCandidateRow> findConsentedCandidates(long workspaceId, Collection<Long> threadIds);
 
     @Query("""
         SELECT COUNT(t) > 0 FROM SlackThread t

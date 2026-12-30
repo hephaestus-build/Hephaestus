@@ -389,6 +389,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     List<DetailsRow> details(long workspaceId, long connection, String activeTeamId, String channel, String root);
 
     interface Activity {
+        long getThreadId();
+
         String getLatestTs();
 
         @Nullable
@@ -397,14 +399,14 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     /** Read no bodies and do not let an omitted turn advance the date. */
     @Query(value = """
-        SELECT max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit
-        FROM slack_message m JOIN slack_monitored_channel c
-          ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId AND m.slack_channel_id=:channelId
-          AND c.connection_id=:connectionId AND coalesce(m.slack_thread_ts,m.slack_ts)=:threadTs
-        """ + MESSAGE_READ_GUARD + " GROUP BY m.slack_channel_id", nativeQuery = true)
-    Optional<Activity> activity(
-            long workspaceId, long connectionId, String activeTeamId, String channelId, String threadTs);
+        SELECT t.id AS threadId, max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit
+        FROM slack_thread t JOIN slack_message m
+          ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id AND m.slack_team_id=t.slack_team_id
+            AND m.slack_channel_id=t.slack_channel_id AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
+        JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.id IN (:threadIds)
+        """ + MESSAGE_READ_GUARD + " GROUP BY t.id", nativeQuery = true)
+    List<Activity> activity(long workspaceId, long connectionId, String activeTeamId, Collection<Long> threadIds);
 
     /**
      * Agent-owned {@code ThreadProjection} SPI: the non-tombstoned turns of one thread (root

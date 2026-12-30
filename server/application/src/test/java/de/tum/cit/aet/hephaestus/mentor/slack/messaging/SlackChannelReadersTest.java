@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -58,9 +60,11 @@ class SlackChannelReadersTest extends BaseUnitTest {
             slack,
             TransactionOperations.withoutTransaction());
 
+    private final SettledCandidateRow first = mock(SettledCandidateRow.class);
+
     @BeforeEach
     void prepareThread() {
-        var row = mock(SettledCandidateRow.class);
+        var row = first;
         lenient().when(row.getConsentId()).thenReturn(EPOCH);
         lenient().when(row.getIngestAfter()).thenReturn(Instant.EPOCH);
         lenient().when(memberships.isActiveMember(7L, 9L)).thenReturn(true);
@@ -71,7 +75,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
         lenient().when(row.getConnectionId()).thenReturn(42L);
         lenient().when(teams.findUse(7L, 42L)).thenReturn(new MessageUse(TEAM, false));
-        lenient().when(threads.findConsentedCandidateRow(7L, 8L)).thenReturn(Optional.of(row));
+        lenient().when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(row));
         lenient()
                 .when(requests.findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK))
                 .thenReturn(Optional.of(GRANT));
@@ -92,15 +96,17 @@ class SlackChannelReadersTest extends BaseUnitTest {
         when(row.getSlackTeamId()).thenReturn("T1");
         when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
         when(row.getConnectionId()).thenReturn(42L);
-        when(threads.findConsentedCandidateRow(7L, 10L)).thenReturn(Optional.of(row));
+        when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(first, row));
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of("U1"), null));
-        var page = readers.checkBatch(7, 9, List.of(8L, 10L));
-        assertThat(page).containsOnlyKeys(8L, 10L);
+        var page = readers.checkBatch(7, 9, List.of(8L, 10L)).orElseThrow();
+        assertThat(page.recheck()).containsOnlyKeys(8L, 10L);
         verify(slack).memberPageOnce(GRANT, "C1", null, 200);
         when(row.getParticipantAccountIds()).thenReturn(new long[] {});
-        assertThat(page.get(10L).permits(9, TEAM, "C1")).isFalse();
-        assertThat(page.get(8L).permits(9, TEAM, "C1")).isTrue();
+        assertThat(page.recheck()).containsOnlyKeys(8L);
+        verify(threads, times(3)).findConsentedCandidates(eq(7L), anyCollection());
+        verify(teams, times(3)).findUse(7L, 42L);
+        verify(identities, times(3)).activeLinksForAccount(9L);
     }
 
     @Test

@@ -77,17 +77,17 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(references.preview(7, 55, page)).isEmpty();
         verifyNoInteractions(messages);
         when(live.checkBatch(7, 55, List.of(19L)))
-                .thenReturn(Map.of(19L, (account, team, channel) -> channel.equals("C1")));
-        when(threads.findConsentedCandidateRow(7, 19)).thenReturn(Optional.of(thread));
+                .thenReturn(Optional.of(() -> Map.of(
+                        19L,
+                        new ChannelReaders.Checked(
+                                messageUse(connection).allowed().orElseThrow(), thread))));
         when(thread.getSlackTeamId()).thenReturn("T1");
         when(thread.getSlackChannelId()).thenReturn("C1");
         when(thread.getSlackThreadTs()).thenReturn(ROOT);
         when(thread.getConnectionId()).thenReturn(21L);
-        when(thread.getConsentId()).thenReturn(UUID.randomUUID());
-        when(thread.getIngestAfter()).thenReturn(Instant.EPOCH);
-        when(threads.references(7, 21, 55, "T1", List.of(19L))).thenReturn(List.of(19L));
         var activity = mock(SlackMessageRepository.Activity.class);
-        when(messages.activity(7, 21, "T1", "C1", ROOT)).thenReturn(Optional.of(activity));
+        when(messages.activity(7, 21, "T1", java.util.Set.of(19L))).thenReturn(List.of(activity));
+        when(activity.getThreadId()).thenReturn(19L);
         when(activity.getLatestTs()).thenReturn(REPLY);
         var preview = references.preview(7, 55, page).get(41L);
         assertThat(preview.lastActivityAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -14,8 +15,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,68 +40,66 @@ public class ThreadReferences implements ItemReferenceSource {
     @Override
     public Map<Long, Preview> preview(long workspaceId, long accountId, Collection<ItemRef> items) {
         if (accountId <= 0) return Map.of();
-        var result = new HashMap<Long, Preview>();
         var candidates = references(workspaceId, accountId, items);
-        var checked = readers.checkBatch(
-                workspaceId,
-                accountId,
-                candidates.values().stream()
-                        .filter(ProviderReference.Visible.class::isInstance)
-                        .map(ProviderReference.Visible.class::cast)
-                        .map(reference -> Long.valueOf(reference.id()))
-                        .toList());
-        for (var item : items) {
-            var id = item.sourceId();
-            var connection = item.connectionId();
-            if (id == null
-                    || connection == null
-                    || item.workspaceId() != workspaceId
-                    || !(candidates.get(item.itemId()) instanceof ProviderReference.Visible reference)
-                    || !id.toString().equals(reference.id())
-                    || !connection.toString().equals(reference.origin().sourceKey())
-                    || !ThreadEvents.THREAD.equals(item.kind())
-                    || !IntegrationKind.SLACK.name().equals(item.sourceTool())) continue;
-            var live = checked.get(id);
-            if (live == null) continue;
-            var preview =
-                    transactions.execute(status -> activity(workspaceId, accountId, id, connection, reference, live));
-            if (preview != null) result.put(item.itemId(), preview);
-        }
-        return result;
+        var ids = candidates.values().stream()
+                .filter(ProviderReference.Visible.class::isInstance)
+                .map(ProviderReference.Visible.class::cast)
+                .map(reference -> Long.valueOf(reference.id()))
+                .toList();
+        var live = readers.checkBatch(workspaceId, accountId, ids).orElse(null);
+        if (live == null) return Map.of();
+        var result = transactions.execute(status -> {
+            var previews = new HashMap<Long, Preview>();
+            var checked = live.recheck();
+            var activity = new HashMap<Long, SlackMessageRepository.Activity>();
+            var groups = new HashMap<MessageTeam, Set<Long>>();
+            checked.forEach((id, grant) -> groups.computeIfAbsent(grant.team(), ignored -> new HashSet<>())
+                    .add(id));
+            groups.forEach((team, threads) -> messages.activity(
+                            workspaceId, team.connection().connectionId(), team.teamId(), threads)
+                    .forEach(row -> activity.put(row.getThreadId(), row)));
+            var current = references(workspaceId, accountId, items);
+            var finalCheck = live.recheck();
+            for (var item : items) {
+                var id = item.sourceId();
+                var connection = item.connectionId();
+                if (id == null
+                        || connection == null
+                        || item.workspaceId() != workspaceId
+                        || !(current.get(item.itemId()) instanceof ProviderReference.Visible reference)
+                        || !reference.equals(candidates.get(item.itemId()))
+                        || !id.toString().equals(reference.id())
+                        || !connection.toString().equals(reference.origin().sourceKey())
+                        || !ThreadEvents.THREAD.equals(item.kind())
+                        || !IntegrationKind.SLACK.name().equals(item.sourceTool())) continue;
+                var verified = finalCheck.get(id);
+                var latest = activity.get(id);
+                if (verified == null
+                        || latest == null
+                        || !connection.equals(verified.thread().getConnectionId())
+                        || verified.team().connection().connectionId() != connection
+                        || !verified.team().teamId().equals(verified.thread().getSlackTeamId())) continue;
+                var preview = activity(reference, verified.thread(), latest);
+                if (preview != null) previews.put(item.itemId(), preview);
+            }
+            return previews;
+        });
+        return result == null ? Map.of() : result;
     }
 
     private @Nullable Preview activity(
-            long workspaceId,
-            long reader,
-            long id,
-            long connection,
             ProviderReference.Visible reference,
-            ChannelReaders.Proof live) {
-        var team = connections.findUse(workspaceId, connection).allowed().orElse(null);
-        var thread = threads.findConsentedCandidateRow(workspaceId, id).orElse(null);
-        if (team == null
-                || thread == null
-                || !Long.valueOf(connection).equals(thread.getConnectionId())
-                || !team.teamId().equals(thread.getSlackTeamId())
-                || thread.getConsentId() == null
-                || thread.getIngestAfter() == null
-                || !live.permits(reader, team, thread.getSlackChannelId())) return null;
+            SlackThreadRepository.SettledCandidateRow thread,
+            SlackMessageRepository.Activity latest) {
         var channel = thread.getSlackChannelId();
         var root = thread.getSlackThreadTs();
-        var latest = messages.activity(workspaceId, connection, team.teamId(), channel, root)
-                .orElse(null);
-        if (latest == null) return null;
         String ts = latest.getLatestTs();
         var sent = SlackTs.toInstant(ts);
         if (sent == null || !SlackTs.ofInstant(sent).equals(ts) || ts.compareTo(root) < 0) return null;
         var edit = latest.getLatestEdit();
         boolean edited = edit != null && edit.isAfter(sent);
         var at = edited ? edit : sent;
-        if (at == null
-                || at.isAfter(clock.instant())
-                || !threads.references(workspaceId, connection, reader, team.teamId(), List.of(id))
-                        .contains(id)
-                || !live.permits(reader, team, channel)) return null;
+        if (at == null || at.isAfter(clock.instant())) return null;
         var place = reference
                 .origin()
                 .channel(channel, thread.getSlackChannelName())
