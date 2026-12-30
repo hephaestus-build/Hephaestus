@@ -291,7 +291,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
-                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowSelectionDTO.class));
             return tools.read(
                     args,
                     value,
@@ -355,7 +355,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
-                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowSelectionDTO.class));
             return tools.read(args, value, "workflow", "version", "graph");
         }
     }
@@ -388,11 +388,11 @@ class CalibrationTools {
             var before = tools.operations.workflow(
                     workspace(),
                     account(),
-                    new CalibrationDTO.WorkflowDTO(workflow, McpTools.requiredString(args, "from")));
+                    new CalibrationDTO.WorkflowSelectionDTO(workflow, McpTools.requiredString(args, "from")));
             var after = tools.operations.workflow(
                     workspace(),
                     account(),
-                    new CalibrationDTO.WorkflowDTO(workflow, McpTools.requiredString(args, "version")));
+                    new CalibrationDTO.WorkflowSelectionDTO(workflow, McpTools.requiredString(args, "version")));
             return tools.read(args, Map.of("before", before.files(), "after", after.files()));
         }
     }
@@ -421,7 +421,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
-                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowSelectionDTO.class));
             return tools.read(args, value, "workflow", "active", "setting", "paused");
         }
     }
@@ -500,7 +500,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
-                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowDTO.class));
+                    workspace(), account(), tools.input(args, CalibrationDTO.WorkflowSelectionDTO.class));
             return tools.read(args, value, "workflow", "history");
         }
     }

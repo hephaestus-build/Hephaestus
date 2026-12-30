@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SessionViewDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -70,7 +70,7 @@ public class CalibrationOperations {
         return new InvalidInputException("Check the workflow, version and inputs for this action.");
     }
 
-    public WorkflowViewDTO workflow(long ws, long account, CalibrationDTO.WorkflowDTO body) {
+    public WorkflowViewDTO workflow(long ws, long account, CalibrationDTO.WorkflowSelectionDTO body) {
         authorize(ws, account, body, false);
         return adoption.view(ws, account, body.workflow(), body.version(), "current");
     }
@@ -312,27 +312,27 @@ public class CalibrationOperations {
                 spec.required("practiceVersion").asString());
     }
 
-    public SessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
+    public CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
         authorize(ws, account, body, true);
         return sessions.open(ws, account, body);
     }
 
-    public SessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public CalibrationSessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, false);
         return sessions.view(ws, account, body.sessionId());
     }
 
-    public SessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
+    public CalibrationSessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
         authorize(ws, account, body, true);
         return sessions.event(ws, account, body.sessionId(), "say", body.text(), body.requestKey());
     }
 
-    public SessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public CalibrationSessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, false);
         return sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID());
     }
 
-    public SessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public CalibrationSessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
         authorize(ws, account, body, true);
         return sessions.event(ws, account, body.sessionId(), "resume", null, UUID.randomUUID());
     }

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SessionViewDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
@@ -72,7 +72,7 @@ class CalibrationSessions {
         });
     }
 
-    SessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO input) {
+    CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO input) {
         drafts.read(ws, account, input.workflow(), null, false);
         var source = input.sourceRun() == null ? null : history.read(ws, account, input.sourceRun());
         if (source != null
@@ -117,7 +117,7 @@ class CalibrationSessions {
         return reply.required("value");
     }
 
-    SessionViewDTO event(long ws, long account, UUID id, String kind, @Nullable String text, UUID key) {
+    CalibrationSessionViewDTO event(long ws, long account, UUID id, String kind, @Nullable String text, UUID key) {
         var row = held(ws, account, id, true, s -> {
             if (kind.equals("stop") || kind.equals("resume")) s.stop(kind.equals("stop"));
             if (s.isStopped() && kind.equals("say")) throw denied();
@@ -141,7 +141,7 @@ class CalibrationSessions {
         return view(ws, account, id);
     }
 
-    SessionViewDTO view(long ws, long account, UUID id) {
+    CalibrationSessionViewDTO view(long ws, long account, UUID id) {
         var row = held(ws, account, id, true, Function.identity());
         var body = json.createObjectNode().put("after", 0);
         body.putObject("owner").put("kind", "calibration").put("id", id.toString());
@@ -155,7 +155,7 @@ class CalibrationSessions {
                 account,
                 id,
                 true,
-                current -> new SessionViewDTO(
+                current -> new CalibrationSessionViewDTO(
                         id,
                         current.getWorkflowKey(),
                         current.getCaseId(),

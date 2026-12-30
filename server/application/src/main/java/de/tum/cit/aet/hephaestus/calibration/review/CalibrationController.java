@@ -49,7 +49,7 @@ public class CalibrationController {
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationWorkflow", summary = "Open the workflow and adoption history")
     public CalibrationDTO.WorkflowViewDTO workflow(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.WorkflowDTO body) {
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.WorkflowSelectionDTO body) {
         return operations.workflow(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
@@ -114,7 +114,7 @@ public class CalibrationController {
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationOpen", summary = "Start a calibration session")
-    public CalibrationDTO.SessionViewDTO open(
+    public CalibrationDTO.CalibrationSessionViewDTO open(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.OpenDTO body) {
         return operations.open(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
@@ -123,7 +123,7 @@ public class CalibrationController {
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationSession", summary = "Read your session")
-    public CalibrationDTO.SessionViewDTO session(
+    public CalibrationDTO.CalibrationSessionViewDTO session(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
         return operations.session(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
@@ -132,7 +132,7 @@ public class CalibrationController {
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationSteer", summary = "Send an instruction")
-    public CalibrationDTO.SessionViewDTO steer(
+    public CalibrationDTO.CalibrationSessionViewDTO steer(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SteerDTO body) {
         return operations.steer(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
@@ -141,7 +141,7 @@ public class CalibrationController {
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationStop", summary = "Stop this session and its trials")
-    public CalibrationDTO.SessionViewDTO stop(
+    public CalibrationDTO.CalibrationSessionViewDTO stop(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
         return operations.stop(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
@@ -150,7 +150,7 @@ public class CalibrationController {
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationResume", summary = "Resume this session")
-    public CalibrationDTO.SessionViewDTO resume(
+    public CalibrationDTO.CalibrationSessionViewDTO resume(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
         return operations.resume(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }

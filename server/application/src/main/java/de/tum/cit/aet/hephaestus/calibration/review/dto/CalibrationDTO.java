@@ -31,7 +31,7 @@ public final class CalibrationDTO {
             @Nullable String active,
             @Nullable String draft) {}
 
-    public record WorkflowDTO(
+    public record WorkflowSelectionDTO(
             @NotNull @Pattern(regexp = KEY) String workflow,
             @Nullable @Pattern(regexp = ID) String version) {}
 
@@ -185,7 +185,7 @@ public final class CalibrationDTO {
             @Nullable UUID stoppedRun,
             @Nullable UUID newRun) {}
 
-    public record SessionViewDTO(
+    public record CalibrationSessionViewDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) UUID sessionId,
             @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
             @Nullable UUID caseId,
