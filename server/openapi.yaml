@@ -12918,8 +12918,8 @@ paths:
     post:
       description: Stores the question before anything is shown and queues a turn.
         A question while Hephaestus answers waits as a follow-up. Repeating a requestId
-        with the same text and attachments returns the first submission. The same
-        requestId with other text or attachments is refused.
+        with the same text about the same work returns the first submission. The same
+        requestId with other text or other work is refused.
       operationId: submitConversationTurn
       parameters:
       - description: Workspace slug
@@ -12958,6 +12958,13 @@ paths:
           description: "The request is not valid, such as blank text or a character\
             \ that cannot be stored. Nothing is stored. A field that breaks a rule\
             \ is named in errors."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The person cannot open the work that the question is about,\
+            \ for any reason. Nothing is stored."
         "409":
           content:
             application/problem+json:
@@ -28797,10 +28804,6 @@ components:
       type: object
       description: "What Hephaestus opened for one answer, and what it could not open"
       properties:
-        askedFromPage:
-          type: boolean
-          description: "Whether the person asked from a page of the app, which the\
-            \ answer also read"
         cited:
           type: boolean
           description: "Whether a message of the answer links an observation, a problem\
@@ -28827,7 +28830,6 @@ components:
           items:
             $ref: "#/components/schemas/ConversationAnswerRef"
       required:
-      - askedFromPage
       - cited
       - couldNotCheck
       - read
@@ -28855,6 +28857,9 @@ components:
       type: object
       description: One message of a Hephaestus conversation
       properties:
+        about:
+          $ref: "#/components/schemas/ConversationShownSubject"
+          description: What this question is about; only on the developer's messages
         conversationId:
           type: string
           format: uuid
@@ -29048,6 +29053,50 @@ components:
           description: The time of the newest answer the developer saw
       required:
       - at
+    ConversationShownSubject:
+      type: object
+      description: "What a question was about, as the reader may open it now"
+      properties:
+        itemId:
+          type: string
+        part:
+          type: string
+          description: The part of the item. Absent for the whole item and for work
+            that the reader cannot open
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
+          description: "The item now. Work that the reader cannot open is unavailable,\
+            \ whatever the reason"
+        revision:
+          type: string
+          description: The revision that the page showed. Absent where the part would
+            be hidden
+      required:
+      - itemId
+      - reference
+    ConversationSubject:
+      type: object
+      description: "What a question is about, by its address"
+      properties:
+        itemId:
+          type: string
+          pattern: "^[1-9][0-9]{0,18}$"
+        part:
+          type: string
+          description: "The part of the item, as the page addresses it, for example\
+            \ \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"result:<id>\". Absent\
+            \ for the whole item."
+          maxLength: 512
+          minLength: 0
+          pattern: "^[a-z]{1,20}:[\\s\\S]+$"
+        revision:
+          type: string
+          description: "The revision of the item that the page showed, if the page\
+            \ knows one"
+          maxLength: 512
+          minLength: 1
+      required:
+      - itemId
     ConversationSubmission:
       type: object
       description: A stored question and the turn that answers it
@@ -29249,12 +29298,10 @@ components:
       type: object
       description: A question to Hephaestus from the app
       properties:
-        pageContext:
-          type: string
-          description: "The page the developer asks from, for example \"Pull request\
-            \ #421 in acme/web\""
-          maxLength: 500
-          minLength: 0
+        about:
+          $ref: "#/components/schemas/ConversationSubject"
+          description: "The work, or the part of it, that the question is about. Absent\
+            \ when it is about none."
         parentEntryId:
           type: string
           format: uuid
@@ -38771,9 +38818,6 @@ components:
     ProblemDetail:
       type: object
       properties:
-        activeReviewId:
-          type: string
-          format: uuid
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -38812,8 +38856,6 @@ components:
           description: The practices that changed after the client read them
           items:
             $ref: "#/components/schemas/PracticeConflict"
-        currentVersion:
-          type: string
         currentVersionId:
           type: string
         declaredTier:
@@ -38871,9 +38913,6 @@ components:
         retryAfterSeconds:
           type: integer
           format: int64
-        reviewId:
-          type: string
-          format: uuid
         sizeBytes:
           type: integer
           format: int64
@@ -38882,10 +38921,6 @@ components:
         status:
           type: integer
           format: int32
-        stop:
-          type: string
-        supportedRef:
-          type: string
         title:
           type: string
         type:
