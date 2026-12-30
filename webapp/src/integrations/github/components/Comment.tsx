@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { GitHubAvatar, type GitHubActor } from "./Identity";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";
@@ -43,6 +44,7 @@ export function GitHubReactions({ items }: { items: readonly GitHubReaction[] })
 export interface GitHubCommentData {
 	author: GitHubActor;
 	when?: string;
+	whenUrl?: string;
 	body: string;
 	quote?: string;
 	edited?: boolean;
@@ -79,7 +81,7 @@ export function GitHubComment({
 								{!thread && (
 									<span className={compact ? undefined : t.verb}>commented{"\u00A0"}</span>
 								)}
-								{when}
+								<ProviderLink href={comment.whenUrl}>{when}</ProviderLink>
 							</span>
 						)}
 						{edited === true && <small>• edited</small>}

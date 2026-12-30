@@ -99,7 +99,7 @@ function Diff({
 	const location = selection
 		? `${codeCitationLocator(piece)} · ${DIFF_SIDE_LABELS[selection.side]}`
 		: codeCitationLocator(piece);
-	const diff = { location, selection, text: hunk, lines: piece.lines };
+	const diff = { location, selection, text: hunk, lines: piece.lines, url: piece.url };
 	const turn = comment && visibleTurn(comment, sourceKey);
 
 	const note = turn && <Turn views={views} turn={turn} suggestion={suggestion} />;
@@ -229,7 +229,7 @@ function Excerpt({
 									</span>
 								)}
 								<Turn views={views} turn={turn} />
-								{address(turn.message.url) && (
+								{turn.sent === undefined && address(turn.message.url) && (
 									<div className="text-xs">
 										<ItemReference to={turn.message} level="short" />
 									</div>

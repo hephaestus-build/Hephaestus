@@ -5,13 +5,16 @@ import { CitationEvidence } from "./CitationEvidence";
 import { discussion, messages, passage } from "./fixtures";
 import { first } from "./reviewed-examples";
 
+const fileUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aa";
+const lineUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aaR43";
 const structured = {
+	url: fileUrl,
 	...first,
 	hunk: "",
 	lines: [
 		{ oldLine: 42, newLine: 42, text: "function discount(size) {" },
 		{ oldLine: 43, text: "  return 10;" },
-		{ newLine: 43, text: "  return size > 6 ? 10 : 0;" },
+		{ newLine: 43, url: lineUrl, text: "  return size > 6 ? 10 : 0;" },
 		{ oldLine: 44, newLine: 44, text: "}" },
 	],
 };
@@ -46,6 +49,11 @@ export const GitHub = meta.story({
 	play: async ({ canvas }) => {
 		const selected = await canvas.findByText("Selected new line");
 		await expect(selected.parentElement).toHaveTextContent("43");
+		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute("href", lineUrl);
+		await expect(canvas.getByRole("link", { name: /^src\/fares.ts:43/u })).toHaveAttribute(
+			"href",
+			fileUrl,
+		);
 		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
 	},
 });
@@ -53,11 +61,31 @@ export const GitHub = meta.story({
 export const GitLab = meta.story({
 	args: {
 		reference: discussion.source,
-		citations: [{ ...citation, piece: { ...structured, source: discussion.source } }],
+		citations: [
+			{
+				...citation,
+				piece: {
+					...structured,
+					source: discussion.source,
+					url: "https://forge.harbor.example/harbor/stations/-/merge_requests/28/diffs#file",
+					lines: structured.lines.map((line) => ({
+						...line,
+						url:
+							line.newLine === 43
+								? "https://forge.harbor.example/harbor/stations/-/merge_requests/28/diffs#file_0_43"
+								: undefined,
+					})),
+				},
+			},
+		],
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("+43")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute(
+			"href",
+			"https://forge.harbor.example/harbor/stations/-/merge_requests/28/diffs#file_0_43",
+		);
 		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -225,5 +253,38 @@ export const SeveralPlaces = meta.story({
 		await expect(await file.findByText(/return discount\(6\)/u)).toBeVisible();
 		await expect(file.getAllByText("Selected new line")).toHaveLength(2);
 		await expect(file.getAllByText(/Check the discount/u)).toHaveLength(1);
+	},
+});
+
+export const OriginalLines = meta.story({
+	args: {
+		citations: [
+			{
+				...citation,
+				side: "OLD",
+				quote: "return 10;",
+				piece: {
+					...structured,
+					side: "OLD",
+					url: undefined,
+					lines: [
+						{
+							oldLine: 43,
+							text: "  return 10;",
+							url: "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aaL43",
+						},
+						{ newLine: 43, text: "  return size > 6 ? 10 : 0;" },
+					],
+				},
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const old = await canvas.findByText("Selected original line");
+		await expect(old.parentElement?.querySelector("a")).toHaveAttribute(
+			"href",
+			"https://git.harbor.example/harbor/timetable/pull/93/files#diff-aaL43",
+		);
+		await expect(canvas.queryByRole("link", { name: /^src\/fares.ts/u })).toBeNull();
 	},
 });

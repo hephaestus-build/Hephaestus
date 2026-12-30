@@ -4,12 +4,15 @@ import type { EvidenceLine } from "@/api/types.gen";
 import { diffLine } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Diff {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	url?: string;
+	linkSide?: "OLD" | "NEW";
 	location?: string;
 	selection?: Selection;
 }
@@ -60,6 +63,7 @@ export function GitLabDiff({
 	offsets?: { old: number; next: number };
 }) {
 	const { selection } = diff;
+	const targetSide = diff.linkSide ?? selection?.side ?? "NEW";
 	function selected(old?: number, next?: number) {
 		if (!validRange(selection)) {
 			return;
@@ -91,8 +95,28 @@ export function GitLabDiff({
 						data-selection={selected(line.old, line.next)}
 						key={line.index}
 					>
-						<span aria-hidden="true">{line.old}</span>
-						<span aria-hidden="true">{line.next}</span>
+						<span>
+							<ProviderLink
+								href={
+									line.old !== undefined && targetSide === "OLD"
+										? diff.lines?.[line.index]?.url
+										: undefined
+								}
+							>
+								{line.old}
+							</ProviderLink>
+						</span>
+						<span>
+							<ProviderLink
+								href={
+									line.next !== undefined && targetSide === "NEW"
+										? diff.lines?.[line.index]?.url
+										: undefined
+								}
+							>
+								{line.next}
+							</ProviderLink>
+						</span>
 						<span>{line.text}</span>
 					</span>
 				))}
@@ -107,7 +131,9 @@ export function GitLabDiff({
 					{diff.location !== undefined && (
 						<>
 							<DocCode />
-							<bdi className={css.strong}>{diff.location}</bdi>
+							<bdi className={css.strong}>
+								<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+							</bdi>
 						</>
 					)}
 					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}

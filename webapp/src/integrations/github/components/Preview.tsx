@@ -260,7 +260,7 @@ export const citations = {
 	Resolution({ resolved }) {
 		return <State state={resolved ? conversation.RESOLVED : conversation.UNRESOLVED} />;
 	},
-	Turn({ turn: { author, text, sent }, byline }) {
+	Turn({ turn: { author, text, sent, message, edited }, byline }) {
 		if (!hasText(author.nativeLabel)) {
 			return (
 				<div className="grid min-w-0 gap-1">
@@ -278,6 +278,8 @@ export const citations = {
 				comment={{
 					author: { kind: "person", login: author.nativeLabel, avatar: photo },
 					when,
+					whenUrl: message.url,
+					edited,
 					body: text,
 				}}
 			/>
@@ -299,6 +301,8 @@ export const citations = {
 									avatar: address(turn.author.avatarUrl)?.href,
 								},
 								when: turn.sent && formatDateTime(turn.sent),
+								whenUrl: turn.message.url,
+								edited: turn.edited,
 								body: turn.text,
 								suggestion: review.suggestion,
 							}

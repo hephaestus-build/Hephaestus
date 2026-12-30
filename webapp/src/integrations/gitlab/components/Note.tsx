@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { Badge } from "./Badge";
 import { type Actor, GitLabAvatar } from "./Identity";
 import { GitLabLineRange, type Selection } from "./LineRange";
@@ -15,6 +16,7 @@ export interface Note {
 	location?: string;
 	author?: Actor;
 	age?: string;
+	timeUrl?: string;
 	at?: Date;
 	selection?: Selection;
 	edited?: string;
@@ -55,7 +57,11 @@ export function GitLabNote({ note, register }: { note: Note; register: Register 
 										</bdi>
 									</>
 								)}
-								<Timestamp at={at} age={age} />
+								{(at !== undefined || age !== undefined) && (
+									<ProviderLink href={note.timeUrl}>
+										<Timestamp at={at} age={age} />
+									</ProviderLink>
+								)}
 								{pending === true && <Badge value={discussion.pending} register={register} />}
 								{author?.type === "bot" && <span className={css.tag}>Bot</span>}
 								{author?.role && <span className={css.tag}>{author.role}</span>}

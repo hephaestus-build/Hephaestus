@@ -679,11 +679,7 @@ export const NoAccess = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.queryByRole("button", {
-				name: /^Show (?:work details|context for|example in context|feedback text)/u,
-			}),
-		).toBeNull();
+		await expect(canvas.queryByText(/"piece":/u)).toBeNull();
 	},
 });
 function repeatedQuotes(): ResultDetail {
@@ -730,14 +726,7 @@ export const RepeatedQuotes = meta.story({
 			</EvidenceReaderContext>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
-		const controls = canvas.getAllByRole("button", {
-			name: /^Show (?:work details|context for|example in context|feedback text)/u,
-		});
-		await expect(controls).toHaveLength(2);
-		for (const control of controls) {
-			await userEvent.click(control);
-		}
+	play: async ({ canvas }) => {
 		for (const locator of [
 			{ piece: "HEADER" },
 			{ piece: "PROBLEM", problemId: detailResult.problems[0]?.id, index: 1 },

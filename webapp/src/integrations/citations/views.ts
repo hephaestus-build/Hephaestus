@@ -21,6 +21,7 @@ export interface CitationViews {
 	Diff?: ComponentType<{
 		diff: {
 			location: string;
+			url?: string;
 			text: string;
 			lines: readonly EvidenceLine[];
 			selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
