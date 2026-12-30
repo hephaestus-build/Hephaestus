@@ -96,11 +96,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
                             false)),
             Map.entry(
-                    "mentor.slack.sync.SlackDataSyncScheduler.onChannelConsentActivated",
+                    "mentor.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "SlackDataSyncScheduler.syncDataCron scans all ACTIVE monitored channels and synchronizes their history again.",
-                            "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
+                            "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",
+                            "work.sync.SyncRuns.tick",
                             true)),
             Map.entry(
                     "connections.connection.ConnectionUpkeep.onActivated",

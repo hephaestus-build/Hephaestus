@@ -1,15 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
-import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackChannelMetadataRefresher;
+import de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -17,30 +24,76 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
 
-    private final SlackDataSyncScheduler dataSyncScheduler;
-
-    public SlackIntegrationSyncRunner(SlackDataSyncScheduler dataSyncScheduler) {
-        this.dataSyncScheduler = dataSyncScheduler;
-    }
+    private final SlackChannelHistorySyncService history;
+    private final SlackChannelMetadataRefresher metadata;
+    private final MessageTeams teams;
+    private final SlackMonitoredChannelRepository channels;
+    private final SlackSyncProperties properties;
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
     }
 
-    /** Slack has no deletion sweep of its own — {@code type} is unused here. */
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        WorkspaceSyncSummary summary = dataSyncScheduler.syncWorkspaceNow(ref, handle);
+    public String schedule() {
+        return properties.cron();
+    }
+
+    @Override
+    public boolean sourcesWait(long workspaceId, long connectionId) {
+        return activeTeam(workspaceId)
+                .filter(team -> team.connection().connectionId() == connectionId)
+                .filter(team -> channels.existsWaiting(workspaceId, connectionId, team.teamId()))
+                .isPresent();
+    }
+
+    private Optional<MessageTeam> activeTeam(long workspaceId) {
+        return teams.findUse(workspaceId)
+                .allowed()
+                .filter(team -> !team.teamId().isBlank());
+    }
+
+    @Override
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        read(ref, handle, false);
+    }
+
+    @Override
+    public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        read(ref, handle, true);
+    }
+
+    private void read(WorkspaceConnectionRef ref, SyncExecutionHandle handle, boolean waiting) {
+        long workspaceId = ref.workspaceId();
+        BooleanSupplier cancelled = () -> {
+            if (handle.stopsHere()) return true;
+            if (activeTeam(workspaceId)
+                    .map(MessageTeam::ref)
+                    .filter(ref::equals)
+                    .isPresent()) return false;
+            handle.reportWarnings();
+            return true;
+        };
+        if (cancelled.getAsBoolean()) return;
+        if (!waiting && properties.metadataEnabled()) {
+            metadata.refreshWorkspace(ref, handle.startedAt(), cancelled);
+            if (cancelled.getAsBoolean()) return;
+        }
+        WorkspaceSyncSummary summary = history.syncWorkspace(ref, cancelled, handle.startedAt(), waiting);
         handle.progress(summary.synced() + summary.skipped(), summary.channels(), progressDetail(summary));
         if (summary.failed() > 0 || summary.budgetExhausted()) {
             handle.reportWarnings();
         }
-        if (handle.isCancellationRequested()) {
-            handle.reportCancelled();
-        }
+        // A pause during the last write must put the job back even when there is no next request.
+        if (handle.isCancellationRequested()) handle.reportCancelled();
+        else if (activeTeam(workspaceId)
+                .map(MessageTeam::ref)
+                .filter(ref::equals)
+                .isEmpty()) handle.reportWarnings();
     }
 
     /**

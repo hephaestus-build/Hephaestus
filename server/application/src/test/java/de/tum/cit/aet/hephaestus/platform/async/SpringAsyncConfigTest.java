@@ -52,8 +52,8 @@ class SpringAsyncConfigTest {
     }
 
     @Test
-    void syncJobExecutorInterruptsRunningTasksOnShutdown() throws Exception {
-        ThreadPoolTaskExecutor executor = (ThreadPoolTaskExecutor) new SpringAsyncConfig().syncJobExecutor();
+    void syncRunExecutorInterruptsRunningTasksOnShutdown() throws Exception {
+        ThreadPoolTaskExecutor executor = (ThreadPoolTaskExecutor) new SpringAsyncConfig().syncRunExecutor();
         executor.initialize();
         CountDownLatch taskStarted = new CountDownLatch(1);
         CountDownLatch releaseTask = new CountDownLatch(1);

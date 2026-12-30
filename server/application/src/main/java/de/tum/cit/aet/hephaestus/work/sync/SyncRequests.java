@@ -41,12 +41,6 @@ public class SyncRequests {
      * @return empty if a later read already covers the event, or the event is of an earlier life of the connection
      */
     public Optional<SyncJob> request(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
-        return admit(request, event).map(Admission::job);
-    }
-
-    record Admission(SyncJob job, long generation) {}
-
-    Optional<Admission> admit(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
         long workspaceId = request.workspaceId();
         long connectionId = request.connectionId();
         try {
@@ -70,14 +64,13 @@ public class SyncRequests {
                 if (active.isPresent()) {
                     throw new SyncJobConflictException(active.get());
                 }
-                var job = jobs.saveAndFlush(new SyncJob(
+                return jobs.saveAndFlush(new SyncJob(
                         workspaceId,
                         connectionId,
                         connection.kind(),
                         request.type(),
                         request.trigger(),
                         request.triggeredByAccountId()));
-                return new Admission(job, connection.generation());
             }));
         } catch (DataIntegrityViolationException e) {
             // Re-read the partial-index race winner in a fresh transaction; the insert transaction aborted.

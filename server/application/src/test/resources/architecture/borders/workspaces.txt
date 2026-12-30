@@ -1,5 +1,4 @@
 # debt: shrink-only
 Accounts account database-writes
 Mentor mentoring_plan_person database-writes
-Work SyncSchedulerProperties
 Work organization key

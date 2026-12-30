@@ -62,19 +62,32 @@ async function startSync(
 	person: Person,
 	{ slug, connectionId }: Pick<TeamWorkspace, "slug" | "connectionId">,
 ) {
+	const sync = `/workspaces/${slug}/connections/${connectionId}/sync`;
+	let waitingForJob = false;
 	return eventually(
 		"the start of the sync",
 		async () => {
-			const { status, text } = await person.request(
-				"POST",
-				`/workspaces/${slug}/connections/${connectionId}/sync/jobs`,
-				{ type: "RECONCILIATION" },
-			);
-			assert.ok(
-				[200, 202, 503].includes(status),
-				`the start of the sync answered ${status}: ${text}`,
-			);
-			return status === 503 ? undefined : asRecord(parseJson(text), "sync");
+			if (waitingForJob) {
+				const state = asRecord(await person.json("GET", sync), "sync status");
+				if (state.activeJob != null) {
+					return;
+				}
+			}
+
+			const { status, text } = await person.request("POST", `${sync}/jobs`, {
+				type: "RECONCILIATION",
+			});
+			// A 200 returns an existing job. Only a 202 gives this test its own job.
+			waitingForJob =
+				status === 200 ||
+				(status === 409 &&
+					asRecord(parseJson(text), "sync conflict").detail ===
+						"Try again when the sync for new sources finishes.");
+			if (waitingForJob || status === 503) {
+				return;
+			}
+			assert.equal(status, 202, `the start of the sync answered ${status}: ${text}`);
+			return asRecord(parseJson(text), "sync");
 		},
 		{ pause: 8000 },
 	);

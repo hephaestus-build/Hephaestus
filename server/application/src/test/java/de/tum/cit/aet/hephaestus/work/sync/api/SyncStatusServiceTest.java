@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
@@ -27,13 +25,10 @@ import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
@@ -49,7 +44,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +52,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
@@ -92,15 +85,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
     private ConnectionActivityRepository connectionActivityRepository;
 
     @Mock
-    private AsyncTaskExecutor taskExecutor;
-
-    @Mock
     private ConnectionSyncStateProvider githubProvider;
 
     @Mock
     private IntegrationSyncRunner githubRunner;
 
-    private final SyncTargetProvider syncTargetProvider = mock(SyncTargetProvider.class);
     private SyncStatusService service;
 
     @BeforeEach
@@ -132,10 +121,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(githubProvider),
                 List.of(githubRunner),
-                syncTargetProvider,
                 mock(WorkReferences.class));
     }
 
@@ -377,10 +364,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(),
                 List.of(),
-                mock(SyncTargetProvider.class),
                 mock(WorkReferences.class));
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
@@ -437,10 +422,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class),
                 mock(WorkReferences.class));
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
@@ -461,7 +444,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
-        verify(syncJobService, never()).beginJob(any());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -472,10 +455,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(githubProvider),
                 List.of(),
-                mock(SyncTargetProvider.class),
                 mock(WorkReferences.class));
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
@@ -498,56 +479,28 @@ class SyncStatusServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.INITIAL, null))
                 .isInstanceOf(SyncStateConflictException.class);
 
-        verify(syncJobService, never()).beginJob(any());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
-    void triggerSync_newJob_dispatchesAsyncAndReturnsCreatedTrue() {
+    void triggerSync_newJob_queuesRequestAndReturnsCreatedTrue() {
         SyncJob created = pendingJob();
-        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class), 1L);
-        when(syncJobService.beginJob(new SyncJobRequest(
-                        WORKSPACE_ID,
-                        CONNECTION_ID,
-                        IntegrationKind.GITHUB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        42L)))
-                .thenReturn(started);
+        when(syncRuns.request(
+                        new SyncJobRequest(
+                                WORKSPACE_ID,
+                                CONNECTION_ID,
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                42L),
+                        null))
+                .thenReturn(Optional.of(created));
 
         SyncStatusService.TriggerOutcome outcome =
                 service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, 42L);
 
         assertThat(outcome.created()).isTrue();
         assertThat(outcome.job().id()).isEqualTo(created.getId());
-        verify(taskExecutor).execute(any());
-    }
-
-    @Test
-    void shouldPermitImmediateRepositoryRecheckWhenAdminStartsConnectionSync() {
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
-        when(syncJobService.beginJob(any())).thenReturn(started);
-        doAnswer(invocation -> {
-                    Runnable body = invocation.getArgument(0);
-                    body.run();
-                    return null;
-                })
-                .when(taskExecutor)
-                .execute(any());
-        doAnswer(invocation -> {
-                    Consumer<SyncExecutionHandle> body = invocation.getArgument(1);
-                    body.accept(started.handle());
-                    return true;
-                })
-                .when(syncJobService)
-                .executeBody(eq(started), any());
-        service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null);
-        var order = inOrder(syncTargetProvider, githubRunner);
-        order.verify(syncTargetProvider).recheckUnavailableRepositories(WORKSPACE_ID);
-        order.verify(githubRunner)
-                .reconcile(
-                        eq(new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
-                        any(),
-                        eq(SyncJobType.RECONCILIATION));
     }
 
     private ConnectionSync listener() {
@@ -558,14 +511,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void shouldReadWhatTheWebhooksMissed() {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
-        when(syncJobService.beginJob(any(), eq(event))).thenReturn(Optional.of(started));
-        when(syncJobService.executeBody(eq(started), any())).thenReturn(true);
 
         listener().on(event);
 
-        verify(syncJobService)
-                .beginJob(
+        verify(syncRuns)
+                .request(
                         new SyncJobRequest(
                                 WORKSPACE_ID,
                                 CONNECTION_ID,
@@ -574,12 +524,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
                                 SyncJobTrigger.LIFECYCLE,
                                 null),
                         event);
-        verify(syncJobService).executeBody(eq(started), any());
     }
 
     @Test
     void shouldLeaveTheMissedChangesOpenWhileAnotherSyncRuns() {
-        when(syncJobService.beginJob(any(), any())).thenThrow(new SyncJobConflictException(pendingJob()));
+        when(syncRuns.request(any(), any())).thenThrow(new SyncJobConflictException(pendingJob()));
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
         var sync = listener();
@@ -587,21 +536,10 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveTheRequestOpenWhenItsSyncNeverRan() {
-        var event = new ConnectionAccessRestoredEvent(
-                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
-        when(syncJobService.beginJob(any(), eq(event)))
-                .thenReturn(Optional.of(new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L)));
-        when(syncJobService.executeBody(any(), any())).thenReturn(false);
-        var sync = listener();
-        assertThatThrownBy(() -> sync.on(event)).isInstanceOf(TaskRejectedException.class);
-    }
-
-    @Test
     void shouldLeaveTheRequestOpenWhenNoTransactionCanStart() {
         var event = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
-        when(syncJobService.beginJob(any(), eq(event))).thenThrow(new CannotCreateTransactionException("pool is full"));
+        when(syncRuns.request(any(), eq(event))).thenThrow(new CannotCreateTransactionException("pool is full"));
         var sync = listener();
         assertThatThrownBy(() -> sync.on(event)).isInstanceOf(CannotCreateTransactionException.class);
     }
@@ -612,8 +550,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
         var first = new ConnectionAccessRestoredEvent(
                 CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
-        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class), 1L);
-        when(syncJobService.beginJob(any(), any())).thenReturn(Optional.of(started));
         var sync = listener();
         var reads = new AtomicInteger();
         // Each read starts the next one before it ends, so four run at the same time.
@@ -624,10 +560,10 @@ class SyncStatusServiceTest extends BaseUnitTest {
                         assertThatThrownBy(() -> sync.on(gap)).isInstanceOf(TaskRejectedException.class);
                         sync.on(first);
                     }
-                    return true;
+                    return Optional.of(pendingJob());
                 })
-                .when(syncJobService)
-                .executeBody(any(), any());
+                .when(syncRuns)
+                .request(any(), any());
 
         sync.on(gap);
         assertThat(reads).hasValue(5);
@@ -644,7 +580,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         listener()
                 .on(new ConnectionAccessRestoredEvent(
                         CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, null));
-        verify(syncJobService, never()).beginJob(any(), any());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -657,15 +593,13 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(),
                 List.of(slack),
-                syncTargetProvider,
                 mock(WorkReferences.class));
         new ConnectionSync(syncs)
                 .on(new ConnectionAccessRestoredEvent(
                         CONNECTION_ID, WORKSPACE_ID, IntegrationKind.SLACK, 1, true, Instant.now()));
-        verify(syncJobService, never()).beginJob(any(), any());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -688,12 +622,9 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
-                taskExecutor,
                 List.of(),
                 List.of(runner),
-                syncTargetProvider,
                 mock(WorkReferences.class));
-        when(syncRuns.continues(QuillroomWork.KIND)).thenReturn(true);
 
         new ConnectionSync(syncs).on(event);
 
@@ -713,13 +644,15 @@ class SyncStatusServiceTest extends BaseUnitTest {
     @Test
     void triggerSync_duplicateActiveJob_returnsCreatedFalseWithActiveJob() {
         SyncJob active = pendingJob();
-        when(syncJobService.beginJob(new SyncJobRequest(
-                        WORKSPACE_ID,
-                        CONNECTION_ID,
-                        IntegrationKind.GITHUB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        null)))
+        when(syncRuns.request(
+                        new SyncJobRequest(
+                                WORKSPACE_ID,
+                                CONNECTION_ID,
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                null),
+                        null))
                 .thenThrow(new SyncJobConflictException(active));
 
         SyncStatusService.TriggerOutcome outcome =
@@ -727,19 +660,17 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         assertThat(outcome.created()).isFalse();
         assertThat(outcome.job().id()).isEqualTo(active.getId());
-        verify(taskExecutor, never()).execute(any());
     }
 
     @Test
     void shouldRefuseManualReconciliationWhenNewSourcesAreSyncing() {
         SyncJob active = pendingJob();
         active.setTrigger(SyncJobTrigger.SYSTEM);
-        when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(active));
+        when(syncRuns.request(any(), any())).thenThrow(new SyncJobConflictException(active));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class)
                 .hasMessage("Try again when the sync for new sources finishes.");
-        verify(taskExecutor, never()).execute(any());
     }
 
     @Test
@@ -748,29 +679,10 @@ class SyncStatusServiceTest extends BaseUnitTest {
         // returning the reconciliation) would drop the caller's request — it must be a 409, not a 200.
         when(githubRunner.supportsBackfill()).thenReturn(true);
         SyncJob reconciling = pendingJob(); // type == RECONCILIATION
-        when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(reconciling));
+        when(syncRuns.request(any(), any())).thenThrow(new SyncJobConflictException(reconciling));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.BACKFILL, null))
                 .isInstanceOf(SyncStateConflictException.class);
-        verify(taskExecutor, never()).execute(any());
-    }
-
-    @Test
-    void triggerSync_executorRejectsDispatch_finalizesRowViaFailStartedAndRethrows() {
-        // The job row is created synchronously, but the bounded executor is saturated and rejects the
-        // async body. The row must be finalized (failStarted, so it doesn't hold the one-active slot)
-        // and the TaskRejectedException must propagate so the controller maps it to 503 — not a 500.
-        SyncJob created = pendingJob();
-        SyncJobService.Started started = new SyncJobService.Started(created, mock(SyncJobHandle.class), 1L);
-        when(syncJobService.beginJob(any())).thenReturn(started);
-        doThrow(new TaskRejectedException("executor saturated"))
-                .when(taskExecutor)
-                .execute(any());
-
-        assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
-                .isInstanceOf(TaskRejectedException.class);
-
-        verify(syncJobService).failStarted(eq(started), any());
     }
 
     @Test

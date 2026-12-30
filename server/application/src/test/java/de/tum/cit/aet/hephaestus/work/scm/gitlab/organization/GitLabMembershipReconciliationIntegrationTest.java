@@ -93,10 +93,12 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelec
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -114,6 +116,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import graphql.language.NonNullType;
+import graphql.language.OperationDefinition;
+import graphql.parser.Parser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -129,8 +134,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1450,11 +1453,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .onOrganizationMembershipsSynced(any());
         var sync = memberSync(erased, handoff);
         var stopped = new AtomicBoolean();
-        beanFactory.getBean(SyncJobService.class).run(request, handle -> {
-            assertThatThrownBy(() -> sync.syncGroupMemberships(id, COURSE, course))
-                    .isInstanceOf(SyncRunLostException.class);
-            stopped.set(true);
-        });
+        new StoredSyncJob(
+                        beanFactory.getBean(SyncRequests.class),
+                        beanFactory.getBean(SyncJobService.class),
+                        transactionTemplate)
+                .run(request, handle -> {
+                    assertThatThrownBy(() -> sync.syncGroupMemberships(id, COURSE, course))
+                            .isInstanceOf(SyncRunLostException.class);
+                    stopped.set(true);
+                });
 
         assertThat(stopped).isTrue();
         assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
@@ -2446,7 +2453,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private HttpGraphQlClient gitLabClient() {
-        Pattern operation = Pattern.compile("query (\\w+)");
         WebClient.Builder webClient = WebClient.builder().exchangeFunction(request -> {
             Optional.ofNullable(whileAnswering.remove(lastRequest)).ifPresent(Runnable::run);
             String answer = Optional.ofNullable(answers.get(lastRequest))
@@ -2463,10 +2469,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         GraphQlClientInterceptor recordRequest = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
-                Matcher name = operation.matcher(request.getDocument());
-                lastRequest = (name.find() ? name.group(1) : "")
-                        + " "
-                        + request.getVariables().get("fullPath");
+                var operation = Parser.parse(request.getDocument())
+                        .getDefinitionsOfType(OperationDefinition.class)
+                        .getFirst();
+                lastRequest = operation.getName() + " " + request.getVariables().get("fullPath");
+                for (var variable : operation.getVariableDefinitions()) {
+                    if (variable.getType() instanceof NonNullType) {
+                        assertThat(request.getVariables().get(variable.getName()))
+                                .as("%s requires $%s", lastRequest, variable.getName())
+                                .isNotNull();
+                    }
+                }
                 Object relations = request.getVariables().get("relations");
                 if (relations != null) {
                     relationsAsked.put(lastRequest, relations);

@@ -98,6 +98,11 @@ class AttemptInputsTest {
         }
 
         @Override
+        public int getBytes() {
+            return 0;
+        }
+
+        @Override
         public @Nullable String getListDigest() {
             return listDigest;
         }

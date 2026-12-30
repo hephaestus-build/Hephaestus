@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -53,8 +52,8 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public Optional<String> schedule() {
-        return Optional.of(schedule.cron());
+    public String schedule() {
+        return schedule.cron();
     }
 
     @Override
@@ -80,22 +79,13 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /**
-     * The same warning-aware body the daily scheduler uses, threaded with the job handle.
-     *
-     * <p>{@code type} is forwarded rather than dropped: it is what decides whether the body ends with a
-     * deletion sweep ({@code GitLabDeletionSweepService}). A {@code RECONCILIATION} run set-differences
-     * the full upstream issue/merge-request IID set against the local mirror and tombstones what
-     * upstream no longer has (fail-closed); an {@code INITIAL} run does not, because a mirror still
-     * being populated has nothing stale in it. {@link GitLabScopeSync#syncWorkspaceNow} lists every difference.
-     */
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
         // nothing.
-        if (type == SyncJobType.INITIAL) firstRead.syncNewConnection(ref.workspaceId(), handle);
-        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
+        if (handle.firstRead()) firstRead.syncNewConnection(ref.workspaceId(), handle);
+        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, SyncJobType.RECONCILIATION);
     }
 
     /**

@@ -369,10 +369,13 @@ Check: the docgen output lists each story file. An entry with no component is a 
 
 | Start with | What to look for |
 | --- | --- |
-| Design system | Foundations, live examples in Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets, icons and checks across components |
+| Design system | [How to build here](src/components/design-system/Start.mdx), Foundations, live examples in Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets, icons and checks across components |
 | Primitives | One interaction or surface, grouped by the same tasks as Library |
 | Patterns | Page structure, navigation, drawers, forms, access, filters, status, content, metrics, conversation and practice feedback |
 | Product | One feature and its pages, panels and dialogs together in the area that owns the task |
+
+In Library, search by name, export or review ID. Select **Compare themes** to see a light and dark example together.
+Keep the review ID when you rename or move a component.
 
 In Workflows, **Tasks** links to specific states for a member, a workspace admin or an instance admin.
 **Reuse** connects a primitive to a pattern and a product example. **Areas** lists entry points.

@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEventHandler;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -272,6 +272,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReplaceToken tokenReplacement;
+
+    private WorkspaceConnectionRef source() {
+        return new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, "team-1", connectionId);
+    }
 
     private Access grant() {
         return access.access(workspaceId).orElseThrow();
@@ -1813,8 +1817,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         new TaskExecutorAdapter(Runnable::run),
                         List.of(runner),
-                        new SimpleMeterRegistry(),
-                        new IntegrationManifestRegistry(List.of()))
+                        new SimpleMeterRegistry())
                 .request(fullSync(), null);
         assertThat(jobs())
                 .singleElement()
@@ -1859,7 +1862,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> {
                     if (added.compareAndSet(false, true)) {
                         registerSecondCollection();
-                        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+                        syncRuns.sourceAdded(source());
                     }
                     return new OutlineContent.Listing(List.of());
                 });
@@ -1887,7 +1890,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .when(outlineApiClient)
                 .text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any());
         registerSecondCollection();
-        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+        syncRuns.sourceAdded(source());
 
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
                 .hasSize(2)

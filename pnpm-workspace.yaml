@@ -65,15 +65,15 @@ allowBuilds:
 # The first entries restate the tools vite-plus bundles, at the versions it bundles;
 # `vp run sync:toolchain-pins` writes them.
 catalog:
-  oxfmt: 0.83.0
-  oxlint: 1.98.0
-  tsrs: 7.1.0-rc.5
-  "@oxlint/plugins": 1.98.0
+  oxfmt: 0.84.0
+  oxlint: 1.99.0
+  tsrs: 7.1.0
+  "@oxlint/plugins": 1.99.0
   vitest: 5.1.2
   "@vitest/browser": 5.1.2
   "@vitest/browser-playwright": 5.1.2
   "@vitest/coverage-v8": 5.1.2
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   # Shared by several workspace packages at one version. `scripts/api-generator`
   # (docs/contributor/local-development.mdx § OpenAPI client), `docs` and `figma-plugin` (its ESLint rules) keep their own TypeScript 6 pins.
   typescript: 7.0.2

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -12,30 +15,30 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import java.util.Map;
+import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceSyncStarterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
-    private static final WorkspaceContext CONTEXT =
-            new WorkspaceContext(WORKSPACE, "team", "Team", AccountType.ORG, null, Set.of());
+    private static final WorkspaceResumedEvent RESUME = new WorkspaceResumedEvent(WORKSPACE);
+
+    @Mock
+    private WorkspaceEventScope scope;
 
     @Mock
     private ActiveConnections sources;
@@ -47,8 +50,15 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var beans = new StaticListableBeanFactory(Map.of("runs", runs));
-        starter = new WorkspaceSyncStarter(sources, beans.getBeanProvider(SyncRuns.class));
+        starter = new WorkspaceSyncStarter(scope, sources, runs);
+        when(scope.admitted(WORKSPACE)).thenReturn(Optional.of(new WorkspaceEventScope.Admitted(WORKSPACE, "team")));
+    }
+
+    @Test
+    void shouldSkipAWorkspaceThatPausedAgainOrLeftTheScope() {
+        when(scope.admitted(WORKSPACE)).thenReturn(Optional.empty());
+        starter.onResumed(RESUME);
+        verifyNoInteractions(sources, runs);
     }
 
     @Test
@@ -58,7 +68,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
 
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
 
         verify(runs)
                 .request(
@@ -70,18 +80,32 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                                 SyncJobTrigger.LIFECYCLE,
                                 null),
                         null);
-        assertThat(WorkspaceContextHolder.getContext()).isNull();
     }
 
     @Test
-    void shouldLogAFailedRequestAndLeaveNoContext(CapturedOutput output) {
+    void shouldEndTheResumeWhenTheWorkspaceDisappearsOrPausesBeforeAdmission(CapturedOutput output) {
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
+        when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
+        when(runs.request(any(), isNull()))
+                .thenThrow(new EntityNotFoundException("Workspace", WORKSPACE))
+                .thenThrow(new SyncStateConflictException("Paused"));
+
+        starter.onResumed(RESUME);
+        starter.onResumed(RESUME);
+
+        verify(runs, times(2)).request(any(), isNull());
+        assertThat(output).doesNotContain("Failed to request sync on resume");
+    }
+
+    @Test
+    void shouldLogAFailedRequest(CapturedOutput output) {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
         when(runs.continues(IntegrationKind.GITHUB)).thenThrow(new IllegalStateException("fixture"));
 
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
 
         assertThat(output).contains("errorType=java.lang.IllegalStateException");
-        assertThat(WorkspaceContextHolder.getContext()).isNull();
     }
 
     @Test
@@ -93,13 +117,13 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                 .thenThrow(new CredentialUnreadableException(1L, IntegrationKind.GITLAB, new IllegalStateException()))
                 .thenReturn(true);
 
-        starter.start(CONTEXT);
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
+        starter.onResumed(RESUME);
         verifyNoInteractions(runs);
 
         when(runs.continues(IntegrationKind.GITLAB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITLAB)).thenReturn(SyncJobType.RECONCILIATION);
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
         verify(runs)
                 .request(
                         new SyncJobRequest(
@@ -117,7 +141,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     void shouldStartNothingWithoutASource() {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
 
         verifyNoInteractions(runs);
     }
@@ -128,7 +152,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(gitHubApp(1L, 7L, ConnectionProblemType.PROVIDER_SUSPENDED)));
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
 
-        starter.start(CONTEXT);
+        starter.onResumed(RESUME);
 
         verify(runs).continues(IntegrationKind.GITHUB);
         verifyNoMoreInteractions(runs);

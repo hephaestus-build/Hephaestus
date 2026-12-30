@@ -93,8 +93,8 @@ class KeptCopies {
 
     /**
      * The last gateway request of an attempt whose work starts now. The recorded files go when the copy expires, also
-     * while an attempt runs, and another server then cannot build the attempt's folder. The work starts only after the
-     * preparation, which has no limit of its own, so after a long one the request can end later than this.
+     * while an attempt runs. Even the server that holds the folder needs the recorded digest to verify its index.
+     * The work starts only after preparation, so after a long preparation the request can end later than this.
      */
     private Instant lastUse(ReviewJob job) {
         return clock.instant()

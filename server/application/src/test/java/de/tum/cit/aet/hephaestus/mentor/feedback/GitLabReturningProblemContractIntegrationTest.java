@@ -513,7 +513,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 "GITLAB", ScriptedGitLabNotes.SERVER, Long.toString(work.authorNativeId()), null));
         admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(Map.copyOf(staged), null), null);
-        job.setCapture(captured);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(captured));
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
                         new FrozenModel(

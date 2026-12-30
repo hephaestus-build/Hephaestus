@@ -1649,10 +1649,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    /**
-     * A review's sandbox makes a model call every few seconds. Each read of the job's capture would parse a listing that
-     * a repository tree makes megabytes large, so no statement of the call may select it.
-     */
+    /** A model call needs the routing snapshot, so no statement of the call may load the frozen program. */
     @Test
     void shouldServeAReviewsModelCallWithoutReadingTheJobsCapture() throws Exception {
         try (MockWebServer upstream = new MockWebServer()) {
@@ -1660,21 +1657,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.enqueue(json("{\"choices\":[]}"));
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            // A repository tree capture of a production repository: two citable texts for each of 12,000 files.
-            var texts = objectMapper.createArrayNode();
-            for (int file = 0; file < 12_000; file++)
-                for (String commit : new String[] {"c".repeat(40), null}) {
-                    String path = "server/application/src/main/java/some/deeply/nested/package/File" + file + ".java";
-                    texts.addObject()
-                            .put("source", "scm.repository.tree")
-                            .put("path", path)
-                            .put("side", "NEW")
-                            .put("commit", commit)
-                            .put("stagedPath", "repos/reviewed/" + path)
-                            .put("sha256", "a".repeat(64));
-                }
             var capture = objectMapper.createObjectNode();
-            capture.putObject("manifest").set("citableTexts", texts);
+            capture.putObject("program").putObject("files").put("review.json", "A".repeat(8 * 1024 * 1024));
             jdbc.update(
                     "UPDATE review_job SET capture = CAST(? AS jsonb) WHERE id = ?", capture.toString(), job.getId());
             // The first call builds the plans of its statements; only a steady call is measured.

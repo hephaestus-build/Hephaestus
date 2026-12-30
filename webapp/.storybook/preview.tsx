@@ -140,7 +140,10 @@ const withToastHost: Decorator = (Story, { viewMode }) => (
 DecoratorHelpers.initializeThemeState(["light", "dark"], "light");
 
 const withTheme: Decorator = (Story, context) => {
-	const theme = DecoratorHelpers.pluckThemeFromContext(context) === "dark" ? "dark" : "light";
+	// Story globals override the toolbar, including a theme passed in the URL.
+	const comparison = window.frameElement?.closest("iframe")?.dataset.reviewTheme;
+	const requested = comparison ?? DecoratorHelpers.pluckThemeFromContext(context);
+	const theme = requested === "dark" ? "dark" : "light";
 	return (
 		<ThemeProvider
 			key={theme}

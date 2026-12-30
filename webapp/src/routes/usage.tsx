@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
 import { readRetry } from "@/lib/panel-state";
 
-import { getPublicUsageOptions } from "@/api/@tanstack/react-query.gen";
-import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
@@ -20,21 +18,14 @@ export const Route = createFileRoute("/usage")({
 
 function PublicUsageRoute() {
 	// A 404 means that the page is off, so the reader decides about another try.
-	const usage = useQuery({ ...getPublicUsageOptions(), retry: false });
+	const usage = useQuery(publicUsageOptions());
 	let state: PublicUsagePageState = { status: "loading" };
-	if (problemStatusOf(usage.error) === 404) {
+	if (problemStatusOf(usage.error) === 404 || (usage.isPending && usage.fetchStatus === "idle")) {
 		state = { status: "unavailable" };
 	} else if (usage.data !== undefined) {
 		state = { status: "ready", figures: usage.data.figures };
 	} else if (usage.isError) {
 		state = { status: "error", error: usage.error, ...readRetry(usage) };
 	}
-	// This visit's answer is newer than the page load: the footer link follows it.
-	const { status } = state;
-	useEffect(() => {
-		if (status === "ready" || status === "unavailable") {
-			setPublicUsagePublished(status === "ready");
-		}
-	}, [status]);
 	return <PublicUsagePage back={<PageBack parent={HOME_BACK_PARENT} />} state={state} />;
 }
