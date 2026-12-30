@@ -1,0 +1,444 @@
+// What a session accepts, from whom, and what the web app and the live clients read from it.
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+
+import { accepted, World } from "./session-world.ts";
+
+await using world = new World({
+	workspace: "17",
+	members: ["7", "8"],
+	admins: [],
+	places: {},
+	items: {},
+	history: {},
+});
+world.script = ({ asked }) => ({
+	name: "reply",
+	arguments: { text: `You said: ${String(asked)}` },
+});
+await world.open();
+const maya = world.mentor("7");
+const at = "2026-01-01T00:00:00Z";
+const denied = { ok: false, reason: "denied" };
+const conflict = { ok: false, reason: "conflict" };
+const gone = { ok: false, reason: "gone" };
+const cause = (root: string, person = "7") => ({ source: "person", id: person, root });
+const app = { kind: "app" };
+const said = (nativeId: string, text: string, more: object = {}, person = "7") => ({
+	to: maya,
+	at,
+	cause: cause(nativeId),
+	body: {
+		kind: "said",
+		message: {
+			conversation: "main",
+			surface: app,
+			sender: person,
+			nativeId,
+			revision: "1",
+			at,
+			text,
+			attachments: [],
+			...more,
+		},
+	},
+});
+const input = async (key: string, body: object) =>
+	world.post(maya, "event", key, { to: maya, at, cause: cause(key), body }, "7");
+const timeline = async (section: string, options: object = {}) =>
+	world.inspect(maya, { op: "timeline", section, ...options }, "7");
+
+// The door. Only the person writes to their Mentor, in their own name and workspace.
+{
+	const event = said("door", "Hello");
+	const wrong: Record<string, string>[] = [
+		{ "x-runtime-owner": "session:mentor:17/8" },
+		{ "x-runtime-workspace": "18" },
+		{ "x-runtime-generation": "2" },
+		{ "x-runtime-audience": "OPERATIONAL" },
+	];
+	for (const headers of wrong) {
+		assert.deepEqual(await world.post(maya, "event", "door", event, "7", headers), denied);
+	}
+	assert.deepEqual(await world.post(maya, "event", "door", event, "8"), denied);
+	assert.deepEqual(await world.post(maya, "event", "door", event), denied);
+	assert.deepEqual(
+		await world.post(maya, "event", "door", said("door", "Hello", {}, "8"), "7"),
+		denied,
+	);
+	const wake = { to: maya, at, cause: cause("w"), body: { kind: "wake" } };
+	assert.deepEqual(await world.post(maya, "event", "w", wake, "7"), denied);
+	const owner = { kind: "session", address: maya };
+	assert.deepEqual(
+		await world.post(maya, "control", "erase", { owner, generation: 1, op: "erase" }, "7"),
+		denied,
+	);
+	const work = "work:pr1" as const;
+	const words = { ...event, to: work };
+	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);
+	assert.equal(world.prompts.length, 0);
+}
+console.log("ok the door");
+const removed = () =>
+	new Set(world.calls.filter((one) => one.op === "removed").map((one) => one.key));
+
+// The web app opens a conversation, asks from a page, retries, and reads the answer.
+const side: string = randomUUID();
+const page = z.object({
+	position: z.int(),
+	scopeEpoch: z.number(),
+	content: z.array(
+		z.object({
+			id: z.uuid(),
+			nativeId: z.string(),
+			position: z.int().positive(),
+			kind: z.string(),
+			text: z.string(),
+			deleted: z.boolean(),
+			delivery: z.string().optional(),
+			used: z.object({ askedFromPage: z.boolean() }).optional(),
+		}),
+	),
+});
+const list = async (conversation = side) => page.parse(await timeline("page", { conversation }));
+const count = async (n: number, conversation = side) =>
+	world.until(`${String(n)} messages`, async () => {
+		const { content } = await list(conversation);
+		return content.length === n;
+	});
+{
+	await accepted(input("open", { kind: "conversation", id: side, op: "open" }));
+	const request = randomUUID();
+	const question = said(request, "Did the retry work?", {
+		conversation: side,
+		pageContext: "Invented page",
+	});
+	const ask = async (body: object) => world.post(maya, "event", request, body, "7");
+	world.dieOn("provider", "before");
+	const first = await ask(question);
+	assert.ok(first.ok);
+	assert.deepEqual(await ask({ ...question, at: new Date().toISOString() }), first);
+	assert.deepEqual(await ask(said(request, "Something else", { conversation: side })), conflict);
+	const submission = z
+		.object({ turn: z.object({ id: z.uuid() }), question: z.object({ id: z.uuid() }) })
+		.parse(await timeline("submission", { id: request }));
+	await count(2);
+	const askNext = async (id: string) =>
+		world.post(maya, "event", id, said(id, "What now?", { conversation: side }), "7");
+	const read = await list();
+	const [asked, answer] = read.content;
+	assert.ok(asked && answer);
+	assert.equal(asked.id, submission.question.id);
+	assert.equal(answer.text, "You said: Did the retry work?");
+	assert.equal(answer.used?.askedFromPage, true);
+	assert.match(world.prompts[0]?.raw ?? "", /They wrote from this page:\\nInvented page/u);
+	const done = z
+		.object({ position: z.int(), status: z.literal("DONE"), room: z.literal(side) })
+		.parse(await timeline("turn", { id: submission.turn.id }));
+	assert.equal(asked.position, done.position);
+	const main = await list("main");
+	assert.equal(main.content.length, 0);
+
+	const view = z.object({
+		position: z.int(),
+		lastAnswerAt: z.string(),
+		lastReadAt: z.string().optional(),
+	});
+	const snapshot = async () => view.parse(await timeline("snapshot", { conversation: side }));
+	const { lastAnswerAt } = await snapshot();
+	const mark = async (message: string, op: string) =>
+		input(randomUUID(), { kind: "mark", conversation: side, message, op });
+	await accepted(mark(`at:${lastAnswerAt}`, "read"));
+	const seen = await snapshot();
+	assert.equal(seen.lastReadAt, lastAnswerAt);
+	await accepted(mark(answer.nativeId, "up"));
+	const voted = z
+		.object({ position: z.int().gt(answer.position), vote: z.literal("HELPFUL") })
+		.parse(await timeline("entry", { id: answer.id }));
+	assert.deepEqual(await mark(asked.nativeId, "up"), conflict);
+
+	// A reply in a thread also changes the entry that it hangs on.
+	const reply = randomUUID();
+	const thread = `thread:${answer.id}`;
+	await accepted(
+		world.post(
+			maya,
+			"event",
+			reply,
+			said(reply, "Why the retry?", { conversation: thread, replyTo: answer.id }),
+			"7",
+		),
+	);
+	await count(2, thread);
+	assert.match(world.prompts.at(-1)?.raw ?? "", /You: \\"You said: Did the retry work\?/u);
+	const changes = z
+		.object({
+			position: z.int(),
+			snapshot: z.object({ position: z.int(), threads: z.array(z.object({ position: z.int() })) }),
+			entries: z.array(z.object({ id: z.uuid(), position: z.int() })),
+		})
+		.parse(await timeline("changes", { conversation: side, after: voted.position }));
+	assert.equal(changes.snapshot.position, changes.position);
+	const parent = changes.entries.find((row) => row.id === answer.id);
+	assert.ok(parent && parent.position > voted.position);
+	assert.equal(parent.position, changes.snapshot.threads[0]?.position);
+	const found = z
+		.object({
+			matches: z.array(
+				z.object({ roomId: z.string(), entryId: z.uuid(), parentEntryId: z.uuid().optional() }),
+			),
+		})
+		.parse(await world.inspect(maya, { op: "search", query: "RETRY" }, "7")).matches;
+	assert.ok(found.some((one) => one.roomId === side && one.parentEntryId === answer.id));
+	assert.ok(found.some((one) => one.roomId === side && one.entryId === asked.id));
+
+	// A deletion takes every answer that could have read the message, in its thread too,
+	// and the answers after those. The person's other messages stay.
+	const next = randomUUID();
+	await accepted(askNext(next));
+	await count(4);
+	world.dieOn("removed", "after");
+	await accepted(mark(request, "erase"));
+	const left = await list();
+	assert.deepEqual(
+		left.content.map((one) => [one.text, one.deleted]),
+		[
+			["", true],
+			["What now?", false],
+		],
+	);
+	const inThread = await list(thread);
+	assert.deepEqual(
+		inThread.content.map((one) => one.text),
+		["Why the retry?"],
+	);
+	assert.equal(left.scopeEpoch, read.scopeEpoch + 1);
+	// The database learns it for the question and for each answer, also after a stop.
+	await world.until("the database knows", () => removed().size === 4);
+	assert.deepEqual(world.pendingDeaths, []);
+	assert.ok((left.content[0]?.position ?? 0) > changes.position);
+	assert.ok(!world.stored().includes("Did the retry work?"));
+}
+console.log("ok the web app");
+
+// A direct message of a tool. The answer leaves through Java, and its receipt comes later.
+{
+	const surface = { kind: "tool", connection: "T", channel: "D" };
+	const ts = "1700000000.000001";
+	const question = said(ts, "Did it fail?", { surface, revision: ts });
+	await accepted(world.post(maya, "event", `slack:T:D:${ts}`, question, "7"));
+	await count(2, "main");
+	const [key, text] = [...world.sent][0] ?? [];
+	assert.equal(text, "You said: Did it fail?");
+	const delivery = async () => {
+		const { content } = await list("main");
+		return content[0]?.delivery;
+	};
+	assert.equal(await delivery(), "PENDING");
+	const receipt = {
+		to: maya,
+		at,
+		cause: { source: "event", id: "receipt", root: ts },
+		body: { kind: "receipt", key, state: "confirmed" },
+	};
+	assert.deepEqual(
+		await world.post(maya, "event", "unknown", {
+			...receipt,
+			body: { ...receipt.body, key: "never asked" },
+		}),
+		conflict,
+	);
+	await accepted(world.post(maya, "event", "receipt", receipt));
+	assert.equal(await delivery(), "DELIVERED");
+	const edit = async (revision: string, words: string | null, channel = "D") =>
+		input(randomUUID(), {
+			kind: "edited",
+			surface: { ...surface, channel },
+			nativeId: ts,
+			revision,
+			text: words,
+		});
+	const texts = async () => {
+		const { content } = await list("main");
+		return content.map((one) => one.text);
+	};
+	await accepted(edit("1700000002.000001", "Another channel", "E"));
+	assert.deepEqual(await texts(), ["Did it fail?", "You said: Did it fail?"]);
+	await accepted(edit("1700000002.000001", "A correction"));
+	await accepted(edit("1700000001.000001", "A stale edit"));
+	assert.deepEqual(await texts(), ["A correction", "You said: Did it fail?"]);
+	assert.ok(!world.stored().includes("wrote:\nDid it fail?"), "a transcript keeps the old words");
+	// Its person left. The deletion in the tool still reaches the closed history.
+	const owner = { kind: "session", address: maya };
+	const control = async (op: string) =>
+		world.post(maya, "control", op, { owner, generation: 1, op });
+	await accepted(control("close"));
+	assert.deepEqual(await world.say("7", "Are you there?"), gone);
+	await accepted(edit("1700000003.000001", null));
+	assert.deepEqual(await texts(), [""]);
+	assert.ok(!world.stored().includes("A correction"));
+	await accepted(control("open"));
+	await accepted(world.say("7", "And now?"));
+	await count(3, "main");
+	const exported = JSON.stringify(await control("export"));
+	assert.match(exported, /And now\?/u);
+	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
+	world.holds(["And now?"]);
+	await accepted(control("erase"));
+	assert.deepEqual(await world.say("7", "Again"), gone);
+	await world.forgets(["And now?"]);
+}
+console.log("ok a direct message, a closed history and erasure");
+
+// The conversion of an old conversation. A question that it answered is not asked again.
+{
+	const jonas = world.mentor("8");
+	const room = randomUUID();
+	const request = randomUUID();
+	const turn = randomUUID();
+	const source = { workspace: "17", person: "8", at };
+	const entry = {
+		...source,
+		type: "entry",
+		id: randomUUID(),
+		conversation: room,
+		surface: "APP",
+		request: null as string | null,
+		basis: null,
+		kind: "ANSWER",
+		seq: "1",
+		revision: "3",
+		edited: null,
+		cleared: false,
+		redacted: null as string | null,
+		vote: "HELPFUL" as string | null,
+		turn: null as string | null,
+		native: null,
+		channel: null,
+		team: null,
+		words: "Archived answer",
+		payload: null,
+	};
+	const cleared = {
+		...entry,
+		id: randomUUID(),
+		cleared: true,
+		redacted: at,
+		words: "",
+		vote: null,
+	};
+	const question = {
+		...entry,
+		id: randomUUID(),
+		kind: "USER",
+		turn,
+		request,
+		words: "Original question",
+		vote: null,
+	};
+	const rows = [
+		{
+			...source,
+			type: "room",
+			id: room,
+			parent: null,
+			fork: null,
+			epoch: "1",
+			read: at,
+			cleared: at,
+			active: at,
+			team: null,
+			user: null,
+			channel: null,
+		},
+		entry,
+		cleared,
+		question,
+		{
+			...source,
+			type: "turn",
+			id: turn,
+			conversation: room,
+			surface: "APP",
+			request,
+			basis: null,
+			status: "DONE",
+			run: randomUUID(),
+			started: at,
+			finished: at,
+			error: null,
+			details: { attempt: 2 },
+		},
+		null,
+	];
+	const owner = { kind: "session", address: jonas };
+	const move = async (ordinal: number, row: object | null, previous: string, person?: string) =>
+		world.post(
+			jonas,
+			"control",
+			`import-${String(ordinal)}`,
+			{ owner, generation: 1, op: "import", ordinal, row, previous },
+			person,
+		);
+	const receipt = z.object({
+		ok: z.literal(true),
+		value: z.object({ count: z.int(), digest: z.string() }),
+	});
+	assert.deepEqual(await move(0, rows[0] ?? null, "", "8"), denied);
+	let previous = "";
+	for (const [ordinal, row] of rows.entries()) {
+		if (row === cleared) {
+			const refused = await move(ordinal, { ...cleared, redacted: null }, previous);
+			assert.equal(refused.ok, false);
+		}
+		const moved = receipt.parse(await move(ordinal, row, previous));
+		assert.deepEqual(receipt.parse(await move(ordinal, row, previous)), moved, "a repeat");
+		previous = moved.value.digest;
+	}
+	const ask = async (text: string, conversation = "main") =>
+		world.post(
+			jonas,
+			"event",
+			request,
+			{
+				...said(request, text, { conversation }, "8"),
+				to: jonas,
+				cause: cause(request, "8"),
+			},
+			"8",
+		);
+	const submission = async () =>
+		world.inspect(jonas, { op: "timeline", section: "submission", id: request }, "8");
+	const prompts = world.prompts.length;
+	const before = await submission();
+	assert.match(JSON.stringify(before), new RegExp(`${turn}.*"attempt":2`, "u"));
+	await accepted(ask("Original question"));
+	assert.deepEqual(await submission(), before);
+	assert.equal(world.prompts.length, prompts);
+	assert.deepEqual(await ask("Another question"), conflict);
+	assert.deepEqual(await ask("Original question", "elsewhere"), conflict);
+	const entries = async () =>
+		JSON.stringify(
+			await world.inspect(jonas, { op: "entries", conversation: "main", size: 20 }, "8"),
+		);
+	assert.match(await entries(), /Archived answer/u);
+	assert.match(await entries(), /"vote":"up"/u);
+	assert.doesNotMatch(await entries(), new RegExp(cleared.id, "u"), "a cleared entry came back");
+	// A page of feedback opens the conversation by the id that it had before.
+	const byOldId = async (section: string) =>
+		world.inspect(jonas, { op: "timeline", section, conversation: room }, "8");
+	assert.match(JSON.stringify(await byOldId("page")), /Archived answer/u);
+	assert.deepEqual(z.object({ id: z.uuid() }).parse(await byOldId("snapshot")).id, room);
+	const removal = {
+		to: jonas,
+		at,
+		cause: cause("remove", "8"),
+		body: { kind: "mark", conversation: "main", message: question.id, op: "erase" },
+	};
+	await accepted(world.post(jonas, "event", "remove", removal, "8"));
+	assert.deepEqual(await ask("Original question"), conflict);
+	assert.doesNotMatch(await entries(), /Original question/u);
+}
+console.log("ok a converted conversation");

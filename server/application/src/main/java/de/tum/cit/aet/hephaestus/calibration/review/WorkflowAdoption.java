@@ -63,7 +63,7 @@ class WorkflowAdoption {
         try {
             at = Instant.parse(c.expectationVersion());
         } catch (DateTimeParseException invalid) {
-            throw new InvalidInputException("Choose the current expected answer.");
+            throw new InvalidInputException("Choose the current expected answer.", invalid);
         }
         if (account <= 0) throw unavailable();
         return trials.expected(ws, account, c.id(), at).orElseThrow(WorkflowAdoption::unavailable);

@@ -3,7 +3,8 @@
 ---
 
 In **People**, search for a person by name or account.
-Select a team or group to see its members.
-Open a person to see their linked accounts and available roles in GitHub and GitLab.
-In **People**, workspace admins can change a member’s role or remove them from the workspace.
+Select a team or group to see its members when you have access to the list.
+Open a person to see their linked accounts and memberships by tool.
+Workspace admins can see a member’s workspace role in the directory.
+They can open the member to change that role or remove the member from the workspace.
 Only workspace owners can manage other owners here.

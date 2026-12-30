@@ -178,6 +178,7 @@ enum TableScope {
                         "review_target",
                         "sighting",
                         "run_event",
+                        "session",
                         "slack_channel_consent_event",
                         "slack_message",
                         "slack_monitored_channel",
@@ -230,7 +231,9 @@ enum TableScope {
                         "notification_subscription",
                         "passkey_credential",
                         "passkey_recovery_code",
-                        "mentor_profile",
+                        "learning_goal",
+                        "feedback_preference",
+                        "own_note",
                         "personal_goal",
                         "product_feedback_consent",
                         "slack_personal_context_grant");

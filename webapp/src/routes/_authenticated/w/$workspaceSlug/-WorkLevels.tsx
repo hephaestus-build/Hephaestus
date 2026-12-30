@@ -33,6 +33,7 @@ import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLeve
 import { isVisibleReference } from "@/lib/item-reference";
 
 import { WorkItem } from "./-WorkItem";
+import { listItemIds, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
 
 /** One person's reads for the levels: the period's overview, the timeline, and one category's. */
 export interface WorkLevelReads {
@@ -66,8 +67,8 @@ export interface WorkLevelsProps {
 const ITEM_NAME = "Work";
 
 /**
- * The levels over a tab of Work, from the route's `detail`: a person, one category of their work, an
- * item and a part of it. A link that replaces a level leaves the way back on the trail.
+ * The levels over a tab of Work, from the route's `detail`: a person, the work of a query, one
+ * category of their work, an item and a part of it. A link that replaces a level leaves the way back on the trail.
  */
 export function WorkLevels({
 	workspaceSlug,
@@ -84,6 +85,7 @@ export function WorkLevels({
 	const today = new Date(useNow());
 	const arrival = arrivalOf(useSearch({ strict: false, select: (search) => search.at }));
 	const { trail, backTo } = useWorkTrail(kinds);
+	const list = useListLevel(workspaceSlug, stack, period);
 	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
 	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
 	const items = useQueries({
@@ -108,6 +110,9 @@ export function WorkLevels({
 			case "person": {
 				return activityPersonName(owner.user?.login === level.id ? owner.user : undefined);
 			}
+			case "list": {
+				return listTitle(level.id);
+			}
 			case "activity": {
 				const category = openCategory([level]);
 				return category === undefined ? level.id : activityCategory(category, grammar).label;
@@ -123,18 +128,23 @@ export function WorkLevels({
 			}
 		}
 	};
-	// The rows that opened the item: the timeline of the level behind it, or the page's.
-	const stepAt = (itemId: string, { context }: WorkLevelAt): LevelStep | undefined => {
+	// The rows that opened the item: the list or the timeline of the level behind it, or the page's.
+	const rowsAt = (context: WorkLevelAt["context"]): readonly string[] => {
+		if (context.list !== undefined) {
+			return listItemIds(list);
+		}
 		let log = pageWorkLog ?? owner.workLog;
 		if (context.activity !== undefined) {
 			log = owner.categoryWorkLog;
 		} else if (context.person !== undefined) {
 			log = owner.workLog;
 		}
-		if (log.status !== "ready" || log.period === undefined) {
-			return undefined;
-		}
-		const ids = timelineItemIds(log.items, log.period, today, log.sourceItems);
+		return log.status === "ready" && log.period !== undefined
+			? timelineItemIds(log.items, log.period, today, log.sourceItems)
+			: [];
+	};
+	const stepAt = (itemId: string, { context }: WorkLevelAt): LevelStep | undefined => {
+		const ids = rowsAt(context);
 		const index = ids.indexOf(itemId);
 		if (index === -1 || ids.length < 2) {
 			return undefined;
@@ -183,6 +193,9 @@ export function WorkLevels({
 						automationAction={owner.automationAction}
 						hideAction={owner.hideAction}
 					/>
+				),
+				list: (entry, at) => (
+					<WorkListLevel workspaceSlug={workspaceSlug} id={entry.id} at={at} read={list} />
 				),
 				activity: (entry, at) => {
 					const category = openCategory([entry]);

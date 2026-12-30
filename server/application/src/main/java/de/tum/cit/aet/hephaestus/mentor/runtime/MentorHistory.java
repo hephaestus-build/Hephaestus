@@ -35,14 +35,14 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
             var client = runtime.requireClient();
             String cursor = null;
             do {
-                var body = MentorOperations.owner(accountId, "owner")
+                var body = MentorOperations.body(workspace, accountId)
                         .put("op", "export")
                         .put("generation", 1);
                 if (cursor != null) body.put("cursor", cursor);
                 var reply = client.post(
                         "control",
                         workspace,
-                        "mentor:" + accountId,
+                        MentorOperations.owner(workspace, accountId),
                         "account:" + accountId,
                         1,
                         "PERSONAL",
@@ -88,9 +88,18 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void erase(EraseHistory event) {
         long account = event.accountId();
-        var body = MentorOperations.owner(account, "owner").put("op", "erase").put("generation", 1);
+        long workspace = event.workspaceId();
+        var body = MentorOperations.body(workspace, account).put("op", "erase").put("generation", 1);
         var reply = runtime.requireClient()
-                .post("control", event.workspaceId(), "mentor:" + account, "system", 1, "PERSONAL", "erase", body);
+                .post(
+                        "control",
+                        workspace,
+                        MentorOperations.owner(workspace, account),
+                        "system",
+                        1,
+                        "PERSONAL",
+                        "erase",
+                        body);
         if (!reply.required("ok").asBoolean()
                 || !"canceled".equals(reply.required("value").required("state").asString()))
             throw new IllegalStateException("The runtime has not erased the conversation.");

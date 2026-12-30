@@ -149,10 +149,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             ownerScope.ofJob(owner);
             jdbc.update(
-                    "INSERT INTO mentor_profile(account_id,record_id,revision,development_areas,work_preferences)"
-                            + " VALUES (?, ?, 1, '[]', '[\"short replies\"]')",
-                    owner,
-                    UUID.randomUUID());
+                    "INSERT INTO feedback_preference(id,account_id,words) VALUES (?, ?, 'short replies')",
+                    UUID.randomUUID(),
+                    owner);
         });
         long published = readyExport(owner);
         long sibling = readyExport(unrelated);
