@@ -271,6 +271,62 @@ const count = async (n: number, conversation = side) =>
 	assert.deepEqual(world.pendingDeaths, []);
 	assert.ok((left.content[0]?.position ?? 0) > changes.position);
 	assert.ok(!world.stored().includes("Did the retry work?"));
+
+	// The person can lose access after the answer. Only the turn that asks gets the name of the part: a transcript
+	// that is built again and the history do not repeat it.
+	const heading = "Reorganisation plan";
+	const named = randomUUID();
+	const about46 = { item: "46", part: { kind: "passage", id: heading } };
+	await accepted(
+		world.post(
+			maya,
+			"event",
+			named,
+			said(named, "What does it say?", { conversation: rest, about: about46 }),
+			"7",
+		),
+	);
+	await count(10, rest);
+	assert.match(world.prompts.at(-1)?.raw ?? "", new RegExp(heading, "u"));
+	const [other, erased] = [`room:${randomUUID()}`, randomUUID()];
+	await accepted(input("open the other", { kind: "conversation", id: other, op: "open" }));
+	await accepted(
+		world.post(maya, "event", erased, said(erased, "Forget this", { conversation: other }), "7"),
+	);
+	await count(2, other);
+	await accepted(
+		input("erase the other", {
+			kind: "mark",
+			conversation: other,
+			message: erased,
+			op: "erase",
+		}),
+	);
+	const { script } = world;
+	const looked: string[][] = [];
+	world.script = (model, owner) => {
+		if (model.asked !== "And now?") {
+			return script(model, owner);
+		}
+		looked.push(model.results);
+		const find = JSON.stringify({
+			op: "messages",
+			conversation: rest,
+			message: named,
+			before: 1,
+			after: 1,
+		});
+		return model.results.length === 0
+			? { name: "history", arguments: { request: find } }
+			: script(model, owner);
+	};
+	await accepted(askAbout("And now?", {}));
+	await count(12, rest);
+	world.script = script;
+	const again = world.prompts.at(-1)?.raw ?? "";
+	assert.match(again, /What does it say\?[^\n]*\(about item:46\)/u);
+	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
+	assert.equal(again.includes(heading), false);
 }
 console.log("ok the web app");
 

@@ -82,7 +82,7 @@ function subjectText(subject: Subject, now: SubjectNow) {
 				]
 			: []),
 		now.words === undefined
-			? "Read it before you answer. If you cannot find this part, say so."
+			? "Read it before you answer. If you cannot read it or cannot find this part, say so."
 			: `It says:\n${quote(now.words)}`,
 	].join("\n");
 }
@@ -902,7 +902,7 @@ export class Session extends Erasable<Env> {
 							.map(
 								(message) =>
 									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}${
-										message.about === undefined ? "" : ` (about ${named(message.about)})`
+										message.about === undefined ? "" : ` (about item:${message.about.item})`
 									}${message.unreadFile === true ? ` (${unreadFile})` : ""}`,
 							)
 							.join("\n")}`,

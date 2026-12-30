@@ -15,6 +15,9 @@ public record ConversationShownSubjectDTO(
         @Nullable
         String part,
 
+        @Schema(description = "The revision that the page showed. Absent where the part would be hidden") @Nullable
+        String revision,
+
         @Schema(description = "The item now. Work that the reader cannot open is unavailable, whatever the reason")
         @NonNull
         ProviderReference reference) {}

@@ -62,7 +62,7 @@ class ConversationSubjects {
             var row = open.get(item(about));
             String id = about.required("item").asString();
             // The address of a part names a file or a heading, so it goes with the item.
-            if (row == null) return new ConversationShownSubjectDTO(id, null, ProviderReference.UNAVAILABLE);
+            if (row == null) return new ConversationShownSubjectDTO(id, null, null, ProviderReference.UNAVAILABLE);
             var part = about.path("part");
             return new ConversationShownSubjectDTO(
                     id,
@@ -70,6 +70,7 @@ class ConversationSubjects {
                             ? part.required("kind").asString() + ":"
                                     + part.required("id").asString()
                             : null,
+                    about.path("revision").asString(null),
                     row.reference());
         };
     }

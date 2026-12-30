@@ -39,8 +39,8 @@ export interface Conversation {
 }
 // Where a person wrote: in the app, or in a direct message of a tool.
 export type Surface = { kind: "app" } | { kind: "tool"; connection: string; channel: string };
-// What a question is about, as the page names it. It holds addresses only, never the words of the part, so
-// nothing of the work is copied with it.
+// What a question is about, as the page names it. It holds addresses and not the text of the part. An address
+// can hold a few words: the path of a file, or the heading of a passage.
 export interface Subject {
 	item: Id;
 	// `file:<path>:NEW:<line>`, `comment:<id>`, `message:<id>`, `passage:<heading>`, `section:<id>`, `sticky:<id>`

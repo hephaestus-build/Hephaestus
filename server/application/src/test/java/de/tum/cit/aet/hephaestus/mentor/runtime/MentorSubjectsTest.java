@@ -34,11 +34,11 @@ class MentorSubjectsTest extends BaseUnitTest {
     private final AssessmentPort assessments = mock(AssessmentPort.class);
     private final MentorSubjects subjects = new MentorSubjects(work, assessments);
 
-    private void open(Set<Long> items, Map<Long, String> revisions) {
+    private OpenableItems.Opening open(Set<Long> items) {
         var opening = mock(OpenableItems.Opening.class);
         when(opening.items()).thenReturn(items);
-        when(opening.revisions()).thenReturn(revisions);
         when(work.open(WORKSPACE, READER, List.of(42L))).thenReturn(opening);
+        return opening;
     }
 
     private JsonNode now(String subject) {
@@ -55,7 +55,7 @@ class MentorSubjectsTest extends BaseUnitTest {
 
     @Test
     void shouldTellAChangeOnlyWhenThePersonSawAnotherRevision() {
-        open(Set.of(42L), Map.of(42L, "r2"));
+        when(open(Set.of(42L)).revisions()).thenReturn(Map.of(42L, "r2"));
         assertThat(state("{\"item\":\"42\",\"revision\":\"r2\"}")).isEqualTo("open");
         assertThat(state("{\"item\":\"42\",\"part\":{\"kind\":\"file\",\"id\":\"a.ts:NEW:9\"},\"revision\":\"r1\"}"))
                 .isEqualTo("changed");
@@ -65,20 +65,20 @@ class MentorSubjectsTest extends BaseUnitTest {
 
     @Test
     void shouldTellAChangeWhenTheToolNamesNoRevisionAnyMore() {
-        open(Set.of(42L), Map.of());
+        when(open(Set.of(42L)).revisions()).thenReturn(Map.of());
         assertThat(state("{\"item\":\"42\",\"revision\":\"r1\"}")).isEqualTo("changed");
     }
 
     @Test
     void shouldGiveNoWordsOfWorkThatClosedAfterTheQuestion() {
-        open(Set.of(), Map.of());
+        open(Set.of());
         assertThat(now(result(RESULT.toString()))).isEqualTo(json.readTree("{\"state\":\"unavailable\"}"));
         verifyNoInteractions(assessments);
     }
 
     @Test
     void shouldGiveTheWordsOfAnObservationThatThisPersonMayReadOnThisItem() {
-        open(Set.of(42L), Map.of());
+        open(Set.of(42L));
         when(assessments.quotedObservation(WORKSPACE, READER, RESULT))
                 .thenReturn(Optional.of(observation(42L, null)))
                 .thenReturn(Optional.of(observation(42L, NoLongerHolds.WORK_CHANGED)))

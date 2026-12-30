@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "What a question is about. It holds addresses only, never the words of the work.")
+@Schema(description = "What a question is about, by its address")
 public record ConversationSubjectDTO(
         @NotNull @Pattern(regexp = "^[1-9][0-9]{0,18}$") @NonNull
         String itemId,

@@ -120,7 +120,8 @@ Both kinds read the practices that people of the workspace see with `practices`.
 
 A question from the app can name what it is about (`Subject` in `runtime/src/contract/session.ts`): the item, a part of it, and the revision that the page showed.
 A part has the address that the page uses, such as `file:src/app.ts:NEW:42` or `comment:<id>`.
-The session stores these addresses and never the words of the part.
+The session stores these addresses and not the text of the part.
+An address can hold a few words: the path of a file, or the heading of an Outline passage.
 
 - **At the send**, the server asks the tool if the person may open the item. If not, it answers 404 and stores nothing.
 - **At the start of the turn**, the session asks the server again (`about`, `MentorSubjects`).
@@ -128,7 +129,12 @@ The session stores these addresses and never the words of the part.
   For an observation, the answer also has its words, if the person may read them.
 - **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.
 
-The model gets the address as data. When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
+The model gets the address as data in the turn that asks.
+A transcript that is built again and the `history` tool name only the item, because the person can have lost access since.
+A page revision is the head commit or the number of an Outline version. An edited comment or Slack message does not change it.
+A Mentor reads no changed code and no FigJam board (`GitHubSourceReader`, `GitLabSourceReader`, `AdmittedSourceOperations`), so a question about such a part gets the answer that it cannot read it.
+
+When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
 
 ### In a direct message of a tool [#a-direct-message]
 

@@ -103,17 +103,19 @@ class ConversationSubjectsTest extends BaseUnitTest {
                 {"about":{"item":"42","part":{"kind":"file","id":"src/a.ts:NEW:9"},"revision":"r42"}}
                 """);
         var closed = json.readTree("""
-                {"about":{"item":"43","part":{"kind":"file","id":"secret/plan.md:NEW:9"}}}
+                {"about":{"item":"43","part":{"kind":"file","id":"secret/plan.md:NEW:9"},"revision":"r43"}}
                 """);
         when(work.shown(eq(WORKSPACE), any(), anyCollection())).thenReturn(Map.of(42L, item(42)));
         var shown = subjects.shown(WORKSPACE, List.of(open, json.createObjectNode(), closed, open));
         verify(work).shown(eq(WORKSPACE), any(), eq(Set.of(42L, 43L)));
         assertThat(shown.apply(open.required("about"))).satisfies(subject -> {
             assertThat(subject.part()).isEqualTo("file:src/a.ts:NEW:9");
+            assertThat(subject.revision()).isEqualTo("r42");
             assertThat(subject.reference()).isEqualTo(item(42).reference());
         });
         assertThat(shown.apply(closed.required("about"))).satisfies(subject -> {
             assertThat(subject.part()).isNull();
+            assertThat(subject.revision()).isNull();
             assertThat(subject.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
         });
     }
