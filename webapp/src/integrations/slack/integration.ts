@@ -1,7 +1,9 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/slack/components/Mark";
+import { people } from "./people";
 
 export const adapter = {
+	people,
 	provider: "SLACK",
 	publicHost: "slack.com",
 	scopeKind: "chat.channel",

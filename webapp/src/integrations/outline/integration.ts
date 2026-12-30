@@ -1,7 +1,9 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
+import { people } from "./people";
 
 export const adapter = {
+	people,
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",

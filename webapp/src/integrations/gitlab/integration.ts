@@ -1,8 +1,10 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/gitlab/components/Mark";
+import { people } from "./people";
 import { mergeRequest, project, group } from "./vocabulary";
 
 export const adapter = {
+	people,
 	provider: "GITLAB",
 	publicHost: "gitlab.com",
 	scopeKind: "scm.project",
