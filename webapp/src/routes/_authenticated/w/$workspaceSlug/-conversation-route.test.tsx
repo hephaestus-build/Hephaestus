@@ -2297,6 +2297,12 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			},
 		],
 	});
+	server.use(
+		http.get(
+			"*/workspaces/acme/practices/results/d8000000-0000-4000-8000-000000000003/evidence/HEADER",
+			() => HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation");
@@ -2309,7 +2315,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 		screen
 			.getAllByRole("link", { name: "Your feedback on this work" })
 			.map((link) => link.getAttribute("href")),
-	).toStrictEqual(["/w/acme/feedback/421", "/w/acme/feedback/433"]);
+	).toStrictEqual(["/w/acme/work/items/421#feedback", "/w/acme/work/items/433#feedback"]);
 });
 
 it("shows a source the developer can no longer read as gone, with none of its former words or its link", async () => {

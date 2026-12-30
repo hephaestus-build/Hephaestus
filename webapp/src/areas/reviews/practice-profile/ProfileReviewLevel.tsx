@@ -32,7 +32,7 @@ export type ProfileReviewDetailState = PanelState<{ detail: ProfileReviewDetail 
 
 export interface ProfileReviewLevelProps {
 	nested?: boolean;
-	path: LevelPath;
+	path?: LevelPath;
 	state: ProfileReviewDetailState;
 	positionOnWork?: number;
 	/** How many reviews the work has, when the list knows: "Review 2 of 3". */
@@ -99,10 +99,27 @@ export function ProfileReviewLevel({
 		);
 	}
 
+	const head = (
+		<ReviewHead
+			detail={detail}
+			positionOnWork={positionOnWork}
+			totalOnWork={totalOnWork}
+			inline={path === undefined}
+		/>
+	);
+	if (path === undefined) {
+		return (
+			<div className="flex min-w-0 flex-col gap-4">
+				{head}
+				<Separator />
+				{body}
+			</div>
+		);
+	}
 	return (
 		<>
 			<DetailDrawerHeader nested={nested} path={path} current="Review">
-				<ReviewHead detail={detail} positionOnWork={positionOnWork} totalOnWork={totalOnWork} />
+				{head}
 			</DetailDrawerHeader>
 			<DrawerBody className="flex flex-col gap-4 pt-2">
 				{/* The rule between what was reviewed and what the review found. */}
@@ -114,23 +131,34 @@ export function ProfileReviewLevel({
 }
 
 interface ReviewHeadProps {
+	inline: boolean;
 	detail: ProfileReviewDetail | undefined;
 	positionOnWork: number | undefined;
 	totalOnWork: number | undefined;
 }
 
-function ReviewHead({ detail, positionOnWork, totalOnWork }: ReviewHeadProps) {
+function ReviewHead({ detail, positionOnWork, totalOnWork, inline }: ReviewHeadProps) {
 	const today = new Date(useNow());
 	const review = detail?.review;
 	const item = review?.item;
+	const title = item ? <ItemReference to={item.reference} level="rich" /> : "Review";
 	const work = feedbackSentence(review?.feedbackAfterReview, "work");
 	const personal = feedbackSentence(review?.feedbackAfterReview, "personal");
 	const at = review?.completedAt ?? review?.createdAt;
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
-			<DrawerTitle size="lg" aria-label={item && refText(item.reference, "placed")}>
-				{item ? <ItemReference to={item.reference} level="rich" /> : "Review"}
-			</DrawerTitle>
+			{inline ? (
+				<h2
+					className="text-lg font-semibold"
+					aria-label={item && refText(item.reference, "placed")}
+				>
+					{title}
+				</h2>
+			) : (
+				<DrawerTitle size="lg" aria-label={item && refText(item.reference, "placed")}>
+					{title}
+				</DrawerTitle>
+			)}
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
 				{at && (
 					<span>

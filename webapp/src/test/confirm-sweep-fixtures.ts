@@ -993,6 +993,9 @@ export function workspaceHandlers() {
 			HttpResponse.json(OPEN_WORK),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
+		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
+			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
+		),
 		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
 			HttpResponse.json(WORK_ITEM_DETAIL),
 		),

@@ -109,7 +109,10 @@ const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 
 function CommandIcon({ command }: { command: Command | DataPage }) {
 	if (command.kind === "data-page") {
-		const Icon = command.mark ?? DATA_PAGE_ICONS[command.group];
+		if (command.mark != null) {
+			return command.mark;
+		}
+		const Icon = DATA_PAGE_ICONS[command.group];
 		return Icon ? <Icon aria-hidden /> : null;
 	}
 	const Icon =

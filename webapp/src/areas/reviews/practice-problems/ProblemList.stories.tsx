@@ -47,7 +47,9 @@ const meta = preview.meta({
 	},
 	args: {
 		problems,
-		evidence: (problem: Problem) => <ResultEvidence citations={problem.citations} />,
+		evidence: (problem: Problem, note) => (
+			<ResultEvidence citations={problem.citations}>{note}</ResultEvidence>
+		),
 	},
 });
 

@@ -10,11 +10,13 @@ import { capitalise, hasText } from "@/lib/text";
 /** One reference with its source and the facts the reader can see in this list. */
 export function WorkRowContent({
 	work,
+	itemId,
 	inPlace = false,
 	latestEvent,
 	captions,
 }: {
 	work: ReferencedWork;
+	itemId?: string | null;
 	/** The enclosing group already names the source and place. */
 	inPlace?: boolean;
 	latestEvent?: string;
@@ -28,7 +30,7 @@ export function WorkRowContent({
 	return (
 		<>
 			<ItemTitle className="text-balance *:first:ps-5 *:first:-indent-5 @max-[12rem]/last-work:*:first:ps-0 @max-[12rem]/last-work:*:first:indent-0">
-				<ItemReference to={reference} level="named" quiet />
+				<ItemReference itemId={itemId ?? undefined} to={reference} level="named" quiet />
 			</ItemTitle>
 			<ItemDescription className="ps-5 text-xs @max-[12rem]/last-work:ps-0">
 				<MetaRow

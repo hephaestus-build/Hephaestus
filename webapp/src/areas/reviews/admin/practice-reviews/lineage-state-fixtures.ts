@@ -451,6 +451,7 @@ function richCitation(index: number, document: boolean): EvidenceCitation {
 		quote: document
 			? "Retry the operation after checking the configured endpoint."
 			: 'throw new Error("Request failed");',
+		piece: null,
 		verification: null,
 	};
 }

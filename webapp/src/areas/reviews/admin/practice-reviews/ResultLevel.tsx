@@ -1,6 +1,7 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
@@ -37,18 +38,18 @@ import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/Writte
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	ERASED_ACCOUNT,
+	ReviewActor,
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
@@ -56,8 +57,8 @@ import {
 	SheetTechnical,
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
-import { citationLocation, ResultEvidence } from "./ResultEvidence";
-import { feedbackLevel, practiceLevel, problemLevel, reviewLevel } from "./review-levels";
+import { ResultEvidence } from "./ResultEvidence";
+import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkflowFacts } from "./WorkflowFacts";
@@ -74,6 +75,7 @@ const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>,
 };
 
 export interface ResultLevelProps {
+	workspaceSlug: string;
 	nested?: boolean;
 	path: LevelPath;
 	result: PanelState<{ result: ReviewResultDetail }>;
@@ -107,7 +109,13 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 }
 
 // A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
-export function ResultLevel({ nested, path, result: state, marks }: ResultLevelProps) {
+export function ResultLevel({
+	workspaceSlug,
+	nested,
+	path,
+	result: state,
+	marks,
+}: ResultLevelProps) {
 	const result = state.status === "ready" ? state.result : undefined;
 	const header = (
 		<ReviewLevelHeader
@@ -188,8 +196,10 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 						<div className="space-y-6">
 							{mark && (
 								<p className="text-sm wrap-anywhere">
-									<strong className="font-medium">{actorName(mark.createdBy)}</strong> “
-									{mark.reason}”
+									<strong className="font-medium">
+										<ReviewActor account={mark.createdBy} />
+									</strong>{" "}
+									“{mark.reason}”
 								</p>
 							)}
 							{!record.evidenceHidden && <NotReadNote notRead={record.notRead} />}
@@ -210,12 +220,14 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 										originalSuggestion={incorrect !== undefined || record.currentness !== "CURRENT"}
 										problems={problems}
 										open={problemLevel}
-										evidence={(problem) => (
+										evidence={(problem, note) => (
 											<ResultEvidence
 												citations={problem.citations}
 												hidden={record.evidenceHidden}
 												headingLevel={5}
-											/>
+											>
+												{note}
+											</ResultEvidence>
 										)}
 									/>
 								</Section>
@@ -256,7 +268,13 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 						<DescriptionList variant="grid">
 							<DescriptionListRow label="Review">
 								<InlineLink
-									render={<DetailStackLink entry={reviewLevel(record.reviewId)} single />}
+									render={
+										<ReviewLink
+											workspaceSlug={workspaceSlug}
+											reviewId={record.reviewId}
+											view="workspace"
+										/>
+									}
 								>
 									Open the review that recorded it
 								</InlineLink>
@@ -396,10 +414,6 @@ function ResultFeedback({ feedback }: { feedback: readonly ReviewBoundFeedback[]
 	);
 }
 
-function actorName(account: ResultMark["createdBy"]): string {
-	return account === null ? ERASED_ACCOUNT : accountName(account);
-}
-
 export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 	const events: SheetEvent[] = [{ key: "recorded", at: result.recordedAt, title: "Recorded" }];
 	for (const mark of result.marks) {
@@ -407,7 +421,7 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 			key: mark.id,
 			at: mark.createdAt,
 			title: definitionFor(RESULT_MARK_DEFS, mark.kind).label,
-			by: actorName(mark.createdBy),
+			by: mark.createdBy,
 			detail: `Reason: “${mark.reason}”`,
 		});
 		if (mark.removedAt !== null) {
@@ -415,7 +429,7 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 				key: `${mark.id}-removed`,
 				at: mark.removedAt,
 				title: "Mark removed",
-				by: actorName(mark.removedBy),
+				by: mark.removedBy,
 				detail: hasText(mark.removalReason) ? `Reason: “${mark.removalReason}”` : undefined,
 			});
 		}
@@ -440,15 +454,13 @@ function resultNow(result: ReviewResultDetail): ReactNode {
 
 // Open questions identify uncertainty; they cannot become feedback claims.
 function OpenQuestionItem({ question }: { question: OpenQuestion }) {
-	const location = question.citation === null ? undefined : citationLocation(question.citation);
+	const reference = use(EvidenceOrigin);
 	return (
 		<li className="space-y-1 break-words">
 			<p className="font-medium">{question.openQuestion}</p>
 			<p className="text-muted-foreground">Would settle it: {question.wouldSettleIt}</p>
-			{location !== undefined && (
-				<p className="text-xs text-muted-foreground">
-					At <code className="break-all">{location}</code>
-				</p>
+			{question.citation && (
+				<CitationEvidence citations={[question.citation]} reference={reference} />
 			)}
 		</li>
 	);

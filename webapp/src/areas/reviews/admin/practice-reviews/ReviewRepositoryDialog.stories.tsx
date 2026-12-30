@@ -64,10 +64,12 @@ export const Default = meta.story({
 		await expect(dialog.getByText(/^Enter an amount in US dollars/u)).toBeVisible();
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 
-		await userEvent.click(dialog.getByRole("combobox", { name: /^Repository/u }));
+		const picker = dialog.getByRole("combobox", { name: /^Repository/u });
+		await userEvent.click(picker);
 		await userEvent.click(
 			await screen.findByRole("option", { name: /ls1intum\/artemis.*git\.example\.com/u }),
 		);
+		await expect(within(picker).getByText("git.example.com")).toBeVisible();
 		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
 		await expect(
 			dialog.getByText(

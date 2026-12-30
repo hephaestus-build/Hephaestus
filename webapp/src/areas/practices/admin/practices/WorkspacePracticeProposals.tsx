@@ -17,8 +17,7 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
-import { outcomeLabel, trialSummary } from "@/components/practice-vocabulary/outcome-defs";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -121,11 +120,7 @@ export function TrialResult({
 	}
 	return (
 		<div data-agent-hidden="">
-			<p className="font-medium">
-				{title} · {outcomeLabel(outcome.outcome, outcome.problems.length)}
-			</p>
-			<p className="whitespace-pre-wrap">{trialSummary(outcome.summary)}</p>
-			<NotReadNote notRead={outcome.notRead ?? null} />
+			<PracticeTestResult title={title} outcome={outcome} />
 		</div>
 	);
 }

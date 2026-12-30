@@ -115,6 +115,7 @@ function useRecordRead(
 				name: panelState(itemQuery, ({ item }) => ({
 					status: "ready" as const,
 					name: refText(item.reference, "placed"),
+					reference: item.reference,
 				})),
 				trace,
 			};
@@ -123,10 +124,15 @@ function useRecordRead(
 			return {
 				selection,
 				picked,
-				name: panelState(reviewQuery, (review) => ({
-					status: "ready" as const,
-					name: `Review of ${refText(review.item.reference, "short")} · ${formatDayTime(review.createdAt, new Date(nowMs))}`,
-				})),
+				name: panelState(reviewQuery, (review) => {
+					const time = formatDayTime(review.createdAt, new Date(nowMs));
+					return {
+						status: "ready" as const,
+						name: `Review of ${refText(review.item.reference, "short")} · ${time}`,
+						reference: review.item.reference,
+						time,
+					};
+				}),
 				trace,
 			};
 		}

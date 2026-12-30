@@ -1,4 +1,5 @@
 import { linkOptions } from "@tanstack/react-router";
+import { teamNames, teamSetupLabel } from "@/runtime/tool-navigation";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 
@@ -45,9 +46,9 @@ function sharedAdminPages(workspaceSlug: string) {
 			},
 			{
 				id: "team-setup",
-				tab: "Team setup",
+				tab: teamSetupLabel,
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
-				keywords: ["hide a team", "labels"],
+				keywords: [...teamNames.flatMap(({ one }) => [`hide a ${one}`, `${one} setup`]), "labels"],
 			},
 		],
 	} satisfies Record<string, NavigationPage[]>;
@@ -98,7 +99,12 @@ export function memberEntries({
 				tab: "Workspace",
 				view: "workspace",
 				link: linkOptions({ ...work, search: { view: "workspace" } }),
-				keywords: ["workspace activity", "team activity", "contributions", "contributors"],
+				keywords: [
+					"workspace activity",
+					...teamNames.map(({ one }) => `${one} activity`),
+					"contributions",
+					"contributors",
+				],
 			},
 			{
 				id: "my-reviews",
@@ -140,7 +146,12 @@ export function memberEntries({
 		id: "teams",
 		link: people,
 		pages: [
-			{ id: "teams", tab: "Teams", link: people, keywords: ["teams", "members"] },
+			{
+				id: "teams",
+				tab: "Directory",
+				link: people,
+				keywords: ["directory", ...teamNames.map(({ many }) => many), "members"],
+			},
 			...(isAdmin ? admin.people : []),
 		],
 	});

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SavedCase, StartTrialRequest } from "@/api/types.gen";
+import type { ProviderReference, SavedCase, StartTrialRequest } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,12 @@ interface Selection {
 export interface WorkspaceSavedCasesProps {
 	versions: Versions<Selection>;
 	cases: SavedCase[];
-	work?: { itemId: string; versionId?: string; label: string };
+	work?: {
+		itemId: string;
+		versionId?: string;
+		reference: ProviderReference;
+		versionLabel?: string;
+	};
 	onMore?: () => void;
 	onSave: (
 		request: { trial: StartTrialRequest; note?: string },
@@ -44,7 +49,7 @@ function savedCaseLabel(saved: SavedCase) {
 export function SavedCaseTitle({ saved }: { saved: SavedCase }) {
 	return (
 		<>
-			<ItemReference to={saved.reference} level="placed" interactive={false} />
+			<ItemReference to={saved.reference} itemId={saved.itemId} level="placed" />
 			{isVisibleReference(saved.reference) && (
 				<span className="block text-sm font-normal text-muted-foreground">
 					Version <bdi>{saved.itemVersion}</bdi>
@@ -125,7 +130,12 @@ export function WorkspaceSavedCases({
 					The sources saved depend on {source.name} · {source.title}.
 				</p>
 				{work ? (
-					<p>{work.label}</p>
+					<p>
+						<ItemReference to={work.reference} itemId={work.itemId} level="placed" />
+						{isVisibleReference(work.reference) && work.versionLabel !== undefined && (
+							<> · {work.versionLabel}</>
+						)}
+					</p>
 				) : (
 					<FieldGroup>
 						<Field orientation="responsive">

@@ -20,5 +20,7 @@ export function useScopeRecordFilter(
 	return {
 		facet: read.selection.kind,
 		name: read.filterName,
+		reference: read.name.status === "ready" ? read.name.reference : undefined,
+		time: read.name.status === "ready" ? read.name.time : undefined,
 	};
 }

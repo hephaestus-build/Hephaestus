@@ -1,5 +1,5 @@
 import type { OwnFeedbackRef } from "@/api/types.gen";
-import { NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedbackPage";
+import { NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedback";
 import {
 	type ObservationFeedbackLinks,
 	ObservationFeedback,

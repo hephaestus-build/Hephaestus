@@ -22,7 +22,7 @@ beforeAll(async () => {
 		"/w/acme/people",
 		"/w/acme/onboarding",
 		"/w/acme/conversation",
-		"/w/acme/feedback/433",
+		"/w/acme/work/items/433",
 	);
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -576,17 +576,7 @@ it.each([
 it("closes the panel when a link in an answer opens another page, which is then in front and usable", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
-			}),
-		),
-	);
+	serveReviews();
 	acme.add({ kind: "USER", text: "What should I fix in my pull request?" });
 	const answer = acme.add({
 		kind: "ANSWER",
@@ -610,11 +600,11 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	);
 	await user.click(await screen.findByRole("link", { name: "Your feedback on this work" }));
 
-	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/feedback/433"));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work/items/433"));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	// The page the link named, with no panel left over it.
 	await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-	screen.getByRole("heading", { name: "Your feedback on pull request #902" });
+	screen.getByRole("heading", { level: 1, name: /Move the practice loader/u });
 
 	// The panel closed but stayed this workspace's: the conversation is there again on the same stream.
 	await openConversationPanel(user);
@@ -631,6 +621,14 @@ function reachable(elements: HTMLElement[]): HTMLElement[] {
 /** The reviews of the work an answer's feedback link opens. */
 function serveReviews() {
 	server.use(
+		http.get("*/workspaces/acme/work/items/433", () =>
+			HttpResponse.json({
+				history: [],
+				item: { ...detailReview.review.item, id: "433" },
+				asOf: new Date(),
+				relations: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json({
 				content: [detailReview],

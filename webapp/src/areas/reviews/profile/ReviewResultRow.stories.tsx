@@ -61,6 +61,7 @@ const strength: ResultDetail = {
 				quote:
 					"// Raised from 30s: the practice script step regularly needs 45s on a cold cache.\n" +
 					"private static final Duration TIMEOUT = Duration.ofSeconds(90);",
+				piece: null,
 				verification: null,
 			},
 			{
@@ -72,6 +73,7 @@ const strength: ResultDetail = {
 				startLine: 12,
 				endLine: 12,
 				quote: "agent.timeout: 90s",
+				piece: null,
 				verification: null,
 			},
 		],
@@ -128,7 +130,7 @@ function CitationReader({ request, children }: OwnReaderProps) {
 	});
 }
 
-/** An opened citation can return a quote alone. Only the selected citation is read. */
+/** Both released quotations remain visible when the source has no surrounding lines. */
 export const OpenedCitation = meta.story({
 	args: { ownEvidence: true },
 	decorators: [
@@ -140,15 +142,9 @@ export const OpenedCitation = meta.story({
 			</EvidenceReaderContext>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByText(/without the surrounding lines/u)).toBeNull();
-		const first = canvas.getByRole("button", { name: "Show context for citation 1" });
-		const second = canvas.getByRole("button", { name: "Show context for citation 2" });
-		await userEvent.click(second);
-		await expect(await canvas.findByText(/without the surrounding lines/u)).toBeVisible();
-		await expect(first).toHaveAttribute("aria-expanded", "false");
-		await expect(second).toHaveAttribute("aria-expanded", "true");
-		await expect(canvas.getByText("agent.timeout: 90s", { selector: "blockquote" })).toBeVisible();
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/without the surrounding lines/u)).toHaveLength(2);
+		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
 	},
 });
 
@@ -683,11 +679,7 @@ export const NoAccess = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.queryByRole("button", {
-				name: /^Show (?:work details|context for|example in context|feedback text)/u,
-			}),
-		).toBeNull();
+		await expect(canvas.queryByText(/"piece":/u)).toBeNull();
 	},
 });
 function repeatedQuotes(): ResultDetail {
@@ -704,6 +696,7 @@ function repeatedQuotes(): ResultDetail {
 		startLine: 1,
 		endLine: 1,
 		quote: "Repeated quote",
+		piece: null,
 		verification: null,
 	};
 	const hidden = { ...quoted, quote: null };
@@ -733,14 +726,7 @@ export const RepeatedQuotes = meta.story({
 			</EvidenceReaderContext>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
-		const controls = canvas.getAllByRole("button", {
-			name: /^Show (?:work details|context for|example in context|feedback text)/u,
-		});
-		await expect(controls).toHaveLength(7);
-		for (const control of controls) {
-			await userEvent.click(control);
-		}
+	play: async ({ canvas }) => {
 		for (const locator of [
 			{ piece: "HEADER" },
 			{ piece: "PROBLEM", problemId: detailResult.problems[0]?.id, index: 1 },

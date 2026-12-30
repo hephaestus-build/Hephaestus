@@ -368,3 +368,20 @@ export const OneLongSelection = meta.story({
 		);
 	},
 });
+
+export const FormattedChoice = meta.story({
+	args: {
+		variant: "field",
+		options: [
+			{ value: "ROLE_CHANGED", label: "Role changed", content: <strong>Role changed</strong> },
+		],
+		selected: ["ROLE_CHANGED"],
+	},
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Event" });
+		await expect(trigger.querySelector("strong")).toBeVisible();
+		await userEvent.click(trigger);
+		const choice = await screen.findByRole("option", { name: "Role changed" });
+		await expect(choice.querySelector("strong")).toBeVisible();
+	},
+});

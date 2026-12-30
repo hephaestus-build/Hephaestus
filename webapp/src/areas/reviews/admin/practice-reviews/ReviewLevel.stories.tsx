@@ -85,14 +85,17 @@ const practiceGroup = (panel: Pick<typeof screen, "getByRole">, name: string) =>
 const factValue = (panel: HTMLElement, label: string) =>
 	within(panel).getByText(label, { selector: "dt" }).nextElementSibling;
 
+const drawerPath = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() };
+const withReviewPage: typeof withPageBehind = (Story, context) =>
+	context.name === "Standalone" ? <Story /> : withPageBehind(Story, context);
 const meta = preview.meta({
 	component: ReviewLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind],
+	decorators: [withReviewPage],
 	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: drawerPath,
 		review: ready(reviewDetailCompleted),
 		eventLabel,
 		feedbackChecks: { status: "ready", checks: [] },
@@ -105,7 +108,7 @@ const meta = preview.meta({
 			entry={reviewLevel(
 				args.review.status === "ready" ? args.review.review.id : reviewDetailCompleted.id,
 			)}
-			path={args.path}
+			path={args.path ?? drawerPath}
 		>
 			{(level) => <ReviewLevel {...args} {...level} />}
 		</InLevelStack>
@@ -1380,5 +1383,22 @@ export const FeedbackWritingFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("No feedback was written for this review.")).toBeVisible();
+	},
+});
+
+export const Standalone = meta.story({
+	render: (args) => (
+		<div className="mx-auto max-w-3xl">
+			<ReviewLevel {...args} path={undefined} />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("dialog")).toBeNull();
+		await expect(
+			canvas.getByRole("link", { name: "See every review of this work" }),
+		).toHaveAttribute(
+			"href",
+			expect.stringContaining("/w/demo/admin/practices/reviews?detail=item:"),
+		);
 	},
 });

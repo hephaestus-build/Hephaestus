@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
@@ -95,16 +95,17 @@ const meta = preview.meta({
 
 export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
-		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /^ls1intum\/hephaestus/u })).toHaveAttribute(
-			"href",
-			"https://github.com/ls1intum/hephaestus",
+		const heading = canvas.getByRole("heading", { level: 1, name: /ls1intum\/hephaestus/u });
+		await expect(
+			within(heading).getByRole("link", { name: /ls1intum\/hephaestus/u }),
+		).toHaveAttribute("href", "https://github.com/ls1intum/hephaestus");
+		await expect(canvas.getByText(/^Started by Ada Lovelace/u)).toHaveTextContent(
+			/Ada Lovelace.*ada/u,
 		);
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
+			`/w/aet/reviews/${COMPLETE_REVIEW.id}?view=workspace`,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();

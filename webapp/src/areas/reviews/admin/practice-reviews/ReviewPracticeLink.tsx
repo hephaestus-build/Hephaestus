@@ -3,8 +3,8 @@ import { Link, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { GroupRef, Practice } from "@/api/types.gen";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
-import { PracticeDetailHoverCard } from "@/components/practice-vocabulary/PracticeDetailHoverCard";
 import { InlineLink } from "@/components/ui/inline-link";
+import { PracticeDetailHoverCard } from "@/integrations/items/PracticeDetailHoverCard";
 
 export interface ReviewPracticeLinkProps {
 	practiceSlug: string;

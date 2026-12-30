@@ -3,6 +3,7 @@ import { CheckIcon, ChevronRight, MinusIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { ConversationIcon, ReviewIcon, WorkIcon } from "@/components/icons/concept-icons";
 import { Section } from "@/components/patterns/page/Section";
+import { teamSetupLabel } from "@/integrations/items/team-noun";
 
 import { Badge } from "@/components/ui/badge";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -48,12 +49,12 @@ export function WorkspaceCapabilitiesSettings({
 							>
 								Members
 							</InlineLink>
-							, and teams or repositories in{" "}
+							, and teams, groups, repositories and projects in{" "}
 							<InlineLink
 								tone="prose"
 								render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
 							>
-								Team setup
+								{teamSetupLabel}
 							</InlineLink>
 							.
 						</div>

@@ -89,3 +89,15 @@ export const NarrowViewport = meta.story({
 });
 
 export const DarkMode = meta.story({ globals: { theme: "dark" } });
+
+export const FormattedChoice = meta.story({
+	args: {
+		options: [{ value: "docs.document", label: "Documents", content: <strong>Documents</strong> }],
+		value: "docs.document",
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("radio", { name: "Documents" }).querySelector("strong"),
+		).toBeVisible();
+	},
+});

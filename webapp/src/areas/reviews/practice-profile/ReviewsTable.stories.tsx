@@ -17,7 +17,7 @@ const meta = preview.meta({
 	args: {
 		reviews: profileReviews,
 		filtered: false,
-		onOpenReview: fn(),
+		workspaceSlug: "demo",
 		onReviewNow: fn(),
 		onTrack: fn(),
 	},
@@ -32,7 +32,7 @@ export const Reflow = meta.story({
 		await expectTableFitsItsScroller(table);
 		const reviews = within(table);
 		await expectReachableRowOpeners(
-			reviews.getAllByRole("button", { name: /^See the reviewed practices/u }),
+			reviews.getAllByRole("link", { name: /^See the reviewed practices/u }),
 		);
 		await expectReachableControls(
 			reviews.getAllByRole("button", { name: /^(?:Request another review|Track this work)/u }),

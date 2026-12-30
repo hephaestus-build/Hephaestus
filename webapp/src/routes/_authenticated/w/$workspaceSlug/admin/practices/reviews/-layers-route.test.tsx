@@ -23,8 +23,10 @@ import {
 import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
 import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { reviewDetail as resolveReview } from "@/routes/_authenticated/w/$workspaceSlug/-review-detail";
 import {
 	reviewHandlers,
 	feedbackCountHandlers,
@@ -179,8 +181,12 @@ async function frontSheet(levels: number) {
 	}, ROUTE_RENDER_WAIT);
 }
 
-/** The `detail` levels a link opens, as the router writes them: repeated, or one JSON list. */
+/** Read both the workspace review address and the list’s detail stack. */
 function linkedLevels(url: URL): string[] {
+	const prefix = "/w/acme/reviews/";
+	if (url.pathname.startsWith(prefix) && url.searchParams.get("view") === "workspace") {
+		return [`review:${url.pathname.slice(prefix.length)}`];
+	}
 	return url.searchParams
 		.getAll("detail")
 		.flatMap((raw) => stackInSearch(raw.startsWith("[") ? (JSON.parse(raw) as unknown) : raw));
@@ -213,7 +219,10 @@ function strayRecordLinks(sheet: HTMLElement, relatedLevels: readonly string[]):
 		.map((link) => String(link.getAttribute("href")))
 		.filter((href) => {
 			const url = new URL(href, "https://hephaestus.invalid");
-			if (!url.pathname.includes("/admin/practices/reviews")) {
+			if (
+				!url.pathname.includes("/admin/practices/reviews") &&
+				!url.pathname.startsWith("/w/acme/reviews/")
+			) {
 				return false;
 			}
 			// A trace may stay under the level a link opens, as the sheet's own layer; never in front.
@@ -240,6 +249,49 @@ function showToggle(sheet: HTMLElement, name: string): HTMLElement {
 	return within(within(sheet).getByRole("group", { name: "Show" })).getByRole("button", { name });
 }
 
+describe("review panel access", () => {
+	const personal = { pathname: `/w/acme/reviews/${REVIEW}`, hash: "", search: {} };
+	const workspace = { ...personal, search: { view: "workspace" } };
+
+	it("keeps the personal view available and reserves the workspace view for admins", () => {
+		expect(resolveReview(personal, "acme", false)).toBeDefined();
+		expect(resolveReview(personal, "acme", true)).toBeDefined();
+		expect(resolveReview(workspace, "acme", false)).toBeUndefined();
+		expect(resolveReview(workspace, "acme", true)).toBeDefined();
+	});
+
+	it("keeps a nonmember instance administrator inside the verified admin workspace", async () => {
+		server.use(
+			http.get("*/user", () => HttpResponse.json(currentUser)),
+			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("other")])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json(workspaceListItem("acme", { practicesEnabled: true })),
+			),
+			http.get("*/workspaces/acme/members/me", () =>
+				HttpResponse.json({ status: 403 }, { status: 403 }),
+			),
+		);
+		renderRouteAtWithRouter(REVIEWS);
+		const [open] = await screen.findAllByRole(
+			"link",
+			{ name: /^Open review of Hephaestus#/u },
+			ROUTE_RENDER_WAIT,
+		);
+		assert(open);
+		const address = new URL(String(open.getAttribute("href")), "https://hephaestus.invalid");
+		expect(address.pathname).toBe(REVIEWS);
+		expect(linkedLevels(address)).toStrictEqual([`review:${REVIEW}`]);
+	});
+
+	it("leaves other workspaces and invalid review addresses to the route guards", () => {
+		expect(resolveReview(workspace, "other", true)).toBeUndefined();
+		expect(
+			resolveReview({ ...personal, pathname: "/w/acme/reviews/invalid" }, "acme", true),
+		).toBeUndefined();
+		expect(resolveReview({ ...personal, search: { view: "admin" } }, "acme", true)).toBeUndefined();
+	});
+});
+
 describe("a row's own record, Track and Trace", () => {
 	/**
 	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
@@ -254,15 +306,13 @@ describe("a row's own record, Track and Trace", () => {
 		);
 		assert(open);
 		await userEvent.click(open);
-		const review = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await waitFor(() =>
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				`review:${REVIEW}`,
-			]),
-		);
-		await within(review).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
-		pressEscape();
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+		await waitFor(() => {
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${REVIEW}`);
+			expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
+		});
+		await screen.findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
+		await act(async () => router.history.back());
+		await waitFor(() => expect(router.history.location.pathname).toBe(REVIEWS), ROUTE_RENDER_WAIT);
 
 		const [trace] = await screen.findAllByRole(
 			"link",
@@ -618,9 +668,7 @@ describe("the reviews of a piece of work", () => {
 		);
 		const [link] = within(list).getAllByRole("link");
 		assert(link);
-		expect(
-			linkedLevels(new URL(String(link.getAttribute("href")), "https://hephaestus.invalid")),
-		).toStrictEqual([`review:${itemReview.id}`]);
+		expect(link.getAttribute("href")).toBe(`/w/acme/reviews/${itemReview.id}?view=workspace`);
 		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
 		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
 		expect(screen.queryByText(/^A review of other work/u)).toBeNull();

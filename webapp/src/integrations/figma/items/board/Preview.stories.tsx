@@ -1,3 +1,4 @@
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { caption } from "@/integrations/figma/foundations/caption";
 import { snapshot, framePreview, commentExample } from "@/integrations/figma/foundations/fixtures";
@@ -20,7 +21,12 @@ export const Default = meta.story(linked);
 export const Light = meta.story({ ...linked, globals: { theme: "light" } });
 export const Dark = meta.story({ ...linked, globals: { theme: "dark" } });
 export const Phone = meta.story({ ...linked, globals: { viewport: { value: "reflow" } } });
-export const Frame = meta.story({});
+export const Frame = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Sol")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
 export const Board = meta.story({ args: { ...snapshot } });
 export const Comment = meta.story({ args: { ...commentExample } });
 export const UnavailableFile = meta.story({

@@ -44,17 +44,16 @@ export function ActivityViews<View extends WorkSearch["list"]>({
 		>
 			<div className="@container/activity flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-					{!itemsOnly && (
-						<TabsList aria-label={personal ? "Your work" : "Work of the workspace"}>
-							<TabsTrigger value="timeline">By item</TabsTrigger>
-							<TabsTrigger value="trends">Trends</TabsTrigger>
-							{personal ? (
+					<TabsList aria-label={personal ? "Your work" : "Work of the workspace"}>
+						<TabsTrigger value="timeline">By item</TabsTrigger>
+						<TabsTrigger value="trends">Trends</TabsTrigger>
+						{!itemsOnly &&
+							(personal ? (
 								<TabsTrigger value="open">Open work</TabsTrigger>
 							) : (
 								<TabsTrigger value="people">People</TabsTrigger>
-							)}
-						</TabsList>
-					)}
+							))}
+					</TabsList>
 					{filters}
 				</div>
 				{view !== "open" && (
@@ -64,14 +63,8 @@ export function ActivityViews<View extends WorkSearch["list"]>({
 					</div>
 				)}
 			</div>
-			{itemsOnly ? (
-				items
-			) : (
-				<>
-					<TabsContent value="timeline">{items}</TabsContent>
-					{children}
-				</>
-			)}
+			<TabsContent value="timeline">{items}</TabsContent>
+			{children}
 		</Tabs>
 	);
 }

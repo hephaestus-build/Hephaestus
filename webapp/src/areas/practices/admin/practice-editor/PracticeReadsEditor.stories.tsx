@@ -144,7 +144,9 @@ export const AConversationReadsOneThread = meta.story({
 		sources: [{ source: "slack.conversation.thread", need: "COMPLETE" }],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack thread")).toBeVisible();
+		await expect(
+			canvas.getByText("Slack thread").parentElement?.querySelector("svg"),
+		).toBeVisible();
 		await expect(canvas.getByText("· captured whole")).toBeVisible();
 	},
 });

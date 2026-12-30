@@ -39,6 +39,7 @@ const citation = (path: string): EvidenceCitation => ({
 	startLine: 1,
 	endLine: 1,
 	quote: "return null;",
+	piece: null,
 	verification: null,
 });
 

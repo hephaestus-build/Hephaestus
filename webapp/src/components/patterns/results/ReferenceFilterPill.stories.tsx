@@ -32,3 +32,11 @@ export const ClearsTheFilter = meta.story({
 		await expect(args.onClear).toHaveBeenCalledOnce();
 	},
 });
+
+export const FormattedName = meta.story({
+	args: { name: "Grace Hopper", content: <strong>Grace Hopper</strong> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByTitle("Actor: Grace Hopper")).toHaveTextContent("Actor: Grace Hopper");
+		await expect(canvas.getByText("Grace Hopper")).toBeVisible();
+	},
+});

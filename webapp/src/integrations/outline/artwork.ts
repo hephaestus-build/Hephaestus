@@ -21,6 +21,7 @@ import {
 	QuestionMark,
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
+import { isAvailableReference } from "@/lib/item-reference";
 import { adapter as integration } from "./integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
@@ -76,12 +77,20 @@ const WorkContent = lazy(async () => {
 });
 
 export const adapter = {
-	workDetail({ outline, revision }, level) {
-		if (!outline) {
+	workDetail({ outline, revision, item }, level) {
+		if (!outline || !isAvailableReference(item.reference)) {
 			return;
 		}
 		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
-		return { content: createElement(WorkContent, { detail, level }) };
+		return {
+			content: createElement(WorkContent, {
+				detail,
+				level,
+				place: item.reference.place,
+				origin: item.reference.origin,
+				itemId: item.id,
+			}),
+		};
 	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),

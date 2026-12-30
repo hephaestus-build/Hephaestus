@@ -20,7 +20,7 @@ import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-
 import { type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { useWorkOptions } from "@/lib/work-options";
+
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { Calibration } from "./-Calibration";
@@ -73,7 +73,7 @@ export function usePracticeWorkflow(
 	open?: (versions: WorkspaceSavedCasesProps["versions"]) => void,
 ): PanelState<WorkflowSetup> {
 	const path = { workspaceSlug, practiceSlug };
-	const workOptions = useWorkOptions();
+
 	const [savedVersion, select] = useState<string>();
 	const versionId = initial ?? savedVersion;
 	const options = getPracticeWorkflowOptions({
@@ -138,55 +138,51 @@ export function usePracticeWorkflow(
 							: undefined,
 				}
 			: undefined;
-	const setup = workflowPreview(
-		preview,
-		{
-			onSave: (edit) =>
-				change.mutate(async () => {
-					const body =
-						"files" in edit
-							? { ...edit, expectedVersionId }
-							: { ...edit, expectedVersionId, baseVersionId: base?.id };
-					const { data } = await savePracticeDraft({ path, body, throwOnError: true });
-					const saved = data.find((row) => row.slug === practiceSlug);
-					if (!saved) {
-						throw new Error("The response did not include this practice. Refresh its versions.");
-					}
-					for (const row of data) {
-						for (const warning of row.warnings) {
-							if (warning.message !== undefined) {
-								toast.warning(warning.message);
-							}
+	const setup = workflowPreview(preview, {
+		onSave: (edit) =>
+			change.mutate(async () => {
+				const body =
+					"files" in edit
+						? { ...edit, expectedVersionId }
+						: { ...edit, expectedVersionId, baseVersionId: base?.id };
+				const { data } = await savePracticeDraft({ path, body, throwOnError: true });
+				const saved = data.find((row) => row.slug === practiceSlug);
+				if (!saved) {
+					throw new Error("The response did not include this practice. Refresh its versions.");
+				}
+				for (const row of data) {
+					for (const warning of row.warnings) {
+						if (warning.message !== undefined) {
+							toast.warning(warning.message);
 						}
 					}
-					return { show: saved.versionId, message: "Draft saved" };
-				}),
-			onPublish: (targets, confirmNotTested) =>
-				change.mutate(async () => {
-					const { data } = await publishPracticeVersions({
-						path,
-						body: { targets, confirmNotTested },
-						throwOnError: true,
-					});
-					const answers = new Map(targets.map((row) => [row.practiceSlug, row.expectation]));
-					return {
-						show: preview.candidate?.id,
-						message: data.some(
-							(row) =>
-								row.expectation !== undefined && row.expectation !== answers.get(row.practiceSlug),
-						)
-							? "This version was already published with another answer. Your answer was not saved."
-							: "Published. The version in use has not changed.",
-					};
-				}),
-			onUse: (targets) =>
-				change.mutate(async () => {
-					await putPracticeVersionsInUse({ path, body: { targets }, throwOnError: true });
-					return { message: "Version in use" };
-				}),
-		},
-		workOptions,
-	);
+				}
+				return { show: saved.versionId, message: "Draft saved" };
+			}),
+		onPublish: (targets, confirmNotTested) =>
+			change.mutate(async () => {
+				const { data } = await publishPracticeVersions({
+					path,
+					body: { targets, confirmNotTested },
+					throwOnError: true,
+				});
+				const answers = new Map(targets.map((row) => [row.practiceSlug, row.expectation]));
+				return {
+					show: preview.candidate?.id,
+					message: data.some(
+						(row) =>
+							row.expectation !== undefined && row.expectation !== answers.get(row.practiceSlug),
+					)
+						? "This version was already published with another answer. Your answer was not saved."
+						: "Published. The version in use has not changed.",
+				};
+			}),
+		onUse: (targets) =>
+			change.mutate(async () => {
+				await putPracticeVersionsInUse({ path, body: { targets }, throwOnError: true });
+				return { message: "Version in use" };
+			}),
+	});
 	const onRefresh = () => {
 		void query.refetch().then((result) => {
 			if (result.isSuccess) {
@@ -198,7 +194,10 @@ export function usePracticeWorkflow(
 		status: "ready",
 		...setup,
 		calibration,
-		test: base && canTest ? { ...test, title: versionTitle(base) } : undefined,
+		test:
+			base && canTest
+				? { ...test, title: versionTitle(base), itemKind: status.workflow.itemKind }
+				: undefined,
 		pending: change.isPending || (query.isFetching && (change.isError || query.isError)),
 		refusal:
 			workflowRefusal(change.error, onRefresh) ??

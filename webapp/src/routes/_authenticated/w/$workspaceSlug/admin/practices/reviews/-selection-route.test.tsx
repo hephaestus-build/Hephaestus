@@ -106,7 +106,7 @@ describe("the selection across practice review tabs", () => {
 		);
 		expect(router.state.location.search).not.toHaveProperty("detail");
 		const bar = await selectionBar();
-		await within(bar).findByText(/^Review of Hephaestus#1423 · /u);
+		await within(bar).findByText("Hephaestus#1423");
 		const navigation = screen.getByRole("navigation", { name: "Reviews" });
 		for (const tab of ["Overview", "Observations", "Problems"]) {
 			expect(
@@ -123,7 +123,7 @@ describe("the selection across practice review tabs", () => {
 		const urls = recordRequests();
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/feedback?reviewId=${REVIEW}`);
 
-		await screen.findByText(/^Review: Hephaestus#1423 · /u, {}, ROUTE_RENDER_WAIT);
+		await screen.findByTitle(/^Review: Hephaestus#1423 · /u, {}, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(urls.feedback.at(-1)?.searchParams.get("reviewId")).toBe(REVIEW));
 		expect(screen.queryByRole("group", { name: "Selection" })).toBeNull();
 		await userEvent.click(

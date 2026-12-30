@@ -30,6 +30,7 @@ function codeQuote(piece: typeof first, quote: string): EvidenceCitation {
 		startLine: piece.startLine,
 		endLine: piece.endLine,
 		quote,
+		piece: null,
 		verification: null,
 	};
 }
@@ -149,7 +150,8 @@ const meta = preview.meta({
 export const GroupFare = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const compare = canvas.getByRole("button", { name: "Compare reviewed passages" });
-		await expect(precedes(canvas.getByText("Original suggestion"), compare)).toBe(true);
+		const suggestion = await canvas.findByText("Original suggestion");
+		await expect(precedes(suggestion, compare)).toBe(true);
 		await userEvent.click(compare);
 		await expect(await canvas.findByText("src/fares.ts:43")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Open later observation" }));
@@ -167,6 +169,7 @@ function instruction(quote: string): EvidenceCitation {
 		startLine: null,
 		endLine: null,
 		quote,
+		piece: null,
 		verification: null,
 	};
 }

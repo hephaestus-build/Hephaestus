@@ -21,7 +21,7 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { byProvider } from "@/integrations/registry";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
@@ -96,7 +96,6 @@ export default function CommandPaletteContainer({
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
 	// A path alone can open the wrong connection. Match the opaque source key before building the link.
 	const sources = sites.flatMap((site) => {
-		const mark = byProvider.get(site.provider)?.mark;
 		const matches = catalog.data?.filter(
 			(entry) =>
 				entry.connectionState === "ACTIVE" &&
@@ -105,7 +104,7 @@ export default function CommandPaletteContainer({
 				entry.reference.origin.provider === site.provider,
 		);
 		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
-		return connectionId === undefined ? [] : [{ ...site, mark, connectionId }];
+		return connectionId === undefined ? [] : [{ ...site, connectionId }];
 	});
 	const codeFailed = searchCode && (facets.isError || catalog.isError);
 	const named =
@@ -124,6 +123,9 @@ export default function CommandPaletteContainer({
 						level: practiceFormLevel(slug),
 					})),
 					sources,
+					repositoryMark: (reference) => (
+						<ItemReference to={reference} level="mark" interactive={false} />
+					),
 					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
 	const failed: DataPageGroup[] = [

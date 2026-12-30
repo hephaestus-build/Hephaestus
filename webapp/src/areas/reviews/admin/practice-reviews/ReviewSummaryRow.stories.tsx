@@ -5,7 +5,6 @@ import preview from "#.storybook/preview";
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewDayTable } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { formatCalendarDate, formatUtcShortDay } from "@/lib/dates";
@@ -42,7 +41,7 @@ const requestReview = fn();
 const meta = preview.meta({
 	component: ReviewSummaryRow,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	args: { review: completed },
+	args: { workspaceSlug: "demo", review: completed },
 	decorators: [
 		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
 			<div
@@ -71,8 +70,8 @@ export const Complete = meta.story({
 		canvas.getByText("Event");
 		await expect(canvas.queryByText("Failed")).toBeNull();
 		await expect(
-			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of Hephaestus#1423,/u })),
-		).toEqual([`review:${completed.id}`]);
+			canvas.getByRole("link", { name: /^Open review of Hephaestus#1423,/u }),
+		).toHaveAttribute("href", `/w/demo/reviews/${completed.id}?view=workspace`);
 	},
 });
 

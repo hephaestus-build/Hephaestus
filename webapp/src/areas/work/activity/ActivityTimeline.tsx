@@ -1,17 +1,17 @@
-import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
 import { personLevel } from "./activity-search";
+import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
@@ -180,7 +180,7 @@ function EventStrip({
 }
 
 function EventText({
-	event: { actor, label, reviewId, person },
+	event: { actor, label, reviewId, reviewedPerson, person },
 	subjectId,
 	workspaceSlug,
 }: {
@@ -193,10 +193,10 @@ function EventText({
 			<InlineLink
 				tone="prose"
 				render={
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ view: "yours", ...detailSearch(reviewLevel(reviewId)) }}
+					<ReviewLink
+						workspaceSlug={workspaceSlug}
+						reviewId={reviewId}
+						view={reviewedPerson ? "workspace" : undefined}
 					/>
 				}
 			>
@@ -306,7 +306,7 @@ function History({
 			</ol>
 			{hasText(detailsId) && (
 				<InlineLink
-					render={<DetailStackLink entry={{ kind: "item", id: detailsId }} />}
+					render={<WorkLink workspaceSlug={workspaceSlug} itemId={detailsId} />}
 					tone="action"
 					size="sm"
 				>
@@ -345,11 +345,17 @@ export function ActivityTimelineRow({
 					<ItemContent>
 						{work && (
 							<WorkRowContent
+								itemId={item.itemId}
 								latestEvent={events[0]?.label}
 								inPlace={inPlace}
 								work={work}
 								captions={[]}
 							/>
+						)}
+						{item.activity && (
+							<div className="ps-5 empty:hidden">
+								<ActivityItemFacts item={item.activity} />
+							</div>
 						)}
 					</ItemContent>
 					<LinkedWorkAction item={item} />

@@ -5,7 +5,9 @@ import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
 } from "@/components/practice-vocabulary/evidence-source-defs";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { adapters } from "@/integrations/registry";
 import { asDate, formatDate, formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
@@ -15,7 +17,7 @@ import { BoardSelection } from "./BoardSelection";
 import { Unavailable } from "./EvidenceFrame";
 import type { CitationViews, VisibleTurn } from "./views";
 
-function visibleTurn({ author, message, text, sentAt }: EvidenceTurn, sourceKey: string) {
+function visibleTurn({ author, message, text, sentAt, edited }: EvidenceTurn, sourceKey: string) {
 	if (
 		!isAvailableReference(message) ||
 		!isAvailableReference(author) ||
@@ -26,7 +28,7 @@ function visibleTurn({ author, message, text, sentAt }: EvidenceTurn, sourceKey:
 		return;
 	}
 	const sent = asDate(sentAt);
-	return { author, message, text, sent, day: sent && formatDate(sent) };
+	return { author, message, text, sent, edited, day: sent && formatDate(sent) };
 }
 
 function Turn({
@@ -44,9 +46,11 @@ function Turn({
 		<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 			<ItemReference to={author} level="named" interactive={hasText(author.url)} />
 			{sent && (
-				<time className="text-xs text-muted-foreground" dateTime={sent.toISOString()}>
-					{when}
-				</time>
+				<ProviderLink href={turn.message.url}>
+					<time className="text-xs text-muted-foreground" dateTime={sent.toISOString()}>
+						{when}
+					</time>
+				</ProviderLink>
 			)}
 		</div>
 	);
@@ -77,9 +81,11 @@ function Turn({
 function Diff({
 	piece,
 	children,
+	annotation,
 	views,
 }: {
 	piece: EvidenceDiff;
+	annotation?: ReactNode;
 	children?: ReactNode;
 	views: CitationViews;
 }) {
@@ -93,14 +99,19 @@ function Diff({
 	const location = selection
 		? `${codeCitationLocator(piece)} · ${DIFF_SIDE_LABELS[selection.side]}`
 		: codeCitationLocator(piece);
-	const diff = { location, selection, text: hunk };
+	const diff = { location, selection, text: hunk, lines: piece.lines, url: piece.url };
 	const turn = comment && visibleTurn(comment, sourceKey);
 
 	const note = turn && <Turn views={views} turn={turn} suggestion={suggestion} />;
 	return (
 		<>
 			{views.Diff ? (
-				<views.Diff diff={diff} path={piece.path} review={turn && { turn, suggestion }}>
+				<views.Diff
+					annotation={annotation}
+					diff={diff}
+					path={piece.path}
+					review={turn && { turn, suggestion }}
+				>
 					{note}
 				</views.Diff>
 			) : (
@@ -110,9 +121,29 @@ function Diff({
 						<pre className="text-xs whitespace-pre-wrap">{hunk}</pre>
 					</div>
 					{note}
+					{annotation}
 				</>
 			)}
-			{turn && children}
+			{piece.thread &&
+			isAvailableReference(piece.thread.source) &&
+			piece.thread.source.origin.sourceKey === sourceKey &&
+			piece.thread.source.origin.provider === source.origin.provider &&
+			piece.thread.source.kind === source.kind &&
+			piece.thread.source.id === source.id ? (
+				<Collapsible>
+					<CollapsibleSummary>Show discussion</CollapsibleSummary>
+					<CollapsibleContent>
+						<Excerpt piece={piece.thread} views={views} />
+						{piece.thread.omissions.map((text, index) => (
+							<p key={index} className="text-xs text-muted-foreground">
+								{text}
+							</p>
+						))}
+					</CollapsibleContent>
+				</Collapsible>
+			) : (
+				turn && children
+			)}
 		</>
 	);
 }
@@ -120,6 +151,7 @@ function Diff({
 interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
 	discussionLink?: ReactNode;
+	annotation?: ReactNode;
 }
 
 const renderers = new Map(
@@ -147,6 +179,7 @@ const plain: CitationViews = {};
 function Excerpt({
 	piece,
 	discussionLink,
+	annotation,
 	views = plain,
 }: ContentProps & { views?: CitationViews }) {
 	const { source } = piece;
@@ -157,7 +190,7 @@ function Excerpt({
 	switch (piece.kind) {
 		case "DIFF": {
 			return (
-				<Diff views={views} piece={piece}>
+				<Diff views={views} piece={piece} annotation={annotation}>
 					{discussionLink}
 				</Diff>
 			);
@@ -177,8 +210,51 @@ function Excerpt({
 				return <Unavailable />;
 			}
 			const authors = turns.flatMap((turn) => (turn ? [turn.author] : []));
+			const list = (expanded: boolean) => (
+				<ol className={cn("grid min-w-0 grid-cols-1 gap-2", views.surface)}>
+					{turns.map((turn, index) => {
+						if (!turn || (!expanded && index !== piece.selected)) {
+							return null;
+						}
+						const selected = index === piece.selected;
+						return (
+							<li
+								key={turn.message.id}
+								className={cn(
+									"grid min-w-0 grid-cols-1 gap-1 border-s-2 ps-2",
+									selected ? "border-brand" : "border-transparent",
+								)}
+							>
+								{views.groupByDay === true &&
+									turn.day !== undefined &&
+									(!expanded || turn.day !== turns[index - 1]?.day) && (
+										<span className="text-xs text-muted-foreground">{turn.day}</span>
+									)}
+								{selected && (
+									<span className="text-xs font-medium text-muted-foreground">
+										{piece.kind === "THREAD" ? "Cited comment" : "Cited message"}
+									</span>
+								)}
+								<Turn views={views} turn={turn} />
+								{turn.sent === undefined && address(turn.message.url) && (
+									<div className="text-xs">
+										<ItemReference to={turn.message} level="short" />
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ol>
+			);
 			return (
 				<ItemScope items={authors}>
+					{piece.kind === "THREAD" && hasText(piece.path) && piece.line !== undefined && (
+						<code className="text-xs wrap-anywhere" dir="ltr">
+							{codeCitationLocator({ path: piece.path, startLine: piece.line })}
+							{(piece.side === "NEW" || piece.side === "OLD") &&
+								` · ${DIFF_SIDE_LABELS[piece.side]}`}
+						</code>
+					)}
 					{piece.kind === "THREAD" && typeof piece.resolved === "boolean" && (
 						<div>
 							{views.Resolution ? (
@@ -188,40 +264,19 @@ function Excerpt({
 							)}
 						</div>
 					)}
-					<ol className={cn("grid min-w-0 grid-cols-1 gap-2", views.surface)}>
-						{turns.map((turn, index) => {
-							if (!turn) {
-								return null;
-							}
-							const selected = index === piece.selected;
-							return (
-								<li
-									key={turn.message.id}
-									className={cn(
-										"grid min-w-0 grid-cols-1 gap-1 border-s-2 ps-2",
-										selected ? "border-brand" : "border-transparent",
-									)}
-								>
-									{views.groupByDay === true &&
-										turn.day !== undefined &&
-										turn.day !== turns[index - 1]?.day && (
-											<span className="text-xs text-muted-foreground">{turn.day}</span>
-										)}
-									{selected && (
-										<span className="text-xs font-medium text-muted-foreground">
-											{piece.kind === "THREAD" ? "Cited comment" : "Cited message"}
-										</span>
-									)}
-									<Turn views={views} turn={turn} />
-									{address(turn.message.url) && (
-										<div className="text-xs">
-											<ItemReference to={turn.message} level="short" />
-										</div>
-									)}
-								</li>
-							);
-						})}
-					</ol>
+					{piece.kind === "MESSAGE" &&
+					turns.some((turn, index) => turn !== undefined && index !== piece.selected) ? (
+						<Collapsible>
+							{({ open }) => (
+								<>
+									{list(open)}
+									<CollapsibleSummary>{open ? "Hide context" : "Show context"}</CollapsibleSummary>
+								</>
+							)}
+						</Collapsible>
+					) : (
+						list(true)
+					)}
 				</ItemScope>
 			);
 		}

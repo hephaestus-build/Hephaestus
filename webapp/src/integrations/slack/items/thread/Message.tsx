@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { AvatarStack } from "@/integrations/slack/components/AvatarStack";
 import { Code } from "@/integrations/slack/components/Code";
@@ -36,6 +37,7 @@ export interface PostedMessage {
 	highlight?: boolean;
 	author?: Person;
 	time?: string | Date;
+	timeUrl?: string;
 	text: Body;
 	reactions?: readonly ReactionInfo[];
 	replies?: Replies;
@@ -159,7 +161,11 @@ export function SlackMessage({
 		);
 	}
 	const { author, time, notice, broadcast, text, replies, reactions } = message;
-	const stamp = time !== undefined && <Timestamp time={time} />;
+	const stamp = time !== undefined && (
+		<ProviderLink href={message.timeUrl}>
+			<Timestamp time={time} />
+		</ProviderLink>
+	);
 	return (
 		<div
 			className={cn(s.root, m.message, !compact && s.surface)}

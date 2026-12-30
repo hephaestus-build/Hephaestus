@@ -78,3 +78,27 @@ export const Empty = meta.story({
 		await expect(canvasElement.textContent).toBe("");
 	},
 });
+
+export const ChecksOnly = meta.story({
+	args: {
+		detail: { work: { ...work, type: "PULL_REQUEST" }, labels: [] },
+		children: <p>Tests passed</p>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Tests passed").closest("[data-agent-hidden]")).not.toBeNull();
+	},
+});
+
+export const IssueWithChangeData = meta.story({
+	args: {
+		detail: {
+			work,
+			labels: [],
+			changes: { baseSha: "17bcf914", headSha: "d8be241", partial: true, files: [] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("region", { name: "Files changed" })).toBeNull();
+		await expect(canvas.queryByText("17bcf914")).toBeNull();
+	},
+});

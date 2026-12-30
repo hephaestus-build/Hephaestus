@@ -72,7 +72,7 @@ export function ActivityCountHeader({ category }: { category: CountedCategory })
 			: activityCategory(category, grammar).icon;
 	return (
 		// The sort button must reveal a four-digit figure past the pinned name on a phone.
-		<span className="inline-flex min-w-12 items-center justify-end gap-1.5 whitespace-normal sm:min-w-0 sm:whitespace-nowrap">
+		<span className="inline-flex min-w-[8ch] items-center justify-end gap-1.5 wrap-normal whitespace-normal sm:min-w-0 sm:whitespace-nowrap">
 			<Icon aria-hidden size={16} className="hidden shrink-0 sm:block" />
 			{activityCategory(category, grammar).label}
 		</span>

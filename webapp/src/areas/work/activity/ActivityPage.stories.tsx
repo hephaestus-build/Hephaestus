@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
+import { board, notes, thread } from "@/stories/integrations/examples";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -25,7 +26,7 @@ import { ActivityProvider } from "./activity-grammar";
 import { periodLabel } from "./activity-period";
 import { activitySources } from "./activity-source";
 import { ActivityPage } from "./ActivityPage";
-import { ActivitySourcePicker } from "./ActivitySourcePicker";
+import { ActivityToolFilter } from "./ActivityToolFilter";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { workLogMarkdown } from "./work-log-markdown";
 
@@ -326,17 +327,16 @@ const sources = activitySources([
 export const UnlinkedCodeSource = meta.story({
 	args: {
 		account: { status: "none" },
-		sourcePicker: (
-			<ActivitySourcePicker
+		toolFilter: (
+			<ActivityToolFilter
 				choices={sources}
 				selected={activitySources(atlasWeek.items.map(({ work }) => work.reference))[0]}
 				onChange={fn()}
-				onSelectAll={fn()}
 			/>
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toBeVisible();
 		await expect(canvas.getByText("No code activity to show")).toBeVisible();
 	},
 });
@@ -345,7 +345,7 @@ export const UnlinkedCodeSource = meta.story({
 export const AllSources = meta.story({
 	args: {
 		period: atlasWeek.period,
-		sourcePicker: <ActivitySourcePicker choices={sources} onChange={fn()} onSelectAll={fn()} />,
+		toolFilter: <ActivityToolFilter choices={sources} onChange={fn()} />,
 		overview: { status: "loading" },
 		openWork: { status: "ready", openWork: { ...NOTHING_OPEN, viewerId: atlasReaderId } },
 		timeline: {
@@ -368,9 +368,7 @@ export const AllSources = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
-		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
-			"All sources",
-		);
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		await expect(canvas.getAllByRole("list")).toHaveLength(5);
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
@@ -402,6 +400,55 @@ export const WithoutCodeAccount = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: /#field-tests/u })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
-		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
+		await expect(canvas.queryByRole("tab", { name: "Open work" })).toBeNull();
+	},
+});
+
+const day = new Date("2026-03-14T00:00:00Z");
+export const TrendsWithoutCode = meta.story({
+	args: {
+		itemsOnly: true,
+		account: { status: "none" },
+		view: "trends",
+		period: { kind: "preset", preset: "30d" },
+		summary: {
+			status: "ready",
+			summary: {
+				current: {
+					from: new Date("2026-02-13T00:00:00Z"),
+					to: new Date("2026-03-15T00:00:00Z"),
+					counts: [
+						{ origin: thread.origin, kind: "REPLIED", day, count: 4 },
+						{ origin: notes.origin, kind: "REVISED", day, count: 3 },
+						{ origin: board.origin, kind: "SUBMITTED", day, count: 1 },
+					],
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Board submissions")).toBeVisible();
+		await expect(await canvas.findByText("Revisions")).toBeVisible();
+		await expect(await canvas.findByText("Slack")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const QuietTools = meta.story({
+	args: {
+		...TrendsWithoutCode.input.args,
+		summary: {
+			status: "ready",
+			summary: { current: { from: day, to: new Date("2026-03-15T00:00:00Z"), counts: [] } },
+		},
+	},
+});
+export const LoadingTools = meta.story({
+	args: { ...TrendsWithoutCode.input.args, summary: { status: "loading" } },
+});
+export const FailedTools = meta.story({
+	args: {
+		...TrendsWithoutCode.input.args,
+		summary: { status: "error", error: new Error("Unavailable"), pending: false, onRetry },
 	},
 });

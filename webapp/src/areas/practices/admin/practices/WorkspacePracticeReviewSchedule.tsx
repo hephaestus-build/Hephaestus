@@ -7,6 +7,7 @@ import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCapUsd } from "@/lib/money";
@@ -274,7 +276,7 @@ function ScheduleRow({
 		>
 			<ItemContent>
 				<ItemTitle>
-					{kind}
+					<WorkTypeLabel itemKind={schedule.itemKind} label={kind} />
 					{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
 						<StatusBadge def={REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED} />
 					) : null}
@@ -418,12 +420,14 @@ function ScheduleForm({
 							<FieldLabel id={`${id}-kind-label`}>Kind of work</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
-						<Select items={kinds} value={itemKind} onValueChange={requireSelection(setSelected)}>
-							<SelectTrigger id={`${id}-kind`} className="w-full @md/field-group:w-56">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-labelledby={`${id}-kind-label`} />
-						</Select>
+						<WorkTypeSelect
+							items={kinds}
+							value={itemKind}
+							onChange={setSelected}
+							id={`${id}-kind`}
+							className="w-full @md/field-group:w-56"
+							aria-labelledby={`${id}-kind-label`}
+						/>
 					</Field>
 				) : null}
 

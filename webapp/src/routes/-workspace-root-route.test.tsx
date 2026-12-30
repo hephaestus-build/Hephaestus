@@ -229,6 +229,50 @@ function publish(page: Wire<PublicActivity> = publicActivity(), reads: URL[] = [
 	);
 }
 
+const githubAlias = `public:${"a".repeat(64)}`;
+const gitlabAlias = `public:${"b".repeat(64)}`;
+
+function publishTools(sharedHost = false) {
+	const reads: string[][] = [];
+	const tools = [
+		{
+			provider: sharedHost ? "GITLAB" : "GITHUB",
+			host: sharedHost ? "gitlab.test" : "github.com",
+			sourceKey: githubAlias,
+		},
+		{ provider: "GITLAB", host: "gitlab.test", sourceKey: gitlabAlias },
+	];
+	const repositories = tools.map((origin) => ({
+		key: "acme/api",
+		reference: exampleWireReference({
+			...origin,
+			kind: "scm.repository",
+			id: "acme/api",
+			path: "acme/api",
+		}),
+	}));
+	server.use(
+		unauthenticatedUser,
+		http.get("*/public/workspaces/:slug/activity", ({ request }) => {
+			const repo = new URL(request.url).searchParams.getAll("repo");
+			reads.push(repo);
+			const people = tools
+				.filter(({ sourceKey }) => repo.length === 0 || repo.includes(`source:${sourceKey}`))
+				.map((origin) => ({
+					...person("ada", "Ada Lovelace"),
+					reference: exampleWireReference({
+						...origin,
+						kind: "person",
+						id: "ada",
+						title: "Ada Lovelace",
+					}),
+				}));
+			return HttpResponse.json(publicActivity({ repositories, people }));
+		}),
+	);
+	return reads;
+}
+
 /** The people table's names in the order it shows them. */
 function names(): string[] {
 	return within(screen.getByRole("table", { name: "People" }))
@@ -274,6 +318,81 @@ describe("the address of a workspace", () => {
 		expect(screen.queryByRole("heading", { name: "Acme activity" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/acme");
+	});
+
+	it("shows all published tools without pinning one and scopes each person's links and reads", async () => {
+		const reads = publishTools();
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		const { router } = renderRouteAtWithRouter("/w/acme?range=30d");
+		const links = await screen.findAllByRole("link", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.href).toBe("/w/acme?range=30d");
+		expect(reads).toStrictEqual([[]]);
+		expect(
+			links.map((link) => {
+				assert.instanceOf(link, HTMLAnchorElement);
+				return new URL(link.href).searchParams.get("personSource");
+			}),
+		).toStrictEqual([githubAlias, gitlabAlias]);
+		const link = links[0];
+		assert.isDefined(link);
+		await userEvent.click(link);
+		await waitFor(() => expect(workReads).toHaveLength(1));
+		expect(detailReads[0]?.searchParams.getAll("repo")).toStrictEqual([`source:${githubAlias}`]);
+		expect(workReads[0]?.searchParams.getAll("repo")).toStrictEqual([`source:${githubAlias}`]);
+	});
+
+	it("filters public activity by tool and clears the filter without changing the period", async () => {
+		const user = userEvent.setup();
+		publishTools();
+		const { router } = renderRouteAtWithRouter("/w/acme?range=30d");
+		await user.click(await screen.findByRole("combobox", { name: "Tool" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("option", { name: /GitLab/u }));
+		await screen.findByRole("button", { name: "Reset" });
+		expect(router.state.location.search.repo).toBe(`source:${gitlabAlias}`);
+		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Reset" }));
+		await screen.findByRole("heading", { name: "GitHub" });
+		expect(router.state.location.href).toBe("/w/acme?range=30d");
+	});
+
+	it("resolves an old host link to the unique published alias without dropping the project", async () => {
+		const reads = publishTools();
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api",
+		);
+		await screen.findByRole("columnheader", { name: /merge requests/iu }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
+		expect(router.state.location.search.repo).toStrictEqual([`source:${gitlabAlias}`, "acme/api"]);
+		expect(reads).toStrictEqual([[], [`source:${gitlabAlias}`, "acme/api"]]);
+	});
+
+	it.each([
+		"detail=person:ada",
+		"repo=acme/api&detail=person:ada",
+		"personSource=missing&detail=person:ada",
+	])("does not choose a tool for an ambiguous public link (%s)", async (search) => {
+		publishTools();
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		renderRouteAtWithRouter(`/w/acme?${search}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(detailReads).toHaveLength(0);
+		expect(workReads).toHaveLength(0);
+	});
+
+	it("refuses a legacy public host link when two connections share that host", async () => {
+		const reads = publishTools(true);
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		renderRouteAtWithRouter("/w/acme?repo=source:public:GITLAB:gitlab.test&detail=person:ada");
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toStrictEqual([[]]);
+		expect(detailReads).toHaveLength(0);
+		expect(workReads).toHaveLength(0);
 	});
 
 	it("never retries a removed source against a different public connection", async () => {
@@ -322,6 +441,45 @@ describe("the address of a workspace", () => {
 			),
 		);
 		const { router } = renderRouteAtWithRouter(`/w/acme?repo=source:${peerId}&repo=acme/api`);
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.search).toMatchObject({
+			source: "18",
+			view: "workspace",
+			repo: "acme/api",
+		});
+	});
+
+	it("keeps a public source and its project when a member opens the link", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						activitySources: [
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
+								id: "1",
+								sourceKey: "17",
+								host: "other.test",
+							}),
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
+								id: "2",
+								sourceKey: "18",
+								host: "gitlab.test",
+							}),
+						],
+					}),
+				]),
+			),
+		);
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api",
+		);
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
@@ -1028,52 +1186,41 @@ describe("a signed-in person who is not a member", () => {
 		expect(paths.filter((path) => /^\/workspaces\/[^/]+\//u.test(path))).toStrictEqual([]);
 	});
 
-	it("names work for the selected public source when two sources share a path", async () => {
-		visit();
-		const gitlab = {
-			provider: "GITLAB",
-			sourceKey: "public:GITLAB:gitlab.test",
-			host: "gitlab.test",
-		};
-		const [github] = publicActivity().repositories;
-		assert(github);
-		server.use(
-			http.get("*/public/workspaces/:slug/activity", () =>
-				HttpResponse.json(
-					publicActivity({
-						repositories: [
-							github,
-							{
-								key: github.key,
-								reference: exampleWireReference({
-									...gitlab,
-									kind: "scm.repository",
-									id: "project",
-									title: github.key,
-								}),
-							},
-						],
-						people: [
-							{
-								...person("bob", "Bob Brenner"),
-								reference: exampleWireReference({
-									...gitlab,
-									kind: "person",
-									id: "bob",
-									title: "Bob Brenner",
-									url: "https://gitlab.test/bob",
-								}),
-							},
-						],
-					}),
+	it.each([
+		{ repositories: [], label: "Work" },
+		{ repositories: publicActivity().repositories, label: "Pull requests" },
+	])(
+		"uses the published repositories to name the $label column, never a person's account",
+		async ({ repositories, label }) => {
+			visit();
+			const bob = person("bob", "Bob Brenner");
+			server.use(
+				http.get("*/public/workspaces/:slug/activity", () =>
+					HttpResponse.json(
+						publicActivity({
+							repositories,
+							people: [
+								person("ada", "Ada Lovelace"),
+								{
+									...bob,
+									reference: exampleWireReference({
+										provider: "GITLAB",
+										kind: "person",
+										id: "bob",
+										title: "Bob Brenner",
+										url: "https://gitlab.com/bob",
+									}),
+								},
+							],
+						}),
+					),
 				),
-			),
-		);
-		renderRouteAtWithRouter("/w/acme?repo=source:public:GITLAB:gitlab.test");
-		await screen.findByRole("columnheader", { name: /merge requests/iu }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
-		expect(document.documentElement.dataset.provider).toBeUndefined();
-	});
+			);
+			renderRouteAtWithRouter("/w/acme");
+			await screen.findByRole("columnheader", { name: label }, ROUTE_RENDER_WAIT);
+			expect(document.documentElement.dataset.provider).toBeUndefined();
+		},
+	);
 });
 
 describe("a signed-in person whose consent is pending", () => {

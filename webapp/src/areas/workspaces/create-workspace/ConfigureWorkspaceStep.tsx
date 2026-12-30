@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import { Mark as GitLabIcon } from "@/integrations/gitlab/components/Mark";
-import { GroupIcon } from "@/integrations/gitlab/scope";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -164,10 +164,7 @@ export function ConfigureWorkspaceStep({
 					<DescriptionListRow label="Instance">{state.serverUrl}</DescriptionListRow>
 					<DescriptionListRow label="Group">
 						{state.selectedGroup ? (
-							<span className="inline-flex max-w-full items-center gap-1.5">
-								<GroupIcon className="size-4 shrink-0" aria-hidden />
-								<bdi className="wrap-anywhere">{state.selectedGroup.fullPath}</bdi>
-							</span>
+							<AccountRef provider="GITLAB" kind="group" name={state.selectedGroup.fullPath} />
 						) : (
 							"—"
 						)}
@@ -176,7 +173,11 @@ export function ConfigureWorkspaceStep({
 						{projectSummary(state.projectScope, state.selectedProjectIds.length)}
 					</DescriptionListRow>
 					<DescriptionListRow label="Token owner">
-						{state.tokenValidationResult?.username ?? "—"}
+						{state.tokenValidationResult ? (
+							<AccountRef provider="GITLAB" name={state.tokenValidationResult.username} />
+						) : (
+							"—"
+						)}
 					</DescriptionListRow>
 				</DescriptionList>
 			</div>

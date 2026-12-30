@@ -4,17 +4,20 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 import { WORKSPACE_ACTIVITY_LEVEL_KINDS, type WorkSearch } from "./activity-search";
 
-/** Only an unfiltered timeline can combine connections. A person or category uses one account. */
+export function isWorkspaceTeam(key: string) {
+	return /^(?:team|group):[1-9]\d*$/u.test(key);
+}
+
+/** A team, a repository path and a person can each occur on more than one tool. */
 export function activityScope(search: WorkSearch) {
 	const own = search.view === "yours";
 	const details = parseDetailStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
 	const paths = own ? undefined : search.repo;
 	const scoped =
-		search.team !== undefined ||
+		(search.team !== undefined && !isWorkspaceTeam(search.team)) ||
 		(search.repo?.length ?? 0) > 0 ||
 		details.some(({ kind }) => kind !== "item");
-	return { paths, scoped, combined: timeline && !scoped };
+	return { paths, scoped, combined: !scoped };
 }
 
 export function pageActivitySelection(
@@ -76,15 +79,21 @@ export function activitySelection(
 			: workspace.ownActivitySources.includes(sourceKey);
 	}
 	function narrow(facets?: ActivityFacets) {
-		if (hideCodeFilters) {
-			return { teams: [], repositories: [] };
+		if (all || !readCode) {
+			return {
+				teams:
+					code.length === 0
+						? []
+						: (facets?.teams.filter((team) => isWorkspaceTeam(team.key)) ?? []),
+				repositories: [],
+			};
 		}
 		if (!facets || sourceKey === undefined) {
 			return facets;
 		}
 		return {
 			repositories: facets.repositories.filter(belongs),
-			teams: facets.teams.filter(belongs),
+			teams: facets.teams.filter((team) => belongs(team) || isWorkspaceTeam(team.key)),
 		};
 	}
 	const filters =
@@ -100,6 +109,7 @@ export function activitySelection(
 		sourceKey,
 		readCode,
 		hasOwnCode,
+		hasCode: readCode || code.length > 0,
 		readOther,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { CitationViews } from "@/integrations/citations/views";
 import type { Register } from "@/integrations/define-integration";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import type { NativeProps } from "@/integrations/native";
 import { Badge } from "@/integrations/outline/components/Badge";
 import { Highlight } from "@/integrations/outline/components/Highlight";
@@ -63,10 +64,7 @@ function ReferenceMetadata({ to, facts }: NativeProps) {
 				return (
 					personName !== undefined && (
 						<span key={`${person.origin.sourceKey}-${person.id}-${role.code}`}>
-							{role.name}{" "}
-							<strong>
-								<bdi>{personName}</bdi>
-							</strong>
+							{role.name} <ItemReference to={person} level="named" interactive={false} quiet />
 						</span>
 					)
 				);

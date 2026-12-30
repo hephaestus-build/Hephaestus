@@ -1,9 +1,13 @@
 import { Fragment, type ReactNode } from "react";
 
+import type { AccountRef } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DotSeparator } from "@/components/ui/separator";
+import { RefGroup } from "@/integrations/items/ItemReference";
+import { accountName } from "@/lib/account-name";
+import { isVisibleReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
@@ -58,8 +62,23 @@ export function SheetStatusLine({ status, flag, figure, at }: SheetStatusLinePro
 	);
 }
 
-/** Who did something, once the account that did it is erased. */
-export const ERASED_ACCOUNT = "an account that no longer exists";
+export function ReviewActor({ account }: { account: AccountRef | null }) {
+	if (account === null) {
+		return "an account that no longer exists";
+	}
+	const identities = account.identities
+		.map(({ reference }) => reference)
+		.filter(isVisibleReference);
+	if (identities.length === 0) {
+		return accountName(account);
+	}
+	return (
+		<>
+			{hasText(account.displayName) && <>{account.displayName} </>}
+			<RefGroup items={identities} level="short" />
+		</>
+	);
+}
 
 export const SHEET_SECTIONS = {
 	what: "What it is",
@@ -110,7 +129,7 @@ export interface SheetEvent {
 	/** What happened, as a short phrase: "Marked incorrect", "Delivered as a summary comment". */
 	title: ReactNode;
 	/** Who did it, where a person did. */
-	by?: string | undefined;
+	by?: AccountRef | null;
 	/** The reason, a quote, a duration or a link out: anything the event needs to be read. */
 	detail?: ReactNode;
 	/** A small mark before the title: the event's tone icon. */
@@ -160,7 +179,11 @@ export function SheetHistory({ events, now }: { events: readonly SheetEvent[]; n
 										className="text-muted-foreground tabular-nums"
 									/>
 								)}
-								{hasText(event.by) && <span className="text-muted-foreground">by {event.by}</span>}
+								{event.by !== undefined && (
+									<span className="text-muted-foreground">
+										by <ReviewActor account={event.by} />
+									</span>
+								)}
 							</p>
 							{event.detail !== undefined && event.detail !== null && event.detail !== false && (
 								<div className="mt-0.5 min-w-0 break-words text-muted-foreground">

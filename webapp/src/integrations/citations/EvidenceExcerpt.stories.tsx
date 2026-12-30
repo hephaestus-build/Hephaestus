@@ -125,12 +125,15 @@ export const NoRecordedResolution = meta.story({
 export const MessageInContext = meta.story({
 	args: { state: { status: "ready", piece: messages } },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const target = await canvas.findByText("Cited message");
 		const cited = target.closest("li");
 		await expect(cited).toHaveTextContent("Rae Bell");
 		await expect(cited).toHaveTextContent("The <time> element");
 		await expect(cited?.querySelector("time")).toBeNull();
+		await expect(canvas.queryByText(/The platform signs/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show context" }));
+		await expect(canvas.getByText(/The platform signs/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -253,5 +256,24 @@ export const ExpiredMessage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(tooOld)).toBeVisible();
 		await expect(canvas.queryByText("This evidence isn’t available.")).toBeNull();
+	},
+});
+
+export const RecordedDiscussion = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				...diff,
+				thread: { ...conversation, path: diff.path, line: diff.startLine, side: diff.side },
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(await canvas.findByText("Selected new line")).toBeVisible();
+		await expect(canvas.queryByText("Cited comment")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show discussion" }));
+		await expect(await canvas.findByText("Cited comment")).toBeVisible();
+		await expect(canvas.getByText(conversation.omissions[0] ?? "")).toBeVisible();
 	},
 });

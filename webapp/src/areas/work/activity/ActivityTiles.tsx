@@ -1,6 +1,6 @@
-import { useId } from "react";
+import { use, useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
-import { useActivityGrammar } from "./activity-grammar";
+import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
@@ -28,6 +28,7 @@ import { ACTIVITY_TONES } from "./activity-tones";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
+	onCategory?: (category: ActivityCategory) => void;
 }
 
 /**
@@ -36,7 +37,7 @@ export interface ActivityTilesProps {
  * rest. Kinds of different units never share a number or an axis. A tile opens its category's
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
-export function ActivityTiles({ state }: ActivityTilesProps) {
+export function ActivityTiles({ state, onCategory }: ActivityTilesProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -59,6 +60,7 @@ export function ActivityTiles({ state }: ActivityTilesProps) {
 						{state.status === "ready" ? (
 							<ActivityTile
 								category={category}
+								onCategory={onCategory}
 								overview={state.overview}
 								span={readSpan(state)}
 								previous={state.stale ? undefined : state.previous}
@@ -94,7 +96,8 @@ function ActivityTile({
 	overview,
 	span,
 	previous,
-}: {
+	onCategory,
+}: Pick<ActivityTilesProps, "onCategory"> & {
 	category: ActivityCategory;
 	overview: ActivityOverview;
 	/** The span the overview was read for; none while it is the previous range's. */
@@ -103,6 +106,7 @@ function ActivityTile({
 	previous: PreviousPeriod | undefined;
 }) {
 	const descriptionId = useId();
+	const source = use(ActivityDetailSource);
 	const grammar = useActivityGrammar();
 	const def: ActivityCategoryDef = activityCategory(category, grammar);
 	const Icon = def.icon;
@@ -134,15 +138,25 @@ function ActivityTile({
 	if (!opens) {
 		return card;
 	}
+	const trigger = {
+		"aria-describedby": descriptionId,
+		className: cn("flex w-full rounded-xl text-start", FOCUS_RING),
+	};
 	return (
 		<>
-			<DetailStackLink
-				entry={categoryLevel(category)}
-				aria-describedby={descriptionId}
-				className={cn("flex w-full rounded-xl", FOCUS_RING)}
-			>
-				{card}
-			</DetailStackLink>
+			{onCategory ? (
+				<button type="button" {...trigger} onClick={() => onCategory(category)}>
+					{card}
+				</button>
+			) : (
+				<DetailStackLink
+					entry={categoryLevel(category)}
+					levelSearch={source === undefined ? undefined : { source }}
+					{...trigger}
+				>
+					{card}
+				</DetailStackLink>
+			)}
 			<span id={descriptionId} hidden>
 				{[weeksSummary(overview, span, def.headline.count, def.headline.noun), delta]
 					.filter((part) => part !== undefined)

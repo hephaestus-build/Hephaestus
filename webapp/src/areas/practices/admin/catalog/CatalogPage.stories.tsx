@@ -3,7 +3,7 @@ import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "story
 import preview from "#.storybook/preview";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
-import { mockIssueReviewFields } from "@/mocks/fixtures/practice";
+import { mockPracticeDefinitionOptions, mockIssueReviewFields } from "@/mocks/fixtures/practice";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -118,7 +118,9 @@ const meta = preview.meta({
 	tags: ["page"],
 });
 
-export const Everything = meta.story();
+export const Everything = meta.story({
+	args: { itemTypes: mockPracticeDefinitionOptions.itemTypes },
+});
 
 /** A screen reader hears the save: the row's live region is there before it and then names the group. */
 export const SavingIsAnnounced = meta.story({

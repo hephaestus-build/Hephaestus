@@ -1,7 +1,8 @@
 import type { Setup } from "@/integrations/setup";
 import { selectForReview } from "@/integrations/setup-words";
+import { capitalise } from "@/lib/text";
 import { adapter } from "./integration";
-import { project, mergeRequest } from "./vocabulary";
+import { project, mergeRequest, group } from "./vocabulary";
 
 const scm = {
 	kind: "GITLAB",
@@ -12,7 +13,7 @@ const scm = {
 	pathExample: "group/subgroup/project",
 	change: mergeRequest,
 	scope: project,
-	teams: "Groups",
+	teams: capitalise(group.many),
 	organization: "Group",
 	accountName: "group",
 	afterReconnect:

@@ -30,7 +30,7 @@ it("never guesses a source from the name of the repository", () => {
 	).toStrictEqual({ repositories: [], teams: [] });
 });
 
-it("shows work across sources without offering team or path filters", () => {
+it("offers only unambiguous people filters across tools", () => {
 	const sources = [pull, merge];
 	const records = sources.map((reference, id) => ({ id, key: "org/app", reference }));
 	const all = activitySelection(sources, undefined, [], true);
@@ -43,6 +43,18 @@ it("shows work across sources without offering team or path filters", () => {
 		teams: [],
 		repositories: [],
 	});
+	const teams = [
+		{ id: 0, reference: pull, key: "team:1" },
+		{ id: 1, reference: merge, key: "group:1" },
+	];
+	expect(all.narrow({ teams, repositories: records })).toStrictEqual({ teams, repositories: [] });
+	const conversation = activitySelection(sources, thread.origin.sourceKey, [], true, [thread]);
+	expect(conversation.narrow({ teams, repositories: records })).toStrictEqual({
+		teams,
+		repositories: [],
+	});
+	const search = workSearchSchema.parse({ team: "group:1", view: "workspace" });
+	expect(pageActivitySelection(sources, search).all).toBe(true);
 	const selected = activitySelection(sources, merge.origin.sourceKey, undefined, true);
 	expect(selected.canSelectAll).toBe(true);
 	expect(selected.repo).toStrictEqual([`source:${merge.origin.sourceKey}`]);

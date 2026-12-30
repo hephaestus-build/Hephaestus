@@ -3,6 +3,7 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { PublicActivityPersonDetail, PublicActivityWorkSummary } from "@/api/types.gen";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { activitySources } from "./activity-source";
 import type { PeopleTableState } from "./ActivityPeopleTable";
 
 import {
@@ -25,7 +26,7 @@ import { precedes } from "@/test/dom";
 import {
 	publicActivitySearchSchema,
 	parsePublicActivityStack,
-	parseActivityStack,
+	activityLevels,
 	PUBLIC_ACTIVITY_LEVEL_KINDS,
 } from "./activity-search";
 import { PublicActivityPage, type PublicActivityPageProps } from "./PublicActivityPage";
@@ -176,6 +177,7 @@ const meta = preview.meta({
 		onOrderChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
+		onReset: fn(),
 		repositories: activity.repositories,
 		coverage: activity.coverage,
 		people: readyPublicPeople(activity),
@@ -308,8 +310,29 @@ export const GitLab = meta.story({
 	},
 });
 
+export const PublishedTools = meta.story({
+	args: {
+		repositories: [...activity.repositories, ...projectActivity.repositories],
+		groups: activitySources(
+			[...activity.repositories, ...projectActivity.repositories].map(({ reference }) => reference),
+		),
+		people: readyPublicPeople({
+			...activity,
+			people: [...activity.people, ...projectActivity.people],
+			highlights: { firstContributors: [] },
+		}),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 const adaDetail = {
-	stack: parseActivityStack(["person:ada"], PUBLIC_ACTIVITY_LEVEL_KINDS),
+	stack: activityLevels(["person:ada"], PUBLIC_ACTIVITY_LEVEL_KINDS),
 	onClose: fn(),
 };
 

@@ -49,6 +49,9 @@ export const SameNameOnDifferentServers = meta.story({
 	},
 	play: async ({ args, userEvent: interaction }) => {
 		const form = await dialog();
+		const chosen = within(form.getByRole("list", { name: "Chosen people" }));
+		await expect(chosen.getByText("r-ward")).toBeVisible();
+		await expect(chosen.getByText("maps.example.org")).toBeVisible();
 		await interaction.click(
 			form.getByRole("button", { name: /Remove Robin Ward.*atlas\.example\.org/u }),
 		);

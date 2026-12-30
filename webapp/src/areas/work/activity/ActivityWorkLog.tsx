@@ -3,15 +3,16 @@ import { type ReactNode, useId, useState } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import type { Source } from "@/integrations/items/grammar";
 import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { ReferencedWork } from "@/integrations/items/work-reference";
-import { byProvider } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
 import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
 import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
+import { toolOptions } from "./ActivityToolFilter";
 import { SourceActivityRow, type SourceActivity } from "./SourceActivityRow";
 import type { TimelineRow } from "./timeline-events";
 
@@ -42,7 +43,10 @@ import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkRowContent } from "./WorkRowContent";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
-export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
+export type ActivityWorkLogItem = Pick<
+	ActivityWork,
+	"id" | "actions" | "lastOccurredAt" | "itemId"
+> & {
 	work?: ReferencedWork;
 	people?: UserInfo[];
 };
@@ -140,6 +144,15 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 					workspaceSlug: state.workspaceSlug,
 				}
 			: undefined;
+	const origins = new Map(
+		timeline?.places.flatMap(({ place, origin }) => {
+			const source = place?.origin ?? origin;
+			return source ? [[source.sourceKey, source] as const] : [];
+		}),
+	);
+	const labels = new Map(
+		toolOptions([...origins.values()]).map((option) => [option.value, option.source]),
+	);
 	return (
 		<div
 			aria-busy={state.stale || state.isLoadingMore || undefined}
@@ -165,6 +178,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 							<PlaceGroup
 								key={group.key}
 								group={group}
+								labels={labels}
 								today={today}
 								subject={subject}
 								workspaceSlug={timeline.workspaceSlug}
@@ -251,6 +265,7 @@ const INITIAL_ITEMS = 5;
 
 function PlaceGroup({
 	group: { items, place, origin },
+	labels,
 	workspaceSlug,
 	columns,
 	partial,
@@ -258,6 +273,7 @@ function PlaceGroup({
 	today,
 }: {
 	group: PlaceActivity;
+	labels: ReadonlyMap<string, Source>;
 	workspaceSlug: string;
 	columns: TimelineColumn[];
 	partial: boolean;
@@ -268,7 +284,7 @@ function PlaceGroup({
 	const [all, setAll] = useState(false);
 	const shown = all ? items : items.slice(0, INITIAL_ITEMS);
 	const frame = { columns, today, workspaceSlug, inPlace: place !== undefined };
-	const source = place?.origin ?? origin;
+	const source = labels.get(place?.origin.sourceKey ?? origin?.sourceKey ?? "");
 	return (
 		<div data-agent-hidden className="min-w-0 border-b last:border-b-0">
 			<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-muted/50 px-3 py-1">
@@ -276,18 +292,7 @@ function PlaceGroup({
 					id={labelId}
 					className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-normal text-foreground"
 				>
-					{source ? (
-						<SourceLabel
-							source={{
-								...source,
-								mark: byProvider.get(source.provider)?.mark,
-								server: source.host,
-								connectionId: undefined,
-							}}
-						/>
-					) : (
-						"Other activity"
-					)}
+					{source ? <SourceLabel source={source} /> : "Other activity"}
 					{place && (
 						<>
 							<span className="text-muted-foreground">{place.noun.one}</span>
@@ -400,7 +405,7 @@ export function WorkLogRow({
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				{work ? (
-					<WorkRowContent work={work} captions={[actions]} />
+					<WorkRowContent itemId={item.itemId} work={work} captions={[actions]} />
 				) : (
 					<>
 						<ItemTitle className="text-muted-foreground">

@@ -60,10 +60,9 @@ import {
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
-import { accountName } from "@/lib/account-name";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -75,7 +74,6 @@ import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
-	ERASED_ACCOUNT,
 	type SheetEvent,
 	SheetHistory,
 	SheetSection,
@@ -478,7 +476,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 		key: decision.id,
 		at: decision.decidedAt,
 		title: definitionFor(FEEDBACK_DECISION_DEFS, decision.action).label,
-		by: decision.actor === null ? ERASED_ACCOUNT : accountName(decision.actor),
+		by: decision.actor,
 		detail:
 			reasonCode !== null || hasText(note) ? (
 				<>
@@ -498,7 +496,7 @@ function copyEvent(
 	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
 	const anchor = copyAnchor(copy);
 	const href = address(copy.externalUrl ?? undefined)?.href;
-	const where = anchor !== undefined && <code className="break-all">{anchor}</code>;
+	const where = anchor === undefined ? undefined : <code className="break-all">{anchor}</code>;
 	switch (copy.state) {
 		case "PLANNED": {
 			return undefined;
@@ -511,11 +509,10 @@ function copyEvent(
 				title: `${kind} posted`,
 				detail: (
 					<span className="flex flex-wrap items-center gap-x-2">
-						{where}
-						{href !== undefined && (
-							<InlineLink href={href} external>
-								Open the comment
-							</InlineLink>
+						{href === undefined ? (
+							where
+						) : (
+							<ProviderLink href={href}>{where ?? "Comment"}</ProviderLink>
 						)}
 						{writtenByAnotherAccount(copy) ? (
 							<span className="w-full">{anotherAccountLine(copy)}</span>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { refText } from "@/integrations/items/sentence";
+import { ItemReference } from "@/integrations/items/ItemReference";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import {
@@ -45,7 +45,9 @@ export function RemoveCollectionAlertDialog({
 	const [submitting, setSubmitting] = useState(false);
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 
-	const label = refText(collection.reference);
+	const label = (
+		<ItemReference to={collection.reference} level="named" textOnly interactive={false} />
+	);
 	const { documentCount } = collection;
 
 	function handleOpenChange(next: boolean) {

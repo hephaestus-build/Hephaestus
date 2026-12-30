@@ -71,6 +71,7 @@ import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts"
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
+import { RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
 import { accountName } from "@/lib/account-name";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -295,7 +296,7 @@ function FeedbackModeSection({
 	);
 }
 
-function accountDescription(account: AccountRef): string | undefined {
+function accountOption(account: AccountRef) {
 	const identities = account.identities
 		.map(({ reference }) => reference)
 		.filter((reference) => isVisibleReference(reference));
@@ -305,7 +306,18 @@ function accountDescription(account: AccountRef): string | undefined {
 	if (account.status === "UNCLAIMED") {
 		descriptions.push("not signed in yet");
 	}
-	return descriptions.length === 0 ? undefined : descriptions.join(", ");
+	return {
+		value: account.id,
+		label: accountName(account),
+		description: descriptions.length === 0 ? undefined : descriptions.join(", "),
+		descriptionContent:
+			identities.length > 0 ? (
+				<>
+					<RefGroup items={identities} level="placed" interactive={false} />
+					{account.status === "UNCLAIMED" && ", not signed in yet"}
+				</>
+			) : undefined,
+	};
 }
 
 /** A schedule's version, as the strong entity tag the server compares an If-Match against. */
@@ -449,11 +461,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 			options: loadedPages(membersQuery.data)
 				.flatMap((page) => page.content)
 				.filter((member) => member.eligibleForPracticeReview)
-				.map((member) => ({
-					value: member.account.id,
-					label: accountName(member.account),
-					description: accountDescription(member.account),
-				})),
+				.map((member) => accountOption(member.account)),
 		};
 	}
 

@@ -32,6 +32,7 @@ const meta = preview.meta({
 export const EmptyPatterns = meta.story({
 	play: async ({ canvas }) => {
 		const title = canvas.getByTitle("owner/repo · item 101");
+		await expect(title.querySelector("a, button")).toBeVisible();
 		await expect(within(title).getByText("owner/repo").getClientRects()).toHaveLength(1);
 	},
 });

@@ -990,8 +990,14 @@ describe("the way to a review an accepted ask created", () => {
 
 		// The list does not show the new review, and it has already finished.
 		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Complete");
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
+		await screen.findAllByText("Complete", undefined, ROUTE_RENDER_WAIT);
+		await act(async () => router.history.back());
+		await waitFor(() => expect(router.history.location.pathname).toBe(REVIEWS));
 		expect(new URLSearchParams(router.state.location.searchStr).getAll("status")).toStrictEqual([
 			"PARTIAL",
 		]);
@@ -1042,8 +1048,12 @@ describe("the way to a review an accepted ask created", () => {
 		await userEvent.click(within(note).getByRole("link", { name: "View requested review" }));
 
 		// In the old review's place, read by its own id; nothing is asked for again.
-		await opens(router, `review:${NEW_ID}`);
-		await sheetReading("Running");
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
+		await screen.findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(0);
 		expect(bodies).toHaveLength(1);
 		expect(
@@ -1103,9 +1113,13 @@ describe("the way to a review an accepted ask created", () => {
 		await userEvent.click(
 			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),
 		);
-		await opens(router, `review:${NEW_ID}`);
+		await waitFor(
+			() => expect(router.history.location.pathname).toBe(`/w/acme/reviews/${NEW_ID}`),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
 		// The failed read is tried again; the review is not asked for again.
-		await sheetReading("Queued");
+		await screen.findAllByText("Queued", undefined, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(1);
 		expect(bodies).toHaveLength(1);
 	});

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { address } from "@/lib/external-address";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -40,7 +41,7 @@ import {
 	SheetTechnical,
 } from "./RecordSheet";
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
-import { itemLevel, reviewLevel } from "./review-levels";
+import { itemLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkReviewList, type WorkReviewListProps } from "./WorkReviewList";
 
@@ -113,7 +114,13 @@ export function WorkLevel({
 							flag={<StatusBadge def={definitionFor(REVIEW_ORIGIN_DEFS, latestReview.origin)} />}
 							figure={
 								<InlineLink
-									render={<DetailStackLink entry={reviewLevel(latestReview.id)} single />}
+									render={
+										<ReviewLink
+											workspaceSlug={workspaceSlug}
+											reviewId={latestReview.id}
+											view="workspace"
+										/>
+									}
 								>
 									Open review
 								</InlineLink>
@@ -162,7 +169,7 @@ export function WorkLevel({
 	}
 	const { reference } = item;
 	const history: SheetEvent[] = [
-		...reviews.map((review) => reviewEvent(review)),
+		...reviews.map((review) => reviewEvent(review, workspaceSlug)),
 		...events.map((event) => itemEvent(event, eventLabel, workspaceSlug)),
 		...(item.removedAt === undefined
 			? []
@@ -336,12 +343,14 @@ function itemEvent(
 	};
 }
 
-function reviewEvent(review: ReviewRef): SheetEvent {
+function reviewEvent(review: ReviewRef, workspaceSlug: string): SheetEvent {
 	return {
 		key: `review:${review.id}`,
 		at: review.createdAt,
 		title: (
-			<InlineLink render={<DetailStackLink entry={reviewLevel(review.id)} single />}>
+			<InlineLink
+				render={<ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} view="workspace" />}
+			>
 				{definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label} review
 			</InlineLink>
 		),

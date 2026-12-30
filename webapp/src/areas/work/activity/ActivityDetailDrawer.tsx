@@ -3,7 +3,6 @@ import { useActivityGrammar } from "./activity-grammar";
 
 import type { UserInfo } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 
 import type { ActivityOverviewState } from "./activity-buckets";
@@ -11,7 +10,7 @@ import { categoryChartStateOf } from "./activity-category-chart";
 import { activityCategory } from "./activity-kind-defs";
 import { activityPersonName } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
-import type { WorkStackEntry } from "./activity-search";
+import type { ActivityStackEntry } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
 import type { ActivityAbsence } from "./ActivityEmpty";
 import { ActivityTiles } from "./ActivityTiles";
@@ -27,8 +26,7 @@ export interface ActivityLevelReads {
 }
 
 export interface ActivityDetailDrawerProps {
-	stack: WorkStackEntry[];
-	renderItem: (level: { itemId: string; nested: boolean; path: LevelPath }) => ReactElement;
+	stack: ActivityStackEntry[];
 	onClose: (depth: number) => void;
 	/** The heading that takes focus when the row that opened the stack has left the page. */
 	removedFocusId?: string;
@@ -51,7 +49,6 @@ export interface ActivityDetailDrawerProps {
 /** The detail levels over an Activity page, addressed by the route's `detail` stack. */
 export function ActivityDetailDrawer({
 	stack,
-	renderItem,
 	onClose,
 	removedFocusId,
 	pageLabel,
@@ -61,14 +58,10 @@ export function ActivityDetailDrawer({
 	const grammar = useActivityGrammar();
 	const nameOf = (login: string): string =>
 		activityPersonName(owner.user?.login === login ? owner.user : undefined);
-	const labelOf = ({ target }: WorkStackEntry): string => {
-		if (target.kind === "item") {
-			return "Linked work";
-		}
-		return target.kind === "person"
+	const labelOf = ({ target }: ActivityStackEntry): string =>
+		target.kind === "person"
 			? nameOf(target.login)
 			: activityCategory(target.category, grammar).label;
-	};
 	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 
 	return (
@@ -76,9 +69,6 @@ export function ActivityDetailDrawer({
 			{(_entry, level): ReactNode => {
 				const target = stack[level.depth]?.target;
 				switch (target?.kind) {
-					case "item": {
-						return renderItem({ itemId: target.itemId, nested: level.nested, path: pathAt(level) });
-					}
 					case "activity": {
 						const { person } = target;
 						return (

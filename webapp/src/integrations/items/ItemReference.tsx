@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { LockKeyholeIcon } from "lucide-react";
 import { createContext, use, type DragEvent, type ReactNode } from "react";
+import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 
 import { TipPopover } from "@/components/patterns/content/TipPopover";
 import { Avatar, AvatarFallback, AvatarImage, PersonAvatar } from "@/components/ui/avatar";
@@ -341,13 +342,17 @@ function Preview({ description, facts, interactive, onOpen }: Interaction) {
 }
 
 function PreviewTrigger({
+	itemId: explicitId,
 	description,
 	facts,
 	onOpen,
 	quiet,
 	children,
-}: Interaction & { quiet: boolean; children: ReactNode }) {
+}: Interaction & { itemId?: string; quiet: boolean; children: ReactNode }) {
 	const { to, accessible, href, mark, expanded } = description;
+	const workspaceSlug = use(WorkWorkspace);
+	const itemId = isAvailableReference(to) ? (explicitId ?? to.itemId) : undefined;
+	const internal = workspaceSlug !== undefined && hasText(itemId);
 	const touch = useMediaQuery("(hover: none), (pointer: coarse)");
 	const preview = <Preview description={description} facts={facts} interactive onOpen={onOpen} />;
 	const layout = cn(
@@ -361,19 +366,20 @@ function PreviewTrigger({
 			event.dataTransfer.setData("text/uri-list", href);
 		}
 	}
-	if (hasText(href) && !touch && !mark && !onOpen) {
+	if ((internal || (hasText(href) && !touch && !mark)) && !onOpen) {
+		const label = internal ? accessible : `${accessible} (opens in a new tab)`;
 		return (
 			<HoverCard>
 				<HoverCardTrigger
 					render={
 						<InlineLink
-							href={href}
-							external
-							revealArrowOnIntent
+							{...(internal
+								? { render: <WorkLink workspaceSlug={workspaceSlug} itemId={itemId} /> }
+								: { href, external: true, revealArrowOnIntent: true })}
 							tone={expanded || quiet ? "default" : "prose"}
 							className={layout}
-							aria-label={expanded ? undefined : `${accessible} (opens in a new tab)`}
-							onDragStart={drag}
+							aria-label={expanded ? undefined : label}
+							onDragStart={internal ? undefined : drag}
 						/>
 					}
 				>
@@ -406,7 +412,7 @@ function PreviewTrigger({
 					)}
 					aria-label={expanded ? undefined : accessible}
 					draggable
-					onDragStart={drag}
+					onDragStart={internal ? undefined : drag}
 				/>
 			}
 			content={
@@ -423,8 +429,15 @@ function PreviewTrigger({
 	);
 }
 
+function visibleLocation(to: VisibleRef) {
+	return to.place !== undefined && !isVisibleReference(to.place)
+		? { ...to, path: undefined, place: { availability: "UNAVAILABLE" as const } }
+		: to;
+}
+
 /** A reference in a sentence, cell or title. Choose a level only to override the surrounding text. */
 export function ItemReference({
+	itemId,
 	to,
 	level,
 	facts,
@@ -433,6 +446,7 @@ export function ItemReference({
 	quiet = false,
 	textOnly = false,
 }: RefProps & {
+	itemId?: string;
 	/** Use 16 px avatars in dense rows. Underline links on hover or keyboard focus. */
 	quiet?: boolean;
 	/** Show the place name or path alone when the heading already identifies the tool and host. */
@@ -460,10 +474,7 @@ export function ItemReference({
 	}
 	const compact = text === "cell" && isNumbered(to) ? "number" : "short";
 	const detail = level ?? (text === "title" ? "named" : compact);
-	const visible =
-		to.place !== undefined && !isVisibleReference(to.place)
-			? { ...to, path: undefined, place: { availability: "UNAVAILABLE" as const } }
-			: to;
+	const visible = visibleLocation(to);
 	const description = describeRef(visible, detail, scope);
 	if (detail === "evidence") {
 		return (
@@ -521,6 +532,7 @@ export function ItemReference({
 	].join(" · ");
 	const trigger = linked ? (
 		<PreviewTrigger
+			itemId={isAvailableReference(visible) ? (itemId ?? visible.itemId) : undefined}
 			key={refKey(to)}
 			quiet={quiet}
 			description={{ ...description, accessible }}

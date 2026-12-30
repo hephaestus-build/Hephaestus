@@ -4,6 +4,7 @@ import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
+import { ActivityItemFacts } from "./ActivityItemFacts";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
 import { hasActivityName, withReview, type TimelineEvent } from "./timeline-events";
 import { WorkRowContent } from "./WorkRowContent";
@@ -62,6 +63,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						<WorkRowContent
+							itemId={item.itemId}
 							latestEvent={events[0]?.label}
 							work={{
 								reference,
@@ -70,6 +72,9 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 							inPlace={inPlace || placeName(reference) === undefined}
 							captions={[]}
 						/>
+						<div className="ps-5 empty:hidden">
+							<ActivityItemFacts item={item} />
+						</div>
 					</ItemContent>
 					<LinkedWorkAction
 						item={{ itemId: item.itemId, hasLinkedWork: item.hasLinkedWork, work: { reference } }}

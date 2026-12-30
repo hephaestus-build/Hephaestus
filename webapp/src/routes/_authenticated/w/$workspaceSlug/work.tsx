@@ -1,8 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import type { OpenWork } from "@/api/types.gen";
 
 import {
 	getOpenWorkOptions,
+	getOwnActivityBySourceOptions,
 	getOwnActivityOptions,
 	getOwnActivityWorkOptions,
 	getSourceActivityOptions,
@@ -12,15 +14,14 @@ import {
 import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
+	parseActivityStack,
+	WORKSPACE_ACTIVITY_LEVEL_KINDS,
+	SELF_ACTIVITY_LEVEL_KINDS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import {
-	activityScope,
-	activitySources,
-	pageActivitySelection,
-} from "@/areas/work/activity/activity-source";
+import { activityScope, pageActivitySelection } from "@/areas/work/activity/activity-source";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -40,6 +41,9 @@ async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, sour
 		}),
 		retry: false,
 	});
+	return hasItems(openWork);
+}
+function hasItems(openWork: OpenWork) {
 	return [
 		openWork.issues,
 		openWork.pullRequests,
@@ -63,6 +67,17 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
+		const legacy = parseActivityStack(
+			search.detail,
+			search.view === "yours" ? SELF_ACTIVITY_LEVEL_KINDS : WORKSPACE_ACTIVITY_LEVEL_KINDS,
+		).at(-1)?.target;
+		if (legacy?.kind === "item") {
+			throw redirect({
+				to: "/w/$workspaceSlug/work/items/$itemId",
+				params: { workspaceSlug: params.workspaceSlug, itemId: legacy.itemId },
+				replace: true,
+			});
+		}
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		if (
@@ -73,7 +88,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			throw notFound();
 		}
 		// A member can submit work without connecting an account. Neither list decides item access.
-		const grants = activityScope(search).combined
+		const scope = activityScope(search);
+		const grants = scope.combined
 			? await context.queryClient.query({
 					...getWorkSourcesOptions({ path: params }),
 					retry: false,
@@ -86,8 +102,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		if (selection.ambiguous || (search.source !== undefined && !selection.selected)) {
 			throw notFound();
 		}
-		// Pin the default on shared links before a new connection can change which source comes first.
-		if (search.view !== undefined && search.source === selection.sourceKey) {
+		// Only a scoped address needs to retain an implicit connection.
+		const source = scope.scoped ? selection.sourceKey : search.source;
+		if (search.view !== undefined && search.source === source) {
 			return { grants };
 		}
 		const view =
@@ -123,30 +140,31 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						return false;
 					}
 					if (selection.all) {
-						const page = await context.queryClient.query({
-							...getOwnActivityWorkOptions({
-								path: params,
-								query: {
-									...periodQuery(periodFromSearch(search)),
-									repo: selection.timelineRepo,
-									size: 1,
-								},
-							}),
-							retry: false,
-						});
-						if (page.content.length > 0) {
-							return true;
-						}
-						// Open work has no combined read. Only an empty history needs this check.
-						for (const site of activitySources(workspaceItem.activitySources)) {
-							if (
-								workspace.ownActivitySources.includes(site.sourceKey) &&
-								(await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey))
-							) {
+						if (!selection.readOther) {
+							const page = await context.queryClient.query({
+								...getOwnActivityWorkOptions({
+									path: params,
+									query: {
+										...periodQuery(periodFromSearch(search)),
+										repo: selection.timelineRepo,
+										size: 1,
+									},
+								}),
+								retry: false,
+							});
+							if (page.content.length > 0) {
 								return true;
 							}
 						}
-						return false;
+						const groups = await context.queryClient.query({
+							...getOwnActivityBySourceOptions({
+								path: params,
+								query: periodQuery(periodFromSearch(search)),
+							}),
+							retry: false,
+							gcTime: 0,
+						});
+						return groups.some(({ openWork }) => hasItems(openWork));
 					}
 					const { counts } = await context.queryClient.query({
 						...getOwnActivityOptions({
@@ -164,7 +182,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		throw redirect({
 			to: "/w/$workspaceSlug/work",
 			params,
-			search: { ...search, view, source: selection.sourceKey },
+			search: { ...search, view, source },
 			hash: location.hash,
 			replace: true,
 		});

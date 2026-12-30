@@ -120,7 +120,7 @@ export const CommentOnTheWork = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const row = rowOf(canvas, first.practiceName);
-		await expect(row.getByRole("link", { name: /^Open the comment/u })).toHaveAttribute(
+		await expect(row.getByRole("link", { name: /^Comment/u })).toHaveAttribute(
 			"href",
 			"https://github.com/hephaestus-build/hephaestus/pull/1423#issuecomment-1",
 		);
@@ -154,7 +154,7 @@ export const SeveralComments = meta.story({
 		const row = rowOf(canvas, first.practiceName);
 		for (const index of [1, 2]) {
 			await expect(
-				row.getByRole("link", { name: new RegExp(`^Open comment ${index}`, "u") }),
+				row.getByRole("link", { name: new RegExp(`^Comment ${index}`, "u") }),
 			).toHaveAttribute("href", `https://github.com/orbit/app/pull/42#issuecomment-${index}`);
 		}
 	},
@@ -180,7 +180,7 @@ export const CommentRemoved = meta.story({
 	play: async ({ canvas }) => {
 		const row = rowOf(canvas, first.practiceName);
 		await expect(row.getByText("Comment removed")).toBeVisible();
-		await expect(row.queryByRole("link", { name: /^Open the comment/u })).toBeNull();
+		await expect(row.queryByRole("link", { name: /^Comment/u })).toBeNull();
 	},
 });
 

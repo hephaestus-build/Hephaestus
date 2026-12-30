@@ -1,39 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
-import { combinedActivity } from "@/areas/work/activity/combined-activity";
+import {
+	getOwnActivityBySourceOptions,
+	getSourceActivitySummaryOptions,
+	getWorkspaceOptions,
+	resolveReviewContextOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { periodQuery, periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
+import { panelState, combinePanelStates, queryLoadState, type LoadState } from "@/lib/panel-state";
 
-import { useActivitySource } from "./-use-activity-source";
+import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+
+import { useActivityFilters } from "./-use-activity-filters";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
 import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
-import { combinePanelStates, queryLoadState, type LoadState } from "@/lib/panel-state";
+
 import { toast } from "@/lib/toast";
 
-import { getWorkspaceOptions, resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
-import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
-import {
-	parseActivityStack,
-	SELF_ACTIVITY_LEVEL_KINDS,
-} from "@/areas/work/activity/activity-search";
+
+import { activityLevels, SELF_ACTIVITY_LEVEL_KINDS } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
 	useActivityPerson,
+	useMemberTimeline,
 	useActivityWork,
-	useSourceActivity,
 	useOpenWork,
 } from "@/areas/work/hooks/use-activity";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -42,7 +46,6 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-import { WorkItem } from "./-WorkItem";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -69,9 +72,9 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
+	const detailStack = activityLevels(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
 	const view = search.list === "people" ? "timeline" : search.list;
-	const { selection, grammar, provider, sourcePicker } = useActivitySource(workspace, search);
+	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const account = accountOf(
@@ -99,20 +102,36 @@ export function YourActivity() {
 		enabled: singleAccount,
 	});
 	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
-	const code = useActivityWork({
+	const grouped = selection.all && scope.enabled && view !== "timeline";
+	const groupedRead = useQuery({
+		...getOwnActivityBySourceOptions({ path: { workspaceSlug }, query: periodQuery(period) }),
+		enabled: grouped,
+		gcTime: 0,
+	});
+	const summaryRead = useQuery({
+		...getSourceActivitySummaryOptions({
+			path: { workspaceSlug },
+			query: { ...periodQuery(period), own: true, source: selection.sourceKey },
+		}),
+		enabled:
+			selection.readOther &&
+			view === "trends" &&
+			account.status !== "loading" &&
+			account.status !== "error",
+		gcTime: 0,
+	});
+	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
 		copy: { title: "Activity", people: false },
-	});
-	const other = useSourceActivity({
-		workspaceSlug,
-		period,
-		own: true,
-		source: selection.sourceKey,
-		enabled: selection.readOther && (account.status === "ready" || account.status === "none"),
-	});
-	const timeline = combinedActivity(scope.enabled ? code : undefined, other);
+	} as const;
+	const timeline = useMemberTimeline(
+		timelineRequest,
+		selection.readOther,
+		selection.sourceKey,
+		view !== "trends" && (account.status === "ready" || account.status === "none"),
+	);
 	const categoryWorkLog = useActivityWork({
 		...scope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
@@ -182,13 +201,7 @@ export function YourActivity() {
 	const reviewRequestedNotice =
 		mayRequestReview && acceptedReviewId !== undefined ? (
 			<ReviewRequestedNotice
-				review={
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ view: "yours", ...detailSearch(reviewLevel(acceptedReviewId)) }}
-					/>
-				}
+				review={<ReviewLink workspaceSlug={workspaceSlug} reviewId={acceptedReviewId} />}
 			/>
 		) : undefined;
 
@@ -199,7 +212,17 @@ export function YourActivity() {
 				onViewChange={(list) => {
 					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
 				}}
-				sourcePicker={sourcePicker}
+				toolFilter={toolFilter}
+				groups={
+					grouped
+						? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
+						: undefined
+				}
+				summary={
+					selection.readOther && view === "trends"
+						? panelState(summaryRead, (summary) => ({ status: "ready" as const, summary }))
+						: undefined
+				}
 				itemsOnly={selection.readOther && (!selection.readCode || account.status === "none")}
 				reviewNow={
 					mayRequestReview
@@ -238,10 +261,7 @@ export function YourActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
-				renderItem={({ itemId, ...drawer }) => (
-					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
-				)}
-				stack={scope.enabled || other ? detailStack : []}
+				stack={scope.enabled || selection.readOther ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}
 				period={period}

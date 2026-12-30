@@ -70,6 +70,7 @@ function activeItemsOf(reviews: readonly ReviewSummary[]): ReadonlySet<string> {
 }
 
 export interface ReviewsPageProps {
+	workspaceSlug: string;
 	search: ReviewsSearch;
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
@@ -94,6 +95,7 @@ function listLabel(order: ReviewsSearch["order"]): string {
 const TIME_LABEL = "Created";
 
 export function ReviewsPage({
+	workspaceSlug,
 	search,
 	onSearchChange,
 	reviews,
@@ -148,6 +150,7 @@ export function ReviewsPage({
 							const workName = describeText(review.item.reference, "short", undefined, scope);
 							return (
 								<ReviewSummaryRow
+									workspaceSlug={workspaceSlug}
 									workName={workName}
 									review={review}
 									open={review.id === openReviewId}

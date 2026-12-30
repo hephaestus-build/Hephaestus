@@ -42,6 +42,7 @@ function cited(fields: Partial<EvidenceCitation>): EvidenceCitation {
 		endLine: null,
 		quote: null,
 		verification: null,
+		piece: null,
 		...fields,
 	};
 }

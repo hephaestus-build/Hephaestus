@@ -85,7 +85,7 @@ export const RemoveConfirm = meta.story({
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/stop monitoring octocat\/Hello-World/iu);
+		await expect(dialog).toHaveAccessibleName(/Stop monitoring GitHub octocat\/Hello-World/u);
 		const description = within(dialog).getByText(/repository on GitHub is not affected/iu);
 		await expect(description).toHaveTextContent(
 			/if no other workspace on this instance still monitors it, Hephaestus also erases/iu,

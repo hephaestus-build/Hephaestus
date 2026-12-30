@@ -1,16 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
-import {
-	expect,
-	fn,
-	type screen,
-	type userEvent as storyUserEvent,
-	waitFor,
-	within,
-} from "storybook/test";
+import { expect, fn, type screen, type userEvent as storyUserEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
-import { WorkItemDetails } from "@/areas/work/items/WorkItemDetails";
 import {
 	ActivityPersonLink,
 	expectActivityDrawerReflow,
@@ -18,11 +9,10 @@ import {
 } from "@/stories/activity-drawer-reflow";
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
-import { issue, pull } from "@/stories/integrations/examples";
-import { settledDrawerPanel } from "@/stories/overlay";
-import { minutesBefore } from "@/stories/story-clock";
 
-import { parseActivityStack, WORKSPACE_ACTIVITY_LEVEL_KINDS } from "./activity-search";
+import { settledDrawerPanel } from "@/stories/overlay";
+
+import { activityLevels, WORKSPACE_ACTIVITY_LEVEL_KINDS } from "./activity-search";
 import { ActivityDetailDrawer } from "./ActivityDetailDrawer";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 
@@ -45,7 +35,7 @@ function WorkspaceActivityDrawerStory({
 			{children ?? <ActivityPersonLink />}
 			<ActivityDetailDrawer
 				{...args}
-				stack={parseActivityStack(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS)}
+				stack={activityLevels(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS)}
 				onClose={(depth) => {
 					args.onClose(depth);
 					close(depth);
@@ -68,17 +58,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	args: {
 		stack: [],
-		renderItem: ({ itemId, ...level }) => (
-			<WorkItemDetails
-				state={{
-					status: "ready",
-					reference: pull,
-					asOf: minutesBefore(7),
-					links: [{ label: "Closes", reference: issue, link: <a href="#902" /> }],
-				}}
-				frame={{ ...level, pageLink: <a href={`#${itemId}`} /> }}
-			/>
-		),
+
 		onClose: fn(),
 		pageLabel: "Work",
 		period: { kind: "preset", preset: "90d" },
@@ -176,22 +156,5 @@ export const Unavailable = meta.story({
 		await expect(panel.getByText("This person’s activity is unavailable")).toBeVisible();
 		await expect(panel.queryByText("Loading the summary…")).not.toBeInTheDocument();
 		await expect(panel.queryByText("No activity in this range")).not.toBeInTheDocument();
-	},
-});
-
-export const LinkedItem = meta.story({
-	render: (args) => (
-		<WorkspaceActivityDrawerStory {...args}>
-			<LinkedWorkAction item={{ itemId: "901", hasLinkedWork: true, work: { reference: pull } }} />
-		</WorkspaceActivityDrawerStory>
-	),
-	play: async ({ canvas, userEvent }) => {
-		const action = canvas.getByRole("link", { name: /^Linked work for Save the last stop/u });
-		await userEvent.click(action);
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("link", { name: "Open as page" })).toHaveAttribute("href", "#901");
-		await expect(panel.getByRole("link", { name: /Closes.*#41/u })).toHaveAttribute("href", "#902");
-		await userEvent.click(panel.getByRole("button", { name: "Close" }));
-		await waitFor(async () => expect(action).toHaveFocus());
 	},
 });

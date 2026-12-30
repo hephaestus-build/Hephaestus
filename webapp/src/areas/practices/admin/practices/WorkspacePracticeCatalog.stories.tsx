@@ -1,6 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { currentDefinition } from "@/lib/practice-definition";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
@@ -220,6 +222,32 @@ export const VersionWaiting = meta.story({
 	args: { waiting: new Set([longTextPractice.slug]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Version waiting for review")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+export const MixedTools = meta.story({
+	args: {
+		practices: [
+			...practices,
+			{
+				...withDefinition(prDescriptionPractice, { name: "Summarize the discussion" }),
+				kind: "chat.thread",
+				id: "980",
+				slug: "discussion-summary",
+				position: 2,
+			},
+		],
+	},
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Thread")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

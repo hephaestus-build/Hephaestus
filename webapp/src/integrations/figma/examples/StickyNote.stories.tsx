@@ -30,3 +30,11 @@ export const Long = meta.story({
 export const Formatted = meta.story({ args: { note: { ...notes[1], strike: true, bold: true } } });
 export const Compact = meta.story({ args: { note: notes[2], register: "compact" } });
 export const Narrow = meta.story({ globals: { viewport: { value: "reflow" }, theme: "dark" } });
+
+export const TextOnly = meta.story({
+	args: { note: { text: "Check the route before leaving." } },
+});
+
+export const SubmittedFill = meta.story({
+	args: { note: { text: "Check the trail after heavy rain." }, fill: "#233642" },
+});

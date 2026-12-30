@@ -1,5 +1,12 @@
-import { Fragment, type ReactElement } from "react";
-import type { LabelInfo, UserInfo, VisibleReference, WorkItem } from "@/api/types.gen";
+import { Fragment, type ReactElement, type ReactNode } from "react";
+import type {
+	LabelInfo,
+	UserInfo,
+	VisibleReference,
+	WorkChanges,
+	WorkFile,
+	WorkItem,
+} from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -8,7 +15,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { useNow } from "@/hooks/use-now";
 import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { capitalise, firstNonBlank, hasText } from "@/lib/text";
+import { ProviderLink } from "./ProviderLink";
 
 export interface ScmDetail {
 	work: WorkItem;
@@ -16,18 +24,28 @@ export interface ScmDetail {
 	labels: LabelInfo[];
 	sourceBranch?: string;
 	targetBranch?: string;
+	changes?: WorkChanges;
+	headSha?: string;
+	commitUrl?: string;
 }
 
 interface ScmContentProps {
 	detail: ScmDetail;
 	level: 2 | 3;
 	renderAuthor: (
-		author: Pick<UserInfo, "id" | "login"> & Pick<VisibleReference, "title">,
+		author: Pick<UserInfo, "id" | "login"> & Pick<VisibleReference, "title" | "avatarUrl" | "url">,
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
+	renderDiff?: (diff: {
+		text: string;
+		lines: WorkFile["lines"];
+		linkSide: "OLD" | "NEW";
+	}) => ReactNode;
+	renderDiffStat?: (file: WorkFile) => ReactNode;
 	checks?: ReactElement;
 	review?: ReactElement;
+	children?: ReactNode;
 }
 
 export function ScmContent({
@@ -36,35 +54,37 @@ export function ScmContent({
 	renderAuthor,
 	renderBranch,
 	renderLabel,
+	renderDiff,
+	renderDiffStat,
 	checks,
 	review,
+	children,
 }: ScmContentProps) {
 	const today = new Date(useNow());
-	const { work, body, labels, sourceBranch, targetBranch } = detail;
+	const { work, body, sourceBranch, targetBranch } = detail;
 	if (!isAvailableReference(work.reference)) {
 		return null;
 	}
-	const { author } = work;
-	const byline =
-		author && isAvailableReference(author.reference)
-			? renderAuthor({ id: author.id, login: author.login, title: author.reference.title })
-			: undefined;
-	const tags = labels.flatMap(({ id, reference, color }) => {
-		const name = isAvailableReference(reference)
-			? firstNonBlank(reference.title, reference.nativeLabel)
-			: undefined;
-		return hasText(name) ? <Fragment key={id}>{renderLabel({ name, color })}</Fragment> : [];
-	});
+	const { byline, tags } = workMetadata(detail, renderAuthor, renderLabel);
 	const created = asDate(work.createdAt);
 	const updated = asDate(work.updatedAt);
 	const source =
 		work.type === "PULL_REQUEST" && hasText(sourceBranch) ? renderBranch(sourceBranch) : undefined;
 	const target =
 		work.type === "PULL_REQUEST" && hasText(targetBranch) ? renderBranch(targetBranch) : undefined;
+	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
-	if (!hasAuthorOrDates && !hasBranchesOrLabels && !checks && !review && !hasBody) {
+	if (
+		!hasAuthorOrDates &&
+		!hasBranchesOrLabels &&
+		!checks &&
+		!review &&
+		children == null &&
+		!changes &&
+		!hasBody
+	) {
 		return null;
 	}
 	return (
@@ -123,6 +143,7 @@ export function ScmContent({
 					{review}
 				</div>
 			)}
+			{children}
 			{hasBody && (
 				<Section title="Description" level={level} className="max-w-3xl">
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>
@@ -130,6 +151,92 @@ export function ScmContent({
 					</div>
 				</Section>
 			)}
+			{changes && (
+				<FilesChanged
+					changes={changes}
+					level={level}
+					detail={detail}
+					renderDiff={renderDiff}
+					renderDiffStat={renderDiffStat}
+				/>
+			)}
 		</div>
 	);
+}
+
+function FilesChanged({
+	changes,
+	level,
+	detail,
+	renderDiff,
+	renderDiffStat,
+}: Pick<ScmContentProps, "level" | "detail" | "renderDiff" | "renderDiffStat"> & {
+	changes: WorkChanges;
+}) {
+	return (
+		<Section level={level} title="Files changed" className="min-w-0">
+			<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+				<code title={changes.baseSha}>{changes.baseSha.slice(0, 8)}</code> to
+				<ProviderLink href={changes.headSha === detail.headSha ? detail.commitUrl : undefined}>
+					<code title={changes.headSha}>{changes.headSha.slice(0, 8)}</code>
+				</ProviderLink>
+			</div>
+			{changes.partial && (
+				<p className="text-sm text-muted-foreground">Only some changes are available.</p>
+			)}
+			{changes.files.length > 0 && (
+				<ul className="grid min-w-0 gap-4">
+					{changes.files.map((file) => (
+						<li className="grid min-w-0 gap-1.5" key={file.path}>
+							<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<ProviderLink href={file.url}>
+									<code dir="ltr" className="text-xs wrap-anywhere">
+										{file.path}
+									</code>
+								</ProviderLink>
+								<span className="text-xs text-muted-foreground">
+									{capitalise(file.status.toLowerCase())}
+								</span>
+								{renderDiffStat?.(file)}
+							</div>
+							{file.partial && (
+								<p className="text-xs text-muted-foreground">Some lines are unavailable.</p>
+							)}
+							{file.lines.length > 0 &&
+								renderDiff?.({
+									text: "",
+									lines: file.lines,
+									linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
+								})}
+						</li>
+					))}
+				</ul>
+			)}
+		</Section>
+	);
+}
+
+function workMetadata(
+	detail: ScmDetail,
+	renderAuthor: ScmContentProps["renderAuthor"],
+	renderLabel: ScmContentProps["renderLabel"],
+) {
+	const { author } = detail.work;
+	const byline =
+		author && isAvailableReference(author.reference)
+			? renderAuthor({
+					id: author.id,
+					login: author.login,
+					title: author.reference.title,
+					avatarUrl: author.reference.avatarUrl,
+					url: author.reference.url,
+				})
+			: undefined;
+	const tags = detail.labels.flatMap(({ id, reference, color }) => {
+		const name = isAvailableReference(reference)
+			? firstNonBlank(reference.title, reference.nativeLabel)
+			: undefined;
+		return hasText(name) ? <Fragment key={id}>{renderLabel({ name, color })}</Fragment> : [];
+	});
+	return { byline, tags };
 }

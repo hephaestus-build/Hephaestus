@@ -47,3 +47,16 @@ export const Disabled = meta.story({
 		await expect(canvas.getByRole("button", { name: args.removeLabel })).toBeDisabled();
 	},
 });
+
+export const FormattedName = meta.story({
+	args: {
+		label: "Grace Hopper",
+		content: <strong>Grace Hopper</strong>,
+		removeLabel: "Remove Grace Hopper",
+	},
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByTitle(args.label).querySelector("strong")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: args.removeLabel }));
+		await expect(args.onRemove).toHaveBeenCalledOnce();
+	},
+});

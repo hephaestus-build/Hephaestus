@@ -69,11 +69,14 @@ export const Default = meta.story({
 });
 
 export const MultiProviderAccount = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
 	play: async ({ canvas }) => {
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("alice")).toBeVisible();
 		await expect(row.getByText("ajohnson")).toBeVisible();
+		const identities = row.getByRole("list");
+		await expect(identities.scrollWidth).toBeLessThanOrEqual(identities.clientWidth + 1);
 		await expect(row.getByText("GitLab")).toBeVisible();
 		await expect(canvas.getByText("Showing 1 of 1 member")).toBeVisible();
 	},
@@ -375,6 +378,9 @@ export const FilteredByTeam = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Alice Johnson", { selector: "div" })).toBeVisible();
 		await expect(canvas.queryByText("Charlie Brown")).not.toBeInTheDocument();
+		const filter = canvas.getByRole("combobox", { name: "Filter members by team" });
+		await expect(within(filter).getByText("DevOps Team")).toBeVisible();
+		await expect(within(filter).getByRole("img", { name: "Team" })).toBeVisible();
 	},
 });
 

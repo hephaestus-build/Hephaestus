@@ -1,5 +1,6 @@
 import type { ChangeDetails } from "@ui-sdk/core";
 import { type LucideIcon, PlusCircleIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { Glyph } from "@/components/patterns/status/status-def";
@@ -12,7 +13,10 @@ import { hasText } from "@/lib/text";
 export interface FacetOption<TValue extends string | number = string> {
 	value: TValue;
 	label: string;
+	/** Noninteractive display of the label. Keep the text for search and accessible names. */
+	content?: ReactNode;
 	description?: string;
+	descriptionContent?: ReactNode;
 	/**
 	 * The same icon the value's badge carries elsewhere, so a filter reads as the thing it filters.
 	 * Options built from a status registry get this for free; see `statusFacetOptions`.
@@ -114,7 +118,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 													<option.icon aria-hidden className={option.iconClassName} />
 												)}
 												<span className="truncate" title={option.label}>
-													{option.label}
+													{option.content ?? option.label}
 												</span>
 											</Badge>
 										))}
@@ -128,7 +132,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 								<span className="text-muted-foreground">
 									:{" "}
 									{selectedOptions.length === 1 && selectedOptions[0]
-										? selectedOptions[0].label
+										? (selectedOptions[0].content ?? selectedOptions[0].label)
 										: count}
 								</span>
 							)}
@@ -158,9 +162,11 @@ export function FacetMultiSelect<TValue extends string | number>({
 								/>
 							)}
 							<span className="min-w-0 wrap-anywhere whitespace-normal">
-								{option.label}
+								{option.content ?? option.label}
 								{hasText(option.description) && (
-									<span className="ml-1.5 text-xs text-muted-foreground">{option.description}</span>
+									<span className="ml-1.5 text-xs text-muted-foreground">
+										{option.descriptionContent ?? option.description}
+									</span>
 								)}
 							</span>
 						</SelectItem>

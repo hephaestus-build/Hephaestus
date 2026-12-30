@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
 import {
 	getOwnItemTraceOptions,
@@ -11,8 +12,6 @@ import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useMyReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { MyReviewsPage } from "@/areas/reviews/my-reviews/MyReviewsPage";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
@@ -119,13 +118,9 @@ function MyReviewsRoute() {
 			)}
 			profile={
 				reviewId !== undefined && practicesEnabled === true ? (
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ ...detailSearch(reviewLevel(reviewId)), view: "yours" }}
-					>
+					<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>
 						Open observations and evidence
-					</Link>
+					</ReviewLink>
 				) : undefined
 			}
 		/>

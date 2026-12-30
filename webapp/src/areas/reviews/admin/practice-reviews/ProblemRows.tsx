@@ -1,5 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { CitationLocation } from "@/integrations/citations/CitationEvidence";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import {
 	describeText,
@@ -153,7 +154,9 @@ export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 						<ReviewPracticeName practiceName={problem.practiceName} group={problem.group} />
 						{/* In words too: the time column's glyph names it only on hover. */}
 						<StatusLabel def={definitionFor(SEVERITY_DEFS, problem.severity)} className="text-xs" />
-						{place !== undefined && <code className="break-all">{place.location}</code>}
+						{place !== undefined && (
+							<CitationLocation reference={problem.item.reference} location={place.location} />
+						)}
 						{place?.before !== undefined && <span>{place.before}</span>}
 					</span>
 					<ResultExceptions result={problem} />

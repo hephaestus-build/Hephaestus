@@ -10,6 +10,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -30,8 +31,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { providerGrammar } from "@/integrations/items/grammar";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { asDate, formatDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
@@ -44,17 +43,18 @@ export interface AdminWorkspacesTableProps {
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
 }
 
-const grammar = providerGrammar({ kinds: [] });
-
 function WorkspaceAccount({ workspace }: { workspace: AdminWorkspaceView }) {
 	if (!hasText(workspace.accountLogin)) {
 		return null;
 	}
-	const source = grammar.source({ provider: workspace.providerType });
+
 	return (
 		<div className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
-			{source.mark && <SourceLabel source={source} />}
-			<bdi className="wrap-anywhere">{workspace.accountLogin}</bdi>
+			<AccountRef
+				provider={workspace.providerType}
+				name={workspace.accountLogin}
+				kind="installation"
+			/>
 		</div>
 	);
 }
@@ -213,7 +213,7 @@ export function AdminWorkspacesTable({
 							</TableCell>
 							<TableCell className="text-muted-foreground">
 								{ws.hasOwner || ws.status === "PURGED" ? (
-									(ws.ownerLogin ?? "—")
+									<AccountRef name={ws.ownerLogin ?? "—"} />
 								) : (
 									<Badge variant="warning">No active owner</Badge>
 								)}

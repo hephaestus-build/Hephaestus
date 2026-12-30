@@ -34,13 +34,19 @@ export interface Sticky {
 }
 
 export function StickyNote({
+	fill,
 	note,
 	register = "native",
 	votes,
-}: Surface & { note: Sticky; votes?: readonly StampKind[] }) {
+}: Surface & {
+	fill?: string;
+	note: Omit<Sticky, "paper"> & { paper?: Paper };
+	votes?: readonly StampKind[];
+}) {
 	return (
 		<div
 			className={cn(s.root, j.paper, j.sticky)}
+			style={fill === undefined ? undefined : { "--sticky-fill": fill }}
 			data-bold={note.bold}
 			data-strike={note.strike}
 			data-register={register}

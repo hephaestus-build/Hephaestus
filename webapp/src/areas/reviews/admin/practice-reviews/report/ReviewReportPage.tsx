@@ -1,10 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { ReviewActor } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
-import { isAvailableReference } from "@/lib/item-reference";
 
 import type {
 	ProblemBaselineState,
@@ -14,7 +13,6 @@ import type {
 	ScanReportItem,
 	ScanReportProblem,
 } from "@/api/types.gen";
-import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import {
@@ -25,7 +23,6 @@ import {
 	type ScanEntryStatus,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -42,7 +39,6 @@ import {
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -126,17 +122,19 @@ export function ReviewReportPage({
 				back={
 					<PageBackLink
 						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
-								params={{ workspaceSlug }}
-								search={detailSearch(reviewLevel(reviewId))}
-							/>
+							<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId} view="workspace" />
 						}
 					>
 						Back to the review
 					</PageBackLink>
 				}
-				title={review === undefined ? "Review report" : refText(review.item.reference, "placed")}
+				title={
+					review === undefined ? (
+						"Review report"
+					) : (
+						<ItemReference to={review.item.reference} level="placed" />
+					)
+				}
 				status={
 					review !== undefined && (
 						<StatusBadge
@@ -225,9 +223,6 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 	const { itemVersion } = review;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			{isAvailableReference(review.item.reference) && (
-				<ItemReference to={review.item.reference} level="short" />
-			)}
 			{report !== undefined && itemVersion !== null && (
 				<span>
 					{report.ref}
@@ -241,9 +236,11 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 			)}
 			<span>
 				Started by{" "}
-				{report === undefined || report.requestedBy === null
-					? definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
-					: accountName(report.requestedBy)}
+				{report === undefined || report.requestedBy === null ? (
+					definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
+				) : (
+					<ReviewActor account={report.requestedBy} />
+				)}
 			</span>
 			{report !== undefined && <span>Budget {formatCapUsd(Number(report.budgetUsd))}</span>}
 		</span>

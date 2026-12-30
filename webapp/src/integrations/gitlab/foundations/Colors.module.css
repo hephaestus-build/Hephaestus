@@ -346,7 +346,7 @@
 }
 .line {
 	display: grid;
-	grid-template-columns: 3.2em 3.2em minmax(0, 1fr);
+	grid-template-columns: repeat(2, var(--linked-gutter, 3.2em)) minmax(0, 1fr);
 	white-space: pre-wrap;
 	tab-size: 2;
 }
@@ -380,11 +380,11 @@
 	color: var(--gl-meta);
 }
 .dense .line {
-	grid-template-columns: 2.5em 2.5em minmax(0, 1fr);
+	grid-template-columns: repeat(2, var(--linked-gutter, 2.5em)) minmax(0, 1fr);
 }
 @container (width < 26rem) {
 	.diff .line {
-		grid-template-columns: min(2.5em, 18%) min(2.5em, 18%) minmax(0, 1fr);
+		grid-template-columns: repeat(2, var(--linked-gutter, min(2.5em, 18%))) minmax(0, 1fr);
 	}
 	.line > span:last-child {
 		padding-inline: var(--gl-space-2);

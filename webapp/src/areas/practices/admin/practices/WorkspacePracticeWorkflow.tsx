@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldLabel, FieldContent, FieldDescription } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 import { PracticeChange } from "./PracticeChange";
 import { testStatus, versionStatus } from "./workflow-status";
@@ -57,6 +58,7 @@ export interface WorkflowSetup {
 	practiceSlug: string;
 	current: null | {
 		title: string;
+		itemKind: string;
 		description: string;
 		blockedReason?: string;
 		testState: keyof typeof testStatus;
@@ -537,7 +539,15 @@ function CurrentWorkflow({
 							<StatusBadge def={testStatus[current.testState]} />
 						)}
 					</div>
-					<p>{current.description}</p>
+					<p>
+						<WorkTypeLabel itemKind={current.itemKind} />
+						{current.description && (
+							<>
+								{" "}
+								· <span>{current.description}</span>
+							</>
+						)}
+					</p>
 					{current.blockedReason !== undefined && <p>{current.blockedReason}</p>}
 				</>
 			) : (

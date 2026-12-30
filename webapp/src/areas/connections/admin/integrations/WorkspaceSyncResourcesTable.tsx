@@ -280,7 +280,9 @@ function ResourceNameCell({
 				}
 				content={
 					<div className="space-y-1.5 tabular-nums">
-						<PopoverTitle>{name}</PopoverTitle>
+						<PopoverTitle>
+							<ItemReference to={resource.reference} level="short" interactive={false} />
+						</PopoverTitle>
 						{showExternalId && (
 							<p className="font-mono text-xs wrap-anywhere text-muted-foreground">
 								{resource.externalId}

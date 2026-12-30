@@ -18,6 +18,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { readSourceContent } from "./read-source-content";
 
 import { canReadComplete, groupReadSources } from "./reads-presentation";
 import { type ReadChoice, readNeedOf, withReadNeed } from "./review-settings";
@@ -121,8 +122,8 @@ export function PracticeReadsEditor({
 					<div className="flex flex-wrap gap-1.5">
 						{required.length > 0 ? (
 							required.map((option) => (
-								<Badge key={option.source} variant="secondary">
-									{option.label}
+								<Badge wrap key={option.source} variant="secondary">
+									{readSourceContent(option)}
 									{/* "captured whole", never "nothing in the world is missing": the claim is about
 								    this capture of this source, which is all the review can see. */}
 									{readNeedOf(sources, option.source) === "COMPLETE" && (
@@ -139,8 +140,8 @@ export function PracticeReadsEditor({
 					<div className="flex flex-wrap gap-1.5">
 						{optional.length > 0 ? (
 							optional.map((option) => (
-								<Badge key={option.source} variant="outline">
-									{option.label}
+								<Badge wrap key={option.source} variant="outline">
+									{readSourceContent(option)}
 								</Badge>
 							))
 						) : (
@@ -220,7 +221,7 @@ function SourceRow({
 			)}
 		>
 			<div className="min-w-0 flex-1 basis-56">
-				<p className="text-sm font-medium">{option.label}</p>
+				<p className="text-sm font-medium">{readSourceContent(option)}</p>
 				{/* Clamped: the list is one line per source, and a source's own prose is not. */}
 				<p className="line-clamp-2 text-xs text-muted-foreground">
 					{evidenceSourceDef(option.source).description}

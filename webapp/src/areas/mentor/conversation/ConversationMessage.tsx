@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { use, useId, type ReactNode } from "react";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
@@ -14,7 +15,7 @@ import { practiceLevel } from "@/components/practice-vocabulary/practice-profile
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
-import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { conversationSource } from "@/integrations/items/conversation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { rendersContent } from "@/lib/react-node";
@@ -104,20 +105,14 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 			</span>
 			<MessageText>{text}</MessageText>
 			{workspace !== undefined && observation && scope && (
-				<ResultEvidence resultId={link.id} locator={{ piece: "HEADER" }} />
+				<ResultExcerpt resultId={link.id} piece="HEADER" />
 			)}
 			{workspace !== undefined && (hasText(itemId) || hasText(practice)) && (
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
 					{hasText(itemId) && (
 						<InlineLink
 							tone="prose"
-							render={
-								<Link
-									to="/w/$workspaceSlug/feedback/$itemId"
-									params={{ workspaceSlug: workspace, itemId }}
-									preload={false}
-								/>
-							}
+							render={<WorkLink workspaceSlug={workspace} itemId={itemId} hash="feedback" />}
 						>
 							Your feedback on this work
 						</InlineLink>

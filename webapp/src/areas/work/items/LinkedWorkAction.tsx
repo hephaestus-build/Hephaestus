@@ -1,6 +1,6 @@
 import { Link2Icon } from "lucide-react";
 import type { WorkItem } from "@/api/types.gen";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { refText } from "@/integrations/items/ladder";
@@ -27,7 +27,7 @@ export function LinkedWorkAction({ item }: LinkedWorkActionProps) {
 				render={
 					<InlineLink
 						data-agent-hidden
-						render={<DetailStackLink entry={{ kind: "item", id: itemId }} />}
+						render={<WorkLink itemId={itemId} />}
 						className="inline-grid size-8 place-items-center"
 						aria-label={`Linked work for ${refText(work.reference, "placed")}`}
 					/>

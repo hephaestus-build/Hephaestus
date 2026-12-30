@@ -1,14 +1,15 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { PageBack } from "@/components/patterns/details/PageBack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -16,6 +17,7 @@ import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { PersonalFeedback } from "./-PersonalFeedback";
 
 const relationLabels = new Map([
 	["PARENT", "Part of"],
@@ -27,12 +29,15 @@ const relationLabels = new Map([
 export function WorkItem({
 	workspaceSlug,
 	itemId,
-	drawer,
+	panel = false,
 }: {
 	workspaceSlug: string;
 	itemId: string;
-	drawer?: { nested: boolean; path: LevelPath };
+	panel?: boolean;
 }) {
+	const feedback = useLocation({
+		select: (location) => (location.maskedLocation ?? location).hash === "feedback",
+	});
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
 	// Each visit checks access to the discussion and the reader’s own review again.
 	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
@@ -83,9 +88,7 @@ export function WorkItem({
 			? { ...peer.reference, state: { code: work.state, name: signal.label } }
 			: peer.reference;
 	}
-	const pageLink = (id: string) => (
-		<Link to="/w/$workspaceSlug/work/items/$itemId" params={{ workspaceSlug, itemId: id }} />
-	);
+	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
 	const state = panelState(query, (detail): WorkItemState => {
 		// A timeline actor or linked issue can keep an earlier detail in the cache.
 		if (!query.isFetchedAfterMount) {
@@ -94,7 +97,7 @@ export function WorkItem({
 		const { item, asOf, revision, relations, outcome, discussion, history, omitted, results } =
 			detail;
 		const native = isAvailableReference(item.reference)
-			? artwork?.workDetail?.(detail, drawer ? 3 : 2)
+			? artwork?.workDetail?.(detail, panel ? 3 : 2)
 			: undefined;
 		const ref = native?.work?.reference;
 		const matches =
@@ -113,33 +116,55 @@ export function WorkItem({
 					/>
 				) : undefined,
 			status: "ready",
+			feedback:
+				feedback || (outcome && !outcome.reviewedPerson) ? (
+					<Collapsible id="feedback" key={feedback ? "linked" : "closed"} defaultOpen={feedback}>
+						<CollapsibleSummary>Your feedback on this work</CollapsibleSummary>
+						<CollapsibleContent>
+							<PersonalFeedback workspaceSlug={workspaceSlug} itemId={itemId} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : undefined,
 			reference: item.reference,
 			asOf,
+			discussionActors: discussion
+				? history.flatMap(({ actor }) =>
+						isAvailableReference(actor) &&
+						actor.kind === "person" &&
+						actor.origin.provider === item.reference.origin.provider &&
+						actor.origin.sourceKey === item.reference.origin.sourceKey
+							? [actor]
+							: [],
+					)
+				: undefined,
 			revision: revision ?? undefined,
 			discussion,
 			review: outcome
 				? {
 						recordedAt: outcome.recordedAt,
 						counts: outcome.counts,
-						results: results
-							?.filter((result) => outcome.resultIds.includes(result.resultId))
-							.map((result) => ({
-								...result,
-								evidence: (
-									<ObservationEvidence
-										workspaceSlug={workspaceSlug}
-										result={result}
-										reviewId={outcome.reviewId}
-										itemId={item.id}
-										reference={item.reference}
-									/>
-								),
-							})),
+						reviewedPerson: outcome.reviewedPerson,
+						results: outcome.reviewedPerson
+							? undefined
+							: results
+									?.filter((result) => outcome.resultIds.includes(result.resultId))
+									.map((result) => ({
+										...result,
+										evidence: (
+											<ObservationEvidence
+												workspaceSlug={workspaceSlug}
+												result={result}
+												reviewId={outcome.reviewId}
+												itemId={item.id}
+												reference={item.reference}
+											/>
+										),
+									})),
 						link: (
-							<Link
-								to="/w/$workspaceSlug/practices"
-								params={{ workspaceSlug }}
-								search={{ view: "yours", ...detailSearch(reviewLevel(outcome.reviewId)) }}
+							<ReviewLink
+								workspaceSlug={workspaceSlug}
+								reviewId={outcome.reviewId}
+								view={outcome.reviewedPerson ? "workspace" : undefined}
 							/>
 						),
 					}
@@ -165,8 +190,8 @@ export function WorkItem({
 		<WorkItemDetails
 			state={state}
 			frame={
-				drawer
-					? { ...drawer, pageLink: pageLink(itemId) }
+				panel
+					? "panel"
 					: {
 							back: (
 								<PageBack
@@ -220,29 +245,25 @@ function ObservationEvidence({
 				: "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
-	const citations = [
-		...(record.evidence?.citations ?? []),
-		...problems.flatMap((problem) => problem.citations),
-	];
-	const citation = citations.find(
-		(entry) => entry.verification?.status === "VERIFIED" && hasText(entry.quote),
-	);
-	const suggestion = problems.find((problem) => hasText(problem.nextStep))?.nextStep;
 	return (
 		<div className="grid min-w-0 gap-2 wrap-anywhere">
 			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
-			{citation && (
-				<figure className="my-1 border-s-2 ps-3">
-					{hasText(citation.path) && (
-						<figcaption className="mb-1 font-mono text-xs text-muted-foreground">
-							{citation.path}
-							{citation.startLine !== null && <>:{citation.startLine}</>}
-						</figcaption>
-					)}
-					<blockquote className="whitespace-pre-wrap">{citation.quote}</blockquote>
-				</figure>
-			)}
-			{hasText(suggestion) && <p>{suggestion}</p>}
+			<CitationEvidence
+				reference={reference}
+				resultId={result.resultId}
+				citations={record.evidence?.citations ?? []}
+			/>
+			{problems.map((problem) => (
+				<CitationEvidence
+					key={problem.id}
+					reference={reference}
+					resultId={result.resultId}
+					problemId={problem.id}
+					citations={problem.citations}
+				>
+					{hasText(problem.nextStep) && <p>{problem.nextStep}</p>}
+				</CitationEvidence>
+			))}
 		</div>
 	);
 }

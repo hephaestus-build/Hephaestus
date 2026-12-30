@@ -12,7 +12,6 @@ import type {
 } from "@/api/types.gen";
 import { aboutLabel, type AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
 import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { focusFormError } from "@/components/patterns/forms/form-error";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
 import { Button } from "@/components/ui/button";
@@ -36,6 +35,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";
 
@@ -318,6 +318,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 																<FieldTitle>
 																	<WorkTypeLabel
 																		itemKind={option.kind}
+																		events={option.events}
 																		fallbackLabel={option.label}
 																	/>
 																</FieldTitle>
@@ -333,7 +334,11 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											<p className="font-medium">Reviews</p>
 											<p>
 												{itemType ? (
-													<WorkTypeLabel itemKind={itemType.kind} fallbackLabel={itemType.label} />
+													<WorkTypeLabel
+														itemKind={itemType.kind}
+														events={itemType.events}
+														fallbackLabel={itemType.label}
+													/>
 												) : (
 													"A kind of work this instance no longer offers."
 												)}

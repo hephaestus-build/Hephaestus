@@ -1,5 +1,6 @@
 import { expect, fn, screen, within, fireEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { board } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -40,9 +41,8 @@ export const Saved = meta.story({
 export const Mixed = meta.story({
 	args: { cases: [savedCase, savedMergeRequest] },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u }),
-		).toBeVisible();
+		const heading = canvas.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u });
+		await expect(heading.querySelector("a, button")).toBeVisible();
 		await expect(
 			canvas.getByRole("heading", { name: /Restore the delivery address.*!14.*GitLab.*c805d13/u }),
 		).toBeVisible();
@@ -99,8 +99,16 @@ export const FilteredPage = meta.story({
 	},
 });
 export const SubmittedWork = meta.story({
-	args: { work: { itemId: "25", versionId: "submission-3", label: "Board · Submission 3" } },
+	args: {
+		work: {
+			itemId: "25",
+			versionId: "submission-3",
+			reference: board,
+			versionLabel: "Submission 3",
+		},
+	},
 	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText("Journey maps")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Save work" }));
 		await expect(args.onSave).toHaveBeenCalledWith(
 			{

@@ -6,6 +6,7 @@ import {
 	Trash2Icon,
 	TriangleAlertIcon,
 } from "lucide-react";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
 import { isVisibleReference } from "@/lib/item-reference";
 
@@ -75,7 +76,7 @@ export function OutlineCollectionRow({
 					{isVisibleReference(collection.reference) && (
 						<OutlineCollectionIcon icon={collection.icon} color={collection.color} name={label} />
 					)}
-					<span className="font-medium">{label}</span>
+					<ItemReference to={collection.reference} level="named" textOnly />
 				</div>
 				{/* Only the human-facing Outline urlId is worth a subtitle — the raw UUID is noise. */}
 				{isVisibleReference(collection.reference) && hasText(collection.urlId) && (

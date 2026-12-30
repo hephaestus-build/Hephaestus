@@ -1,6 +1,7 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { loginProvider } from "@/integrations/login";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
@@ -19,7 +20,6 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +31,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -97,12 +98,29 @@ function providerLabel(provider: PersonDataProvider): string {
 function namesOf(
 	scope: NonNullable<PersonDataRequest["scope"]>,
 	providerById: Map<number, PersonDataProvider>,
-): string[] {
-	const logins = scope.identities.flatMap(({ login, providerId }) => {
+) {
+	const names = new Map<string, ReactNode>();
+	if (scope.accountName !== undefined) {
+		names.set(scope.accountName, scope.accountName);
+	}
+	for (const { login, providerId } of scope.identities) {
+		if (login === undefined) {
+			continue;
+		}
 		const provider = providerById.get(providerId);
-		return login === undefined ? [] : [provider ? `${login} (${providerLabel(provider)})` : login];
-	});
-	return [...new Set(scope.accountName === undefined ? logins : [scope.accountName, ...logins])];
+		if (!provider) {
+			names.set(login, login);
+			continue;
+		}
+		const source = providerLabel(provider);
+		names.set(
+			`${login} (${source})`,
+			<>
+				<AccountRef name={login} provider={provider.type} /> ({source})
+			</>,
+		);
+	}
+	return Array.from(names, ([key, content]) => ({ key, content }));
 }
 
 function isWebAddress(locator: string): boolean {
@@ -143,9 +161,7 @@ function CopyLocator({ locator }: { locator: string }) {
 	return address === undefined ? (
 		<code>{unchecked?.copy ?? locator}</code>
 	) : (
-		<InlineLink href={address} external>
-			{address}
-		</InlineLink>
+		<ProviderLink href={address}>{address}</ProviderLink>
 	);
 }
 
@@ -371,7 +387,14 @@ function ResolvedPerson({
 									in Slack workspace <code>{identity.providerTeamId}</code>
 								</>
 							)}
-							, {identity.login === undefined ? "login not known" : `login ${identity.login}`}
+							,{" "}
+							{identity.login === undefined ? (
+								"login not known"
+							) : (
+								<>
+									login <AccountRef name={identity.login} provider={provider?.type} />
+								</>
+							)}
 						</li>
 					);
 				})}

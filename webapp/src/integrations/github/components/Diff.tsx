@@ -8,8 +8,11 @@ import {
 	TerminalIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { EvidenceLine } from "@/api/types.gen";
+import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
 import { Label as Badge } from "./Label";
@@ -329,10 +332,20 @@ export function GitHubAnnotation({ annotation }: { annotation: GitHubAnnotationD
 	);
 }
 
-function LineNumber({ value, selected }: { value?: number; selected?: "OLD" | "NEW" }) {
+function LineNumber({
+	value,
+	selected,
+	href,
+}: {
+	href?: string;
+	value?: number;
+	selected?: "OLD" | "NEW";
+}) {
 	return (
 		<span className={d.number} data-selected={selected}>
-			{value}
+			<ProviderLink className="justify-end whitespace-nowrap" href={href}>
+				{value}
+			</ProviderLink>
 			{selected && (
 				<span className="sr-only">
 					{selected === "OLD" ? "Selected original line" : "Selected new line"}
@@ -402,12 +415,14 @@ function selectedSide(row: DiffRow, selection: GitHubDiffData["selection"]) {
 		: undefined;
 }
 function Pane({
+	href,
 	row,
 	other,
 	selection,
 	side,
 }: {
 	row?: DiffRow;
+	href?: string;
 	other?: DiffRow;
 	selection: GitHubDiffData["selection"];
 	side: "OLD" | "NEW";
@@ -420,7 +435,7 @@ function Pane({
 	return (
 		<div className={cn(d.line, d.half)} data-side={row.kind} data-selected={selected}>
 			<span className={d.paneName}>{side === "OLD" ? "Old" : "New"}</span>
-			<LineNumber value={coordinate} selected={selected} />
+			<LineNumber href={href} value={coordinate} selected={selected} />
 			<code className={d.content}>
 				<CodeLine line={row.line} other={row.kind === "context" ? undefined : other?.line} />
 			</code>
@@ -453,6 +468,9 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	linkSide,
+	lines,
+	children,
 	text,
 	annotation,
 	selection,
@@ -461,8 +479,23 @@ function DiffLines({
 	thread,
 	review,
 	register,
-}: GitHubDiffData & { split?: boolean; review?: LineReview; register?: Register }) {
-	const rows = diffRows(text);
+}: GitHubDiffData & {
+	children?: ReactNode;
+	split?: boolean;
+	review?: LineReview;
+	register?: Register;
+}) {
+	const rows =
+		lines !== undefined && lines.length > 0
+			? lines.map((row, offset) => ({ ...diffLine(row), offset }))
+			: diffRows(text);
+	const targetSide = linkSide ?? selection?.side ?? "NEW";
+	function href(side: "OLD" | "NEW", row?: DiffRow) {
+		if (!row || targetSide !== side || (side === "NEW" ? row.next : row.old) === undefined) {
+			return;
+		}
+		return lines?.[row.offset]?.url;
+	}
 	const anchor = thread?.anchor;
 	const sameFile = thread !== undefined && thread.location === location;
 	const lineIndex =
@@ -484,7 +517,8 @@ function DiffLines({
 	function replyAt(index?: number, other?: number) {
 		const showThread = thread !== undefined && (lineIndex === index || lineIndex === other);
 		const showReview = review !== undefined && (reviewIndex === index || reviewIndex === other);
-		if (!showThread && !showReview) {
+		const showNote = children != null && (reviewIndex === index || reviewIndex === other);
+		if (!showThread && !showReview && !showNote) {
 			return null;
 		}
 		return (
@@ -510,6 +544,7 @@ function DiffLines({
 						start={reviewIndex < 0 ? undefined : selection?.startLine}
 					/>
 				)}
+				{showNote && children}
 			</div>
 		);
 	}
@@ -519,7 +554,11 @@ function DiffLines({
 		digits = Math.max(digits, String(row.old ?? "").length, String(row.next ?? "").length);
 	}
 	return (
-		<div className={d.diff} dir="ltr" style={{ "--digits": `${digits + 1}ch` }}>
+		<div
+			className={d.diff}
+			dir="ltr"
+			style={{ "--digits": linkedGutter(lines) ?? `${digits + 1}ch` }}
+		>
 			{split
 				? pairs(rows).map(({ before, after, full }, index) =>
 						full ? (
@@ -536,8 +575,20 @@ function DiffLines({
 										before?.kind === "context" ? selectedSide(before, highlighted) : undefined
 									}
 								>
-									<Pane row={before} side="OLD" other={after} selection={highlighted} />
-									<Pane row={after} side="NEW" other={before} selection={highlighted} />
+									<Pane
+										href={href("OLD", before)}
+										row={before}
+										side="OLD"
+										other={after}
+										selection={highlighted}
+									/>
+									<Pane
+										href={href("NEW", after)}
+										row={after}
+										side="NEW"
+										other={before}
+										selection={highlighted}
+									/>
 								</div>
 								{annotation && after?.next === annotation.line && (
 									<GitHubAnnotation annotation={annotation} />
@@ -564,10 +615,12 @@ function DiffLines({
 									) : (
 										<>
 											<LineNumber
+												href={href("OLD", row)}
 												value={old}
 												selected={selected === "OLD" ? selected : undefined}
 											/>
 											<LineNumber
+												href={href("NEW", row)}
 												value={next}
 												selected={selected === "NEW" ? selected : undefined}
 											/>
@@ -591,6 +644,9 @@ function DiffLines({
 
 export interface GitHubDiffData {
 	text: string;
+	lines?: readonly EvidenceLine[];
+	url?: string;
+	linkSide?: "OLD" | "NEW";
 	location?: string;
 	changes?: GitHubDiffStatData;
 	viewed?: boolean;
@@ -599,12 +655,14 @@ export interface GitHubDiffData {
 	selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
 }
 export function GitHubDiff({
+	children,
 	diff,
 	review,
 	layout = "unified",
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	children?: ReactNode;
 	review?: LineReview;
 	layout?: "unified" | "split";
 	register?: Register;
@@ -618,7 +676,7 @@ export function GitHubDiff({
 						<FileCodeIcon />
 						{location !== undefined && (
 							<code className={s.grow} dir="ltr">
-								{location}
+								<ProviderLink href={diff.url}>{location}</ProviderLink>
 							</code>
 						)}
 						{changes && <GitHubDiffStat changes={changes} />}
@@ -631,6 +689,8 @@ export function GitHubDiff({
 					</div>
 				)}
 				<DiffLines
+					linkSide={diff.linkSide}
+					lines={diff.lines}
 					thread={thread}
 					location={location}
 					review={review}
@@ -639,7 +699,9 @@ export function GitHubDiff({
 					text={text}
 					annotation={diff.annotation}
 					selection={diff.selection}
-				/>
+				>
+					{children}
+				</DiffLines>
 			</div>
 		</div>
 	);

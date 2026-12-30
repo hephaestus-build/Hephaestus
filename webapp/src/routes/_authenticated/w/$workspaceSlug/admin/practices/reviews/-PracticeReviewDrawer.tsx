@@ -1,7 +1,8 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
-import { refText } from "@/integrations/items/sentence";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { currentDefinition } from "@/lib/practice-definition";
 
 import {
@@ -39,7 +40,6 @@ import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-revi
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
-	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { TraceNode } from "@/areas/reviews/admin/practice-reviews/review-trace";
@@ -68,7 +68,6 @@ import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequ
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
@@ -175,7 +174,13 @@ export function RequestOutcome({
 			</AlertRegion>
 			{refusal === undefined && accepted !== undefined && (
 				<ReviewRequestedNotice
-					review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
+					review={
+						<ReviewLink
+							workspaceSlug={workspaceSlug}
+							reviewId={accepted.reviewId}
+							view="workspace"
+						/>
+					}
 				/>
 			)}
 		</>
@@ -282,12 +287,16 @@ function traceTitle(
 	record: RecordRef,
 	lineage: ReviewLineage | undefined,
 	practice: string | undefined,
-): string {
+) {
 	const item = lineage?.nodes.find((node) => node.kind === "ITEM")?.item ?? undefined;
-	const work = item ? refText(item.reference, "short") : "the work";
+	const work = item ? (
+		<ItemReference to={item.reference} level="short" interactive={false} />
+	) : (
+		"the work"
+	);
 	switch (record.kind) {
 		case "review": {
-			return `Review of ${work}`;
+			return <>Review of {work}</>;
 		}
 		case "result": {
 			const result = lineage?.nodes.find((node) => node.result?.id === record.id)?.result;
@@ -300,10 +309,14 @@ function traceTitle(
 			return problem?.summary ?? PRACTICE_REVIEW_LEVEL_LABELS.problem;
 		}
 		case "feedback": {
-			return `Feedback on ${work}`;
+			return <>Feedback on {work}</>;
 		}
 		case "item": {
-			return item ? refText(item.reference, "named") : PRACTICE_REVIEW_LEVEL_LABELS.item;
+			return item ? (
+				<ItemReference to={item.reference} level="named" interactive={false} />
+			) : (
+				PRACTICE_REVIEW_LEVEL_LABELS.item
+			);
 		}
 		case "practice": {
 			return practice ?? PRACTICE_REVIEW_LEVEL_LABELS.practice;
@@ -481,11 +494,16 @@ function TraceLevelRead({
 // The record sheets
 // ------------------------------------------------------------------------------------------------
 
-function ReviewLevelRead({
+export function ReviewLevelRead({
 	workspaceSlug,
 	reviewId,
 	...props
-}: LevelReadProps & { reviewId: string }) {
+}: {
+	workspaceSlug: string;
+	reviewId: string;
+	nested?: boolean;
+	path?: LevelPath;
+}) {
 	const controller = useReviewController(workspaceSlug, reviewId);
 	const labelEvent = useEventLabel(workspaceSlug);
 	// The sheet shows the work, so a refusal is said on it.
@@ -561,7 +579,7 @@ function ResultLevelRead({
 	...props
 }: LevelReadProps & { resultId: string }) {
 	const controller = useResultController(workspaceSlug, resultId);
-	return <ResultLevel {...props} {...controller} />;
+	return <ResultLevel workspaceSlug={workspaceSlug} {...props} {...controller} />;
 }
 
 function ProblemLevelRead({

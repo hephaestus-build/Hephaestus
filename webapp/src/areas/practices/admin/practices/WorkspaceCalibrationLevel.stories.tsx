@@ -163,6 +163,7 @@ export const Finished = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("The author describes the test."));
+		await expect(screen.getAllByRole("figure", { name: "description.md:4–5" })).toHaveLength(2);
 		await expect(screen.getByText("The instructions leave out the browser.")).toBeVisible();
 		await expect(screen.getByText("The workflow read the comments.")).toBeVisible();
 		const excerpts = screen

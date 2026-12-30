@@ -15,7 +15,6 @@ import {
 } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -27,6 +26,7 @@ import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/Pra
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 
@@ -101,7 +101,12 @@ export function WorkspacePracticePanel({
 				current={PRACTICE_SETUP_LEVEL_LABELS.practice}
 				mark={<GroupPill size="lg" slug={practice.groupSlug} name={groupName} />}
 				title={definition.name}
-				description={<WorkTypeLabel itemKind={practice.kind} />}
+				description={
+					<WorkTypeLabel
+						itemKind={practice.kind}
+						events={definitionOptions.itemTypes.find((type) => type.kind === practice.kind)?.events}
+					/>
+				}
 			/>
 
 			<DrawerBody>

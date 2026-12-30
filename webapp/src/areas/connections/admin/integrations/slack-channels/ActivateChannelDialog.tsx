@@ -1,6 +1,6 @@
 import { MegaphoneIcon } from "lucide-react";
 import { useState } from "react";
-import { refText } from "@/integrations/items/sentence";
+import { ItemReference } from "@/integrations/items/ItemReference";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,9 @@ export function ActivateChannelDialog({
 	onConfirm,
 }: ActivateChannelDialogProps) {
 	const [submitting, setSubmitting] = useState(false);
-	const label = channel ? refText(channel.reference) : "";
+	const reference = channel && (
+		<ItemReference to={channel.reference} level="short" interactive={false} />
+	);
 	const isRetry = channel?.consentState === "FAILED";
 	const actionLabel = isRetry ? "Retry activation" : "Activate monitoring";
 
@@ -69,10 +71,12 @@ export function ActivateChannelDialog({
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<MegaphoneIcon className="size-4" aria-hidden />
-						{isRetry ? `Retry activation for ${label}?` : `Activate monitoring for ${label}?`}
+						<span>
+							{actionLabel} for {reference}?
+						</span>
 					</DialogTitle>
 					<DialogDescription>
-						{isRetry ? `Retrying activation for ${label} will:` : `Activating ${label} will:`}
+						{isRetry ? "Retrying activation" : "Activating monitoring"} will:
 					</DialogDescription>
 				</DialogHeader>
 

@@ -3,7 +3,7 @@ import type { Trial } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { PracticeTestResult } from "@/components/practice-vocabulary/PracticeTestResult";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import {
 	isActiveReview,
 	REVIEW_STATUS_DEFS,
@@ -14,9 +14,11 @@ import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkspaceWorkflowTestProps {
+	itemKind: string;
 	result?: PanelState<{
 		trial: Pick<
 			Trial,
@@ -35,6 +37,7 @@ export interface WorkspaceWorkflowTestProps {
 }
 
 export function WorkspaceWorkflowTest({
+	itemKind,
 	result,
 	refusal,
 	pending,
@@ -50,7 +53,7 @@ export function WorkspaceWorkflowTest({
 			<Field>
 				<FieldLabel>Work URL</FieldLabel>
 				<FieldDescription>
-					Use a code change or an issue. A test uses the workspace’s AI budget and sends no
+					<WorkTypeLabel itemKind={itemKind} /> · A test uses the workspace’s AI budget and sends no
 					feedback.
 				</FieldDescription>
 				<Input

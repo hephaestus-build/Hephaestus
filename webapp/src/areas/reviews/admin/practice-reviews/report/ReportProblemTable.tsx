@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon, HourglassIcon, SearchXIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { isVisibleReference } from "@/lib/item-reference";
+import { CitationEvidence, CitationLocation } from "@/integrations/citations/CitationEvidence";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { hasText } from "@/lib/text";
 
 import type { ProblemChanges, ScanReportProblem } from "@/api/types.gen";
 import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
@@ -79,6 +81,27 @@ function citationText(entry: ScanReportProblem) {
 		return;
 	}
 	return citationLocation({ ...citation, path: citation.path ?? reference.path ?? null });
+}
+
+function ReportEvidence({ entry }: { entry: ScanReportProblem }) {
+	const { reference } = entry.item;
+	if (
+		!isAvailableReference(reference) ||
+		(reference.place !== undefined && !isAvailableReference(reference.place))
+	) {
+		return null;
+	}
+	const citations = entry.problem.citations.filter(
+		(citation) => citation.piece !== null || hasText(citation.quote),
+	);
+	if (citations.length === 0) {
+		return null;
+	}
+	return (
+		<div className="mt-2 max-w-md cursor-auto" data-row-actions>
+			<CitationEvidence citations={citations} reference={reference} />
+		</div>
+	);
 }
 
 // Absence proves a fix only after another review under the same standard and method.
@@ -205,6 +228,7 @@ function ReportProblemResults({
 					<ItemScope items={state.rows.map(({ item }) => item.reference)}>
 						<TableBody>
 							{state.rows.map((entry) => {
+								const location = citationText(entry);
 								const comparison =
 									entry.baselineState === null
 										? undefined
@@ -214,7 +238,7 @@ function ReportProblemResults({
 										key={entry.problem.id}
 										link={{
 											text: "Open problem",
-											name: `${entry.problem.summary}, ${citationText(entry) ?? refText(entry.item.reference, "placed")}, ${entry.practiceName}`,
+											name: `${entry.problem.summary}, ${location ?? refText(entry.item.reference, "placed")}, ${entry.practiceName}`,
 											render: (
 												<Link
 													to="/w/$workspaceSlug/admin/practices/reviews/problems"
@@ -231,15 +255,18 @@ function ReportProblemResults({
 													{entry.problem.summary}
 												</span>
 											</div>
+											<ReportEvidence entry={entry} />
 										</TableCell>
 										<TableCell className="max-w-xs">
 											<span className="block truncate font-mono text-xs">
-												{citationText(entry) ?? (
+												{location === undefined ? (
 													<ItemReference
 														to={entry.item.reference}
 														level="named"
 														interactive={false}
 													/>
+												) : (
+													<CitationLocation reference={entry.item.reference} location={location} />
 												)}
 											</span>
 										</TableCell>

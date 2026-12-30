@@ -42,6 +42,18 @@ export const Default = meta.story({
 	},
 });
 
+export const Repository = meta.story({
+	args: {
+		title: <bdi dir="ltr">platform/billing-service</bdi>,
+		description: "Review report",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+			"platform/billing-service",
+		);
+	},
+});
+
 export const WithAction = meta.story({
 	args: {
 		actions: <Button variant="outline">Manage access</Button>,

@@ -101,6 +101,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	tags: ["drawer-level"],
 	args: {
+		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		result: ready(reviewResultDetail),
 		marks: markActions,
@@ -137,12 +138,17 @@ export const Default = meta.story({
 		await expect(
 			panel.getByRole("group", { name: /Observation from .*All 3 problems/u }),
 		).toBeVisible();
-		const links = panel.queryAllByRole("link");
+		const reviewLink = panel.getByRole("link", { name: "Open the review that recorded it" });
+		await expect(reviewLink).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${reviewResultDetail.reviewId}?view=workspace`,
+		);
+		const links = panel.queryAllByRole("link").filter((link) => link !== reviewLink);
 		// A sheet links its own relatives: its practice, its review, its problems and its feedback. A reference with nowhere
 		// to go has no address.
 		for (const link of links) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:practice|review|problem|feedback):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:practice|problem|feedback):[^&]+$/u,
 			);
 		}
 		await expect(

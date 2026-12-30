@@ -285,7 +285,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",

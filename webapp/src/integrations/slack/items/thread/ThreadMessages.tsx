@@ -1,12 +1,29 @@
-import type { GetWorkItemResponse } from "@/api/types.gen";
+import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
 import { formatDate, formatTime, formatDateTime } from "@/lib/dates";
+import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
+import { firstNonBlank, hasText } from "@/lib/text";
 import { SlackFile } from "./File";
 import { SlackMessage, SlackReactions } from "./Message";
 
 type Discussion = NonNullable<GetWorkItemResponse["discussion"]>;
 
-export function ThreadMessages({ discussion }: { discussion: Discussion }) {
+export function ThreadMessages({
+	discussion,
+	actors,
+}: {
+	discussion: Discussion;
+	actors?: readonly VisibleReference[];
+}) {
+	const people = new Map(actors?.map((actor) => [actor.id, actor]));
+	function messageAuthor(author: string) {
+		const actor = people.get(author);
+		const name = firstNonBlank(actor?.title, actor?.nativeLabel, author);
+		return {
+			name: !hasText(name) || /^[UW][A-Z0-9]+$/u.test(name) ? "Someone" : name,
+			photo: address(actor?.avatarUrl)?.href,
+		};
+	}
 	return (
 		<div className="grid min-w-0 grid-cols-1 gap-1">
 			{discussion.partial && (
@@ -18,9 +35,7 @@ export function ThreadMessages({ discussion }: { discussion: Discussion }) {
 					<SlackMessage
 						message={{
 							state: edited ? "edited" : "sent",
-							author: {
-								name: !author.trim() || /^[UW][A-Z0-9]+$/u.test(author) ? "Someone" : author,
-							},
+							author: messageAuthor(author),
 							time: sentAt,
 							text,
 						}}

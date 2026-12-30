@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { refText } from "@/integrations/items/sentence";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { workKindFilterLabel } from "@/lib/item-kinds";
 import { useWorkOptions } from "@/lib/work-options";
 
@@ -72,7 +73,10 @@ function kindOptions(
 		}),
 		...(chosen ?? []),
 	]);
-	return [...kinds].map((kind) => ({ value: kind, label: workKindFilterLabel(kind, options) }));
+	return [...kinds].map((kind) => {
+		const label = workKindFilterLabel(kind, options);
+		return { value: kind, label, content: <WorkTypeLabel itemKind={kind} label={label} /> };
+	});
 }
 
 /**
@@ -82,7 +86,7 @@ function kindOptions(
  */
 function trackedName(item: ItemRef | undefined, loading: boolean): ReviewSelectionName {
 	if (item !== undefined) {
-		return { status: "ready", name: refText(item.reference, "placed") };
+		return { status: "ready", name: refText(item.reference, "placed"), reference: item.reference };
 	}
 	return loading ? { status: "loading" } : { status: "ready", name: "a piece of work" };
 }
@@ -93,7 +97,7 @@ export interface ProfileReviewsLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	feed: ProfileReviewListState;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	/** The review whose level is open over this one. */
 	openReviewId?: string;
 	/** The kinds of work the list is narrowed to, or `undefined` for every kind. */
@@ -131,7 +135,7 @@ export function ProfileReviewsLevel({
 	nested,
 	path,
 	feed,
-	onOpenReview,
+	workspaceSlug,
 	openReviewId,
 	kind,
 	onKindChange,
@@ -195,7 +199,7 @@ export function ProfileReviewsLevel({
 						reviews={feed.reviews}
 						// Oldest first, the top row is not the latest review either.
 						filtered={filtered || order !== undefined}
-						onOpenReview={onOpenReview}
+						workspaceSlug={workspaceSlug}
 						openReviewId={openReviewId}
 						onReviewNow={onReviewNow}
 						requesting={requesting}

@@ -74,6 +74,7 @@ function quoted(citation: Partial<EvidenceCitation>): EvidenceCitation {
 		sourceKind: "scm.pull-request.comments",
 		sourcePath: null,
 		startLine: 1,
+		piece: null,
 		verification: null,
 		...citation,
 	};

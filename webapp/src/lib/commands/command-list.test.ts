@@ -198,14 +198,19 @@ describe("commandList", () => {
 		]);
 	});
 
-	/** What a page was called until the sidebar got one entry per topic. People still type it. */
-	const EARLIER_NAMES: [id: string, name: string][] = [
+	/** Earlier page names and tool-specific terms that people use in Search. */
+	const SEARCH_TERMS: [id: string, name: string][] = [
 		["practice-profile", "Practice profile"],
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
+		["teams", "Groups"],
+		["teams", "Directory"],
+		["team-setup", "Group setup"],
+		["team-setup", "Team setup"],
+		["workspace-activity", "Group activity"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
 		["practice-reviews", "Practice reviews"],
@@ -222,7 +227,7 @@ describe("commandList", () => {
 		["instance-ai-usage", "AI usage"],
 	];
 
-	it.each(EARLIER_NAMES)("finds %s by its earlier name %s", (id, name) => {
+	it.each(SEARCH_TERMS)("finds %s by the search term %s", (id, name) => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
 		const found = commands
 			.filter(({ label, keywords }) =>

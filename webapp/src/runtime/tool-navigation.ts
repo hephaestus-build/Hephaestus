@@ -27,3 +27,4 @@ export const memberships = new Intl.ListFormat("en-GB", { type: "disjunction" })
 		}),
 	),
 );
+export { teamNames, teamSetupLabel } from "@/integrations/items/team-noun";

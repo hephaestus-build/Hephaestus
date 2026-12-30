@@ -14,6 +14,7 @@ import {
 	isVisibleReference,
 	type ProviderReference,
 } from "@/lib/item-reference";
+import { rendersContent } from "@/lib/react-node";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { GitLabDiff, GitLabLog } from "./Diff";
@@ -291,7 +292,7 @@ export const citations = {
 			<Badge register="native" value={resolved ? discussionState.resolved : discussionState.open} />
 		);
 	},
-	Turn({ turn: { author, text, sent }, byline }) {
+	Turn({ turn: { author, text, sent, message }, byline }) {
 		if (!hasText(author.title) || !hasText(author.nativeLabel)) {
 			return (
 				<div className="grid min-w-0 gap-1">
@@ -308,20 +309,25 @@ export const citations = {
 				note={{
 					text,
 					age: when,
+					timeUrl: message.url,
 					author: { name: author.title, handle: author.nativeLabel, avatarUrl: photo },
 				}}
 			/>
 		);
 	},
-	Diff({ diff, path, children }) {
+	Diff({ diff, path, children, annotation }) {
 		return (
-			<>
-				<GitLabDiff
-					diff={{ ...diff, location: diff.selection ? path : diff.location }}
-					register="native"
-				/>
-				{children}
-			</>
+			<GitLabDiff
+				diff={{ ...diff, location: diff.selection ? path : diff.location }}
+				register="native"
+			>
+				{rendersContent(children) || rendersContent(annotation) ? (
+					<>
+						{children}
+						{annotation}
+					</>
+				) : undefined}
+			</GitLabDiff>
 		);
 	},
 } satisfies CitationViews;
