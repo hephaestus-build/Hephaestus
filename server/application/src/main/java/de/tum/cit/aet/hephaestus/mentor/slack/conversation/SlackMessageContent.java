@@ -68,7 +68,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackMessageContent implements SlackMessageAdapter.Owner {
-    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+    private @Nullable MentorSlack mentor;
 
     @Autowired(required = false)
     void mentor(MentorSlack runtime) {
@@ -128,7 +128,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             if (writeStarted) return true;
             requireWriteAllowed();
             var notice = mapper.treeToValue(body, SlackNotice.class);
-            return notice.mentor() == null || mentor != null && mentor.current(workspaceId, notice);
+            return notice.mentor() == null || (mentor != null && mentor.current(workspaceId, notice));
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
-    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+    private @Nullable MentorSlack mentor;
 
     @Autowired(required = false)
     void mentor(MentorSlack runtime) {

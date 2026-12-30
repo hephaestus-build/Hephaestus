@@ -113,7 +113,7 @@ public class MentorSlack {
         if (linked == null && replacement != null) return;
         var previous = delivery.withdrawMentor(workspace, team, channel, ts);
         var account = previous == null ? linked : previous;
-        if (account == null || linked != null && !linked.equals(account)) return;
+        if (account == null || (linked != null && !linked.equals(account))) return;
         String id = "slack:" + team + ":" + channel + ":" + ts;
         var cause = json.createObjectNode()
                 .put("source", "slack-edit")
@@ -230,7 +230,7 @@ public class MentorSlack {
                 .orElse(null);
         if (team == null
                 || !locks.share(workspace, team.connection())
-                || team.since() != null && EarlierConnection.owns(notice.messageTs(), team.since())
+                || (team.since() != null && EarlierConnection.owns(notice.messageTs(), team.since()))
                 || identities
                         .resolveActiveAccountId(workspace, scope.team(), scope.user())
                         .filter(id -> id == scope.account())
@@ -269,7 +269,7 @@ public class MentorSlack {
                 : action.path("replyTo").asString(null);
         if (!room(team, channel, thread, shared).equals(route.required("id").asString())
                 || SlackTs.toInstant(ts) == null
-                || thread != null && SlackTs.toInstant(thread) == null) throw new SecurityException();
+                || (thread != null && SlackTs.toInstant(thread) == null)) throw new SecurityException();
         String user = identities.resolveSlackUserId(b.account(), team).orElseThrow(SecurityException::new);
         if (!write) {
             if (!shared

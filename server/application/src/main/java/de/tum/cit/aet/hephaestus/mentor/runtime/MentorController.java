@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallbacks.ConnectedToolDTO;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations.MentorPositionDTO;
@@ -77,14 +78,14 @@ public class MentorController {
     public record MentorRepeatDTO(
             @NonNull String rule, @NonNull String zone) {}
 
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MentorTriggerDTO(
             @Nullable String at,
             @Nullable MentorRepeatDTO repeat,
             @Nullable String work,
             @Nullable String event) {}
 
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MentorStopDTO(
             @NonNull String kind, @Nullable String at) {}
 

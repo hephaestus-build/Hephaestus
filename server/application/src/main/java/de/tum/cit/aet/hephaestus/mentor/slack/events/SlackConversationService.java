@@ -49,7 +49,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackConversationService {
-    private @org.jspecify.annotations.Nullable MentorSlack mentor;
+    private @Nullable MentorSlack mentor;
 
     @Autowired(required = false)
     void mentor(MentorSlack runtime) {
