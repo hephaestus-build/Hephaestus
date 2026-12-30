@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -98,7 +99,7 @@ class RuntimeControllerTest {
         when(mentor.kind()).thenReturn("mentor");
         when(mentor.invoke(eq(exact), eq("context"), any())).thenReturn(RuntimeProtocol.object());
         assertThat(controller.invoke("context", board).path("ok").asBoolean()).isTrue();
-        org.mockito.Mockito.verify(mentor).invoke(eq(exact), eq("context"), any());
+        verify(mentor).invoke(eq(exact), eq("context"), any());
     }
 
     @Test
