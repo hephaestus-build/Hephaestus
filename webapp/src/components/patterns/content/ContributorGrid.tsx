@@ -9,6 +9,7 @@ import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { avatarOfSize } from "@/lib/avatar";
+import { projectHost } from "@/runtime/tool-navigation";
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];
@@ -95,7 +96,7 @@ export function ContributorGrid({
 								<OutboundMark wordsOnly />
 							</span>
 							<AccountRef
-								provider="GITHUB"
+								provider={projectHost.provider}
 								name={`@${login}`}
 								className={cn("text-muted-foreground", layout === "card" && "justify-center")}
 							/>
