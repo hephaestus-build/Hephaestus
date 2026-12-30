@@ -175,6 +175,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         connect(workspace, INSTANCE);
         course = repository(instance, "course/intro");
         monitor(workspace, course);
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbcTemplate, course.getId());
         WorkspaceTestFixtures.everyMemberReads(jdbcTemplate, workspace.getId(), Set.of());
     }
 

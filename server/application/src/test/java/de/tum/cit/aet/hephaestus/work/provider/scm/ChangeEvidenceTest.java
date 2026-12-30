@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.List;
@@ -142,10 +143,10 @@ class ChangeEvidenceTest {
     @Test
     void shouldRejectMissingRepositoryProofAndAmbiguousPlace() {
         work("NONE", HEAD);
-        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any()))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any())).thenReturn(Optional.empty());
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
+        when(access.proof(1L, 7L, 5L, 8L, Set.of(Feature.CHANGES, Feature.FILES)))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         when(page.repository(6, 5, "repo", null)).thenReturn(ProviderReference.UNAVAILABLE);
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments, diffs);
@@ -160,6 +161,20 @@ class ChangeEvidenceTest {
         when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any())).thenReturn(Set.of(5L));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(references, comments, diffs);
+    }
+
+    @Test
+    void shouldKeepTheTitleButHideCodeWithoutFileAccess() {
+        work("NONE", HEAD);
+        when(access.proof(1L, 7L, 5L, 8L, Set.of(Feature.CHANGES, Feature.FILES)))
+                .thenReturn(Optional.empty());
+        assertThat(evidence.read(header)).isInstanceOfSatisfying(EvidencePiece.Header.class, h -> {
+            assertThat(h.source()).isEqualTo(source);
+            assertThat(h.version()).isNull();
+            assertThat(h.base()).isNull();
+            assertThat(h.head()).isNull();
+            assertThat(h.checks()).isEmpty();
+        });
     }
 
     @Test
@@ -222,6 +237,10 @@ class ChangeEvidenceTest {
         assertThat(evidence.read(new EvidenceReader.Request(
                         item, 8, version, Instant.EPOCH, Map.of(kind, "different"), location, false)))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
+        when(access.proof(1L, 7L, 5L, 8L, Set.of(Feature.CHANGES, Feature.FILES)))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         work("NONE", "b".repeat(40));
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }

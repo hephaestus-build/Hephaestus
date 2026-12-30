@@ -40,17 +40,14 @@ public interface RepositoryReadAccess {
     Optional<Grant> proof(long workspaceId, long connectionId, long repositoryId, long accountId);
 
     /**
-     * The repositories among {@code repositoryIds} that the workspace monitors and that every account may read. An
+     * The repositories among {@code repositoryIds} that the workspace monitors and where every account may read at least one common feature. An
      * account without a link to a repository's provider leaves out every repository of it that is not public.
      *
      * @param accountIds read only when a repository is not public
      */
     Set<Long> confirmedForAll(long workspaceId, Collection<Long> repositoryIds, Supplier<List<Long>> accountIds);
 
-    /** Repository IDs by the connection whose monitor proved access. */
-    Map<Long, Set<Long>> confirmedByConnection(long workspaceId, long accountId);
-
-    /** Monitor IDs on the named connection that all of these accounts may read. */
+    /** Monitor IDs on the named connection where all of these accounts may read a common feature. */
     Set<Long> confirmedMonitors(long workspaceId, long connectionId, Supplier<List<Long>> accountIds);
 
     /** The workspace's monitored repositories that the account may read. */

@@ -375,7 +375,9 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             repository.setVisibility(Repository.Visibility.PRIVATE);
             repository.setPrivate(true);
             repository.setDefaultBranch("main");
-            repository = repositoryRepository.save(repository);
+            repository = repositoryRepository.saveAndFlush(repository);
+            if (provider.getType() == IdentityProviderType.GITLAB)
+                WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
             Workspace scope = provider.getType() == IdentityProviderType.GITLAB
                     ? workspace
                     : workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conversation-github-context"));

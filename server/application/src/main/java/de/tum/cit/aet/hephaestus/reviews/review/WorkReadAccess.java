@@ -4,11 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -48,7 +51,7 @@ public class WorkReadAccess {
             level = next.values().stream().toList();
         }
         var allowed = new HashSet<Long>();
-        var byItem = new HashMap<Long, Long>();
+        Map<Source, Set<Feature>> grants = null;
         for (long id : itemIds) {
             var item = found.get(id);
             if (item == null) continue;
@@ -56,18 +59,15 @@ public class WorkReadAccess {
                 allowed.add(id);
                 continue;
             }
+            var work = item;
             var seen = new HashSet<Long>();
-            while (item != null && !scanScopes.contains(item.kind()) && seen.add(item.itemId()))
+            while (item != null && !scanScopes.contains(item.kind()) && seen.add(item.itemId())) {
                 item = found.get(item.parentId());
-            if (item != null && scanScopes.contains(item.kind()) && item.sourceId() != null)
-                byItem.put(id, item.sourceId());
-        }
-        if (!byItem.isEmpty()) {
-            var confirmed =
-                    repositories.confirmedForAll(workspaceId, Set.copyOf(byItem.values()), () -> List.of(accountId));
-            byItem.forEach((id, repo) -> {
-                if (confirmed.contains(repo)) allowed.add(id);
-            });
+                if (item != null && !Objects.equals(work.connectionId(), item.connectionId())) break;
+            }
+            if (item == null || !scanScopes.contains(item.kind())) continue;
+            if (grants == null) grants = repositories.features(workspaceId, accountId);
+            if (permits(work, item, grants)) allowed.add(id);
         }
         return allowed;
     }
@@ -82,17 +82,36 @@ public class WorkReadAccess {
     public boolean permits(long workspaceId, long itemId, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, itemId).orElse(null);
         if (item == null || !item.kind().isRepositoryWork()) return false;
+        var work = item;
+        var seen = new HashSet<Long>();
         while (!scanScopes.contains(item.kind())) {
+            if (!seen.add(item.itemId())) return false;
             var parent = item.parentId();
             item = parent == null
                     ? null
                     : items.findAlsoRemoved(workspaceId, parent).orElse(null);
-            if (item == null) return false;
+            if (item == null || !Objects.equals(work.connectionId(), item.connectionId())) return false;
         }
-        var repository = item.sourceId();
-        return repository != null
-                && !repositories
-                        .confirmedForAll(workspaceId, Set.of(repository), () -> List.of(accountId))
-                        .isEmpty();
+        return permits(work, item, repositories.features(workspaceId, accountId));
+    }
+
+    private static boolean permits(ItemRef work, ItemRef root, Map<Source, Set<Feature>> grants) {
+        var connection = work.connectionId();
+        var repository = root.sourceId();
+        return connection != null
+                && connection.equals(root.connectionId())
+                && repository != null
+                && covers(work.kind(), grants.getOrDefault(new Source(connection, repository), Set.of()));
+    }
+
+    /** A review of a change can quote its diff. A repository scan reads the files. */
+    static boolean covers(ItemKind kind, Set<Feature> granted) {
+        return switch (kind.value()) {
+            case "scm.issue" -> granted.contains(Feature.ISSUES);
+            case "scm.pull_request", "scm.pull_request_review" ->
+                granted.contains(Feature.CHANGES) && granted.contains(Feature.FILES);
+            case "scm.file", "scm.repository" -> granted.contains(Feature.FILES);
+            default -> false;
+        };
     }
 }
