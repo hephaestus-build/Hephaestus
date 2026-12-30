@@ -13,7 +13,6 @@ The image build compiles the shared toolkit and program child.
 The source remains TypeScript.
 Stored custom practice programs can still use TypeScript.
 
-[Release qualification](./testing.mdx#deterministic-sandbox-release-qualification) checks the packaged runtime with its matching agent image.
 
 ## The ledger
 
@@ -87,7 +86,7 @@ Two facts decide the reason, and both are rows:
 The capacity is the number of turns that the whole installation runs at once.
 The Helm chart sets it from `sandbox.conversationTurns` on each server.
 The chart helper `hephaestus.conversationTurns` resolves the value once, so the numbers agree.
-Each turn has a run of kind `TURN` whose subject is its conversation ([Agent runs](./agent-runs.mdx)).
+Each turn has a run of kind `TURN` whose subject is its conversation.
 A claim takes the nonblocking turn-claim lock and counts the leased TURN runs in the installation (`AgentRuns.claimSubject`).
 It claims no turn while that count is at the capacity.
 
@@ -174,7 +173,7 @@ For later turns, the path builder removes the tool calls from the cut-off answer
 The deadline of a turn is the LLM timeout of the conversation model binding, at most 15 minutes (`ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS`).
 The deadline is the hard ceiling of a turn that keeps making progress.
 A stall ends a turn earlier: the server's LLM proxy cuts a silent model call (`LlmProxyService`, `upstream_stalled`), and the loop ends the turn as `STALLED`.
-The proxy cuts a review's streamed call on the same bounds, and the review runner retries it ([Stalled model calls](./agent-runs#stalled-model-calls)).
+The proxy cuts a review's streamed call on the same bounds, and the review runner retries it.
 Set the ceiling above the time of a few of the slowest model calls, because an answer takes a few calls.
 An installation runs few turns at once, so a turn as long as a review would keep every question queued behind it waiting.
 
@@ -616,7 +615,7 @@ The loop rebuilds the Pi session of a turn from rows.
 Nothing about a conversation stays in the loop after the turn.
 The request has four parts, in this order:
 
-1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
+1. The system prompt and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
 2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.

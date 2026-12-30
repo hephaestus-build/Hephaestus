@@ -255,11 +255,11 @@ A gateway in front of the model that buffers whole answers looks like a silent p
 
 Each model is in a call pool: one provider quota boundary across servers, models and workspaces.
 The pool learns its limit of calls in flight. A new pool starts at 4.
-The limit rises while the provider serves every call. It falls after a refusal, and when the first tokens of calls arrive late.
+The limit rises while the provider serves every call. It falls when the provider refuses the rate of a call.
 Conversation calls have an interactive reserve of a quarter of the limit.
 
 [AI providers](./ai-providers#6-sharing-provider-capacity) tells how to read the pools.
-[Call pools](/contributor/agent-runs#call-pools) gives the learned limit, the grant order and the leases.
+[Call pools](/contributor/practice-review-runtime#call-pools) gives the learned limit and the order of the calls.
 
 ### Provider breaker
 

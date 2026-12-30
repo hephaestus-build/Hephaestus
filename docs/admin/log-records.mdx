@@ -290,7 +290,6 @@ These are fields, not metric labels.
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
-| `agent.review.preparation_restarted` | A replica finds an interrupted publication and requeues it for a fresh epoch | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `review.id`, `job.id`, `job.attempt` |
 | `agent.run.continued` | A successor continues the work after a run passes its deadline or its lease expires | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.next_id` |
 | `agent.run.deferred` | A claim could not start its run and deferred it. The run waits and keeps its place | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.deferral.reason`, `run.due_seconds` |
 | `agent.run.requeued` | The reaper takes back an expired lease, and the run has retries left | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind` |
@@ -302,11 +301,6 @@ These are fields, not metric labels.
 | `action.ended.uncertain` | An action ended `UNCERTAIN`: its write may have reached the provider, and nothing confirms it | `action.id`, `action.kind`, `action.reason`, and `workspace.id` when the action has a workspace |
 | `slack.write.refused` | Slack refused a post, a delete or a channel join of the outbox for good. If Slack limits the write, the action waits and writes no such record. The record never carries the words or the channel | `action.id`, `action.kind`, `workspace.id`, `slack.error` (Slack's error code, or `other` for a text that is not a code) |
 | `action.attempt.outlived` | An outbox attempt ran longer than its lease. It keeps running without a slot, and its late result changes nothing | `action.id`, `action.kind`, and `workspace.id` when the action has a workspace |
-
-If `agent.review.preparation_restarted` repeats for one review, check server restarts, deploys and capture-stage failures.
-The old snapshot stays immutable.
-Do not delete or rewrite its input rows to force it through.
-The [preparation protocol](/contributor/agent-runs#review-preparation-recovery) owns the recovery rule.
 
 An outbox event names no person and no payload.
 An account email has no workspace, so its events have no `workspace.id`.

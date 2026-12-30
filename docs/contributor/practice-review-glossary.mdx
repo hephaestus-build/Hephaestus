@@ -474,7 +474,7 @@ The catalog grants no access to the underlying decision.
 | **`TURN`** | A conversation run. In the 1.0 design, a person's message starts an interactive turn and an inbox event can start a background turn. | AgentRunKind |
 | **`TASK`** | A planned run kind for a task that a turn commits. The task can return a result to the thread. | ADR 0120 |
 | **Lease epoch**                | The fencing number of a run. Each claim raises it, and the database refuses a write that names an older one. | agent_run.lease_epoch |
-| **Not started**                | The stop reason for a queued run whose [start window](./agent-runs.mdx#clocks) elapsed. | NOT_STARTED |
+| **Not started**                | The stop reason for a queued run whose start window elapsed. | NOT_STARTED |
 | **Band**                       | The priority of a run and of its model calls: interactive, batch or background. An interactive call gets a grant first, and a batch call yields at grant time. Work that waits rises one band at a time, but never into the interactive band. | agent_run.band, llm_call_permit.band |
 | **Sandbox**                    | The one agent-sandbox `Sandbox` of a subject: one container with the driver, the tools and the workspace. It is a cache. The server deletes it when no run needs it, and rebuilds its context from PostgreSQL. | agent_sandbox |
 | **Sandbox token**              | The credential of one sandbox. It names the workspace, the subject and the sandbox, and it expires at the sandbox's shutdown time. Only the gateway accepts it. | SandboxTokenService |
@@ -492,7 +492,6 @@ A turn is not a job: it has no job row and no review.
 
 A job can expire without removing its review or observations.
 The [runtime guide](./practice-review-runtime.mdx) owns execution, retries and retention.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) owns file paths and capture records.
 The [source contract](./item-source-contract.mdx) owns capture states.
 The [data model](./practice-feedback-schema.mdx) owns durable keys and guards.
 

@@ -112,9 +112,6 @@ The dispatch asks whether the tool refuses this server's access to the work for 
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
-A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
-At dispatch and claim this hold also applies when the review saved its results and has only feedback left to write.
-
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
 If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
 
@@ -895,7 +892,6 @@ When a subject of the work chooses **No AI**, preparation records the policy ref
 It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) lists the files in the sandbox.
 Captured text is evidence, not instructions that can override the review contract.
 
 ## Admit results
