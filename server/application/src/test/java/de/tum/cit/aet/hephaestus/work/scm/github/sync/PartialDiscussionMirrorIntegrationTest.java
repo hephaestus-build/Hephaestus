@@ -1362,6 +1362,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         backfill.runBackfillBatch(
                 SyncTargetTestBuilder.syncTarget()
                         .id(monitorId)
+                        .nativeId(base)
                         .scopeId(workspaceId)
                         .repositoryNameWithOwner(repositoryName)
                         .issueBackfillHighWaterMark(0)
