@@ -47,8 +47,8 @@ class MentorProfilesTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
-    private final MentorProfileRemovals removed =
-            new MentorProfileRemovals(goals, preferences, notes, mock(ExportSources.class), owners, journal);
+    private final MentorProfileRemovalAdapter removed =
+            new MentorProfileRemovalAdapter(goals, preferences, notes, mock(ExportSources.class), owners, journal);
     private final MentorProfiles profiles = new MentorProfiles(
             goals,
             preferences,

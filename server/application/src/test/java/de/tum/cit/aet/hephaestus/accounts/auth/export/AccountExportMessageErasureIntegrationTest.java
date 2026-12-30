@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportA
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileRemovals;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -138,7 +138,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     }
 
     @Autowired
-    private MentorProfileRemovals removals;
+    private MentorProfileRemovalAdapter removals;
 
     @Test
     void shouldExpireOnlyTheOwnersPublishedCopyWhenTheProfileIsErased() {

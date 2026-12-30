@@ -160,6 +160,7 @@ work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#acq
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#findById | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
 work.scm.workspace.UnusedRepositories#lockForRemoval -> RepositoryRepository#acquireRemovalLock | HELD the caller names a repository that its workspace monitored or kept indexed, or that a provider event names; it takes only a lock
+work.scm.workspace.adapter.ItemReadersAdapter#withOneCircle -> RepositoryRepository#findMonitorCandidates | HELD the ids come from repository items of the workspace
 work.scm.workspace.adapter.RepositoryReadAccessAdapter#confirm -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
 work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> RepositoryRepository#findById | NO_REQUEST the recovery after a restore replays a removal that the privacy journal recorded
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it

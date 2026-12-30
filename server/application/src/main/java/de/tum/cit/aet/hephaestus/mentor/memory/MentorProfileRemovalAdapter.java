@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class MentorProfileRemovals implements MentorAccountErasure, RestoredRecordDeletions {
+public class MentorProfileRemovalAdapter implements MentorAccountErasure, RestoredRecordDeletions {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;

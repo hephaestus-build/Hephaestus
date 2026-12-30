@@ -24,6 +24,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
         public boolean keepsSecretTeamsFromMembers() {
             return true;
         }
+
+        @Override
+        public boolean givesEachRepositoryOneCircleOfReaders() {
+            return true;
+        }
     },
     GITLAB("GitLab", ProviderTeamId.NONE) {
         @Override
@@ -64,6 +69,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
 
     /** False where a secret team is only a private group, which the members of the workspace may see. */
     public boolean keepsSecretTeamsFromMembers() {
+        return false;
+    }
+
+    /** False where a repository can limit issues, change requests and files each to fewer people. */
+    public boolean givesEachRepositoryOneCircleOfReaders() {
         return false;
     }
 

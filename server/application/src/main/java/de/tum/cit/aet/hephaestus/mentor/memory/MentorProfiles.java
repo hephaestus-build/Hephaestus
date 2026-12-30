@@ -46,7 +46,7 @@ public class MentorProfiles implements MentorContent {
     private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
-    private final MentorProfileRemovals removed;
+    private final MentorProfileRemovalAdapter removed;
     private final PersonDataErasureAudit audit;
     private final Clock clock;
 
