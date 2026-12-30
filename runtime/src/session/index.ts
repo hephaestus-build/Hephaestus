@@ -55,10 +55,13 @@ export async function conversation(
 	);
 }
 
+const usual = { contextWindow: 120_000, maxTokens: 8192 };
 // The gateway resolves the actual model and credentials after reserving the call.
+// `sizes` are the model's own context and answer sizes, where the caller knows them.
 export function sessionModels(
 	ids: string | string[],
-	send: (request: Request, call: string, modelId: string) => Promise<Response>,
+	send: (request: Request, call: string, modelId: string, context: unknown) => Promise<Response>,
+	sizes = usual,
 ) {
 	const models = createModels();
 	const api = openAICompletionsApi();
@@ -70,7 +73,7 @@ export function sessionModels(
 				throw new Error("Missing provider session");
 			}
 			const call = await sha(JSON.stringify([modelId, sessionId, context]));
-			return send(new Request(input, init), call, modelId);
+			return send(new Request(input, init), call, modelId, context);
 		};
 	models.setProvider(
 		createProvider({
@@ -88,8 +91,7 @@ export function sessionModels(
 						reasoning: false,
 						input: ["text"],
 						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-						contextWindow: 120_000,
-						maxTokens: 8192,
+						...sizes,
 					}) as const,
 			),
 			api: {

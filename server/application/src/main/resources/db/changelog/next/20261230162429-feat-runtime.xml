@@ -402,6 +402,32 @@ BEGIN
         UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- For the same target, what the claiming account says is the newer wish.
+        DELETE FROM public.feedback_preference p USING public.feedback_preference k
+        WHERE p.account_id = subject_id AND k.account_id = other_id
+          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_preference SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Both notes are the same person's words, so neither is lost.
+        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1
+        FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
+        DELETE FROM public.own_note p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- The publication of MentorAbsorption.Transfer, stored in this transaction, names the store from now on.
+        DELETE FROM public.session WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
     ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
         IF pg_catalog.pg_trigger_depth() = 0 THEN
             RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
@@ -935,22 +961,6 @@ ALTER TABLE public.calibration_capture DROP COLUMN runtime_case;
 ALTER TABLE public.workflow_head DROP COLUMN draft_revision;
   </sql></rollback>
 </changeSet>
-    <changeSet id="1798604671463-4" author="hephaestus">
-        <sql>
-            CREATE TABLE public.mentor_profile (
-                account_id bigint PRIMARY KEY CONSTRAINT sfk_mentor_profile_account REFERENCES public.account(id) ON DELETE CASCADE,
-                record_id uuid NOT NULL UNIQUE,
-                revision bigint NOT NULL,
-                development_areas jsonb NOT NULL CONSTRAINT ck_mentor_profile_development_areas CHECK (jsonb_typeof(development_areas) = 'array'),
-                work_preferences jsonb NOT NULL CONSTRAINT ck_mentor_profile_work_preferences CHECK (jsonb_typeof(work_preferences) = 'array')
-            );
-            ALTER TABLE public.mentor_profile ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY mentor_profile_owner ON public.mentor_profile TO hephaestus_app
-              USING (account_id = public.current_owner_account()) WITH CHECK (account_id = public.current_owner_account());
-            GRANT SELECT, INSERT, UPDATE, DELETE ON public.mentor_profile TO hephaestus_app;
-        </sql>
-        <rollback><sql>DROP TABLE public.mentor_profile</sql></rollback>
-    </changeSet>
     <changeSet id="1798604671463-5" author="hephaestus">
         <comment>Keep Slack reply locations after the conversation tables go. A person's own answers keep their locations until erasure. The locations of deleted feedback still expire.</comment>
         <sql splitStatements="false"><![CDATA[
@@ -1280,9 +1290,8 @@ BEGIN
     END LOOP;
   END IF;
   read_policy:=d->'reads';
-  IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy) ?& ARRAY['contract','sources']
-    OR (read_policy)-ARRAY['contract','sources']<>'{}'::jsonb
-    OR jsonb_typeof(read_policy->'contract')<>'string'
+  IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy ? 'sources')
+    OR read_policy - 'sources' <> '{}'::jsonb
     OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
   seen:=ARRAY[]::text[];
   FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
@@ -2129,6 +2138,101 @@ BEGIN
   SELECT workspace_id,review_id,claimed,role FROM gone ON CONFLICT DO NOTHING
  ) SELECT count(*)::integer INTO moved FROM gone;
  RETURN moved;
+END $$;
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-11" author="hephaestus">
+        <comment>Store one row for each session, and the goals, wishes and own note of a person as rows of their own.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- One row for each durable session. The store holds everything else. This row is the only record that a store
+-- exists, so no cascade removes it. Java deletes it after the store has confirmed that it is erased.
+-- The purge of a workspace and the erasure of an account keep their own row, so RESTRICT does not stop them.
+-- A merge deletes the absorbed account. A2 removes its session rows in the transaction that also stores the
+-- publication of `MentorAbsorption.Transfer`, which names both stores and repeats until the move is confirmed.
+CREATE TABLE public.session (
+    address text PRIMARY KEY,
+    workspace_id bigint NOT NULL CONSTRAINT sfk_session_workspace REFERENCES public.workspace(id) ON DELETE RESTRICT,
+    -- The person of a Mentor. A work session has none.
+    account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
+    state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
+        THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
+        ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)
+);
+CREATE INDEX ix_session_workspace ON public.session (workspace_id);
+CREATE INDEX ix_session_account ON public.session (account_id) WHERE account_id IS NOT NULL;
+ALTER TABLE public.session ENABLE ROW LEVEL SECURITY;
+-- A job of the workspace sees its sessions. A person sees only their own, in every workspace: their erasure and
+-- their export need them. Without a bound owner nobody sees a row.
+CREATE POLICY session_owner ON public.session TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace() AND public.current_owner_board() IS NULL
+        OR account_id = public.current_owner_account())
+    WITH CHECK (workspace_id = public.current_owner_workspace() AND public.current_owner_board() IS NULL
+        OR account_id = public.current_owner_account());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.session TO hephaestus_app;
+
+-- The profile. It belongs to the person and goes with them to every workspace.
+CREATE TABLE public.learning_goal (
+    id uuid PRIMARY KEY,
+    account_id bigint NOT NULL CONSTRAINT sfk_learning_goal_account REFERENCES public.account(id) ON DELETE CASCADE,
+    words text NOT NULL CONSTRAINT ck_learning_goal_words CHECK (words ~ '[^[:space:]]'),
+    started_by text NOT NULL CONSTRAINT ck_learning_goal_started_by CHECK (started_by IN ('PERSON', 'MENTOR')),
+    state text NOT NULL CONSTRAINT ck_learning_goal_state CHECK (state IN ('ACTIVE', 'REACHED', 'ENDED')),
+    revision bigint NOT NULL DEFAULT 1 CONSTRAINT ck_learning_goal_revision CHECK (revision > 0),
+    -- The order of the goals. A converted goal has the time of the upgrade, so no page shows it as a date.
+    created_at timestamp with time zone NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_learning_goal_account ON public.learning_goal (account_id);
+
+CREATE TABLE public.feedback_preference (
+    id uuid PRIMARY KEY,
+    account_id bigint NOT NULL CONSTRAINT sfk_feedback_preference_account REFERENCES public.account(id) ON DELETE CASCADE,
+    -- Both empty: always. Otherwise a practice or a place.
+    on_kind text,
+    on_id text,
+    words text NOT NULL CONSTRAINT ck_feedback_preference_words CHECK (words ~ '[^[:space:]]'),
+    CONSTRAINT ck_feedback_preference_on CHECK ((on_kind IS NULL) = (on_id IS NULL)),
+    CONSTRAINT uq_feedback_preference_on UNIQUE NULLS NOT DISTINCT (account_id, on_kind, on_id)
+);
+
+CREATE TABLE public.own_note (
+    -- A new note after a deletion has a new id, and the privacy journal names the deleted one by it.
+    id uuid PRIMARY KEY,
+    account_id bigint NOT NULL CONSTRAINT uq_own_note_account UNIQUE CONSTRAINT sfk_own_note_account REFERENCES public.account(id) ON DELETE CASCADE,
+    text text NOT NULL CONSTRAINT ck_own_note_text CHECK (text ~ '[^[:space:]]'),
+    revision bigint NOT NULL CONSTRAINT ck_own_note_revision CHECK (revision > 0)
+);
+
+CREATE FUNCTION public.profile_export_changed() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    -- A merge moves a row from one owner to the other, so the exports of both end.
+    IF TG_OP <> 'INSERT' THEN
+        PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', OLD.account_id, NULL, NULL);
+    END IF;
+    IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND NEW.account_id <> OLD.account_id) THEN
+        PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', NEW.account_id, NULL, NULL);
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['learning_goal', 'feedback_preference', 'own_note'] LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %I ON public.%I TO hephaestus_app USING (account_id = public.current_owner_account())'
+            || ' WITH CHECK (account_id = public.current_owner_account())', t || '_owner', t);
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO hephaestus_app', t);
+        EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR DELETE OR UPDATE ON public.%I FOR EACH ROW'
+            || ' EXECUTE FUNCTION public.profile_export_changed()', 'trg_' || t || '_export_changed', t);
+    END LOOP;
 END $$;
 ]]></sql>
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>

@@ -198,12 +198,33 @@ export function PersonProfile({
 			<p className="text-sm text-muted-foreground">No connected accounts</p>
 		) : null;
 	}
+	const tools = new Set(groups.map((group) => group.root.tool));
+	return (
+		<div className="space-y-5">
+			{[...tools].map((tool) => (
+				<ToolMemberships
+					key={tool.provider}
+					name={tool.name}
+					groups={groups.filter((group) => group.root.tool === tool)}
+				/>
+			))}
+		</div>
+	);
+}
+
+function ToolMemberships({
+	name,
+	groups,
+}: {
+	name: string;
+	groups: ReturnType<typeof personGroups>;
+}) {
 	const columns = [...new Set(groups.flatMap((group) => [...group.facts.keys()]))];
 	const hasChildren = groups.some((group) => group.memberships.length > 0);
 	const kind = commonLabel(groups.map((group) => group.kind));
 	const noun = commonLabel(groups.map((group) => group.noun));
 	return (
-		<Table aria-label="Memberships" stacked className="table-fixed" data-agent-hidden>
+		<Table aria-label={`${name} memberships`} stacked className="table-fixed" data-agent-hidden>
 			<TableHeader>
 				<TableRow>
 					<TableHead scope="col" className="w-[30%] ps-0">

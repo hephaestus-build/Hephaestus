@@ -66,7 +66,10 @@ class ArtifactExpiryTest {
         var erased = new ArtifactRecords.Address(3, UUID.randomUUID());
         when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(spaces.allIds()).thenReturn(List.of(2L, 3L));
-        when(records.due(2, 20)).thenReturn(addresses(20), addresses(20), addresses(5));
+        when(records.due(2, 20))
+                .thenReturn(addresses(20))
+                .thenReturn(addresses(20))
+                .thenReturn(addresses(5));
         when(records.due(3, 20)).thenReturn(List.of(erased));
 
         expiry.sweep();

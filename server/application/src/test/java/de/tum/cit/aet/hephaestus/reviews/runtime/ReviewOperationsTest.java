@@ -147,7 +147,8 @@ class ReviewOperationsTest {
 
         // The source closes while the bucket answers.
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP))
-                .thenReturn(Optional.of(step), Optional.empty());
+                .thenReturn(Optional.of(step))
+                .thenReturn(Optional.empty());
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
 
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));

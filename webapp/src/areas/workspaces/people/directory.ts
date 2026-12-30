@@ -17,7 +17,7 @@ export interface PlaceList {
 		"key" | "tool" | "kind" | "parentKey" | "membersVisible" | "reference"
 	>[];
 }
-interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "workspaceRole"> {
 	member?: Pick<AccountRef, "id">;
 	accounts: readonly {
 		key: string;
@@ -35,27 +35,33 @@ interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
 
 function visiblePlaces({ places }: PlaceList) {
 	const nodes = new Map<string, PeoplePlace>();
-	for (const { key, kind, tool: toolKey, reference, membersVisible } of places) {
-		if (
-			!membersVisible ||
-			kind == null ||
-			toolKey !== reference.origin.provider ||
-			!isAvailableReference(reference)
-		) {
+	for (const { key, kind: placeKind, tool: toolKey, reference, membersVisible } of places) {
+		if (toolKey !== reference.origin.provider || !isAvailableReference(reference)) {
 			continue;
 		}
 		const tool = byProvider.get(toolKey);
-		const view = tool?.people?.places.get(kind);
-		if (!tool || !view) {
+		const kind = placeKind ?? tool?.people?.connectionKind;
+		if (!tool || kind === undefined) {
+			continue;
+		}
+		const view = tool.people?.places.get(kind);
+		if (!view) {
 			continue;
 		}
 		nodes.set(key, {
 			key,
 			kind,
+			membersVisible,
 			tool,
 			icon: view.icon,
 			avatarUrl: reference.avatarUrl,
-			name: firstNonBlank(reference.title, reference.nativeLabel, reference.path) ?? view.name,
+			name:
+				firstNonBlank(
+					reference.title,
+					reference.nativeLabel,
+					reference.path,
+					reference.origin.name,
+				) ?? view.name,
 			href: address(reference.url)?.href,
 			children: [],
 			members: [],
@@ -85,7 +91,7 @@ export function directoryData(
 ): DirectoryData {
 	const { nodes, roots } = visiblePlaces(list);
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts, name, avatarUrl } of rows) {
+	for (const { key, member, accounts, name, avatarUrl, workspaceRole } of rows) {
 		// A direct link reads one person without the directory filters.
 		if (accounts.some((account) => account.automated)) {
 			continue;
@@ -97,6 +103,7 @@ export function directoryData(
 		const entry: DirectoryEntry = {
 			id: key,
 			accountId: member?.id,
+			workspaceRole: member && workspaceRole,
 			isYou: readerId !== undefined && member?.id === readerId,
 			avatarUrl,
 			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),
@@ -111,7 +118,7 @@ export function directoryData(
 			const keys: string[] = [];
 			for (const fact of account.places) {
 				const place = nodes.get(fact.placeKey);
-				if (!place || place.tool !== tool) {
+				if (place?.membersVisible !== true || place.tool !== tool) {
 					continue;
 				}
 				const kind = list.tools
@@ -123,7 +130,7 @@ export function directoryData(
 					person: key,
 					roleName: kind?.roles.find((role) => role.code === fact.role)?.name,
 					origin: fact.origin ?? undefined,
-					from: from?.tool === tool ? from.name : undefined,
+					from: from?.membersVisible === true && from.tool === tool ? from.name : undefined,
 					expiresAt: expiry && formatDate(expiry),
 				});
 				keys.push(place.key);

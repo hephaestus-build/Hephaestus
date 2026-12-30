@@ -1,6 +1,12 @@
 import { FolderIcon } from "lucide-react";
-import type { PeopleAdapter, PeopleColumn, PeoplePlaceView } from "@/integrations/places/people";
+import type {
+	PeopleAdapter,
+	PeopleColumn,
+	PeoplePlace,
+	PeoplePlaceView,
+} from "@/integrations/places/people";
 import { Mark } from "./components/Mark";
+import { ProjectIcon } from "./scope";
 
 const sources = new Map([
 	["DIRECT", "Direct"],
@@ -23,12 +29,32 @@ const columns: PeopleColumn[] = [
 	},
 	{ title: "Expires", text: (member) => member.expiresAt, detail: (value) => `Expires ${value}` },
 ];
+function contents(children: PeoplePlace[]) {
+	if (!children.some((child) => child.kind === "PROJECT")) {
+		return "Subgroups";
+	}
+	return children.some((child) => child.kind === "SUBGROUP")
+		? "Subgroups and projects"
+		: "Projects";
+}
+
 export const people: PeopleAdapter = {
 	places: new Map<string, PeoplePlaceView>([
-		["GROUP", { name: "Group", teamSetup: true, icon: Mark, children: "Subgroups", columns }],
+		["PROJECT", { name: "Project", icon: ProjectIcon, columns }],
+		[
+			"GROUP",
+			{ name: "Group", teamSetup: true, icon: Mark, children: "Subgroups", contents, columns },
+		],
 		[
 			"SUBGROUP",
-			{ name: "Subgroup", teamSetup: true, icon: FolderIcon, children: "Subgroups", columns },
+			{
+				name: "Subgroup",
+				teamSetup: true,
+				icon: FolderIcon,
+				children: "Subgroups",
+				contents,
+				columns,
+			},
 		],
 	]),
 };

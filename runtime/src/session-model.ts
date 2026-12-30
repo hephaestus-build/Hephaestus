@@ -92,6 +92,8 @@ export function metered(
 	storage: DurableObjectStorage,
 	binding: SessionBinding,
 	call: string,
+	// What started the turn of this call. Java stores the tokens of each call with it.
+	cause?: object,
 ) {
 	const key = `payment:${call}`;
 	async function settle(receipt: object) {
@@ -113,17 +115,21 @@ export function metered(
 		if (maxInput > 512_000) {
 			throw new Error("Input too long");
 		}
-		const owner = binding.owner.startsWith("mentor:")
-			? { kind: "mentor", person: binding.owner.slice(7) }
-			: { kind: "calibration", id: binding.owner.slice(12) };
+		const session = binding.owner.startsWith("session:") ? binding.owner.slice(8) : undefined;
+		const owner =
+			session === undefined
+				? { kind: "calibration", id: binding.owner.slice(12) }
+				: { kind: "session", address: session };
+		// A durable session's role is its kind: `mentor` or `work`.
+		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
 		const inputDigest = await sha(content);
 		// A rate limit ends one attempt. The next attempt waits while the pool pauses.
 		for (let number = 1; ; number += 1) {
-			const attempt = { owner, call, attempt: number, inputDigest };
+			const attempt = { owner, call, attempt: number, inputDigest, cause };
 			const res = await waitForGrant(async () => {
 				const reservation = await javaRequest(env, binding, "reserve", call, {
 					...attempt,
-					role: owner.kind,
+					role,
 					maxInput,
 				});
 				if (!reservation.ok) {
