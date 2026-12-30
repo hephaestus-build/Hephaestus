@@ -24,7 +24,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 @Configuration
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
-class RuntimeConnector {
+class RuntimeConnectorConfiguration {
     private final Connector connector = new Connector(TomcatServletWebServerFactory.DEFAULT_PROTOCOL);
 
     @Bean

@@ -408,12 +408,17 @@ public class RuntimePayments {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode settle(Attempt attempt, JsonNode body, String digest) {
-        return settle(attempt, body, digest, _ -> {});
+        return record(attempt, body, digest, _ -> {});
     }
 
     /** @param counted takes the measured tokens once, in this transaction */
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode settle(
+            Attempt attempt, JsonNode body, String digest, Consumer<LlmUsageRecorder.CallUsage> counted) {
+        return record(attempt, body, digest, counted);
+    }
+
+    private JsonNode record(
             Attempt attempt, JsonNode body, String digest, Consumer<LlmUsageRecorder.CallUsage> counted) {
         var row = leased(attempt, body.required("lease").asString());
         var state = (ObjectNode) Objects.requireNonNull(row.getRuntimeAttempt()).deepCopy();

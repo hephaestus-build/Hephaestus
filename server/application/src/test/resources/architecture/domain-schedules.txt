@@ -21,3 +21,5 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.measureWaitin
 de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService.followDue | Filed feedback needs a follow-up check after the initial write.
 de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | Pending cleanup announcements must reach the operator after a retry.
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Answered routing requests need processing even without another submission.
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass.tick | A waiting occasion needs a start when its quiet window ends or a publication was lost.
+de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeStarts.dispatch | A stored run needs a start after a refusal or an outage of the runtime.
