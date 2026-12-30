@@ -161,7 +161,7 @@ export const ObjectSourceNamesTheSource = meta.story({
 		await expect(canvas.getByText("The reviewed work itself")).toBeVisible();
 		await expect(canvas.queryByText("inputs/context/metadata.json")).toBeNull();
 		await expect(canvas.queryByText("line 9")).toBeNull();
-		await expect(canvas.getByText('"body" : ""')).toBeVisible();
+		await expect(canvas.getByRole("blockquote")).toHaveTextContent('"body" : ""');
 	},
 });
 

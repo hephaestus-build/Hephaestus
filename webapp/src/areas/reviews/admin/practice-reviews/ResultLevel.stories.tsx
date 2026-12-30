@@ -180,7 +180,9 @@ export const Default = meta.story({
 		).toBeVisible();
 		await expect(second.queryByText("Next step")).not.toBeInTheDocument();
 		const evidence = within(panel.getByRole("region", { name: "Evidence" }));
-		evidence.getByText("Do we lose the difference between 'gone' and 'not yours' here?");
+		await expect(evidence.getByRole("blockquote")).toHaveTextContent(
+			"Do we lose the difference between 'gone' and 'not yours' here?",
+		);
 		await expect(panel.queryByText("Example from this work")).not.toBeInTheDocument();
 		await expect(panel.queryByText(/maps every error in one handler/u)).not.toBeInTheDocument();
 		await expect(panel.queryByRole("region", { name: "Open questions" })).not.toBeInTheDocument();
@@ -288,9 +290,7 @@ export const Met = meta.story({
 		).toBeNull();
 		await expect(panel.getAllByText("Met")[0]).toBeVisible();
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
-		within(panel.getByRole("region", { name: "Evidence" })).getByText(
-			"One passage from one source.",
-		);
+		within(panel.getByRole("region", { name: "Evidence" })).getByText("1 passage");
 	},
 });
 

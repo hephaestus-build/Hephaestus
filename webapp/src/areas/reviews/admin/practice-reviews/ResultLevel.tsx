@@ -233,7 +233,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 								</Section>
 							)}
 							{(hasText(explanation) || problems.length > 0 || openQuestions.length > 0) && (
-								<WrittenByHephaestusNote />
+								<WrittenByHephaestusNote className="text-sm" />
 							)}
 							{/* A not met result's passages are its problems'. Its own section stands only when it
 						    cites something of its own, or when nothing else on the sheet would say that
