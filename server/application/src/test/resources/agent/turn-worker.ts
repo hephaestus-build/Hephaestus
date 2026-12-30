@@ -34,6 +34,8 @@ import {
 // The conversation-voice harness imports this module outside the test runner, so its folders go with the process.
 const folders: string[] = [];
 process.once("exit", () => {
+	// A loaded repository is read-only, and only root can delete from a read-only folder.
+	execFileSync("chmod", ["-R", "u+w", ...folders]);
 	for (const folder of folders) {
 		rmSync(folder, { recursive: true, force: true });
 	}
