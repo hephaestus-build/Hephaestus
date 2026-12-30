@@ -25,9 +25,15 @@ const judgment = {
 };
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
-const wide = fault === "wide" || fault === "parts";
-const room = fault === "parts" ? 4 : 6;
-const requested = fault === "parts" ? 6 : 23;
+const parts = fault === "parts" || fault === "overlap";
+const wide = fault === "wide" || parts;
+const room = parts ? 4 : 6;
+const requested =
+	new Map([
+		["overlap", 70],
+		["parts", 6],
+	]).get(fault ?? "") ?? 23;
+const firstBatch = Math.min(requested, 32);
 const waitingForPool = new Set<string>();
 const active = new Set<string>();
 let peak = 0;
@@ -41,10 +47,10 @@ const childSource = `export default async ({agent,answer,read})=>{
 }`;
 const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
 function workflow() {
-	if (fault === "parts") {
+	if (parts) {
 		return `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
  const page=await read("read",{op:"source",scope:"record"})
- const parts=Array.from({length:6},(_,n)=>({id:String(n)}))
+ const parts=Array.from({length:${requested}},(_,n)=>({id:String(n)}))
  const results=await each("parts",parts,part=>agent("judge","Check "+part.id,{schema:answer,role:"judge",label:"Judge",target,evidence:[page]}))
  if(!results.every(result=>result.ok))throw new Error("Missing part")
  return results[0].value
@@ -106,9 +112,7 @@ const pin = {
 	asOf: "2026-01-01T00:00:00Z",
 	manifest: { id: "m", digest: "m" },
 };
-const ids = wide
-	? Array.from({ length: fault === "parts" ? 1 : requested }, (_, n) => String(n))
-	: ["a", "b"];
+const ids = wide ? Array.from({ length: parts ? 1 : requested }, (_, n) => String(n)) : ["a", "b"];
 const targets = ids.map((id) => ({
 	id,
 	practice: { key: wide ? `p${id}` : "p", version: "1", name: "P", text: "Look.", required: [] },
@@ -188,7 +192,7 @@ function finishReason() {
 async function awaitFirstWave() {
 	if (wide) {
 		await Promise.race([firstWave.promise, delay(2000, undefined, { ref: false })]);
-		assert.equal(reservations.size, requested, "A waiting branch must not block a later one");
+		assert.ok(reservations.size >= firstBatch, "A waiting branch must not block a later one");
 	}
 }
 async function mock(req: IncomingMessage, res: ServerResponse) {
@@ -335,7 +339,7 @@ function admit(body: object) {
 	assert.ok("call" in body && typeof body.call === "string");
 	reservations.add(body.call);
 	if (wide) {
-		if (reservations.size === requested) {
+		if (reservations.size === firstBatch) {
 			firstWave.resolve(null);
 		}
 		if (active.size >= room) {
@@ -698,7 +702,8 @@ async function exercise() {
 function assertCalls() {
 	if (wide) {
 		assert.equal(peak, room);
-		assert.equal(waitingForPool.size, requested - room);
+		assert.ok(waitingForPool.size >= firstBatch - room);
+		assert.equal(reservations.size, requested);
 		assert.equal(active.size, 0);
 		assert.equal(calls.filter((c) => c === "model").length, requested);
 		assert.deepEqual(

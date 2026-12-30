@@ -9,6 +9,7 @@ for (const scenario of [
 	"success",
 	"wide",
 	"parts",
+	"overlap",
 	"notify",
 	"isolated",
 	"trial",
