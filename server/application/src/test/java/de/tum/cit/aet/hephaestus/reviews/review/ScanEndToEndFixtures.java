@@ -221,7 +221,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         sandbox.resetScan();
         runtime.reportPromptTokens(AgentRuntimeTestSupport.PROMPT_TOKENS);
         GitCredential nothing = GitCredentialFixtures.NOTHING;
-        doReturn(Optional.of(nothing)).when(credentials).find(anyLong(), any(), anyString());
+        doReturn(Optional.of(nothing)).when(credentials).find(anyLong(), anyLong(), any(), anyString());
         doAnswer(call -> {
                     String upstream = upstream(call.getArgument(0), call.getArgument(1));
                     if (upstream == null) return call.callRealMethod();

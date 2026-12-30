@@ -226,11 +226,13 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
         startedServer().check(workspace.getId(), tool, false, Duration.ZERO);
 
-        assertThat(startedServer().isDue(workspace.getId(), tool)).isFalse();
+        assertThat(startedServer().isDue(workspace.getId(), gitlab.getId(), tool))
+                .isFalse();
         jdbc.update(
                 "UPDATE connection SET webhook_check_next_at = now() - interval '1 second' WHERE id = ?",
                 gitlab.getId());
-        assertThat(startedServer().isDue(workspace.getId(), tool)).isTrue();
+        assertThat(startedServer().isDue(workspace.getId(), gitlab.getId(), tool))
+                .isTrue();
 
         startedServer().check(workspace.getId(), tool, false, Duration.ZERO);
 

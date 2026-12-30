@@ -175,10 +175,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderLookup origins;
 
+    private final Map<Long, RepositoryScopeProvider.Scope> connected = new HashMap<>();
     private final Map<Long, List<Long>> monitoredBy = new HashMap<>();
     private List<Long> monitoredByDefault = List.of();
     private final RepositoryScopeProvider scopes = (_, nativeIds) -> nativeIds.stream()
-            .collect(Collectors.toMap(Function.identity(), id -> monitoredBy.getOrDefault(id, monitoredByDefault)));
+            .collect(Collectors.toMap(
+                    Function.identity(),
+                    id -> monitoredBy.getOrDefault(id, monitoredByDefault).stream()
+                            .map(connected::get)
+                            .map(Objects::requireNonNull)
+                            .toList()));
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<ActiveConnection> askedConnections = new ArrayList<>();
 
@@ -247,6 +253,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
         ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
+        connected.put(workspace.getId(), new RepositoryScopeProvider.Scope(workspace.getId(), connection.getId()));
     }
 
     static Stream<Arguments> providerReplies() {
