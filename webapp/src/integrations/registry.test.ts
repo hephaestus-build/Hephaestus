@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { byProvider, useArtwork, workType } from "./registry";
+import { adapters, byProvider, useArtwork, workType, workTypeOfKey } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock(import("./github/artwork"), async (load) => {
@@ -52,4 +52,21 @@ it("keeps a native type and its states separate from the shared API kind", () =>
 	expect(workType("SLACK", "slack.thread")?.states).toStrictEqual([]);
 	expect(workType("OUTLINE", "outline.document")?.states).toContain("ARCHIVED");
 	expect(workType("FIGMA", "figma.board")?.states).toStrictEqual([]);
+});
+
+it("resolves native keys from Work addresses without guessing a provider from an API kind", () => {
+	expect(workTypeOfKey("gitlab.merge_request")).toMatchObject({
+		provider: "GITLAB",
+		tool: "GitLab",
+		kind: "scm.pull_request",
+		label: "Merge requests",
+	});
+	for (const { provider, activityMeasures = [] } of adapters) {
+		for (const type of activityMeasures) {
+			expect(workTypeOfKey(type.key)).toMatchObject({ provider, key: type.key, kind: type.kind });
+		}
+	}
+	for (const key of ["scm.pull_request", "github", "", "unknown.item"]) {
+		expect(workTypeOfKey(key)).toBeUndefined();
+	}
 });
