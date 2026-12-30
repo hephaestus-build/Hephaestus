@@ -1,5 +1,6 @@
 import { millisecondsInDay } from "date-fns/constants";
 import { use, useState } from "react";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -16,7 +17,8 @@ import {
 } from "./activity-action-chart";
 import type { PreviousPeriod } from "./activity-buckets";
 import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
-import { activityCategory, tallyActions } from "./activity-kind-defs";
+import { activityCategory, requestNoun, tallyActions } from "./activity-kind-defs";
+import { contributionsNote } from "./activity-people-rows";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
 import { ACTIVITY_CATEGORIES, categoryLevel, type ActivityCategory } from "./activity-search";
 import type { ActivityTally } from "./activity-tally";
@@ -139,7 +141,17 @@ export function ActionTrends({
 								interval={interval}
 								stale={false}
 								term={capitalise(definition.headline.noun.many)}
-								withHeadline
+								withHeadline={definition.headline.column !== undefined}
+								info={
+									!personal && (
+										<InfoTip
+											label="How contributions are counted"
+											nameContext={definition.headline.noun.many}
+										>
+											{contributionsNote(requestNoun(grammar))}
+										</InfoTip>
+									)
+								}
 								previous={
 									previous && {
 										name: previous.name,

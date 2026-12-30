@@ -1,81 +1,31 @@
 import { FileDiffIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { GitHubDetail } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
 import { adapter } from "@/integrations/github/artwork";
+import { GitHubChecks } from "@/integrations/github/items/pull-request/Checks";
+import { GitHubConversation } from "@/integrations/github/items/pull-request/Conversation";
+import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/FilesChanged";
 import {
 	GitHubReviewers,
-	GitHubCheckRun,
 	type GitHubReviewer,
 } from "@/integrations/github/items/pull-request/MergeBox";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
-import { asDate, durationBetween, formatDateTime } from "@/lib/dates";
+import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { firstNonBlank } from "@/lib/text";
-import { GitHubDiff, GitHubDiffStat } from "./Diff";
+import { firstNonBlank, hasText } from "@/lib/text";
+import { GitHubComment } from "./Comment";
+import { GitHubDiffStat } from "./Diff";
 import { GitHubIdentity } from "./Identity";
 import { GitHubBranch, GitHubReference } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
 import { State } from "./State";
 
 import s from "@/integrations/github/foundations/Primer.module.css";
-import r from "@/integrations/github/items/pull-request/Checks.module.css";
-
-function CheckRuns({
-	snapshot,
-	headSha,
-	commitUrl,
-}: {
-	snapshot: NonNullable<GitHubDetail["checkRuns"]>;
-	headSha?: string;
-	commitUrl?: string;
-}) {
-	const { runs, sha, observedAt, complete } = snapshot;
-	const observed = asDate(observedAt);
-	return (
-		<div className={cn(s.base, s.stack)}>
-			<div className={cn(s.group, s.muted)}>
-				Checks for{" "}
-				<ProviderLink href={commitUrl}>
-					<GitHubReference
-						place={{
-							kind: "commit",
-							sha:
-								headSha !== sha && headSha?.slice(0, 7) === sha.slice(0, 7) ? sha : sha.slice(0, 7),
-						}}
-					/>
-				</ProviderLink>
-				<CopyButton value={sha} aria-label="Copy checked commit hash" />
-				{observed && <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>}
-				{!complete && <span>Some checks may be missing.</span>}
-			</div>
-			{runs.length > 0 && (
-				<div className={cn(s.box, r.outcomes)}>
-					<details open={runs.length <= 5}>
-						<summary>
-							{formatNumber(runs.length)} {runs.length === 1 ? "check" : "checks"}
-						</summary>
-						{runs.map(({ name, state, group, url, startedAt, finishedAt, finished }, index) => {
-							const start = asDate(startedAt);
-							const end = asDate(finishedAt);
-							const duration =
-								finished && start && end && end >= start ? durationBetween(start, end) : undefined;
-							return (
-								<GitHubCheckRun
-									key={index}
-									run={{ name, state: state.toUpperCase(), group, href: url, duration }}
-								/>
-							);
-						})}
-					</details>
-				</div>
-			)}
-		</div>
-	);
-}
 
 function ChangedFiles({
 	changedFiles,
@@ -105,10 +55,11 @@ function ChangedFiles({
 export interface WorkContentProps {
 	detail: GitHubDetail;
 	level: 2 | 3;
+	afterSummary?: ReactNode;
 }
 
-export function WorkContent({ detail, level }: WorkContentProps) {
-	const { checks, reviewDecision, reviewers, requestedTeams, type } = detail.work;
+export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
+	const { author, checks, reviewDecision, reviewers, requestedTeams, type } = detail.work;
 	const { headSha, commitUrl } = detail;
 	const people: GitHubReviewer[] = [];
 	if (type === "PULL_REQUEST") {
@@ -158,7 +109,37 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 	return (
 		<ScmContent
 			detail={detail}
+			renderComment={({ author: person, body, createdAt, url }) => {
+				const when = formatDateTime(createdAt);
+				if (!isAvailableReference(person) || !hasText(person.nativeLabel)) {
+					return (
+						<div>
+							<ProviderLink href={url}>{when}</ProviderLink>
+							<p dir="auto" className="whitespace-pre-wrap">
+								{body}
+							</p>
+						</div>
+					);
+				}
+				return (
+					<GitHubComment
+						thread
+						comment={{
+							author: {
+								kind: "person",
+								login: person.nativeLabel,
+								name: person.title,
+								avatar: address(person.avatarUrl)?.href,
+							},
+							when,
+							whenUrl: url,
+							body,
+						}}
+					/>
+				);
+			}}
 			level={level}
+			afterSummary={afterSummary}
 			renderAuthor={({ login, title, avatarUrl, url }) => (
 				<ProviderLink href={url}>
 					<GitHubIdentity
@@ -167,10 +148,24 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 				</ProviderLink>
 			)}
 			renderBranch={(name) => <GitHubBranch name={name} />}
-			renderDiff={(diff) => <GitHubDiff diff={diff} register="native" />}
-			renderDiffStat={({ additions, deletions }) => (
-				<ChangedFiles additions={additions} deletions={deletions} />
-			)}
+			renderDescription={(body) =>
+				author && isAvailableReference(author.reference) ? (
+					<GitHubConversation
+						description={{
+							author: {
+								kind: "person",
+								login: author.login,
+								name: author.reference.title,
+								avatar: address(author.reference.avatarUrl)?.href,
+							},
+							body,
+						}}
+					/>
+				) : (
+					body
+				)
+			}
+			renderFiles={(files, notes) => <GitHubFilesChanged files={files} notes={notes} />}
 			renderLabel={(label) => <RepositoryLabel label={label} />}
 			checks={rollup && <State state={rollup} />}
 			review={decision && <State state={decision} />}
@@ -189,7 +184,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 						</div>
 					)}
 					{snapshot && (
-						<CheckRuns
+						<GitHubChecks
 							snapshot={snapshot}
 							headSha={headSha}
 							commitUrl={headSha === snapshot.sha ? commitUrl : undefined}

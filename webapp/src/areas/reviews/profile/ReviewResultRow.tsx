@@ -5,7 +5,7 @@ import { ConversationIcon } from "@/components/icons/concept-icons";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
-import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
+import { ResultEvidence, ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { type ProviderReference, isAvailableReference } from "@/lib/item-reference";
 
@@ -145,13 +145,14 @@ function ReasonSections({
 	followUp?: ProblemListProps["followUp"];
 	originalSuggestion: boolean;
 }) {
+	const explanation = hasText(reasons.explanation) && (
+		<DetailSection label="Why it was noted">
+			<ReviewerText>{reasons.explanation}</ReviewerText>
+		</DetailSection>
+	);
 	return (
 		<>
-			{hasText(reasons.explanation) && (
-				<DetailSection label="Why it was noted">
-					<ReviewerText>{reasons.explanation}</ReviewerText>
-				</DetailSection>
-			)}
+			{reasons.explanationAt === undefined && explanation}
 			{reasons.problems.length > 0 && (
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
@@ -164,7 +165,15 @@ function ReasonSections({
 								resultId={resultId === problem.resultId ? resultId : undefined}
 								problemId={problem.id}
 							>
-								{note}
+								{reasons.explanationAt === "problem" &&
+								reasons.explanation !== problem.explanation ? (
+									<div className="space-y-3">
+										{explanation}
+										{note}
+									</div>
+								) : (
+									note
+								)}
 							</CitationEvidence>
 						)}
 						numbered
@@ -202,7 +211,9 @@ function ReasonSections({
 						originalIndices={reasons.originalIndices}
 						reference={reasons.reference}
 						resultId={resultId}
-					/>
+					>
+						{reasons.explanationAt === "result" && explanation}
+					</CitationEvidence>
 				</DetailSection>
 			)}
 		</>
@@ -427,7 +438,6 @@ export function ReviewResultDetails({
 			<CurrentnessNotice freshness={result} />
 			{readable && practiceGuide}
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
-			{showHeader && <ResultExcerpt resultId={result.id} piece="HEADER" />}
 
 			<ReasonSections
 				reasons={reasons}
@@ -438,6 +448,7 @@ export function ReviewResultDetails({
 				originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
 			/>
 
+			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
 			{hasReasons(reasons) && <WrittenByHephaestusNote className="text-sm" />}
 			{readable && onAsk && (
 				<Button
@@ -562,13 +573,14 @@ function ExampleFromTheWork({
 }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
-			<ReviewerText>{example.note}</ReviewerText>
 			<CitationEvidence
 				citations={[example.citation]}
 				reference={reference}
 				resultId={resultId}
 				locator={{ piece: "EXAMPLE" }}
-			/>
+			>
+				<ReviewerText>{example.note}</ReviewerText>
+			</CitationEvidence>
 		</div>
 	);
 }

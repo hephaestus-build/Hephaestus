@@ -228,3 +228,15 @@ export const PartialSubmission = meta.story({
 		await expect(canvas.queryByRole("img", { name: "Board layout by item number" })).toBeNull();
 	},
 });
+
+export const OnePositionedNote = meta.story({
+	args: { detail: { sections: [{ ...plan, notes: [], elements: plan.elements.slice(1, 2) }] } },
+	play: async ({ canvas }) => {
+		const box = canvas
+			.getByRole("img", { name: "Board layout by item number" })
+			.querySelector("rect");
+		await expect(box).toHaveAttribute("x", "-160");
+		await expect(box).toHaveAttribute("fill", "#FFE299");
+		await expect(canvas.getByText("Eli West")).toBeVisible();
+	},
+});

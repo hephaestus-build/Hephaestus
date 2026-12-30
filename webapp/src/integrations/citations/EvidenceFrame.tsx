@@ -75,6 +75,12 @@ export function EvidenceExcerpt({
 			</div>
 		);
 	}
+	const inlineNote =
+		piece.kind === "DIFF" ||
+		piece.kind === "MESSAGE" ||
+		piece.kind === "THREAD" ||
+		piece.kind === "PASSAGE" ||
+		piece.kind === "SECTION";
 	const observed = piece.kind !== "QUOTE" && asDate(piece.observedAt);
 	return (
 		<figure
@@ -106,7 +112,7 @@ export function EvidenceExcerpt({
 							piece={piece}
 							discussionLink={discussionLink}
 							annotation={
-								piece.kind === "DIFF" && rendersContent(children) ? (
+								inlineNote && rendersContent(children) ? (
 									<div className="min-w-0 p-3 text-sm wrap-anywhere">{children}</div>
 								) : undefined
 							}
@@ -114,7 +120,7 @@ export function EvidenceExcerpt({
 					</Suspense>
 				</>
 			)}
-			{piece.kind !== "DIFF" && children}
+			{!inlineNote && children}
 			<figcaption className="grid min-w-0 gap-1 text-xs text-muted-foreground empty:hidden">
 				{hasText(copyQuote) && <CopyButton value={copyQuote} aria-label="Copy passage" />}
 				{observed instanceof Date && (

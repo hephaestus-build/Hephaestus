@@ -2,7 +2,7 @@ import { expect, fn, spyOn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { CitationEvidence } from "./CitationEvidence";
-import { discussion, messages, passage } from "./fixtures";
+import { board, discussion, messages, passage } from "./fixtures";
 import { first } from "./reviewed-examples";
 
 const fileUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aa";
@@ -54,7 +54,12 @@ export const GitHub = meta.story({
 			"href",
 			fileUrl,
 		);
-		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
+		const note = canvas.getByText(/Check the discount/u);
+		await expect(note).toBeVisible();
+		await expect(selected).toAppearBefore(note);
+		for (const nextLine of canvas.getAllByText("44")) {
+			await expect(note).toAppearBefore(nextLine);
+		}
 	},
 });
 
@@ -81,12 +86,18 @@ export const GitLab = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("+43")).toBeVisible();
+		const selected = await canvas.findByRole("img", { name: "New line 43" });
+		await expect(selected).toHaveTextContent("+43");
 		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute(
 			"href",
 			"https://forge.harbor.example/harbor/stations/-/merge_requests/28/diffs#file_0_43",
 		);
-		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
+		const note = canvas.getByText(/Check the discount/u);
+		await expect(note).toBeVisible();
+		await expect(selected).toAppearBefore(note);
+		for (const nextLine of canvas.getAllByText("44")) {
+			await expect(note).toAppearBefore(nextLine);
+		}
 		await expectNoPageOverflow();
 	},
 });
@@ -124,11 +135,39 @@ export const Document = meta.story({
 				piece: passage,
 			},
 		],
-		children: undefined,
+		children: <p>The document specifies where to show the date.</p>,
 	},
 	play: async ({ canvas }) => {
 		const marked = await canvas.findByText(passage.quote);
 		await expect(marked.tagName).toBe("MARK");
+		await expect(marked.closest("p")?.parentElement).toHaveTextContent(
+			"The document specifies where to show the date.",
+		);
+	},
+});
+
+export const BoardSelection = meta.story({
+	args: {
+		reference: board.source,
+		citations: [
+			{
+				...citation,
+				sourceKind: "design.board",
+				path: null,
+				startLine: null,
+				endLine: null,
+				side: null,
+				commit: null,
+				quote: "Arrive 00:04 on Saturday",
+				piece: board,
+			},
+		],
+		children: <p>The arrival note includes the day.</p>,
+	},
+	play: async ({ canvas }) => {
+		const selected = await canvas.findByText("Cited element");
+		await expect(selected.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
+		await expect(selected.closest("li")).toHaveTextContent("The arrival note includes the day.");
 	},
 });
 
@@ -200,6 +239,14 @@ export const SeveralVersions = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const buttons = canvas.getAllByRole("button", { name: "Copy passage from fares.ts" });
 		await expect(buttons).toHaveLength(2);
+		const commits = canvas.getAllByRole("button", { name: "Copy cited commit hash" });
+		await expect(commits).toHaveLength(2);
+		for (const [index, commit] of commits.entries()) {
+			const hash = index === 0 ? "a".repeat(40) : citation.commit;
+			await expect(canvas.getByText(hash.slice(0, 7))).toBeVisible();
+			await userEvent.click(commit);
+			await expect(writeText).toHaveBeenLastCalledWith(hash);
+		}
 		for (const [index, button] of buttons.entries()) {
 			await expect(canvas.getByText(index === 0 ? "Before" : "After")).toBeVisible();
 			await userEvent.click(button);

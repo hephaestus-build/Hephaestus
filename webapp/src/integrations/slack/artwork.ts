@@ -22,7 +22,7 @@ import {
 	Workflow,
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
-import { adapter as integration } from "./integration";
+import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
 	[
@@ -30,14 +30,11 @@ const activities = new Map<string, NativeActivity>([
 		{
 			label: "Posted first message",
 			icon: Message,
-			noun: { one: "first message", many: "first messages" },
+			noun: activityNouns.CREATED,
 			decisive: true,
 		},
 	],
-	[
-		"REPLIED",
-		{ label: "Replied", icon: Thread, noun: { one: "reply", many: "replies" }, decisive: false },
-	],
+	["REPLIED", { label: "Replied", icon: Thread, noun: activityNouns.REPLIED, decisive: false }],
 ]);
 
 const kinds = new Map<string, Glyph>([

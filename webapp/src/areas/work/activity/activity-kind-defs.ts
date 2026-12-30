@@ -359,7 +359,7 @@ function glyph({ adapter, artwork }: ActivityGrammar, fallback: Glyph, kind: str
 export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) {
 	const def = definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF);
 	if (!grammar.adapter || !Object.hasOwn(actions, kind)) {
-		return def;
+		return { ...def, ink: undefined };
 	}
 	const noun =
 		kind === "PULL_REQUEST_OPENED" ||
@@ -400,4 +400,16 @@ export function activityCategory(
 					}
 				: def.headline,
 	};
+}
+
+/** A tile shows the state it counts. A category heading names the whole kind of work. */
+export function activityTile(category: ActivityCategory, grammar: ActivityGrammar) {
+	const def = activityCategory(category, grammar);
+	let state;
+	if (category === "pull-requests") {
+		state = activityKind("PULL_REQUEST_MERGED", grammar);
+	} else if (category === "issues") {
+		state = activityKind("ISSUE_OPENED", grammar);
+	}
+	return { ...def, icon: state?.icon ?? def.icon, ink: state?.ink };
 }

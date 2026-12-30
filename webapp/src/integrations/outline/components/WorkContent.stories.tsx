@@ -9,7 +9,7 @@ import {
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
-import { WorkContent } from "./WorkContent";
+import { WorkContent, DocumentRevisions } from "./WorkContent";
 
 const author = exampleReference({
 	provider: "OUTLINE",
@@ -35,7 +35,7 @@ const meta = preview.meta({
 	),
 	args: {
 		origin: author.origin,
-		itemId: "481",
+
 		level: 2,
 		detail: { ...empty, author, publishedAt, text },
 	},
@@ -224,12 +224,35 @@ const failed = withComparison({
 	pending: false,
 });
 
+export const CommentAttribution = meta.story({
+	args: {
+		detail: {
+			...empty,
+			author,
+			comments: [author, editor].map(({ id, origin, kind, noun, availability }) => ({
+				id,
+				author: { id, origin, kind, noun, availability },
+				createdAt: publishedAt,
+				updatedAt: publishedAt,
+				body: id === author.id ? "I changed the scale." : "Can I try the new filter?",
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Lena Ortiz")).toHaveLength(2);
+		await expect(canvas.queryByText("Person")).toBeNull();
+		await expect(canvas.getByText("Can I try the new filter?")).toBeVisible();
+		await expect(canvas.getAllByRole("time")).toHaveLength(2);
+	},
+});
+
 export const Discussion = meta.story({
 	args: { detail: history },
 	render: (args) => (
 		<WorkWorkspace value="atlas">
 			<WorkComparison value={ready}>
 				<WorkContent {...args} />
+				<DocumentRevisions revisions={args.detail.revisions} itemId="481" level={args.level} />
 			</WorkComparison>
 		</WorkWorkspace>
 	),
@@ -257,6 +280,7 @@ export const ComparisonUnavailable = meta.story({
 		<WorkWorkspace value="atlas">
 			<WorkComparison value={unavailable}>
 				<WorkContent {...args} />
+				<DocumentRevisions revisions={args.detail.revisions} itemId="481" level={args.level} />
 			</WorkComparison>
 		</WorkWorkspace>
 	),
@@ -274,6 +298,7 @@ export const ComparisonLoading = meta.story({
 		<WorkWorkspace value="atlas">
 			<WorkComparison value={loading}>
 				<WorkContent {...args} />
+				<DocumentRevisions revisions={args.detail.revisions} itemId="481" level={args.level} />
 			</WorkComparison>
 		</WorkWorkspace>
 	),
@@ -288,6 +313,7 @@ export const ComparisonError = meta.story({
 		<WorkWorkspace value="atlas">
 			<WorkComparison value={failed}>
 				<WorkContent {...args} />
+				<DocumentRevisions revisions={args.detail.revisions} itemId="481" level={args.level} />
 			</WorkComparison>
 		</WorkWorkspace>
 	),

@@ -7,7 +7,7 @@ import {
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
-import { adapter as integration } from "./integration";
+import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
 	[
@@ -15,7 +15,7 @@ const activities = new Map<string, NativeActivity>([
 		{
 			label: "Submitted",
 			icon: glyph("jam"),
-			noun: { one: "board submission", many: "board submissions" },
+			noun: activityNouns.SUBMITTED,
 			decisive: true,
 		},
 	],

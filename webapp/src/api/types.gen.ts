@@ -3609,6 +3609,7 @@ export type GitHubDetail = {
 	checkRuns?: WorkCheckRuns;
 	commitUrl?: string;
 	deletions?: number;
+	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
 	sourceBranch?: string;
@@ -3680,12 +3681,14 @@ export type GitLabDetail = {
 	checkRuns?: WorkCheckRuns;
 	commitUrl?: string;
 	deletions?: number;
+	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
 	pipelineStatus?: string;
 	pipelineUrl?: string;
 	sourceBranch?: string;
 	targetBranch?: string;
+	testReport?: WorkTestReport;
 	work: WorkItem;
 };
 
@@ -11637,6 +11640,17 @@ export type WorkAcrossWorkspaces = {
 	workspaces: Array<WorkInWorkspace>;
 };
 
+export type WorkAnchor = {
+	line: number;
+	original: boolean;
+	path: string;
+	sha: string;
+	side: WorkAnchorSide;
+	startLine?: number;
+};
+
+export type WorkAnchorSide = "LEFT" | "RIGHT";
+
 export type WorkAttachment = {
 	bytes: number;
 	name?: string;
@@ -11674,6 +11688,14 @@ export type WorkDiscussion = {
 	messages: Array<WorkMessage>;
 	partial: boolean;
 	threadTs: string;
+};
+
+/**
+ * A position belongs to the revision that the provider reported. It need not be the current head.
+ */
+export type WorkDiscussions = {
+	partial: boolean;
+	threads: Array<WorkReviewThread>;
 };
 
 export type WorkEvent = {
@@ -11828,11 +11850,27 @@ export type WorkRelation = {
 
 export type WorkRelationKind = "PARENT" | "CHILD" | "CLOSES" | "CLOSED_BY";
 
+export type WorkReply = {
+	author?: ProviderReference;
+	body: string;
+	createdAt: Date;
+	id: string;
+	url?: string;
+};
+
 export type WorkResult = {
 	explanation?: string;
 	outcome: ResultOutcome;
 	practiceName: string;
 	resultId: string;
+};
+
+export type WorkReviewThread = {
+	anchor?: WorkAnchor;
+	comments: Array<WorkReply>;
+	id: string;
+	outdated?: boolean;
+	resolved?: boolean;
 };
 
 export type WorkSource = {
@@ -11843,6 +11881,26 @@ export type WorkSource = {
 	reference: ProviderReference;
 	selected: boolean;
 	usable: boolean;
+};
+
+export type WorkTestReport = {
+	errors: number;
+	failed: number;
+	partial: boolean;
+	passed: number;
+	sha: string;
+	skipped: number;
+	suites: Array<WorkTestSuite>;
+	total: number;
+};
+
+export type WorkTestSuite = {
+	errors: number;
+	failed: number;
+	name: string;
+	passed: number;
+	skipped: number;
+	total: number;
 };
 
 export type Workflow = {

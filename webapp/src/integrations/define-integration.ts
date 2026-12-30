@@ -1,5 +1,11 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, WorkItem, WorkNoun, VisibleReference } from "@/api/types.gen";
+import type {
+	GetWorkItemResponse,
+	WorkItem,
+	WorkNoun,
+	VisibleReference,
+	WorkDiscussions,
+} from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
@@ -65,6 +71,8 @@ export interface LibraryAdapter {
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
+	/** Plain-text copies use these counts without loading the tool’s views. */
+	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
@@ -87,13 +95,18 @@ export interface NativeActivity {
 	decisive: boolean;
 }
 
+/** Code hosts put the review between the request summary and the conversation. */
+export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
+
 export interface Artwork {
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,
 	) =>
 		| {
-				content: ReactElement;
+				content: ItemContent;
+				historyDetails?: ReactElement;
+				discussions?: WorkDiscussions;
 				shownCommit?: string;
 				work?: WorkItem;
 		  }

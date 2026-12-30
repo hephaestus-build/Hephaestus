@@ -123,17 +123,24 @@ export const NoRecordedResolution = meta.story({
 });
 
 export const MessageInContext = meta.story({
-	args: { state: { status: "ready", piece: messages } },
+	args: {
+		state: { status: "ready", piece: messages },
+		children: <p>The team can reproduce the date change.</p>,
+	},
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const target = await canvas.findByText("Cited message");
 		const cited = target.closest("li");
 		await expect(cited).toHaveTextContent("Rae Bell");
+		await expect(cited).toHaveTextContent("The team can reproduce the date change.");
 		await expect(cited).toHaveTextContent("The <time> element");
 		await expect(cited?.querySelector("time")).toBeNull();
 		await expect(canvas.queryByText(/The platform signs/u)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show context" }));
 		await expect(canvas.getByText(/The platform signs/u)).toBeVisible();
+		await expect(canvas.getByText("Cited message").closest("li")).toHaveTextContent(
+			"The team can reproduce the date change.",
+		);
 		await expectNoPageOverflow();
 	},
 });
@@ -144,6 +151,7 @@ export const InTheDocument = meta.story({
 	play: async ({ canvas }) => {
 		const target = await canvas.findByText(passage.quote);
 		await expect(target.tagName).toBe("MARK");
+		await expect(canvas.getAllByText("Overnight service")).toHaveLength(1);
 		await expectNoPageOverflow();
 	},
 });

@@ -233,6 +233,7 @@ export const IssuedReviews = meta.story({
 		),
 	],
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("figure").querySelectorAll("[data-slot=chart]")).toHaveLength(1);
 		const links = canvas.getAllByRole("link").map((link) => link.getAttribute("href"));
 		for (const category of ["pull-requests", "reviews", "comments", "issues"]) {
 			await expect(links).toContainEqual(expect.stringContaining(`detail=activity:${category}`));

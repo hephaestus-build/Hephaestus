@@ -3,14 +3,14 @@ import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
-import { personLevel } from "./activity-search";
+import { ActivityPersonLink } from "./people-links";
+
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
@@ -226,9 +226,10 @@ function EventText({
 				<InlineLink
 					tone="prose"
 					render={
-						<DetailStackLink
-							entry={personLevel(person.login)}
-							levelSearch={{ source: person.source }}
+						<ActivityPersonLink
+							workspaceSlug={workspaceSlug}
+							personId={person.id}
+							source={person.source}
 						/>
 					}
 				>
@@ -344,13 +345,7 @@ export function ActivityTimelineRow({
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						{work && (
-							<WorkRowContent
-								itemId={item.itemId}
-								latestEvent={events[0]?.label}
-								inPlace={inPlace}
-								work={work}
-								captions={[]}
-							/>
+							<WorkRowContent itemId={item.itemId} inPlace={inPlace} work={work} captions={[]} />
 						)}
 						{item.activity && (
 							<div className="ps-5 empty:hidden">

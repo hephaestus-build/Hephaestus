@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { lazy, type ReactNode } from "react";
+import { lazy, type ReactElement, type ReactNode } from "react";
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
 import {
 	codeCitationLocator,
@@ -85,7 +85,7 @@ function Diff({
 	views,
 }: {
 	piece: EvidenceDiff;
-	annotation?: ReactNode;
+	annotation?: ReactElement;
 	children?: ReactNode;
 	views: CitationViews;
 }) {
@@ -151,7 +151,7 @@ function Diff({
 interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
 	discussionLink?: ReactNode;
-	annotation?: ReactNode;
+	annotation?: ReactElement;
 }
 
 const renderers = new Map(
@@ -203,11 +203,16 @@ function Excerpt({
 				piece.selected === -1 &&
 				piece.omissions.length > 0
 			) {
-				return null;
+				return annotation ?? null;
 			}
 			const turns = piece.turns.map((turn) => visibleTurn(turn, sourceKey));
 			if (!turns[piece.selected]) {
-				return <Unavailable />;
+				return (
+					<>
+						<Unavailable />
+						{annotation}
+					</>
+				);
 			}
 			const authors = turns.flatMap((turn) => (turn ? [turn.author] : []));
 			const list = (expanded: boolean) => (
@@ -241,6 +246,7 @@ function Excerpt({
 										<ItemReference to={turn.message} level="short" />
 									</div>
 								)}
+								{selected && annotation}
 							</li>
 						);
 					})}
@@ -282,27 +288,30 @@ function Excerpt({
 		}
 		case "PASSAGE": {
 			if (views.Passage) {
-				const document =
-					source.place && !isAvailableReference(source.place)
-						? { ...source, path: undefined }
-						: source;
 				return (
 					<views.Passage
-						to={document}
 						headings={piece.headings}
 						text={piece.text}
 						quote={piece.quote}
+						annotation={annotation}
 					/>
 				);
 			}
 			return (
-				<blockquote dir="auto" className="whitespace-pre-wrap">
-					{piece.text}
-				</blockquote>
+				<>
+					<blockquote dir="auto" className="whitespace-pre-wrap">
+						{piece.text}
+					</blockquote>
+					{annotation}
+				</>
 			);
 		}
 		case "SECTION": {
-			return views.Selection ? <BoardSelection piece={piece} Selection={views.Selection} /> : null;
+			return views.Selection ? (
+				<BoardSelection piece={piece} Selection={views.Selection} annotation={annotation} />
+			) : (
+				(annotation ?? null)
+			);
 		}
 		case "HEADER": {
 			return (

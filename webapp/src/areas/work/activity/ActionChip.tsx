@@ -29,7 +29,13 @@ export function ActionChip({ action, display, provider }: ActionChipProps) {
 	);
 	const work = display === "work";
 	return (
-		<CountChip icon={def.icon} tone={work ? "muted" : def.tone} phrase={phrase} wrap={work}>
+		<CountChip
+			icon={def.icon}
+			ink={display === "labelled" ? def.ink : undefined}
+			tone={work ? "muted" : def.tone}
+			phrase={phrase}
+			wrap={work}
+		>
 			<span aria-hidden className={cn("tabular-nums", !work && "font-medium")}>
 				{work ? phrase : formatNumber(action.count)}
 			</span>
@@ -45,6 +51,7 @@ export function ActionChip({ action, display, provider }: ActionChipProps) {
 export interface CountChipProps {
 	icon: Glyph;
 	tone: ActivityTone;
+	ink?: string;
 	/** Full phrases in work rows can wrap. Counts in table cells stay together. */
 	wrap?: boolean;
 	/** The whole phrase, its tooltip and its accessible name: "12 code changes reviewed". */
@@ -54,7 +61,14 @@ export interface CountChipProps {
 }
 
 /** An icon in its tone and what it counts, spoken as one phrase: every chip's shape. */
-export function CountChip({ icon: Icon, tone, phrase, wrap = false, children }: CountChipProps) {
+export function CountChip({
+	icon: Icon,
+	ink,
+	tone,
+	phrase,
+	wrap = false,
+	children,
+}: CountChipProps) {
 	return (
 		<Tooltip>
 			<TooltipTrigger
@@ -64,7 +78,7 @@ export function CountChip({ icon: Icon, tone, phrase, wrap = false, children }: 
 					wrap ? "text-xs" : "text-sm whitespace-nowrap",
 				)}
 			>
-				<Icon size={wrap ? 14 : 16} className={cn("shrink-0", ACTIVITY_TONES[tone])} />
+				<Icon size={wrap ? 14 : 16} className={cn("shrink-0", ink ?? ACTIVITY_TONES[tone])} />
 				{children}
 			</TooltipTrigger>
 			<TooltipContent>{phrase}</TooltipContent>

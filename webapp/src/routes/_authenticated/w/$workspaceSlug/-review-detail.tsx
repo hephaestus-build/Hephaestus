@@ -1,17 +1,21 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 
+import { useQuery } from "@tanstack/react-query";
+import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
-import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
-import type { DetailAddress, DetailView } from "@/components/patterns/details/DetailBoundary";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import {
+	useDetailLink,
+	type DetailAddress,
+	type DetailView,
+} from "@/components/patterns/details/DetailBoundary";
 import { InlineLink } from "@/components/ui/inline-link";
 
+import { OwnObservationDetail } from "./-OwnObservationDetail";
 import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
 
 export const reviewSearch = z.object({ view: z.literal("workspace").optional() });
@@ -28,7 +32,13 @@ export function reviewDetail(
 	isAdmin: boolean,
 ): DetailView | undefined {
 	const prefix = `/w/${encodeURIComponent(workspaceSlug)}/reviews/`;
-	if (!address.pathname.startsWith(prefix) || address.hash !== "") {
+	if (!address.pathname.startsWith(prefix)) {
+		return;
+	}
+	if (
+		address.hash !== "" &&
+		(!address.hash.startsWith("result-") || !z.guid().safeParse(address.hash.slice(7)).success)
+	) {
 		return;
 	}
 	const id = z.guid().safeParse(address.pathname.slice(prefix.length));
@@ -58,47 +68,77 @@ export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTar
 
 function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 	const navigate = useNavigate();
+	const detailLink = useDetailLink();
+	const hash = useLocation({ select: (location) => (location.maskedLocation ?? location).hash });
 	const { open } = usePracticeProfileReviews({ workspaceSlug, reviewId, listOpen: false });
-	const { groups, practiceStandings } = usePracticeStandings(workspaceSlug);
+	const practices = useQuery(listReviewedPracticesOptions({ path: { workspaceSlug } }));
 	const [filters, setFilters] = useState<ReviewPracticeFilters>({});
+	const selected =
+		open.status === "ready" && open.detail.review.id === reviewId
+			? open.detail.results.find((result) => hash === `result-${result.id}`)
+			: undefined;
 	return (
-		<ProfileReviewLevel
-			state={open}
-			filters={filters}
-			onFiltersChange={setFilters}
-			groupOf={(slug) => {
-				const groupSlug = practiceStandings.find((practice) => practice.slug === slug)?.groupSlug;
-				return groups.find((group) => group.slug === groupSlug);
-			}}
-			onOpenPractice={(slug) => {
-				void navigate({
-					to: "/w/$workspaceSlug/practices",
-					params: { workspaceSlug },
-					search: { view: "yours", ...detailSearch(practiceLevel(slug)) },
-				});
-			}}
-			observationLink={(result) => (
-				<InlineLink
-					className={ROW_LINK_CLASS}
-					aria-label={`Open observation for ${result.practiceName}`}
-					render={
-						<Link
-							to="/w/$workspaceSlug/practices"
-							params={{ workspaceSlug }}
-							search={{
-								view: "yours",
-								...detailSearch(practiceLevel(result.practiceSlug)),
-								practiceTab: "results",
-								observation: result.id,
-								observationWork: result.item.id,
-							}}
-						/>
-					}
+		<>
+			<ProfileReviewLevel
+				openedObservationId={selected?.id}
+				state={open}
+				filters={filters}
+				onFiltersChange={setFilters}
+				groupOf={(slug) =>
+					practices.data?.find((practice) => practice.slug === slug)?.group ?? undefined
+				}
+				onOpenPractice={(slug) => {
+					void navigate(
+						detailLink(
+							linkOptions({
+								to: "/w/$workspaceSlug/practices/$practiceSlug",
+								params: { workspaceSlug, practiceSlug: slug },
+							}),
+						),
+					);
+				}}
+				observationLink={(result) => (
+					<InlineLink
+						tone="action"
+						className={ROW_LINK_CLASS}
+						aria-label={`Open observation for ${result.practiceName}`}
+						render={
+							<Link
+								{...detailLink(
+									linkOptions({
+										to: "/w/$workspaceSlug/reviews/$reviewId",
+										params: { workspaceSlug, reviewId },
+										hash: `result-${result.id}`,
+									}),
+								)}
+							/>
+						}
+					>
+						Open observation
+						<RowLinkArrow />
+					</InlineLink>
+				)}
+			/>
+			{selected && (
+				<section
+					key={selected.id}
+					id={hash}
+					className="mt-6 grid min-w-0 scroll-mt-4 gap-3"
+					ref={scrollToResult}
 				>
-					Open observation
-					<RowLinkArrow />
-				</InlineLink>
+					<h2 className="text-base font-semibold wrap-anywhere">{selected.practiceName}</h2>
+					<OwnObservationDetail
+						workspaceSlug={workspaceSlug}
+						resultId={selected.id}
+						practiceSlug={selected.practiceSlug}
+						listed={selected}
+					/>
+				</section>
 			)}
-		/>
+		</>
 	);
+}
+
+function scrollToResult(section: HTMLElement | null) {
+	section?.scrollIntoView({ block: "start" });
 }

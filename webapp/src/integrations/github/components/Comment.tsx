@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -41,11 +41,11 @@ export function GitHubReactions({ items }: { items: readonly GitHubReaction[] })
 	);
 }
 
-export interface GitHubCommentData {
+export interface GitHubCommentData<Body = string> {
 	author: GitHubActor;
 	when?: string;
 	whenUrl?: string;
-	body: string;
+	body: Body;
 	quote?: string;
 	edited?: boolean;
 	reactions?: readonly GitHubReaction[];
@@ -56,7 +56,7 @@ export function GitHubComment({
 	children,
 	register = "native",
 }: {
-	comment: GitHubCommentData;
+	comment: GitHubCommentData<string | ReactElement>;
 	thread?: boolean;
 	children?: ReactNode;
 	register?: Register;
@@ -99,13 +99,14 @@ export function GitHubComment({
 								{quote}
 							</blockquote>
 						)}
-						{body === "" ? (
-							!thread && <em className={s.muted}>No description provided.</em>
-						) : (
-							<p dir="auto" className={t.body}>
-								{body}
-							</p>
-						)}
+						{body === "" && !thread && <em className={s.muted}>No description provided.</em>}
+						{typeof body === "string"
+							? body !== "" && (
+									<p dir="auto" className={t.body}>
+										{body}
+									</p>
+								)
+							: body}
 						{reactions && reactions.length > 0 && <GitHubReactions items={reactions} />}
 					</div>
 				</div>

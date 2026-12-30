@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
+import { atlasWeek } from "@/stories/atlas-activity";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { workLogMarkdown, workLogTitle } from "./work-log-markdown";
+import { sourceActivityMarkdown, workLogMarkdown, workLogTitle } from "./work-log-markdown";
 
 const person = (login: string, title: string): UserInfo => ({
 	id: login === "ada" ? 1 : 2,
@@ -265,4 +266,35 @@ describe("workLogTitle", () => {
 		expect(workLogTitle(undefined, "Platform / Payments")).toBe("Platform / Payments");
 		expect(workLogTitle("Activity")).toBe("Activity");
 	});
+});
+
+it("keeps the page limit and omissions in rich text without copying excerpts or unavailable items", () => {
+	const [thread] = atlasWeek.sourceItems;
+	assert(thread);
+	const page = {
+		content: [
+			{
+				...thread,
+				omitted: 1,
+				occurrences: thread.occurrences.map((event) => ({ ...event, text: "Private reply" })),
+			},
+			{
+				...thread,
+				reference: { ...thread.reference, availability: "REMOVED", title: "Withdrawn" },
+			},
+		],
+		nextCursor: "secret-cursor",
+	};
+	const { text, html } = sourceActivityMarkdown(page, {
+		title: "Team",
+		people: true,
+		timeZone: "UTC",
+	});
+	for (const format of [text, html]) {
+		expect(format).toContain("1 item from the first 50 items");
+		expect(format).toContain("1 event omitted");
+		expect(format).toContain("2 replies");
+		expect(format.match(/Sam Reed/gu)).toHaveLength(1);
+		expect(format).not.toMatch(/Private reply|Withdrawn|secret-cursor/u);
+	}
 });
