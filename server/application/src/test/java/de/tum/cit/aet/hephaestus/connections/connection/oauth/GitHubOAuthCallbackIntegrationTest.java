@@ -410,7 +410,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldConnectOnlyOneAccountWhenTwoAdminsConnectTwoAccountsAtTheSameTime() throws Exception {
+    void shouldConnectBothAccountsWhenTwoAdminsConnectAtTheSameTime() throws Exception {
         User admin = accountHolder("first-of-two");
         User other = accountHolder("second-of-two");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
@@ -453,15 +453,14 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         }
 
         assertThat(landings)
-                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("status", "success"))
-                .satisfiesOnlyOnce(landing -> assertThat(landing).hasParameter("reason", "transition_conflict"));
-        boolean firstWon = landings.getFirst().getQuery().contains("status=success");
+                .allSatisfy(landing ->
+                        assertThat(landing).hasParameter("status", "success").hasParameter("connectionId"));
+        assertThat(landings).doesNotHaveDuplicates();
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
                 .isEqualTo(workspace.getAccountLogin());
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
-                .singleElement()
                 .extracting(Connection::getProviderAccountId)
-                .isEqualTo(Long.toString(firstWon ? firstInstallation : secondInstallation));
+                .containsExactlyInAnyOrder(Long.toString(firstInstallation), Long.toString(secondInstallation));
     }
 
     @Test

@@ -45,6 +45,7 @@ class ActivityWorkAssembler {
     private final ScmReferences references;
     private final ScmLinkedWork linkedWork;
     private final ActivityOutcomes outcomes;
+    private final ScmLinks links;
 
     List<ActivityWorkDTO> assemble(
             ActivityScope scope,
@@ -122,7 +123,7 @@ class ActivityWorkAssembler {
                                                             && link != null
                                                             && item.reference()
                                                                     instanceof ProviderReference.Visible visible
-                                                    ? ScmLinks.comment(visible, event.getPermalink())
+                                                    ? links.comment(visible, event.getPermalink())
                                                     : null))
                                     .toList(),
                             link == null ? null : Long.toString(link.itemId()),

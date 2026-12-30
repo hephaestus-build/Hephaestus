@@ -34,6 +34,12 @@ class GuardTriggerTimingDatabaseTest {
                     "connection.connection_counts_repository_access",
                     "counts a change of the access by setting NEW.repository_access_generation"),
             Map.entry(
+                    "repository_to_monitor.repository_proof_generation_changed",
+                    "sets NEW.proof_generation_at without a second write that can lock the connection"),
+            Map.entry(
+                    "repository_to_monitor.repository_proof_change_time",
+                    "sets NEW.proof_changed_at without a second write that can lock the connection"),
+            Map.entry(
                     "membership.membership_join_ends_never_joined",
                     "clears the mark of a contributor who joins by setting NEW.never_joined"),
             Map.entry("membership.membership_last_left", "keeps when the member last left by setting NEW.last_left_at"),
@@ -117,6 +123,55 @@ class GuardTriggerTimingDatabaseTest {
         assertThat(PracticeMigrationFixture.column(database, BEFORE_UPDATE_ROW_TRIGGERS))
                 .as("BEFORE UPDATE row triggers; a guard that only validates belongs AFTER the write")
                 .containsExactlyInAnyOrderElementsOf(BEFORE_UPDATE_TRIGGERS.keySet());
+    }
+
+    @Test
+    void shouldEndAReaderListingWithoutWaitingForTheConnectionLock() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                    VALUES (997114,'proof-times','Proof times','proof-times','ORG','ACTIVE');
+                INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,
+                                       github_installation_id,config)
+                    VALUES (997114,997114,'GITHUB','997114','ACTIVE','https://github.com','https://github.com',
+                            997114,'{"mode":"GITHUB_APP"}');
+                INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,
+                        name_with_owner,native_id,visibility_class,proof_state,proof_reason,proof_connection_id,
+                        proof_access_generation,proof_generation_at,proof_changed_at)
+                    SELECT 997114,997114,997114,id,'[]','course/proof-times',997114,'RESTRICTED','PROVEN',
+                           'READERS_LISTED',997114,1,'2000-01-01','2000-01-01'
+                    FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com';
+                INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+                    SELECT workspace_id,id,provider_id,11 FROM repository_to_monitor WHERE id=997114;
+                """);
+
+        try (var suspension = connect(database);
+                var removal = connect(database);
+                var lock = suspension.createStatement();
+                var end = removal.createStatement()) {
+            suspension.setAutoCommit(false);
+            try {
+                try (var held = lock.executeQuery("SELECT id FROM connection WHERE id=997114 FOR UPDATE")) {
+                    assertThat(held.next()).isTrue();
+                }
+                end.execute("SET lock_timeout = '2s'");
+                try (var ended = end.executeQuery("""
+                        SELECT public.end_repository_listings(provider_id, native_id)
+                        FROM repository_to_monitor WHERE id=997114
+                        """)) {
+                    assertThat(ended.next()).isTrue();
+                    assertThat(ended.getInt(1)).isOne();
+                }
+            } finally {
+                suspension.rollback();
+            }
+        }
+
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT proof_generation::text FROM repository_to_monitor
+                WHERE id=997114 AND proof_generation_at > '2000-01-01' AND proof_changed_at > '2000-01-01'
+                  AND NOT EXISTS (SELECT FROM resource_reader WHERE repository_to_monitor_id=997114)
+                """)).containsExactly("1");
     }
 
     /** The reason for the rule: the foreign-key check of a referencing write takes FOR KEY SHARE on the row. */

@@ -45,6 +45,16 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
     @Override
+    public String repositorySuffix() {
+        return "/";
+    }
+
+    @Override
+    public boolean isCommentAnchor(String anchor) {
+        return anchor.matches("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*");
+    }
+
+    @Override
     public boolean isReviewAnchor(String fragment) {
         return fragment.matches("pullrequestreview-[1-9][0-9]{0,18}");
     }

@@ -8,7 +8,7 @@ import { peopleOf, PEOPLE } from "@/stories/activity-story-data";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
-import { personActivityDetail } from "./-PersonActivity";
+import { personActivityDetail } from "./-workspace-details";
 
 const workspace = workspaceListItem("acme", {
 	activitySources: ["GITHUB", "GITLAB"].map((provider, index) =>

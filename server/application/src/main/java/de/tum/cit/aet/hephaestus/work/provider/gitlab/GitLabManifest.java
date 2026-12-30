@@ -48,6 +48,26 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public boolean supportsPipelines() {
+        return true;
+    }
+
+    @Override
+    public boolean keepsReviewersListed() {
+        return true;
+    }
+
+    @Override
+    public String repositorySuffix() {
+        return "/-/";
+    }
+
+    @Override
+    public boolean isCommentAnchor(String anchor) {
+        return anchor.matches("note_[1-9][0-9]*");
+    }
+
+    @Override
     public boolean isReviewAnchor(String fragment) {
         return fragment.equals("discussion");
     }

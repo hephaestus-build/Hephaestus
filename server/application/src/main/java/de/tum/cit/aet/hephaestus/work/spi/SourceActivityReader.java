@@ -34,6 +34,14 @@ public interface SourceActivityReader {
             int limit,
             boolean daily,
             @Nullable Team team) {
+        public Instant from() {
+            return range.from();
+        }
+
+        public Instant to() {
+            return range.to();
+        }
+
         public Query(
                 long workspaceId,
                 long accountId,

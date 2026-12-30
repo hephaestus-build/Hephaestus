@@ -71,9 +71,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPerson
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;

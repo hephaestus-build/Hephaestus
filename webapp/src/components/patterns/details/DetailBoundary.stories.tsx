@@ -1,4 +1,5 @@
 import { Link, linkOptions, useLocation } from "@tanstack/react-router";
+import { lazy } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -74,6 +75,20 @@ export const Open = meta.story({
 	play: async () => {
 		const item = await openItem();
 		item.getByRole("button", { name: "Close" });
+	},
+});
+const PendingContent = lazy(async () => new Promise<{ default: () => null }>(() => {}));
+export const Loading = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && { ...view, content: <PendingContent /> };
+		},
+	},
+	play: async () => {
+		const item = await openItem();
+		await expect(item.findByText("Loading details…")).resolves.toBeInTheDocument();
+		await expect(item.getByRole("button", { name: "Back" })).toBeEnabled();
 	},
 });
 export const History = meta.story({

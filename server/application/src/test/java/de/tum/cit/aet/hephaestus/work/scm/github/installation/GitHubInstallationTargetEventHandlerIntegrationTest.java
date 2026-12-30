@@ -3,10 +3,14 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -59,37 +63,41 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         databaseTestUtils.cleanDatabase();
     }
 
-    private Workspace setupTestWorkspace(Long installationId, String login) {
-        // Create GitHub provider
-        IdentityProvider gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+    private Workspace setupTestWorkspace(GitHubInstallationTargetEventDTO event) {
+        long installationId = required(event.installation()).id();
+        long accountId = required(required(event.account()).id());
+        String login = required(event.changes()).login().from();
+        var type = "Organization".equals(event.targetType()) ? AccountType.ORG : AccountType.USER;
+        var workspace = WorkspaceTestFixtures.installationWorkspace(installationId, login)
+                .withSlug(login.toLowerCase(Locale.ROOT))
+                .withAccountType(type)
+                .build();
+        workspace.setPublicActivityEnabled(true);
+        var saved = workspaceRepository.saveAndFlush(workspace);
+        var connection =
+                new Connection(saved.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
+        connection.setDisplayName(login);
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(accountId, type, login, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connectionRepository.saveAndFlush(connection);
+        var provider = IdentityProviderFixtures.gitHub(gitProviderRepository);
+        if (type == AccountType.ORG)
+            linkOrganization(saved, accountId, login, Objects.requireNonNull(provider.getId()));
+        return saved;
+    }
 
-        // Create organization
+    private void linkOrganization(Workspace workspace, long accountId, String login, long providerId) {
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(accountId);
         org.setLogin(login);
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
-        org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
+        org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + accountId + "?v=4");
         org.setHtmlUrl("https://github.com/" + login);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        org = organizationRepository.save(org);
-
-        // Create workspace + matching ACTIVE GitHub App Connection in one shot.
-        // Provider classification + installation id come from the Connection registry,
-        // not from legacy Workspace columns.
-        WorkspaceTestFixtures.WorkspaceBuilder builder = WorkspaceTestFixtures.installationWorkspace(
-                        installationId, login)
-                .withSlug(login.toLowerCase(Locale.ROOT))
-                .withAccountType(AccountType.ORG);
-        Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaceRepository, connectionRepository, builder, installationId);
-        saved.setPublicActivityEnabled(true);
-        WorkspaceTestFixtures.linkOrganization(saved, org.getId());
-        return workspaceRepository.save(saved);
+        org.setProviderId(providerId);
+        WorkspaceTestFixtures.linkOrganization(
+                workspace, organizationRepository.saveAndFlush(org).getId());
     }
 
     @Test
@@ -101,19 +109,20 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     void shouldHandleRenamedEvent() throws Exception {
         // Given - use installation_target.json which has action: "renamed"
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
-        setupTestWorkspace(required(event.installation()).id(), "OldName");
+        var workspace = setupTestWorkspace(event);
 
         handle(handler, event);
 
-        // Then - handler processes without error
         assertThat(event.action()).isEqualTo("renamed");
+        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getAccountLogin())
+                .isEqualTo("HephaestusTest2");
     }
 
     /** The event has no workspace, so the inbox does not keep it for the resume. */
     @Test
     void shouldRenameTheAccountAlsoWhileTheWorkspaceIsSuspended() throws Exception {
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target");
-        Workspace workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        Workspace workspace = setupTestWorkspace(event);
         workspace.suspend();
         workspace = workspaceRepository.saveAndFlush(workspace);
         var monitor =
@@ -133,13 +142,14 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
     void shouldHandleRenamedEventForUser() throws Exception {
         // Given - use installation_target_user.json for user account rename
         GitHubInstallationTargetEventDTO event = loadPayload("installation_target_user");
-        setupTestWorkspace(required(event.installation()).id(), "SoloMaintainer");
+        var workspace = setupTestWorkspace(event);
 
         handle(handler, event);
 
-        // Then - handler processes without error
         assertThat(event.action()).isEqualTo("renamed");
         assertThat(event.targetType()).isEqualTo("User");
+        var source = connectionRepository.findByWorkspaceId(workspace.getId()).getFirst();
+        assertThat(required(source.getRoot()).path()).isEqualTo("SoloMaintainerNew");
     }
 
     @Test
@@ -166,7 +176,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         if (action == null) payload.remove("action");
         else payload.put("action", action);
         var event = objectMapper.treeToValue(payload, GitHubInstallationTargetEventDTO.class);
-        var workspace = setupTestWorkspace(required(event.installation()).id(), "HephaestusTest");
+        var workspace = setupTestWorkspace(event);
 
         handle(handler, event);
 

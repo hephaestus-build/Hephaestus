@@ -23,8 +23,9 @@ final class ResultPieces {
     private final UUID resultId;
     private final Map<EvidenceCitationDTO, EvidencePiece> opened = new HashMap<>();
 
-    ResultDetailDTO open(ResultDetailDTO result) {
-        if (result.itemVersion() == null) return result;
+    ResultDetailDTO open(ResultDetailDTO original) {
+        if (original.itemVersion() == null) return original;
+        var result = original;
         var body = result.evidence();
         if (body != null) {
             var questions = new ArrayList<OpenQuestionDTO>();

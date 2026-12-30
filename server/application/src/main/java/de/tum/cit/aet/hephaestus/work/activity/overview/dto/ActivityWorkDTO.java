@@ -1,11 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Entry;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -44,6 +51,29 @@ public record ActivityWorkDTO(
 
         @Nullable @Schema(description = "The reader's latest visible review of this item")
         ActivityOutcomeDTO outcome) {
+    public Entry entry(ItemRef item) {
+        var actors = new HashMap<Long, Visible>();
+        for (var actor : people) if (actor.reference() instanceof Visible person) actors.put(actor.id(), person);
+        var author = Objects.requireNonNull(work).author();
+        return new Entry(
+                item,
+                author != null && author.reference() instanceof Visible person ? person : null,
+                occurrences.stream()
+                        .map(event -> new SourceOccurrenceDTO(
+                                event.kind().name(),
+                                event.occurredAt(),
+                                actors.get(event.actorId()),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                event.url()))
+                        .toList(),
+                actions.stream()
+                        .collect(Collectors.toMap(action -> action.kind().name(), action -> action.count())));
+    }
+
     public record ActivityOccurrenceDTO(
             @NonNull ActivityKind kind,
             @NonNull Instant occurredAt,

@@ -101,7 +101,7 @@ describe("review report route", () => {
 			renderRouteAtWithRouter(REPORT_URL);
 			await screen.findByRole(
 				"heading",
-				{ name: /ls1intum\/hephaestus · GitHub/u },
+				{ name: /ls1intum\/hephaestus\s*·\s*GitHub/u },
 				ROUTE_RENDER_WAIT,
 			);
 			screen.getByText(/1 practice and file pairs finished so far/u);
@@ -110,7 +110,7 @@ describe("review report route", () => {
 
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await vi.waitFor(() => expect(reads.report).toBeGreaterThan(first));
-			screen.getByRole("heading", { name: /ls1intum\/hephaestus · GitHub/u });
+			screen.getByRole("heading", { name: /ls1intum\/hephaestus\s*·\s*GitHub/u });
 
 			status = "COMPLETE";
 			const beforeTerminal = reads.report;
@@ -275,7 +275,7 @@ describe("review report route", () => {
 			const review = reviewIn("COMPLETE");
 			serveReport({ review: () => review });
 			const { queryClient, router } = renderRouteAtWithRouter(REPORT_URL);
-			const heading = { name: /ls1intum\/hephaestus · GitHub/u };
+			const heading = { name: /ls1intum\/hephaestus\s*·\s*GitHub/u };
 			await screen.findByRole("table", { name: "Problems in this review" }, ROUTE_RENDER_WAIT);
 
 			const path = { workspaceSlug: "acme", reviewId: REVIEW_ID };
@@ -372,7 +372,7 @@ describe("review report route", () => {
 		await screen.findByText("We could not load this report", undefined, ROUTE_RENDER_WAIT);
 		report.recover();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByRole("heading", { name: /ls1intum\/hephaestus · GitHub/u });
+		await screen.findByRole("heading", { name: /ls1intum\/hephaestus\s*·\s*GitHub/u });
 	});
 });
 
@@ -474,7 +474,7 @@ describe("review report SARIF export", () => {
 		await screen.findByText("We could not export the SARIF file");
 		screen.getByText("This review's details are past their retention.");
 		expect(downloads).toHaveLength(0);
-		screen.getByRole("heading", { name: /ls1intum\/hephaestus · GitHub/u });
+		screen.getByRole("heading", { name: /ls1intum\/hephaestus\s*·\s*GitHub/u });
 		expect(screen.getByRole("button", { name: "Export SARIF" })).toHaveProperty("disabled", false);
 	});
 });

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
@@ -63,8 +64,10 @@ public record GitLabHeadPipeline(
                                 .toList(),
                         !jobs.get().truncated());
             }
-        } catch (WebClientResponseException.Forbidden | WebClientResponseException.NotFound hidden) {
+        } catch (WebClientResponseException hidden) {
             // Access to the merge request does not guarantee access to CI jobs.
+            var reply = ProviderReply.classify(ProviderReply.signalOf(hidden), Instant.now());
+            if (!(reply instanceof ProviderReply.Forbidden || reply instanceof ProviderReply.NotFound)) throw hidden;
         }
         if (GitLabMergeRequestHead.read(access, pipeline.projectId(), mergeRequest, iid)
                 .flatMap(head -> head.pipelineFor(pipeline.sha()))

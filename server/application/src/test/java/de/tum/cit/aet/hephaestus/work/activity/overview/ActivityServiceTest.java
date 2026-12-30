@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -68,7 +70,13 @@ class ActivityServiceTest extends BaseUnitTest {
         var items = mock(WorkItemQueryRepository.class);
         var links = mock(ScmLinkedWork.class);
         var outcomes = mock(ActivityOutcomes.class);
-        var assembler = new ActivityWorkAssembler(items, mock(ActivityScmFacts.class), references, links, outcomes);
+        var assembler = new ActivityWorkAssembler(
+                items,
+                mock(ActivityScmFacts.class),
+                references,
+                links,
+                outcomes,
+                new ScmLinks(ScmLabelFixtures.manifests()));
         var service = new ActivityService(
                 queries,
                 references,

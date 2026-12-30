@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { WorkspaceListItem, UserInfo } from "@/api/types.gen";
+import type { UserInfo } from "@/api/types.gen";
 import { categoryChartStateOf } from "@/areas/work/activity/activity-category-chart";
 import { ActivityProvider, useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { activityCategory, ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
@@ -18,41 +18,17 @@ import {
 	useActivityPerson,
 	useActivityWork,
 } from "@/areas/work/hooks/use-activity";
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { isAvailableReference } from "@/lib/item-reference";
-import { personActivityScope, personActivitySearch } from "./-person-activity-address";
+import type { personActivityScope } from "./-person-activity-address";
 
 type Scope = NonNullable<ReturnType<typeof personActivityScope>>;
 interface ContentProps {
 	scope: Scope;
 	level: 2 | 3;
-}
-
-export function personActivityDetail(
-	workspace: WorkspaceListItem,
-	address: { pathname: string; search: Record<string, unknown> },
-) {
-	const prefix = `/w/${encodeURIComponent(workspace.workspaceSlug)}/people/`;
-	if (
-		workspace.status === "SUSPENDED" ||
-		!address.pathname.startsWith(prefix) ||
-		address.search.settings !== undefined ||
-		stackInSearch(address.search.detail).length > 0
-	) {
-		return;
-	}
-	const search = personActivitySearch.safeParse(address.search);
-	const scope = search.success
-		? personActivityScope(workspace, address.pathname.slice(prefix.length), search.data)
-		: undefined;
-	if (!scope) {
-		return;
-	}
-	return { title: "Person", content: <PersonActivityContent scope={scope} level={3} /> };
 }
 
 export function PersonActivityContent({ scope, level }: ContentProps) {

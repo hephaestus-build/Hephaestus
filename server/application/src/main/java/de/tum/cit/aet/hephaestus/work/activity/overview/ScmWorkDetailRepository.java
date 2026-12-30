@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +54,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
     }
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetailRepository$Work(
+        SELECT new de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetailRepository$Work(
           r.id,r.providerId,r.nameWithOwner,r.htmlUrl,w.state,w.body,w.createdAt,w.updatedAt,
           p.isDraft,p.reviewDecision,p.headRefName,p.baseRefName,p.headRefOid,p.baseRefOid,p.headCheckSha,p.headCheckState,
           p.headCheckRuns,p.headPipelineDetails,p.headCheckObservedAt,
@@ -77,27 +77,27 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         FROM Item i JOIN PullRequest p ON p.id=i.sourceId JOIN PullRequestReview review ON review.pullRequest=p JOIN review.author a
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
         AND review.providerId=p.providerId AND a.providerId=p.providerId AND NOT review.authoredTextErased
-        AND (p.author IS NULL OR a<>p.author) AND a.type=de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
+        AND (p.author IS NULL OR a<>p.author) AND a.type=:userType
         AND FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE
         AND
         """ + PullRequestReview.STANDING)
     List<WorkItemQueryRepository.StandingReview> reviews(
-            long workspaceId, List<Long> itemIds, List<Long> connectionIds);
+            long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
 
     @Query("""
         SELECT p.id AS pullRequestId, a AS reviewer, request.reviewState AS reviewState
         FROM Item i JOIN PullRequest p ON p.id=i.sourceId JOIN RequestedReviewer request ON request.pullRequest=p JOIN request.user a
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
-        AND a.providerId=p.providerId AND (p.author IS NULL OR a<>p.author) AND a.type=de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
+        AND a.providerId=p.providerId AND (p.author IS NULL OR a<>p.author) AND a.type=:userType
         AND FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE
         """)
     List<WorkItemQueryRepository.ReviewRequest> requests(
-            long workspaceId, List<Long> itemIds, List<Long> connectionIds);
+            long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
 
     record Tag(long itemId, long id, String name, String color) {}
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetailRepository$Tag(i.id,l.id,l.name,l.color)
+        SELECT new de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetailRepository$Tag(i.id,l.id,l.name,l.color)
         FROM Item i JOIN Issue w ON w.id=i.sourceId JOIN w.labels l
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
           AND l.repository.id=w.repository.id AND l.providerId=w.providerId AND l.name IS NOT NULL AND l.color IS NOT NULL

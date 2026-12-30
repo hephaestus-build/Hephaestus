@@ -1,20 +1,25 @@
-package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
-import de.tum.cit.aet.hephaestus.work.activity.overview.OpenWorkService;
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
@@ -41,6 +46,15 @@ public class ScmWorkDetail {
     private final ScmReferences references;
     private final ScmWorkDetailRepository rows;
     private final ReviewedDiff diffs;
+    private final ScmLinks links;
+    private final IntegrationManifestRegistry manifests;
+
+    private boolean keepsReviewersListed(ItemRef item) {
+        return item.sourceTool() != null
+                && ScmManifest.find(manifests, IntegrationKind.fromName(item.sourceTool()))
+                        .map(ScmManifest::keepsReviewersListed)
+                        .orElse(false);
+    }
 
     public record Summary(@Nullable Integer approvalCount, List<LabelInfoDTO> labels) {}
 
@@ -65,9 +79,9 @@ public class ScmWorkDetail {
                 admitted.stream().map(ItemRef::connectionId).distinct().toList();
         var labels = rows.labels(workspaceId, ids, connections).stream()
                 .collect(Collectors.groupingBy(ScmWorkDetailRepository.Tag::itemId));
-        var reviews = rows.reviews(workspaceId, ids, connections).stream()
+        var reviews = rows.reviews(workspaceId, ids, connections, User.Type.USER).stream()
                 .collect(Collectors.groupingBy(WorkItemQueryRepository.StandingReview::getPullRequestId));
-        var requests = rows.requests(workspaceId, ids, connections).stream()
+        var requests = rows.requests(workspaceId, ids, connections, User.Type.USER).stream()
                 .collect(Collectors.groupingBy(WorkItemQueryRepository.ReviewRequest::getPullRequestId));
         var result = new HashMap<Long, Summary>();
         var page = references.page(workspaceId);
@@ -83,7 +97,7 @@ public class ScmWorkDetail {
                         null,
                         reviews.getOrDefault(work.id(), List.of()),
                         requests.getOrDefault(work.id(), List.of()),
-                        "GITLAB".equals(item.sourceTool()));
+                        keepsReviewersListed(item));
                 approvals = Math.toIntExact(reviewers.stream()
                         .filter(reviewer -> reviewer.state() == ReviewerDTO.ReviewerState.APPROVED)
                         .count());
@@ -157,9 +171,17 @@ public class ScmWorkDetail {
                         ? OpenWorkService.reviewersOf(
                                 page,
                                 null,
-                                rows.reviews(item.workspaceId(), List.of(item.itemId()), List.of(connection)),
-                                rows.requests(item.workspaceId(), List.of(item.itemId()), List.of(connection)),
-                                "GITLAB".equals(item.sourceTool()))
+                                rows.reviews(
+                                        item.workspaceId(),
+                                        List.of(item.itemId()),
+                                        List.of(connection),
+                                        User.Type.USER),
+                                rows.requests(
+                                        item.workspaceId(),
+                                        List.of(item.itemId()),
+                                        List.of(connection),
+                                        User.Type.USER),
+                                keepsReviewersListed(item))
                         : null,
                 null,
                 reference);
@@ -190,7 +212,7 @@ public class ScmWorkDetail {
                             event.line(),
                             event.threadId(),
                             event.decision(),
-                            ScmLinks.comment(reference, event.url()));
+                            links.comment(reference, event.url()));
                 })
                 .toList();
         int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
@@ -207,24 +229,24 @@ public class ScmWorkDetail {
                 row.additions(),
                 row.deletions(),
                 row.sha(),
-                ScmLinks.commit(reference, row.sha()),
+                links.commit(reference, row.sha()),
                 pipeline(row, reference),
                 pull && revision != null && revision.equals(row.sha())
                         ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
                         : null));
     }
 
-    private static @Nullable String pipeline(ScmWorkDetailRepository.Work row, Visible reference) {
+    private @Nullable String pipeline(ScmWorkDetailRepository.Work row, Visible reference) {
         var pipeline = row.pipeline();
         if (pipeline == null
                 || row.sha() == null
                 || !row.sha().equals(row.checked())
                 || !row.sha().equals(pipeline.sha())
                 || row.checksAt() == null) return null;
-        return ScmLinks.pipeline(reference, pipeline.path());
+        return links.pipeline(reference, pipeline.path());
     }
 
-    private static @Nullable WorkCheckRunsDTO checks(ScmWorkDetailRepository.Work row, Visible reference) {
+    private @Nullable WorkCheckRunsDTO checks(ScmWorkDetailRepository.Work row, Visible reference) {
         var pipeline = row.pipeline();
         if (pipeline != null && row.checksAt() != null && pipeline(row, reference) != null) {
             return new WorkCheckRunsDTO(
@@ -239,7 +261,7 @@ public class ScmWorkDetail {
                                     job.finishedAt() != null,
                                     job.startedAt(),
                                     job.finishedAt(),
-                                    ScmLinks.pipeline(reference, job.path())))
+                                    links.pipeline(reference, job.path())))
                             .toList());
         }
         var runs = row.runs();
@@ -260,7 +282,7 @@ public class ScmWorkDetail {
                                 run.finished(),
                                 run.startedAt(),
                                 run.finishedAt(),
-                                ScmLinks.check(reference, run.url())))
+                                links.check(reference, run.url())))
                         .toList());
     }
 

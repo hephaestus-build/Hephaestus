@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Window;
+import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO;
+import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO.DocumentCommentDTO;
+import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO.DocumentRevisionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineCommentDTO;
-import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineRevisionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
@@ -181,7 +181,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                         0,
                         null,
                         null,
-                        new OutlineDetailDTO(
+                        new DocumentDetailDTO(
                                 content.body(),
                                 access.author(first),
                                 first.published(),
@@ -193,7 +193,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                         null));
     }
 
-    private List<OutlineCommentDTO> comments(Access access, Occurrence first) {
+    private List<DocumentCommentDTO> comments(Access access, Occurrence first) {
         var server = access.server();
         var rows = documents.comments(server.workspaceId(), server, access.reader(), first.itemId(), first);
         if (rows.isEmpty()) return List.of();
@@ -214,7 +214,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
         var origin = access.origin();
         return visible.stream()
                 .filter(c -> c.parent() == null || roots.contains(c.parent()))
-                .map(c -> new OutlineCommentDTO(
+                .map(c -> new DocumentCommentDTO(
                         c.id(),
                         c.parent(),
                         origin.person(c.author(), null, null, null),
@@ -227,10 +227,10 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                 .toList();
     }
 
-    private static List<OutlineRevisionDTO> revisions(Access access, List<Occurrence> rows) {
+    private static List<DocumentRevisionDTO> revisions(Access access, List<Occurrence> rows) {
         return rows.stream()
                 .filter(row -> "REVISED".equals(row.kind()) && !row.eventId().isBlank())
-                .map(row -> new OutlineRevisionDTO(
+                .map(row -> new DocumentRevisionDTO(
                         row.eventId(),
                         access.origin().person(Objects.requireNonNull(row.actor()), null, row.actorName(), null),
                         row.occurred()))

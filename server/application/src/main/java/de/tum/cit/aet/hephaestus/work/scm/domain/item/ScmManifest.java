@@ -27,6 +27,18 @@ public interface ScmManifest extends IntegrationManifest {
         return new ItemDescriptor.Words("team", "teams");
     }
 
+    String repositorySuffix();
+
+    boolean isCommentAnchor(String anchor);
+
+    default boolean supportsPipelines() {
+        return false;
+    }
+
+    default boolean keepsReviewersListed() {
+        return false;
+    }
+
     boolean isReviewAnchor(String fragment);
 
     String reviewPrefix();

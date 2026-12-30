@@ -1070,4 +1070,106 @@ ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
             <dropColumn tableName="issue" columnName="head_pipeline_details"/>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-6" author="hephaestus">
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- Suspension locks the connection before its monitors. A second write to the same monitor can
+-- check its foreign key again and wait for the connection while a reader removal holds the monitor.
+CREATE OR REPLACE FUNCTION public.record_repository_proof_generation_time() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_generation_at := GREATEST(NEW.proof_generation_at, clock_timestamp());
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER repository_proof_generation_changed
+    BEFORE UPDATE OF proof_generation ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation)
+    EXECUTE FUNCTION public.record_repository_proof_generation_time();
+
+CREATE FUNCTION public.record_repository_proof_change_time() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_changed_at := clock_timestamp();
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER repository_proof_change_time
+    BEFORE UPDATE OF visibility_class, proof_state ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.visibility_class IS DISTINCT FROM NEW.visibility_class
+                       OR OLD.proof_state IS DISTINCT FROM NEW.proof_state)
+    EXECUTE FUNCTION public.record_repository_proof_change_time();
+
+-- Reader deletion stays in the AFTER trigger under the monitor's workspace.
+CREATE OR REPLACE FUNCTION public.record_repository_proof_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+BEGIN
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
+        DELETE FROM public.resource_reader
+        WHERE repository_to_monitor_id = NEW.id AND workspace_id = NEW.workspace_id;
+    END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN NULL;
+END
+$$;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP TRIGGER repository_proof_change_time ON public.repository_to_monitor;
+DROP FUNCTION public.record_repository_proof_change_time();
+
+CREATE OR REPLACE FUNCTION public.record_repository_proof_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+BEGIN
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    UPDATE public.repository_to_monitor SET proof_changed_at = clock_timestamp()
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
+        DELETE FROM public.resource_reader
+        WHERE repository_to_monitor_id = NEW.id AND workspace_id = NEW.workspace_id;
+    END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.record_repository_proof_generation_time() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    UPDATE public.repository_to_monitor
+    SET proof_generation_at = GREATEST(proof_generation_at, clock_timestamp())
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER repository_proof_generation_changed
+    AFTER UPDATE OF proof_generation ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation)
+    EXECUTE FUNCTION public.record_repository_proof_generation_time();
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798560698824-7" author="hephaestus">
+        <sql>ALTER TABLE public.issue ADD CONSTRAINT ck_issue_head_pipeline_details CHECK (jsonb_typeof(head_pipeline_details) = 'object')</sql>
+        <createIndex tableName="item" indexName="idx_item_connection">
+            <column name="connection_id"/>
+            <column name="workspace_id"/>
+            <column name="source_tool"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="item" indexName="idx_item_connection"/>
+            <sql>ALTER TABLE public.issue DROP CONSTRAINT ck_issue_head_pipeline_details</sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
