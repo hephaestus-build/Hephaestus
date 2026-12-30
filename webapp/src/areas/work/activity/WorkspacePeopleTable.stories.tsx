@@ -16,7 +16,7 @@ import {
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
-import { WorkspacePeopleList } from "./activity/WorkspacePeopleTable";
+import { WorkspacePeopleList } from "./WorkspacePeopleTable";
 
 const normal = peopleOf([...PEOPLE, ...LARGE_PEOPLE.slice(0, 7)], { automation: AUTOMATION });
 const single = readyPeople(normal);
