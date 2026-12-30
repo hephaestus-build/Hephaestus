@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +41,20 @@ class GitHubCredentials {
                 .connection()
                 .fencingToken();
         return follow(workspaceId, began, purpose, workspaceId);
+    }
+
+    /** Every attempt must use the credential that also authorizes the write of the complete list. */
+    Function<Duration, GitHubCredential> granted(Grant grant) {
+        var account = grant.connection().providerAccountId();
+        return left -> {
+            var stored = connections.require(
+                    grant,
+                    IntegrationKind.GITHUB,
+                    ConnectionPurpose.WORK,
+                    connection -> accessOf(connection).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
+                            && Objects.equals(connection.config().providerAccountId(), account));
+            return current(grant.connection().workspaceId(), stored, left);
+        };
     }
 
     /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */
@@ -77,7 +95,7 @@ class GitHubCredentials {
         return connections
                 .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
                 .flatMap(stored -> {
-                    Long installationId = accessOf(stored).installationId();
+                    Long installationId = accessOf(stored.connection()).installationId();
                     if (installationId != null) return Optional.of(GitHubLimits.installation(installationId));
                     return Optional.ofNullable(stored.token()).map(token -> GitHubLimits.user(token.token()));
                 });
@@ -109,12 +127,12 @@ class GitHubCredentials {
                 null);
     }
 
-    private static SourceAccess accessOf(StoredCredential stored) {
-        return stored.connection().config().sourceAccess().orElseThrow();
+    private static SourceAccess accessOf(StoredConnection connection) {
+        return connection.config().sourceAccess().orElseThrow();
     }
 
     private GitHubCredential current(@Nullable Long recordedOn, StoredCredential stored, Duration left) {
-        var access = accessOf(stored);
+        var access = accessOf(stored.connection());
         long connectionId = stored.connection().id();
         if (access.mode() == AuthMode.INSTALLATION_APP) {
             Long installationId = access.installationId();

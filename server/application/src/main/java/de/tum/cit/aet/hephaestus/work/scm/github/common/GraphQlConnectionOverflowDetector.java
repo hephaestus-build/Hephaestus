@@ -38,8 +38,6 @@ import lombok.extern.slf4j.Slf4j;
  *     "labels", nodes.size(), hasNextPage, "field value for item XYZ"
  * );
  * }</pre>
- *
- * @see GraphQlPaginationHelper for the complementary pagination loop helper
  */
 @Slf4j
 public final class GraphQlConnectionOverflowDetector {
