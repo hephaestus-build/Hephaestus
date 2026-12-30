@@ -241,11 +241,23 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
         long getNativeId();
 
         boolean getConfirmedPublic();
+
+        long getConnectionId();
+
+        long getGeneration();
+
+        @Nullable
+        Instant getPublicAt();
+
+        @Nullable
+        Instant getReadersAt();
     }
 
     /** The workspace's available monitors, with whether each confirmed its repository public recently. */
     @Query(
-            value = "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", coalesce(("
+            value = "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", m.connection_id AS \"connectionId\","
+                    + " m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
+                    + " m.readers_synced_at AS \"readersAt\", coalesce(("
                     + PublicRepositoryVisibility.MONITOR
                     + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
                     + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL",

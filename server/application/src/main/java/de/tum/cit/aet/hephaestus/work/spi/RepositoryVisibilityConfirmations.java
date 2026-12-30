@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What a workspace's monitor of a repository proved recently about who reads it: that it is public, or which readers the
@@ -28,5 +30,12 @@ public interface RepositoryVisibilityConfirmations {
      * @param nativeId the provider's id of the repository
      * @param confirmedPublic whether the monitor confirmed the repository public recently
      */
-    record AvailableMonitor(long id, long nativeId, boolean confirmedPublic) {}
+    record AvailableMonitor(
+            long id,
+            long nativeId,
+            boolean confirmedPublic,
+            long connectionId,
+            long generation,
+            @Nullable Instant publicAt,
+            @Nullable Instant readersAt) {}
 }

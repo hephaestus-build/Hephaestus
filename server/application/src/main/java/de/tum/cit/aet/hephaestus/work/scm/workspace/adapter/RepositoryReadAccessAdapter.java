@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -23,6 +24,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -43,7 +45,61 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
     private final IdentityProviderLookup providers;
     private final Clock clock;
 
-    private record MonitoredRepository(long id, long monitorId, Monitor monitor) {}
+    private record MonitoredRepository(long id, AvailableMonitor selection, Monitor monitor) {
+        long monitorId() {
+            return selection.id();
+        }
+    }
+
+    @Override
+    public Optional<Grant> proof(long workspaceId, long connectionId, long repositoryId, long accountId) {
+        if (accountId <= 0 || connectionId <= 0) return Optional.empty();
+        var rows = monitored(workspaceId).stream()
+                .filter(row -> row.id() == repositoryId && row.selection().connectionId() == connectionId)
+                .toList();
+        if (rows.size() != 1) return Optional.empty();
+        var row = rows.getFirst();
+        var monitor = row.monitor();
+        var selection = row.selection();
+        var proof = ItemReadRule.proof(monitor);
+        var observed = switch (proof) {
+            case PUBLIC -> selection.publicAt();
+            case LISTED_READERS -> selection.readersAt();
+            case STORED_COLLABORATORS -> monitor.listedAt();
+            case NONE -> null;
+        };
+        if (observed == null || observed.isAfter(monitor.now()) || !observed.isAfter(monitor.oldest()))
+            return Optional.empty();
+        String reader = Long.toString(accountId);
+        if (proof == Proof.PUBLIC) {
+            if (!ScmItemSourceAccess.READS
+                    .decide(new ItemReadRule.PublicRead(monitor))
+                    .allowed()) return Optional.empty();
+        } else {
+            var linked = readers(Set.of(accountId)).stream()
+                    .filter(r -> r.links().providerId() == monitor.providerId())
+                    .findFirst()
+                    .orElse(null);
+            if (linked == null || linked.nativeIds().size() != 1) return Optional.empty();
+            Set<Long> permitted = new HashSet<>();
+            confirm(workspaceId, rows, linked, proof, permitted);
+            if (!permitted.contains(repositoryId)) return Optional.empty();
+            reader += "/" + linked.nativeIds().iterator().next();
+        }
+        var expiry = observed.plus(Duration.between(monitor.oldest(), monitor.now()));
+        String key = ScmVersion.ofContentDigest(
+                        Long.toString(workspaceId),
+                        Long.toString(connectionId),
+                        Long.toString(repositoryId),
+                        Long.toString(selection.id()),
+                        Long.toString(selection.generation()),
+                        Long.toString(monitor.providerId()),
+                        proof.name(),
+                        observed.toString(),
+                        reader)
+                .value();
+        return Optional.of(new Grant(expiry, key));
+    }
 
     /** The accounts' users on one provider, by the provider's own user id. */
     private record Readers(ItemReadRule.Readers links, IdentityProviderType type, Set<Long> nativeIds) {}
@@ -92,7 +148,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     row.getReadersListedAt(),
                     oldest,
                     now);
-            monitored.add(new MonitoredRepository(row.getId(), monitor.id(), facts));
+            monitored.add(new MonitoredRepository(row.getId(), monitor, facts));
         }
         return monitored;
     }

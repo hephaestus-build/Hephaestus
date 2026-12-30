@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -15,6 +17,11 @@ import java.util.function.Supplier;
  * lost: an internal repository and a newer grant have readers that no listing names.
  */
 public interface RepositoryReadAccess {
+    record Grant(Instant expiresAt, String dependency) {}
+
+    /** A single reader's current proof for this import. Recheck it before opening retained evidence. */
+    Optional<Grant> proof(long workspaceId, long connectionId, long repositoryId, long accountId);
+
     /**
      * The repositories among {@code repositoryIds} that the workspace monitors and that every account may read. An
      * account without a link to a repository's provider leaves out every repository of it that is not public.
