@@ -8,7 +8,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 
 import { cn } from "cn";
@@ -40,7 +39,7 @@ export function OverviewPractices({
 	problemsLink,
 	itemLink,
 }: OverviewPracticesProps) {
-	const { places, rows } = practices;
+	const { places, rows, other } = practices;
 	const peak = Math.max(
 		1,
 		...rows.flatMap((row) => [row.elsewhere, ...places.map((place) => row.open[place.key] ?? 0)]),
@@ -48,10 +47,6 @@ export function OverviewPractices({
 	const hasElsewhere = rows.some((row) => row.elsewhere > 0);
 	const hasFixed = rows.some((row) => row.fixed !== undefined);
 	const hasBefore = rows.some((row) => row.fixedBefore !== undefined);
-	const projects = places.every(
-		({ reference }) => isVisibleReference(reference) && reference.origin.provider === "GITLAB",
-	);
-	const other = projects && places.length > 0 ? "Other projects" : "Other repositories";
 	return (
 		<div className="space-y-3">
 			<Table aria-label="Open problems by practice">

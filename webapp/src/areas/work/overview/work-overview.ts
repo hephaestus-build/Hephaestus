@@ -211,6 +211,8 @@ export interface OverviewPracticeRow {
 export interface OverviewPractices {
 	/** The few repositories or projects where open problems gather, as columns, in the tools' own order. */
 	places: readonly { key: string; reference: ProviderReference }[];
+	/** The heading of the column for every other place, in the tool's own word: "Other repositories". */
+	other: string;
 	rows: readonly OverviewPracticeRow[];
 	/** The newest open problems, each with the part of the work it points to. */
 	newest: readonly {

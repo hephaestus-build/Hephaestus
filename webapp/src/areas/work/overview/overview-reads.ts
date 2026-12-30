@@ -21,6 +21,8 @@ export interface OverviewReads {
 	summary: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
+	/** A tool's own words for a request whose checks failed: "Checks failing", "Pipeline failed". */
+	failedChecksLabel: (provider: string) => string;
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -43,9 +45,19 @@ function oldestOf(items: readonly WorkItem[]): Date | undefined {
  * is requested from them and that nobody covered, and their own pull requests that came back. A
  * request to one of their teams is not in it. A state with nothing has no entry.
  */
-export function attentionOf(open: OpenWork): OverviewAttention[] {
+export function attentionOf(
+	open: OpenWork,
+	failedChecksLabel: OverviewReads["failedChecksLabel"],
+): OverviewAttention[] {
 	const groups = groupOpenWork(open);
 	const failing = groups.returned.filter((item) => item.checks === "FAILURE");
+	const failingByTool = new Map<string, WorkItem[]>();
+	for (const item of failing) {
+		const provider = providerOf(item);
+		if (provider !== undefined) {
+			failingByTool.set(provider, [...(failingByTool.get(provider) ?? []), item]);
+		}
+	}
 	const mine = "person=me&role=author&state=open";
 	const entries: (Omit<OverviewAttention, "count"> & { items: WorkItem[] })[] = [
 		{
@@ -64,12 +76,12 @@ export function attentionOf(open: OpenWork): OverviewAttention[] {
 			),
 			more: open.pullRequests.hasMore,
 		},
-		// GitLab reports a pipeline, GitHub its checks: each tool keeps its own word.
-		...["GITHUB", "GITLAB"].map((provider) => ({
+		// Each tool keeps its own word for a failed check, so each tool has its own entry.
+		...[...failingByTool].map(([provider, items]) => ({
 			key: `checks-failing-${provider}`,
-			label: provider === "GITLAB" ? "Pipeline failed" : "Checks failing",
+			label: failedChecksLabel(provider),
 			query: `tool=${provider.toLowerCase()}&${mine}`,
-			items: failing.filter((item) => providerOf(item) === provider),
+			items,
 			more: open.pullRequests.hasMore,
 		})),
 	];
@@ -197,8 +209,9 @@ export function overviewFromReads({
 	people,
 	summary,
 	activityLabel,
+	failedChecksLabel,
 }: OverviewReads): WorkOverviewData {
-	const attention = openWork === undefined ? [] : attentionOf(openWork);
+	const attention = openWork === undefined ? [] : attentionOf(openWork, failedChecksLabel);
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = measuresOf(summary, activityLabel);
 	return {

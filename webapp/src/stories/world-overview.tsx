@@ -980,10 +980,12 @@ function practicesOf(scope: Scope): OverviewPractices | undefined {
 	);
 	const [tool, ...others] = new Set(opened.map((item) => item.tool));
 	const oneTool = others.length === 0 ? tool : undefined;
+	const columns = world.places.filter((place) => most.has(place.id));
 	return {
-		places: world.places
-			.filter((place) => most.has(place.id))
-			.map((place) => ({ key: place.id, reference: placeReference(place) })),
+		places: columns.map((place) => ({ key: place.id, reference: placeReference(place) })),
+		other: columns.every((place) => place.tool === "GITLAB")
+			? "Other projects"
+			: "Other repositories",
 		rows: [...withOpen]
 			.sort((one, other) => one.localeCompare(other))
 			.map((name) => {

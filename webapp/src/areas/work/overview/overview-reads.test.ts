@@ -59,10 +59,13 @@ const label = (_provider: string, kind: string) =>
 		"document.updated": "Documents updated",
 	})[kind];
 
+const failedChecks = (provider: string) =>
+	({ GITLAB: "Pipeline failed" })[provider] ?? "Checks failing";
+
 describe("attentionOf", () => {
 	it("counts what the page's own grouping says needs the reader", () => {
 		const groups = groupOpenWork(OPEN_WORK);
-		const attention = attentionOf(OPEN_WORK);
+		const attention = attentionOf(OPEN_WORK, failedChecks);
 		expect(attention.map(({ key, count: n }) => [key, n])).toStrictEqual([
 			["review-requests", groups["review-requested"].length],
 			["changes-requested", 1],
@@ -72,23 +75,23 @@ describe("attentionOf", () => {
 	});
 
 	it("has no entry when nothing asks anything of the reader", () => {
-		expect(attentionOf(NOTHING_OPEN)).toStrictEqual([]);
-		expect(attentionOf(ONLY_WAITING)).toStrictEqual([]);
+		expect(attentionOf(NOTHING_OPEN, failedChecks)).toStrictEqual([]);
+		expect(attentionOf(ONLY_WAITING, failedChecks)).toStrictEqual([]);
 	});
 
 	it("says that there are more when the read gave only its first page", () => {
-		expect(attentionOf(MANY_REVIEW_REQUESTS)).toMatchObject([
+		expect(attentionOf(MANY_REVIEW_REQUESTS, failedChecks)).toMatchObject([
 			{ key: "review-requests", count: 8, more: true },
 		]);
 	});
 
 	it("keeps GitLab's word for a red pipeline", () => {
-		expect(attentionOf(GITLAB_OPEN_WORK).map(({ label: text }) => text)).toContain(
+		expect(attentionOf(GITLAB_OPEN_WORK, failedChecks).map(({ label: text }) => text)).toContain(
 			"Pipeline failed",
 		);
-		expect(attentionOf(GITLAB_OPEN_WORK).map(({ label: text }) => text)).not.toContain(
-			"Checks failing",
-		);
+		expect(
+			attentionOf(GITLAB_OPEN_WORK, failedChecks).map(({ label: text }) => text),
+		).not.toContain("Checks failing");
 	});
 });
 
@@ -153,6 +156,7 @@ describe("overviewFromReads", () => {
 			openWork: NOTHING_OPEN,
 			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
 			activityLabel: label,
+			failedChecksLabel: failedChecks,
 		});
 		expect(overview).toStrictEqual({
 			period: {
