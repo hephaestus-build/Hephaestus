@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -17,9 +16,6 @@ public interface SealedReviewReads {
      * or based on a suppressed source returns none.
      */
     List<SealedBoardResult> forBoard(long workspaceId, long boardId, UUID reviewId);
-
-    /** When {@code reviewId} of the board sealed, if the mentor writes its feedback; empty for any other review. */
-    Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId);
 
     /**
      * @param practiceName the name that the practice had in the version that made the result; a version from before each

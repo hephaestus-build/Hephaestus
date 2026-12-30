@@ -20,8 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What holds now, and why a result no longer does. Nothing stores either: each call reads the results, their marks and
- * the work, so a correction, an erasure or a change of the work shows at once.
+ * What holds now, and why a result no longer does. Each call reads the results, their marks and the work, so a
+ * correction, an erasure or a change of the work shows at once.
  */
 @Service
 @ConditionalOnServerRole

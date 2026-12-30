@@ -83,6 +83,7 @@ class DerivedResultEraserOrderTest {
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
         order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
+        order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
 

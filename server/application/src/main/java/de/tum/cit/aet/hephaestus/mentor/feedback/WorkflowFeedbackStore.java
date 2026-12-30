@@ -263,15 +263,8 @@ public class WorkflowFeedbackStore {
 
     /** The copy deadline starts at preparation, or when the review recorded its first result if that was earlier. */
     private Instant copyDeadline(Review review, Instant preparedAt) {
-        var firstResultAt =
-                results
-                        .findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(review.getWorkspaceId(), review.getId())
-                        .stream()
-                        .findFirst()
-                        .map(Result::getRecordedAt)
-                        .orElse(null);
-        return OnWorkCopyDeadline.of(
-                firstResultAt != null && firstResultAt.isBefore(preparedAt) ? firstResultAt : preparedAt);
+        var sealedAt = review.getSealedAt();
+        return OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(preparedAt) ? sealedAt : preparedAt);
     }
 
     private FeedbackCopy planned(FeedbackDraft draft, FeedbackCopyInput input) {

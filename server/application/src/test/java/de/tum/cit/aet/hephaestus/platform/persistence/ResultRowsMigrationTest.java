@@ -26,6 +26,8 @@ import org.springframework.core.io.ClassPathResource;
 class ResultRowsMigrationTest {
     private static final String CHANGELOG = "-feat-runtime.xml";
     private static final String WAITS = "id='00000000-0000-4000-8000-000000981761'";
+    private static final String UNDECIDED = "id='00000000-0000-4000-8000-000000981720'";
+    private static final String LINES = "id='00000000-0000-4000-8000-000000981731'";
 
     @ParameterizedTest
     @ValueSource(strings = {"1.0.0-baseline", CHANGELOG})
@@ -56,18 +58,40 @@ class ResultRowsMigrationTest {
                     .containsExactly("4");
             // Stands for the restored backup, whose earlier release finished the thread.
             execute(database, "UPDATE event_publication SET completion_date=now() WHERE " + WAITS);
+            // The last release wrote neither row. Damaged data stops the upgrade and is not lost.
+            damaged(database, "UPDATE result SET severity='MAJOR' WHERE " + UNDECIDED);
+            assertThatThrownBy(() -> liquibase.update(new Contexts("prod")))
+                    .hasStackTraceContaining(
+                            "1 results have a severity that none of their problems has. Restore the backup");
+            damaged(database, "UPDATE result SET severity=NULL WHERE " + UNDECIDED);
+            damaged(
+                    database,
+                    "UPDATE problem SET citations=replace(citations::text,': 7',': 99999999999')::jsonb WHERE "
+                            + LINES);
+            assertThatThrownBy(() -> liquibase.update(new Contexts("prod")))
+                    .hasStackTraceContaining("1 quotes differ from their old place or digest");
+            damaged(
+                    database,
+                    "UPDATE problem SET citations=replace(citations::text,': 99999999999',': 7')::jsonb WHERE "
+                            + LINES);
             liquibase.update(new Contexts("prod"));
         }
 
         execute(database, script("expect"));
         assertThat(column(database, "SELECT id::text FROM event_publication WHERE " + WAITS))
                 .isEmpty();
-        // Each of them ended as REPLACED. The newest ended as WORK_CHANGED, which ResultFreshness reads from the work.
+        // Each of them ended as REPLACED, also the one whose newer result is gone. The one that is left ended as
+        // WORK_CHANGED, which ResultFreshness reads from the work.
         assertThat(column(
                         database,
                         "SELECT right(r.id::text,2) FROM result r JOIN review v ON v.id=r.review_id"
                                 + " WHERE r.workspace_id=981700 AND " + ResultRepository.REPLACED + " ORDER BY r.id"))
-                .containsExactly("19", "20", "21", "22");
+                .containsExactly("19", "20", "21", "22", "24");
+    }
+
+    /** Changes a row past the triggers that would refuse it. */
+    private static void damaged(TestDatabase database, String update) {
+        execute(database, "BEGIN; SET LOCAL session_replication_role=replica; " + update + "; COMMIT");
     }
 
     private static Liquibase open(TestDatabase database) throws Exception {

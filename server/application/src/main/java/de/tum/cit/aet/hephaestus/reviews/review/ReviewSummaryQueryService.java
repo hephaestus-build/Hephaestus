@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -183,7 +182,6 @@ public class ReviewSummaryQueryService {
             // times (ADR 0125 decision 14).
             boolean hidden = !shown;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
-            var firstResultAt = reads.firstResults.get(review.getId());
             var feedback = shown
                     ? ReviewFeedbackCountsDTO.from(reads.feedback.get(review.getId()))
                     : ReviewFeedbackCountsDTO.NONE;
@@ -199,7 +197,7 @@ public class ReviewSummaryQueryService {
                             review.getStatus(),
                             hidden ? ReviewContentStates.day(review.getCreatedAt()) : review.getCreatedAt(),
                             hidden ? ReviewContentStates.dayOrNull(review.getCompletedAt()) : review.getCompletedAt(),
-                            hidden ? ReviewContentStates.dayOrNull(firstResultAt) : firstResultAt,
+                            hidden ? ReviewContentStates.dayOrNull(review.getSealedAt()) : review.getSealedAt(),
                             shown ? event : null,
                             hidden ? null : review.getBatchId(),
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
@@ -231,7 +229,6 @@ public class ReviewSummaryQueryService {
         final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
         final ReviewPracticeSummaries.Reads practices;
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
-        final Map<UUID, Instant> firstResults;
         final Map<UUID, ReviewFeedbackCounts.Counts> feedback;
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
@@ -243,9 +240,6 @@ public class ReviewSummaryQueryService {
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
             reviews.itemResultCounts(ws, ids).forEach(this::addResults);
-            firstResults = reviews.firstResultTimes(ws, ids).stream()
-                    .collect(Collectors.toMap(
-                            ReviewRepository.FirstResult::getReviewId, ReviewRepository.FirstResult::getAt));
             outcomes = decisions(ws, page, false);
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);

@@ -51,7 +51,17 @@ BEGIN
         ARRAY['19/v0/981703/AUTHOR', '20/v0/981703/AUTHOR/slack.thread',
               '21/v1/981703/AUTHOR/slack.linked-thread,slack.thread',
               '22/v2/981703/AUTHOR/slack.linked-thread,slack.thread',
-              '23/v3/981703/AUTHOR/slack.thread']);
+              '23/v3/981703/AUTHOR/slack.thread', '24/v1/981703/AUTHOR/']);
+    PERFORM pg_temp.same('Each result must keep when and why it ended, and a replaced one stays replaced',
+        (SELECT array_agg(concat_ws('/', right(id::text, 2), end_reason, extract(hour FROM ended_at - recorded_at),
+                                    extract(hour FROM replaced_at - recorded_at)) ORDER BY id)
+            FROM result WHERE workspace_id = 981700),
+        ARRAY['19/REPLACED/0/0', '20/REPLACED/0/0', '21/REPLACED/0/0', '22/REPLACED/0/0', '23/WORK_CHANGED/1',
+              '24/REPLACED/2/2']);
+    PERFORM pg_temp.same('Each review must keep when it recorded its first result, also without a result',
+        (SELECT array_agg(concat_ws('/', right(id::text, 2), extract(hour FROM completed_at - sealed_at)) ORDER BY id)
+            FROM review WHERE workspace_id = 981700),
+        ARRAY['09/2', '10/2', '11/2', '12/2', '13', '14/2', '15/2', '16/2']);
     PERFORM pg_temp.same('Feedback must cite the one row of its problem',
         (SELECT concat_ws('/', right(result_id::text, 2), right(problem_id::text, 2)) FROM text_source
             WHERE id = '00000000-0000-4000-8000-000000981752'), '22/31'::text);
