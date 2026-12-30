@@ -79,7 +79,11 @@ export interface Proposal {
 	scope?: Allowance["scope"];
 }
 
-export type Urgency = "now" | "next" | "whenThere";
+/**
+ * `next`: it wakes the receiver, which reads it when its current turn has ended. `whenThere`: it is
+ * read with the next wake. Nothing steers a running turn: the check before a send stops a wrong text.
+ */
+export type Urgency = "next" | "whenThere";
 export type Expects = "nothing" | "answer" | "decision" | "takeOver";
 /** How long a message matters. */
 export type Until = "answered" | "always" | { event: string; on: Ref };

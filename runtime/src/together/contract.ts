@@ -18,7 +18,7 @@ import type {
 	Source,
 	Task,
 } from "./forms.ts";
-import type { Advice, Entry, Intent, News, Problem, Refusal, Touch } from "./protocol.ts";
+import type { Advice, Entry, Intent, News, Problem, Refusal, Touch, Where } from "./protocol.ts";
 
 interface Pair<I, O> {
 	request: I;
@@ -197,8 +197,15 @@ export interface Together {
 		  }
 		| Refusal
 	>;
+	/**
+	 * The answer stands, or it never came. A taken point that the text is not about stays open, with
+	 * the reason in the plan.
+	 */
 	spoken: Pair<
-		{ item: Id; mentor: Address; token: string; outcome: "said" | "free" },
+		{ item: Id; mentor: Address; token: string } & (
+			| { outcome: "said"; text: string }
+			| { outcome: "free" }
+		),
 		{ n: number }
 	>;
 	leave: Pair<
@@ -221,12 +228,26 @@ export interface Together {
 			covers: string[];
 			dependsOn: Touch[];
 			seen: number;
+			/**
+			 * What people will read. It is refused with `notInText` if it is not about an entry in
+			 * `covers`: that point stays open. `anchor` is where it stands.
+			 */
+			text: string;
+			anchor?: Where;
+			/**
+			 * For an entry whose problem has no place or name of its own: the exact words of the text
+			 * that tell it, by the key of the entry.
+			 */
+			words?: Record<string, string>;
 			/** The inputs by the names that the integration declares. */
 			action: { name: string; input: Record<string, string> };
 		},
 		{ ok: true; n: number; intent: Intent } | Refusal
 	>;
-	/** Nobody could prove whether a text was sent. A person who looked at the work says it. */
+	/**
+	 * Nobody could prove whether a text was sent. A person who looked at the work says it: the
+	 * author of the item, or an admin who may open it.
+	 */
 	settle: Pair<
 		{ item: Id; key: string; person: Id; sent: boolean },
 		{ ok: true; n: number } | Refusal

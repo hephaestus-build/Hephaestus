@@ -29,13 +29,12 @@ export interface Facts {
 	members: Id[];
 	admins: Id[];
 	places: Record<Id, { readers: Id[] }>;
-	items: Record<Id, { place: Id; readers: Id[]; people: Id[]; revision: string }>;
+	items: Record<Id, { place: Id; readers: Id[]; people: Id[]; author?: Id; revision: string }>;
 	/** A person's earlier work in the open. */
 	history: Record<Id, { text: string; sources: Ref[] }[]>;
 }
 export interface Wake {
 	session: Address;
-	urgency: Urgency;
 	why: string;
 }
 type Request<K extends keyof Together> = Together[K]["request"];
@@ -57,11 +56,6 @@ const personOf = (address: Address) => address.slice(address.indexOf("/") + 1);
 const work = (item: Id): Address => `work:${item}`;
 const digest = (points: Omit<Point, "id">[]) =>
 	JSON.stringify(points.map((point) => [point.about, point.when, point.text]));
-const urgencyOf: Record<protocol.Stops, Urgency> = {
-	always: "now",
-	once: "next",
-	never: "whenThere",
-};
 const done = (state: Delivery["state"]) => state !== "waiting" && state !== "read";
 
 /** The circles of readers of a session, the widest first. */
@@ -272,6 +266,8 @@ export class Database {
 			text: string;
 			personal?: true;
 			serious?: true;
+			where?: protocol.Where[];
+			names?: string[];
 		}[],
 	) {
 		for (const result of results) {
@@ -1207,7 +1203,7 @@ export class Database {
 			this.item(request.item),
 			request.mentor,
 			request.token,
-			request.outcome,
+			request.outcome === "said" ? request.text : undefined,
 		);
 		this.news(request.item, before + 1);
 		return { n };
@@ -1238,7 +1234,8 @@ export class Database {
 
 	private settleIntent({ item: id, key, person, sent }: Request<"settle">): Response<"settle"> {
 		const item = this.item(id);
-		if (!this.people({ item: id }).includes(person)) {
+		const decides = person === this.facts.items[id]?.author || this.facts.admins.includes(person);
+		if (!decides || !this.people({ item: id }).includes(person)) {
 			return { ok: false, reason: "notYours", n: item.n, news: [] };
 		}
 		const before = item.n;
@@ -1249,14 +1246,14 @@ export class Database {
 
 	private wake(session: Address, urgency: Urgency, why: string) {
 		if (urgency !== "whenThere" && !this.gone.has(session)) {
-			this.wakes.push({ session, urgency, why });
+			this.wakes.push({ session, why });
 		}
 	}
-	/** News on an item reaches the sessions that follow it. What stops a send always is urgent. */
+	/** News on an item reaches the sessions that follow it. What can stop a send wakes them. */
 	private news(id: Id, from: number, about?: Id) {
 		const item = this.item(id);
 		for (const one of item.news.filter((news) => news.n >= from)) {
-			const told = one.what === "completed review" ? "next" : urgencyOf[one.stops];
+			const told = one.what === "completed review" || one.stops !== "never" ? "next" : "whenThere";
 			for (const session of this.followers(`item:${id}`)) {
 				if (session !== one.by && concerns(item, session, one, about)) {
 					this.wake(session, told, `${id} ${one.what}`);

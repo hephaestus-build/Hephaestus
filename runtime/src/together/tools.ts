@@ -161,13 +161,13 @@ export function together<C>(seat: Seat<C>) {
 		}),
 		send: tool({
 			name: "send",
-			description: `Tell or ask other sessions. "to" takes sessions, or a role such as "mentors of item:pr-7" or "work of place:repo". To answer a message, give its id in "answers" and leave "to" empty. "expects" is nothing, answer, decision or takeOver. "urgency" is now (it changes what the receiver does at this moment), next (default) or whenThere. "until" is answered (default), always, or an event such as "merged on item:pr-7". "replaces" is the id of your older message that this one corrects. Set "for_person" only when your person asked you to pass this on in their name. ${forms}`,
+			description: `Tell or ask other sessions. "to" takes sessions, or a role such as "mentors of item:pr-7" or "work of place:repo". To answer a message, give its id in "answers" and leave "to" empty. "expects" is nothing, answer, decision or takeOver. "urgency" is next (default: it wakes the receiver, which reads it after its current turn) or whenThere (it is read with the next wake). "until" is answered (default), always, or an event such as "merged on item:pr-7". "replaces" is the id of your older message that this one corrects. Set "for_person" only when your person asked you to pass this on in their name. ${forms}`,
 			parameters: obj({
 				to: opt(arr(str())),
 				about: arr(str()),
 				text: str(),
 				expects: oneOf(["nothing", "answer", "decision", "takeOver"]),
-				urgency: opt(oneOf(["now", "next", "whenThere"])),
+				urgency: opt(oneOf(["next", "whenThere"])),
 				until: opt(str()),
 				answers: opt(str()),
 				replaces: opt(str()),

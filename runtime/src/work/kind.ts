@@ -12,6 +12,12 @@ Write on the item only with act. Name the plan entries that the action covers an
 Say nothing twice. When a problem is repaired or withdrawn, take back or correct what was said.
 End the turn with the tool "end" and the reason for what you did.`;
 
+// Where a comment on a line of a file stands, by the names of its input.
+const anchor = z.object({
+	path: z.string().min(1),
+	line: z.coerce.number().int().positive(),
+	end: z.coerce.number().int().positive().optional(),
+});
 const looked = z.strictObject({ review: z.string().min(1) });
 export function tools(desk: Desk) {
 	const { storage, journal, java } = desk;
@@ -39,7 +45,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "act",
 			description:
-				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts.',
+				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts. The text must be about each entry in "covers": it stands at the lines of the problem, or names something in it. For a problem without a place or a name, give in "words" the exact words of your text that tell it.',
 			parameters: obj({
 				kind: oneOf(["tell", "takeBack"]),
 				covers: arr(str()),
@@ -47,6 +53,7 @@ export function tools(desk: Desk) {
 				for: opt(str()),
 				action: str(),
 				input: str(),
+				words: opt(arr(obj({ entry: str(), text: str() }))),
 			}),
 			replay: "safe",
 			execute: async (a, api) => {
@@ -66,6 +73,9 @@ export function tools(desk: Desk) {
 					covers: a.covers,
 					dependsOn: a.dependsOn,
 					seen: turn.numbers[item]?.n ?? 0,
+					text: input.text ?? Object.values(input).join("\n"),
+					anchor: anchor.safeParse(input).data,
+					words: Object.fromEntries((a.words ?? []).map((one) => [one.entry, one.text])),
 					action: { name: a.action, input },
 				});
 				answered(desk, turn, key, said);
@@ -83,6 +93,11 @@ export function tools(desk: Desk) {
 					journal.learn(turn, said.news);
 					journal.save(turn);
 				});
+				if (said.reason === "notInText") {
+					return report(
+						"Not sent (notInText). The text is not about each entry in covers. Say what is missing, or cover only what the text tells.",
+					);
+				}
 				return report(
 					[
 						`Not sent (${said.reason}). This is new on the item:`,

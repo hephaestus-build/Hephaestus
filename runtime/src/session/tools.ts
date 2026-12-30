@@ -77,7 +77,7 @@ export function returned(desk: Desk, turn: Turn, text: string) {
 }
 // What the tools of working together need from this session.
 export function seat(desk: Desk): Seat {
-	const { storage, journal, java } = desk;
+	const { java } = desk;
 	return {
 		session: java.address,
 		conversation: async (api) => source(placed(desk, api).room),

@@ -85,8 +85,20 @@ const facts: Facts = {
 };
 const review = (db: Database) => {
 	db.reviewCompleted("pr-7", "review-1", "A", [
-		{ problem: "P1", people: ["7"], state: "open", text: "The retry has no test" },
-		{ problem: "P2", people: ["8"], state: "open", text: "The queue has no limit" },
+		{
+			problem: "P1",
+			people: ["7"],
+			state: "open",
+			text: "The retry has no test",
+			names: ["retry"],
+		},
+		{
+			problem: "P2",
+			people: ["8"],
+			state: "open",
+			text: "The queue has no limit",
+			names: ["queue"],
+		},
 	]);
 };
 const item = (db: Database) => db.call("look", { session: work7, matter: pr7 }).item;
@@ -259,7 +271,7 @@ export const scenarios: Scenario[] = [
 					// Decided before the release: Jonas's text goes out, Maya's is stopped once.
 					{ say: "The queue has no limit.", covers: ["P2|8|work"], thread: "t2" },
 					{ say: "The retry has no test.", covers: ["P1|7|work"], thread: "t1", stopped: true },
-					{ say: "What happens if it fails?", covers: ["P1|7|work"], thread: "t1" },
+					{ say: "What happens if the retry fails?", covers: ["P1|7|work"], thread: "t1" },
 				],
 			},
 			{
@@ -268,7 +280,7 @@ export const scenarios: Scenario[] = [
 						db.comments.map((one) => one.action),
 						[
 							{ name: "comment", input: { text: "The queue has no limit." } },
-							{ name: "comment", input: { text: "What happens if it fails?" } },
+							{ name: "comment", input: { text: "What happens if the retry fails?" } },
 						],
 					);
 				},

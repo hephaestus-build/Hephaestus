@@ -496,7 +496,7 @@ export class World extends AsyncDisposableStack {
 				this.waking.push({ session: wake.session, key: `wake-${String(this.wakes)}` });
 			}
 		}
-		for (const wake of [...this.waking]) {
+		for (const wake of this.waking.slice()) {
 			if (this.hold(wake.session)) {
 				continue;
 			}

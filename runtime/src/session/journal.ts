@@ -282,13 +282,16 @@ export class Journal {
 		);
 	}
 	// A Mentor holds a plan entry only while it speaks. Java learns the end from a call that is owed.
-	private settle(turn: Turn, outcome: "said" | "free") {
+	// Without a text the answer never came.
+	private settle(turn: Turn, text?: string) {
+		const outcome =
+			text === undefined ? { outcome: "free" as const } : { outcome: "said" as const, text };
 		for (const call of turn.calls) {
 			if (call.op === "take" && call.item !== undefined) {
 				this.owe({
 					op: "spoken",
-					key: `${call.key}/${outcome}`,
-					body: { item: call.item, mentor: this.address, token: call.key, outcome },
+					key: `${call.key}/${outcome.outcome}`,
+					body: { item: call.item, mentor: this.address, token: call.key, ...outcome },
 				});
 			}
 		}
@@ -319,7 +322,7 @@ export class Journal {
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const common = { kind: "act", conversation: turn.room, turn: turn.id } as const;
 		const stands = end.state === "confirmed" || end.state === "pending";
-		this.settle(turn, stands ? "said" : "free");
+		this.settle(turn, stands ? text : undefined);
 		if (stands || end.state === "quiet") {
 			if (turn.seen.messages.length > 0 || turn.seen.items.length > 0) {
 				this.owe({
@@ -774,7 +777,7 @@ export class Journal {
 	private drop(turn: Turn) {
 		this.kv.delete(key("pending:", turn.position));
 		this.kv.delete(`status:${turn.id}`);
-		this.settle(turn, "free");
+		this.settle(turn);
 	}
 	apply({ at, cause, body }: Pick<Envelope, "at" | "cause" | "body">, request: string): void {
 		switch (body.kind) {

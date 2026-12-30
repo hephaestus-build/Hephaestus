@@ -138,6 +138,12 @@ function mentorScript(view: View, person: string): Call {
 		text: `${quoted(results[1])}${earlier === undefined ? "" : ` You met this before: ${earlier}`}`,
 	});
 }
+const topics: Record<string, string> = {
+	p1: "retry",
+	p2: "error",
+	p3: "the missing case",
+	p4: "request",
+};
 function workScript(view: View): Call {
 	const { results, input } = view;
 	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(
@@ -217,14 +223,17 @@ function workScript(view: View): Call {
 		return call("end", { reason: "Decided" });
 	}
 	const question = results[0]?.includes("Ask one question") ? "A question first: " : "";
+	const text = `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
 	return call("act", {
 		kind: "tell",
 		covers: planned.map(([key]) => key),
 		dependsOn: ["briefing:7"],
 		action: "comment",
-		input: JSON.stringify({
-			text: `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}.`,
-		}),
+		input: JSON.stringify({ text }),
+		// Only a problem without a name of its own needs the words that tell it.
+		words: planned
+			.filter(([, one]) => one.problem === "p3")
+			.map(([entry]) => ({ entry, text: "the missing case" })),
 	});
 }
 world.script = (view, owner) =>
@@ -269,8 +278,20 @@ await step("briefing", async () => {
 // A1 to A3 are Java's: the review of revision A closes with four problems.
 db.reviewStarted("pr1", "r1 started");
 db.reviewCompleted("pr1", "r1", "A", [
-	{ problem: "p1", people: ["7"], state: "open", text: "The retry has no limit." },
-	{ problem: "p2", people: ["7"], state: "open", text: "The error is logged twice." },
+	{
+		problem: "p1",
+		people: ["7"],
+		state: "open",
+		text: "The retry has no limit.",
+		names: ["retry"],
+	},
+	{
+		problem: "p2",
+		people: ["7"],
+		state: "open",
+		text: "The error is logged twice.",
+		names: ["error"],
+	},
 	{ problem: "p3", people: ["7"], state: "open", text: "The test covers no failure." },
 	{
 		problem: "p9",
@@ -342,7 +363,7 @@ await step("A7 and A8", async () => {
 	db.flush();
 	await world.settled("the receipts arrived", work, maya, jonas);
 	assert.deepEqual(texts().toSorted(), [
-		"A question first: 1 point(s) need a look at revision B.",
+		"A question first: 1 point(s) need a look at revision B: the missing case.",
 		"Thank you. One point still holds.",
 	]);
 	assert.equal(entry("p3|7|work")?.state, "said");
@@ -403,6 +424,7 @@ await step("B5", async () => {
 			people: ["7"],
 			state: "open",
 			text: "The retry repeats a request that is not safe to repeat.",
+			names: ["request"],
 		},
 	]);
 	said += 1;

@@ -16,7 +16,6 @@ await using world = new World({
 	items: {},
 	history: {},
 });
-const maya = world.mentor("7");
 const jonas = world.mentor("8");
 const day = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * day).toISOString();

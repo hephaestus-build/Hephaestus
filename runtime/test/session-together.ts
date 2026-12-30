@@ -115,7 +115,7 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 				// A session takes no turn while nothing is new for it.
 				db.reply(step.turn.slice(step.turn.indexOf(":") + 1), "a reply", "t9");
 			}
-			db.wakes.push({ session: step.turn, urgency: "next", why: "the scenario" });
+			db.wakes.push({ session: step.turn, why: "the scenario" });
 		}
 		const finish = async () => {
 			await host.settled(`the turn of ${step.turn}`, step.turn);

@@ -16,6 +16,12 @@ export interface News {
 	by?: string;
 }
 export type Place = "work" | "private";
+export interface Where {
+	path: string;
+	line?: number;
+	/** The last line, if it is more than one. */
+	end?: number;
+}
 export interface Problem {
 	id: string;
 	/** The people it is told to. `tool:<id>` is a tool account that no person has linked. */
@@ -24,6 +30,9 @@ export interface Problem {
 	personal?: true;
 	/** Severity MAJOR or CRITICAL. It is always told on the work: a wish decides how it is said there, never whether. */
 	serious?: true;
+	/** Where it is, and the names in it: of a function, a column, a heading. They show whether a text is about it. */
+	where?: Where[];
+	names?: string[];
 	state: "open" | "repaired" | "withdrawn";
 	version: number;
 	revision: string;
@@ -88,7 +97,17 @@ export interface Item {
 }
 export interface Refusal {
 	ok: false;
-	reason: "stale" | "held" | "notYours" | "notReleased" | "unknown" | "told" | "quiet" | "serious";
+	reason:
+		| "stale"
+		| "held"
+		| "notYours"
+		| "notReleased"
+		| "unknown"
+		| "told"
+		| "quiet"
+		| "serious"
+		/** The text is not about an entry that it says it tells. Nothing was sent. */
+		| "notInText";
 	n: number;
 	news: News[];
 }
@@ -290,6 +309,8 @@ export function reviewCompleted(
 		state: "open" | "repaired";
 		personal?: true;
 		serious?: true;
+		where?: Where[];
+		names?: string[];
 	}[],
 ) {
 	if (item.arrived[id] !== undefined) {
@@ -298,6 +319,11 @@ export function reviewCompleted(
 	const touches: Touch[] = [];
 	for (const result of results) {
 		const known = item.problems[result.problem];
+		// A push moves lines, so the newest review says where a problem is.
+		if (known !== undefined) {
+			known.where = result.where ?? known.where;
+			known.names = result.names ?? known.names;
+		}
 		if (known === undefined) {
 			if (result.state === "open") {
 				const problem: Problem = {
@@ -308,6 +334,8 @@ export function reviewCompleted(
 					revision,
 					...(result.personal ? { personal: true } : {}),
 					...(result.serious ? { serious: true } : {}),
+					...(result.where ? { where: result.where } : {}),
+					...(result.names ? { names: result.names } : {}),
 				};
 				item.problems[result.problem] = problem;
 				plan(item, problem);
@@ -460,6 +488,80 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	return { ok: true, n: item.n };
 }
 
+const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const marksOf = (problem: Problem) =>
+	new Set([...(problem.where ?? []).map((where) => fileOf(where.path)), ...(problem.names ?? [])]);
+const covers = (where: Where, path: string, from: number, to = from) =>
+	where.path === path &&
+	where.line !== undefined &&
+	from <= (where.end ?? where.line) &&
+	to >= where.line;
+const hasWord = (text: string, word: string) =>
+	word !== "" &&
+	new RegExp(`(?<![\\p{L}\\p{N}_])${RegExp.escape(word)}(?![\\p{L}\\p{N}_])`, "u").test(text);
+/**
+ * Whether a text is about a problem: it stands at its lines or names them, or it has a name of it.
+ * Only what no other open problem of the item shares counts. Undefined: there is no such thing,
+ * so the text cannot show it.
+ */
+export function isAbout(
+	item: Item,
+	problem: Problem,
+	text: string,
+	anchor?: Where,
+): boolean | undefined {
+	const others = Object.values(item.problems).filter(
+		(other) => other.id !== problem.id && other.state === "open",
+	);
+	const marks = [...marksOf(problem)].filter(
+		(mark) => !others.some((other) => marksOf(other).has(mark)),
+	);
+	const places = (problem.where ?? []).filter(
+		({ path, line, end }) =>
+			line !== undefined &&
+			!others.some((other) => (other.where ?? []).some((where) => covers(where, path, line, end))),
+	);
+	if (marks.length === 0 && places.length === 0) {
+		return undefined;
+	}
+	const named = [...text.matchAll(/(?:\blines? |\bL|:)(?<line>\d+)/giu)].map((match) =>
+		Number(match.groups?.line),
+	);
+	return (
+		marks.some(
+			(mark) => hasWord(text, mark) || (anchor !== undefined && fileOf(anchor.path) === mark),
+		) ||
+		places.some((where) => {
+			const here = anchor?.path === where.path;
+			const lines = here || hasWord(text, fileOf(where.path)) ? named : [];
+			return (
+				(here && anchor.line !== undefined && covers(where, where.path, anchor.line, anchor.end)) ||
+				lines.some((line) => covers(where, where.path, line))
+			);
+		})
+	);
+}
+/** The claim to tell an entry holds only if the text is about its problem. */
+function tells(
+	item: Item,
+	request: { text: string; anchor?: Where; words?: Readonly<Record<string, string>> },
+	key: string,
+) {
+	const problem = item.problems[item.entries[key]?.problem ?? ""];
+	if (problem === undefined) {
+		return false;
+	}
+	const about = isAbout(item, problem, request.text, request.anchor);
+	if (about !== undefined) {
+		return about;
+	}
+	const words = request.words?.[key]?.trim() ?? "";
+	const again = Object.entries(request.words ?? {}).some(
+		([other, theirs]) => other !== key && theirs.trim() === words,
+	);
+	return words !== "" && !again && request.text.includes(words);
+}
+
 /**
  * The door. It saves the intent and claims the entries, or refuses with the news.
  * The same key a second time returns the first answer.
@@ -473,6 +575,11 @@ export function send(
 		covers: readonly string[];
 		dependsOn: readonly Touch[];
 		seen: number;
+		text: string;
+		/** Where the text stands on the work. */
+		anchor?: Where;
+		/** For each entry whose problem has no place or name of its own: the words of the text that tell it. */
+		words?: Readonly<Record<string, string>>;
 	},
 ): Ok<{ intent: Intent }> | Refusal {
 	const known = item.intents[request.key];
@@ -516,9 +623,15 @@ export function send(
 		item.pass[request.by] = item.n;
 		return refuse(item, "stale", since(item, request.by, request.seen));
 	}
+	if (request.kind === "tell" && !request.covers.every((key) => tells(item, request, key))) {
+		return refuse(item, "notInText");
+	}
 	item.pass = Object.fromEntries(Object.entries(item.pass).filter(([by]) => by !== request.by));
 	const intent: Intent = {
-		...request,
+		key: request.key,
+		by: request.by,
+		kind: request.kind,
+		seen: request.seen,
 		covers: [...request.covers],
 		dependsOn: [...request.dependsOn],
 		state: "saved",
@@ -763,19 +876,30 @@ export function take(
 	return { ok: true, n: item.n, token, takeBack };
 }
 
-/** The Mentor's answer stands (`said`), or it never came (`free`). A second call changes nothing. */
-export function spoken(item: Item, by: string, token: string, outcome: "said" | "free") {
+/**
+ * The Mentor's answer stands with this text, or it never came (no text). A point that the answer
+ * is not about is free again. A second call changes nothing.
+ */
+export function spoken(item: Item, by: string, token: string, text?: string) {
 	for (const [key, entry] of Object.entries(item.entries)) {
 		if (entry.held !== token || writerOf(item, entry) !== by) {
 			continue;
 		}
 		delete entry.held;
 		const correction = entry.receipt !== undefined;
-		if (outcome === "free") {
+		if (text === undefined) {
 			if (correction) {
 				entry.state = "said";
 			} else {
 				reopen(item, entry);
+			}
+			continue;
+		}
+		const problem = item.problems[entry.problem];
+		if (!correction && problem !== undefined && isAbout(item, problem, text) === false) {
+			reopen(item, entry);
+			if (entry.state === "planned") {
+				entry.reason = "the answer was not about it";
 			}
 			continue;
 		}

@@ -77,7 +77,6 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 		about: ["item:pr-7"],
 		text: "Does the author know why a retry needs a limit?",
 		expects: "answer" as const,
-		urgency: "now" as const,
 	};
 	const asked = await work.send.run(question, onWork);
 	// The same call again in the same turn is the first: a kill between the call and its answer sends nothing twice.
@@ -100,8 +99,8 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 		/^Refused: no such message for this session/u,
 	);
 	assert.deepEqual(
-		db.takeWakes().map((one) => `${one.session} ${one.urgency}`),
-		["mentor:team/maya now", "mentor:team/jonas now"],
+		db.takeWakes().map((one) => one.session),
+		["mentor:team/maya", "mentor:team/jonas"],
 	);
 
 	const first = wake(db, mayas);
