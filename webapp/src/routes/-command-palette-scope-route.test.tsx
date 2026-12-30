@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { getActivityFacetsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { openSubject } from "@/areas/mentor/lib/question-subject";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 import { toWire } from "@/test/to-wire";
@@ -525,20 +526,19 @@ describe("Ask Hephaestus from the search", () => {
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
-	it("appends to the open panel, focuses the draft and keeps the page excluded", async () => {
+	it("appends to the open panel, focuses the draft and keeps the open work excluded", async () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
+		onTestFinished(openSubject("acme", { about: { itemId: "18" }, label: "#18" }));
 		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
 		);
-		screen.getByText("From People");
-		await user.click(
-			screen.getByRole("button", { name: "Do not send this page with your message" }),
-		);
-		expect(screen.queryByText("From People")).toBeNull();
+		screen.getByText("About #18");
+		await user.click(screen.getByRole("button", { name: "Do not ask about this work" }));
+		expect(screen.queryByText("About #18")).toBeNull();
 		// Search gives focus back to the control that had it. The question then still takes it to the draft.
 		screen.getByRole("button", { name: "Close Ask Hephaestus" }).focus();
 
@@ -553,7 +553,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
 		await waitFor(() => expect(document.activeElement).toBe(composer));
-		expect(screen.queryByText("From People")).toBeNull();
+		expect(screen.queryByText("About #18")).toBeNull();
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 

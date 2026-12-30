@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationShownSubjectDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.StreamSupport;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,6 +34,7 @@ class MentorTimeline {
 
     private final MentorOperations operations;
     private final ObjectMapper json;
+    private final ConversationSubjects subjects;
 
     private ObjectNode query(String section) {
         return json.createObjectNode().put("op", "timeline").put("section", section);
@@ -80,20 +84,46 @@ class MentorTimeline {
         return json.treeToValue(shown((ObjectNode) turn.deepCopy()), ConversationTurnDTO.class);
     }
 
-    ConversationEntryDTO entry(JsonNode entry) {
+    ConversationEntryDTO entry(long workspace, JsonNode entry) {
+        return entries(workspace, List.of(entry)).getFirst();
+    }
+
+    /** @param entries all messages of one answer, because one call asks the tools for all of them */
+    List<ConversationEntryDTO> entries(long workspace, List<JsonNode> entries) {
+        var about = subjects.shown(workspace, entries);
+        return entries.stream().map(entry -> entry(entry, about)).toList();
+    }
+
+    private ConversationEntryDTO entry(JsonNode entry, Function<JsonNode, ConversationShownSubjectDTO> subject) {
         var row = shown((ObjectNode) entry.deepCopy());
+        var about = row.remove("about");
+        if (about != null) row.set("about", json.valueToTree(subject.apply(about)));
         row.remove(List.of("imported", "nativeId", "scopeEpoch"));
         var delivery = row.remove("delivery");
         if (delivery != null) row.set("slackDelivery", delivery);
         return json.treeToValue(row, ConversationEntryDTO.class);
     }
 
-    CursorPageDTO<ConversationEntryDTO> entries(JsonNode page) {
+    CursorPageDTO<ConversationEntryDTO> entries(long workspace, JsonNode page) {
         return new CursorPageDTO<>(
-                StreamSupport.stream(page.required("content").spliterator(), false)
-                        .map(this::entry)
-                        .toList(),
+                entries(workspace, List.copyOf(page.required("content").values())),
                 page.path("nextCursor").asString(null));
+    }
+
+    ConversationThreadDTO threaded(long workspace, JsonNode thread) {
+        var replies = thread.required("replies");
+        var rows = new ArrayList<JsonNode>();
+        rows.add(thread.required("parent"));
+        rows.addAll(replies.required("content").values());
+        var shown = entries(workspace, rows);
+        return new ConversationThreadDTO(
+                shown.getFirst(),
+                thread.hasNonNull("conversationId")
+                        ? UUID.fromString(thread.required("conversationId").asString())
+                        : null,
+                new CursorPageDTO<>(
+                        shown.subList(1, shown.size()),
+                        replies.path("nextCursor").asString(null)));
     }
 
     private static ObjectNode shown(ObjectNode row) {

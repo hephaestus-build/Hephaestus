@@ -142,15 +142,15 @@ export const FocusLeavesStop = meta.story({
 	},
 });
 
-const REMOVE_PAGE = "Do not send this page with your message";
+const REMOVE_WORK = "Do not ask about this work";
 
-function pageContext(label: string) {
-	return <RemovableToken label={label} removeLabel={REMOVE_PAGE} onRemove={fn()} />;
+function askedAbout(label: string) {
+	return <RemovableToken label={label} removeLabel={REMOVE_WORK} onRemove={fn()} />;
 }
 
-/** In the Hephaestus panel: the page the developer asks from travels with the message until they remove it. */
+/** In the Hephaestus panel: the open work travels with the question until the developer removes it. */
 export const WithContext = meta.story({
-	args: { context: pageContext("From Practices page") },
+	args: { context: askedAbout("About Pull request #482") },
 });
 
 /** The composer as the Hephaestus panel draws it in a 319px phone window: 287px inside the panel's padding. */
@@ -167,10 +167,10 @@ function overlaps(a: DOMRect, b: DOMRect): boolean {
 }
 
 /**
- * Removing the page, Stop and Send each keep a target of at least 24 by 24 pixels (WCAG 2.5.8),
- * inside the composer and clear of each other, and the page's name ends before its remove control.
+ * Removing the work, Stop and Send each keep a target of at least 24 by 24 pixels (WCAG 2.5.8),
+ * inside the composer and clear of each other, and the work's name ends before its remove control.
  */
-function keepsControlsApart(page: string) {
+function keepsControlsApart(work: string) {
 	return async ({ canvas }: StoryContext<ConversationComposerProps>) => {
 		const frame = canvas
 			.getByRole("textbox", { name: "Message Hephaestus" })
@@ -178,11 +178,11 @@ function keepsControlsApart(page: string) {
 		if (frame === undefined) {
 			throw new Error("Expected the field inside the composer's frame");
 		}
-		const [remove, ...rest] = [REMOVE_PAGE, "Stop answer", "Send message"].map((name) =>
+		const [remove, ...rest] = [REMOVE_WORK, "Stop answer", "Send message"].map((name) =>
 			canvas.getByRole("button", { name }).getBoundingClientRect(),
 		);
 		if (remove === undefined) {
-			throw new Error("Expected the page's remove control");
+			throw new Error("Expected the work's remove control");
 		}
 		const controls = [remove, ...rest];
 		for (const [index, control] of controls.entries()) {
@@ -193,7 +193,7 @@ function keepsControlsApart(page: string) {
 				await expect(overlaps(control, other)).toBe(false);
 			}
 		}
-		await expect(canvas.getByText(page).getBoundingClientRect().right).toBeLessThanOrEqual(
+		await expect(canvas.getByText(work).getBoundingClientRect().right).toBeLessThanOrEqual(
 			remove.left,
 		);
 	};
@@ -202,23 +202,23 @@ function keepsControlsApart(page: string) {
 const BUSY = { label: "Stop answer", onStop: fn() };
 
 /**
- * A phone's panel while Hephaestus answers, asked from Workspace activity. The page, Stop and Send do not
- * fit on one row, so Stop and Send wrap below the page rather than over its remove control.
+ * A phone's panel while Hephaestus answers, asked from open work. The work, Stop and Send do not
+ * fit on one row, so Stop and Send wrap below the work rather than over its remove control.
  */
-export const PhoneBusyWithPage = meta.story({
-	args: { stop: BUSY, context: pageContext("From Work") },
+export const PhoneBusyWithWork = meta.story({
+	args: { stop: BUSY, context: askedAbout("About Pull request #482") },
 	decorators: [PhonePanel],
-	play: keepsControlsApart("From Work"),
+	play: keepsControlsApart("About Pull request #482"),
 });
 
-/** A page name longer than the row shortens, and its remove control stays whole and reachable. */
-export const PhoneBusyWithLongPage = meta.story({
+/** A name of work longer than the row shortens, and its remove control stays whole and reachable. */
+export const PhoneBusyWithLongWork = meta.story({
 	args: {
 		stop: BUSY,
-		context: pageContext("From Practice review settings of the payments workspace"),
+		context: askedAbout("About Retry a charge that the provider refused · retry-policy.ts:42"),
 	},
 	decorators: [PhonePanel],
-	play: keepsControlsApart("From Practice review settings of the payments workspace"),
+	play: keepsControlsApart("About Retry a charge that the provider refused · retry-policy.ts:42"),
 });
 
 /** The page tools find the composer by its name and write in it; Send stays the person's to press. */

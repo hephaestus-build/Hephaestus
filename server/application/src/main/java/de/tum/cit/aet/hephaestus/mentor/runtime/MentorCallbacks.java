@@ -38,6 +38,7 @@ class MentorCallbacks implements SessionCallbacks {
     private final SessionCalls calls;
     private final SessionProfile profiles;
     private final PinnedEvidence evidence;
+    private final MentorSubjects subjects;
     private final ObjectProvider<SessionReplies> replies;
 
     @Override
@@ -71,6 +72,7 @@ class MentorCallbacks implements SessionCallbacks {
         return switch (op) {
             case "profile" -> profile(b, caller, body);
             case "resolve", "read" -> read(b, op, body);
+            case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
             case "reply" -> calls.held(caller, go -> reply(b, body));
             default -> calls.invoke(caller, op, body);
         };
@@ -92,7 +94,11 @@ class MentorCallbacks implements SessionCallbacks {
         Supplier<JsonNode> work = op.equals("read")
                 ? () -> evidence.read(source, body)
                 : () -> evidence.resolve(source, UUID.randomUUID().toString(), body);
-        // The source can answer slowly, so no transaction stays open meanwhile.
+        return held(b, work);
+    }
+
+    /** The source can answer slowly, so no transaction stays open meanwhile. */
+    private JsonNode held(Binding b, Supplier<JsonNode> work) {
         transactions.executeWithoutResult(status -> hold(b));
         var value = work.get();
         transactions.executeWithoutResult(status -> hold(b));

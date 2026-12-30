@@ -849,6 +849,20 @@ export const zConversationReadRequest = z.object({
 });
 
 /**
+ * What a question is about, by its address
+ */
+export const zConversationSubject = z.object({
+	itemId: z.string().regex(/^[1-9][0-9]{0,18}$/),
+	part: z
+		.string()
+		.min(0)
+		.max(512)
+		.regex(/^[a-z]{1,20}:[\s\S]+$/)
+		.optional(),
+	revision: z.string().min(1).max(512).optional(),
+});
+
+/**
  * The thread on a top-level message
  */
 export const zConversationThreadSummary = z.object({
@@ -879,7 +893,7 @@ export const zConversationTurnPhase = z.string();
  * A question to Hephaestus from the app
  */
 export const zConversationTurnRequest = z.object({
-	pageContext: z.string().min(0).max(500).optional(),
+	about: zConversationSubject.optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.uuid(),
 	text: z.string().min(1),
@@ -928,38 +942,11 @@ export const zConversationUsedSource = z.object({
  * What Hephaestus opened for one answer, and what it could not open
  */
 export const zConversationAnswerUse = z.object({
-	askedFromPage: z.boolean(),
 	cited: z.boolean(),
 	couldNotCheck: z.array(zConversationUsedSource),
 	read: z.array(zConversationUsedSource),
 	recorded: z.boolean(),
 	refs: z.array(zConversationAnswerRef),
-});
-
-/**
- * One message of a Hephaestus conversation
- */
-export const zConversationEntry = z.object({
-	conversationId: z.uuid(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	deleted: z.boolean(),
-	editedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	id: z.uuid(),
-	kind: zConversationEntryKind,
-	links: z.array(zConversationLink),
-	parentEntryId: z.uuid().optional(),
-	position: z.int(),
-	requestId: z.string().optional(),
-	seq: z.int(),
-	slackDelivery: zConversationEntrySlackDelivery.optional(),
-	surface: zConversationEntrySurface,
-	text: z.string(),
-	thread: zConversationThreadSummary.optional(),
-	turnError: z.string().optional(),
-	turnId: z.uuid().optional(),
-	turnStatus: zConversationTurnStatus.optional(),
-	used: zConversationAnswerUse.optional(),
-	vote: zConversationEntryVote.optional(),
 });
 
 /**
@@ -1042,23 +1029,6 @@ export const zCursorPageDtoAuthEventView = z.object({
 export const zCursorPageDtoConfigAuditEntryView = z.object({
 	content: z.array(zConfigAuditEntryView),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoConversationEntry = z.object({
-	content: z.array(zConversationEntry),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * A thread: the message it replies to and one page of its replies, oldest first
- */
-export const zConversationThread = z.object({
-	conversationId: z.uuid().optional(),
-	parent: zConversationEntry,
-	replies: zCursorPageDtoConversationEntry,
 });
 
 export const zDataHandlingTier = z.enum(["IN_HOUSE", "CLOUD", "UNDECLARED"]);
@@ -2298,14 +2268,6 @@ export const zConversation = z.object({
 	position: z.int(),
 	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
-});
-
-/**
- * A stored question and the turn that answers it
- */
-export const zConversationSubmission = z.object({
-	question: zConversationEntry,
-	turn: zConversationTurn,
 });
 
 export const zDeliveredWorkFeedbackCopy = z.object({
@@ -7269,11 +7231,73 @@ export const zConnectionSyncStatus = z.object({
 });
 
 /**
+ * What a question was about, as the reader may open it now
+ */
+export const zConversationShownSubject = z.object({
+	itemId: z.string(),
+	part: z.string().optional(),
+	reference: zProviderReference,
+	revision: z.string().optional(),
+});
+
+/**
+ * One message of a Hephaestus conversation
+ */
+export const zConversationEntry = z.object({
+	about: zConversationShownSubject.optional(),
+	conversationId: z.uuid(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deleted: z.boolean(),
+	editedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	id: z.uuid(),
+	kind: zConversationEntryKind,
+	links: z.array(zConversationLink),
+	parentEntryId: z.uuid().optional(),
+	position: z.int(),
+	requestId: z.string().optional(),
+	seq: z.int(),
+	slackDelivery: zConversationEntrySlackDelivery.optional(),
+	surface: zConversationEntrySurface,
+	text: z.string(),
+	thread: zConversationThreadSummary.optional(),
+	turnError: z.string().optional(),
+	turnId: z.uuid().optional(),
+	turnStatus: zConversationTurnStatus.optional(),
+	used: zConversationAnswerUse.optional(),
+	vote: zConversationEntryVote.optional(),
+});
+
+/**
+ * A stored question and the turn that answers it
+ */
+export const zConversationSubmission = z.object({
+	question: zConversationEntry,
+	turn: zConversationTurn,
+});
+
+/**
  * The active connection, or what an admin must do first. Exactly one of the two is present.
  */
 export const zCreateConnectionResult = z.object({
 	connection: zConnectionSummary.optional(),
 	nextAction: zConnectionNextAction.optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoConversationEntry = z.object({
+	content: z.array(zConversationEntry),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * A thread: the message it replies to and one page of its replies, oldest first
+ */
+export const zConversationThread = z.object({
+	conversationId: z.uuid().optional(),
+	parent: zConversationEntry,
+	replies: zCursorPageDtoConversationEntry,
 });
 
 export const zEvidenceComment = z.object({

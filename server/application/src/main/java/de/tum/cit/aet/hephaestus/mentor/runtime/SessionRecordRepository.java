@@ -23,6 +23,8 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("accountId") @Nullable Long accountId,
             @Param("createdAt") Instant createdAt);
 
+    boolean existsByWorkspaceIdAndAddress(long workspaceId, String address);
+
     @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
     List<SessionRecord> findByAccountIdOrderByAddress(long accountId);
 

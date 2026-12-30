@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param coalesced for an event review, the older occasions of its quiet window, which its review coalesces
  * @param commentAnswer for a request made by a comment on the work, the comment to answer
  * @param practiceVersionId for a trial, the version it tries, which need not be current; null tries the current one
+ * @param requestedById the person who asks; null for an event, a batch, and a request {@linkplain #bySession() by a
+ *     session}
  * @param cause what asked for the review, when it is not the event, the batch or the person of this request
  * @param question what the review is asked to look at again
  * @param audience who reads the review (ADR 0167 decision 3). By default a trial is operational and an item review is personal.
@@ -52,5 +54,10 @@ public record ReviewRequest(
         practiceIds = List.copyOf(practiceIds);
         occasions = occasions == null ? Set.of() : Set.copyOf(occasions);
         coalesced = coalesced == null ? Set.of() : Set.copyOf(coalesced);
+    }
+
+    /** Whether the session of the item asks for another look, so that no person requested the review. */
+    public boolean bySession() {
+        return cause != null && cause.source() == ReviewCause.Source.SESSION;
     }
 }

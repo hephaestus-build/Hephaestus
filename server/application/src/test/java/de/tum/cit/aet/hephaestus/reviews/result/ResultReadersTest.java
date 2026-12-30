@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -155,6 +156,11 @@ class ResultReadersTest extends BaseUnitTest {
     }
 
     private record Opened(Set<Long> items, Supplier<Set<Long>> stillOpen) implements Opening {
+        @Override
+        public Map<Long, String> revisions() {
+            return Map.of();
+        }
+
         @Override
         public Set<Long> recheck() {
             return items.stream().filter(stillOpen.get()::contains).collect(Collectors.toSet());

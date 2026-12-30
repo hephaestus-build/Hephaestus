@@ -131,6 +131,13 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
         assertThat(requesters.requesterOf(data.scenario().workspace().getId(), review))
                 .as("another workspace")
                 .isEmpty();
+
+        jdbc.update(
+                "UPDATE review SET requested_by_id=NULL,cause_source='SESSION',cause_id='work:5' WHERE id=?", review);
+
+        assertThat(requesters.requesterOf(workspace, review))
+                .as("the question of a session")
+                .isEmpty();
     }
 
     private List<UUID> earlier(UUID review) {

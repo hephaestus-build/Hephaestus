@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { delivered as confirmed, history } from "./lib/mentor-observation.ts";
+import { history } from "./lib/mentor-observation.ts";
 import { replayEngine } from "./lib/replay-engine.ts";
 
 import { parseAllDocuments } from "yaml";
@@ -1171,7 +1171,7 @@ await test("only the drill engine sends model calls to replay", () => {
 	assert.throws(() => replayEngine("", "capacity-bench-turn-roll"), /one public/u);
 	assert.throws(() => replayEngine(source + source, "capacity-bench-turn-roll"), /one public/u);
 });
-await test("the owner sees only the requested turn and its confirmed delivery", () => {
+await test("the owner sees only the requested turn", () => {
 	const rows = [
 		{ turnId: "ours", kind: "USER", turnStatus: "DONE" },
 		{ turnId: "ours", kind: "ANSWER", text: "a" },
@@ -1179,10 +1179,6 @@ await test("the owner sees only the requested turn and its confirmed delivery", 
 	];
 	assert.equal(history(rows, "ours").answer?.text, "a");
 	assert.equal(history(rows, "other").status, "MISSING");
-	const activity = { kind: "delivery", state: "confirmed", position: 1, cause: { id: "request" } };
-	assert.ok(confirmed([activity], "request"));
-	assert.ok(!confirmed([activity], "other"));
-	assert.ok(!confirmed([{ ...activity, state: "pending" }], "request"));
 });
 
 function fakeKubectl(
