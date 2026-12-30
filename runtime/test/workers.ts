@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
+import { on, once } from "node:events";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { createInterface } from "node:readline";
+import { createInterface, type Interface } from "node:readline";
 import { z } from "zod";
 
 const cwd = path.resolve(import.meta.dirname, "..");
@@ -10,7 +10,18 @@ const binary =
 	process.env.WORKERD ??
 	z.object({ default: z.string() }).parse(createRequire(import.meta.url)("workerd")).default;
 const port = z.int().min(1).max(65_535);
-const listen = z.strictObject({ event: z.literal("listen"), socket: z.literal("h"), port });
+const listen = z.object({ event: z.literal("listen"), socket: z.literal("h"), port });
+
+/** In a cluster, workerd first announces the socket for its peers as another event. */
+async function listening(lines: Interface) {
+	for await (const [line] of on(lines, "line", { signal: AbortSignal.timeout(15_000) })) {
+		const socket = listen.safeParse(JSON.parse(z.string().parse(line)));
+		if (socket.success) {
+			return [socket.data.port];
+		}
+	}
+	throw new Error("No review socket");
+}
 
 export class Workers extends AsyncDisposableStack {
 	private async ready(worker: ChildProcess, event: Promise<unknown[]>) {
@@ -44,11 +55,8 @@ export class Workers extends AsyncDisposableStack {
 			{ cwd, env, stdio: ["ignore", "pipe", "inherit"] },
 		);
 		const lines = createInterface({ input: worker.stdout });
-		const [first] = await this.ready(
-			worker,
-			once(lines, "line", { signal: AbortSignal.timeout(15_000) }),
-		);
-		return { worker, port: listen.parse(JSON.parse(z.string().parse(first))).port };
+		const [first] = await this.ready(worker, listening(lines));
+		return { worker, port: port.parse(first) };
 	}
 
 	async supervise() {

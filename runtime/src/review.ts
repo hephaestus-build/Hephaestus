@@ -3,6 +3,7 @@ import type { Progress, RunEvent } from "#src/contract/graph.ts";
 import type { Coverage, Read, Reason, Version, Query } from "#src/contract/kit.ts";
 import { inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
+import { InterruptedError } from "./interrupted.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { model } from "./models.ts";
 import { partsOf } from "./parts.ts";
@@ -584,6 +585,9 @@ export async function runReview(host: Host, a: Start) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
 	} catch (error) {
+		if (error instanceof InterruptedError) {
+			throw error;
+		}
 		failure = code(error);
 	}
 	await serial;
@@ -591,6 +595,9 @@ export async function runReview(host: Host, a: Start) {
 		try {
 			await close(target, results, failure);
 		} catch (error) {
+			if (error instanceof InterruptedError) {
+				throw error;
+			}
 			failure ??= code(error);
 		}
 	}

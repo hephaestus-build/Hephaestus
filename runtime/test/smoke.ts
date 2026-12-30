@@ -183,6 +183,15 @@ async function interrupt(point: string) {
 	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
 	return true;
 }
+// The engine gets SIGTERM while a paid request runs. Java sends the start of an unfinished review again.
+let stopping: Promise<void> | undefined;
+async function replace() {
+	const exited = once(host.worker, "exit");
+	host.worker.kill("SIGTERM");
+	await exited;
+	host = await engine();
+	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
+}
 const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
@@ -261,6 +270,7 @@ async function completion(raw: string, res: ServerResponse) {
 	if (await interrupt("provider")) {
 		return;
 	}
+	await stop();
 	if (overRate()) {
 		res.writeHead(429, { "retry-after": "1" }).end();
 		return;
@@ -324,6 +334,13 @@ function keep(body: object) {
 	pieces[body.part - 1] = body.text;
 	kept.set(String(body.digest), pieces);
 	return { id: body.id, digest: body.digest };
+}
+async function stop() {
+	if (fault === "stop" && !interrupted) {
+		interrupted = true;
+		stopping = replace();
+		await delay(6000);
+	}
 }
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
@@ -544,6 +561,7 @@ const cluster: NodeJS.ProcessEnv =
 		: {
 				WORKERD_CLUSTER_BUCKET: `${bucket}/${run}`,
 				WORKERD_CLUSTER_KEY: randomBytes(32).toString("hex"),
+				WORKERD_CLUSTER_STOP_TIMEOUT_MS: env.WORKERD_CLUSTER_STOP_TIMEOUT_MS,
 				AWS_ENDPOINT_URL_S3: env.AWS_ENDPOINT_URL_S3,
 				AWS_REGION: env.AWS_REGION,
 				AWS_ACCESS_KEY_ID: env.AWS_ACCESS_KEY_ID,
@@ -589,12 +607,19 @@ const engine = async () =>
 		},
 	);
 let host = await engine();
-async function post(body: unknown, auth = headers) {
+async function post(body: unknown, auth = headers, tries = bucket === undefined ? 1 : 60) {
 	const r = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
 		method: "POST",
 		headers: auth,
 		body: JSON.stringify({ op: "start", key: run, workspace: "17", body }),
 	});
+	// An engine that replaces a lost one refuses the run until the lease of the lost one ends.
+	// Java sends the start again.
+	if (r.status >= 500 && tries > 1) {
+		await r.body?.cancel();
+		await delay(1000);
+		return post(body, auth, tries - 1);
+	}
 	return r.json();
 }
 async function signal(id: string, author: string, thread: string) {
@@ -769,6 +794,9 @@ async function compileDraft() {
 }
 async function exercise() {
 	if (fault === undefined) {
+		// The liveness probe of the chart sends no token.
+		const probe = await fetch(`http://127.0.0.1:${host.port}/`);
+		assert.deepEqual([probe.status, await probe.json()], [200, { ok: false, reason: "denied" }]);
 		await compileDraft();
 	}
 	assert.deepEqual(await post(assignment, { ...headers, "x-runtime-workspace": "18" }), {
@@ -791,7 +819,9 @@ async function exercise() {
 	if (fault === "wait") {
 		await wake();
 	}
-	for (let n = 0; n < 150 && !received.includes("end"); n += 1) {
+	// Another engine waits for the lease of a lost one to expire.
+	const tries = bucket === undefined ? 150 : 600;
+	for (let n = 0; n < tries && !received.includes("end"); n += 1) {
 		if (failures.length > 0) {
 			break;
 		}
@@ -800,6 +830,7 @@ async function exercise() {
 	if (failures[0]) {
 		throw failures[0];
 	}
+	await stopping;
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
 	if (fault === "notify") {
@@ -874,6 +905,8 @@ function assertCalls() {
 	}
 }
 
+// A stopping engine cancels a provider request after half of its stop time. The mock answers after six seconds.
+const cut = fault === "stop" && Number(env.WORKERD_CLUSTER_STOP_TIMEOUT_MS ?? 8000) < 12_000;
 function assertModelCalls() {
 	if (
 		fault !== undefined &&
@@ -886,7 +919,7 @@ function assertModelCalls() {
 	) {
 		assert.ok(interrupted);
 	}
-	const uncertain = fault === "provider" || fault === "after-dispatch";
+	const uncertain = fault === "provider" || fault === "after-dispatch" || cut;
 	if (fault === "throttled") {
 		assert.equal(paused.length, 1);
 		// The second attempt of the same call reserves again.

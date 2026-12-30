@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Reason } from "#src/contract/kit.ts";
+import { InterruptedError } from "./interrupted.ts";
 import { reason } from "./schema.ts";
 
 const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_FAILED";
@@ -62,6 +63,10 @@ export async function execute(
 				try {
 					result = { ok: true, value: (await handler(value)) ?? null };
 				} catch (error) {
+					if (error instanceof InterruptedError) {
+						reject(error);
+						return;
+					}
 					result = { ok: false, reason: code(error) };
 				}
 				socket.send(JSON.stringify({ seq: msg.seq, result: JSON.stringify(result) }));

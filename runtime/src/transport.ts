@@ -5,6 +5,7 @@ import type { Reason } from "#src/contract/kit.ts";
 import type { Calibration } from "./calibration/index.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
+import { InterruptedError } from "./interrupted.ts";
 import type { Mentor } from "./mentor.ts";
 import { id, type Start } from "./schema.ts";
 
@@ -125,6 +126,7 @@ export class Host {
 	// Reserves lock the same review. Queue here so waiting branches do not hold
 	// database connections. The provider requests run outside this queue.
 	#previous = Promise.resolve(null);
+	readonly #instance: string;
 	env: Env;
 	step: WorkflowStep;
 	binding: Binding;
@@ -138,10 +140,27 @@ export class Host {
 		this.binding = b;
 		this.owner = { kind: "run", id: b.run };
 		this.registry = env.RUN.getByName(instance);
+		this.#instance = instance;
 	}
 	async active() {
-		if (await this.registry.stopped()) {
+		if (await this.stopped()) {
 			throw new WorkflowError("STOPPED");
+		}
+	}
+	/**
+	 * The run object can be out of reach while this engine stops or another engine takes the object over.
+	 * An error thrown from here would end the workflow for good, so wait longer than a stop or a takeover lasts.
+	 */
+	private async stopped() {
+		for (let n = 1; ; n += 1) {
+			try {
+				return await this.env.RUN.getByName(this.#instance).stopped();
+			} catch (error) {
+				if (n === 120) {
+					throw new InterruptedError("No answer from the run", { cause: error });
+				}
+				await scheduler.wait(1000);
+			}
 		}
 	}
 	async request<K extends keyof Java>(op: K, key: string, body: Java[K]["request"]) {
