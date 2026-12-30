@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -45,7 +46,8 @@ class ReviewOperationsTest {
             mock(RuntimePayments.class),
             mock(ReviewMemberAiPolicy.class),
             mock(ReviewMethodVerifier.class),
-            history);
+            history,
+            mock(AccountIdentityQuery.class));
     private final JsonNode pin = RuntimeProtocol.object().put("revision", "1");
     private static final String STEP = "b".repeat(64);
     private final UUID source = UUID.randomUUID();

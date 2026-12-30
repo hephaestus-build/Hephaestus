@@ -139,7 +139,8 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 null,
                 List.of(),
                 DocumentContentSource.SOURCE,
-                null);
+                null,
+                List.of());
         return List.of(new Section("document", "complete", List.of(entry), List.of()));
     }
 

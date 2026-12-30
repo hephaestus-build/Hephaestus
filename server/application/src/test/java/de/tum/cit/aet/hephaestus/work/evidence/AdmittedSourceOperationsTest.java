@@ -82,7 +82,8 @@ class AdmittedSourceOperationsTest {
             null,
             List.of(),
             DOCUMENT.evidence().recordSource(),
-            null);
+            null,
+            List.of());
     private static final Section TEXT = new Section("document", "complete", List.of(PAGE), List.of());
 
     private final JsonMapper mapper = new JsonMapper();
@@ -209,7 +210,8 @@ class AdmittedSourceOperationsTest {
                 null,
                 List.of(),
                 descriptor.evidence().recordSource(),
-                null);
+                null,
+                List.of());
         when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L)));
         when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L)));
         var operations =
@@ -311,7 +313,17 @@ class AdmittedSourceOperationsTest {
     void shouldRefuseDuplicateOccurrencesAndUndeclaredFields() {
         var operations = documents();
         var foreign = new Entry(
-                "other", "v2", "notes", "private", null, null, null, List.of(), CapturedWorkSource.ELEMENTS, null);
+                "other",
+                "v2",
+                "notes",
+                "private",
+                null,
+                null,
+                null,
+                List.of(),
+                CapturedWorkSource.ELEMENTS,
+                null,
+                List.of());
         when(reader.read(REVIEW, pinned(31)))
                 .thenReturn(List.of(TEXT, TEXT))
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
