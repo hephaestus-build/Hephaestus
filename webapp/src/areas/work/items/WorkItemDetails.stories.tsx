@@ -1,5 +1,6 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import type { GitHubDetail, GitLabDetail } from "@/api/types.gen";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import {
@@ -9,8 +10,13 @@ import {
 	DrawerTitle,
 	DrawerBody,
 } from "@/components/ui/drawer";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import { WorkContent as GitHubContent } from "@/integrations/github/components/WorkContent";
+import { FilesChanged } from "@/integrations/github/components/WorkContent.stories";
 import { WorkContent, type WorkContentProps } from "@/integrations/gitlab/components/WorkContent";
+import { Changes, Reviewers } from "@/integrations/gitlab/components/WorkContent.stories";
 import { sam } from "@/integrations/items/token-examples";
+import { isAvailableReference } from "@/lib/item-reference";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, merge, pull, review, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -386,5 +392,127 @@ export const StaffReview = meta.story({
 		).toAppearBefore(canvas.getByRole("heading", { name: "Description" }));
 		await expect(canvas.queryByText("Your latest review")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
+	},
+});
+
+function reviewedChange(change: GitHubDetail | GitLabDetail, line: number, finding: string) {
+	const { work, changes, discussions } = change;
+	const { reference } = work;
+	const file = changes?.files[0];
+	const selected = file?.lines.find((row) => row.newLine === line);
+	const author = work.author?.reference;
+	if (
+		!isAvailableReference(reference) ||
+		!file ||
+		!selected ||
+		!isAvailableReference(author) ||
+		!work.createdAt
+	) {
+		throw new Error("The example needs an author and a cited line in the first file.");
+	}
+	const location = { path: file.path, startLine: line, endLine: line, side: "NEW" };
+	const citation = {
+		...location,
+		sourceKind: "scm.pull-request.diff",
+		sourcePath: null,
+		quote: selected.text,
+		commit: changes.headSha,
+		verification: null,
+		piece: {
+			...location,
+			kind: "DIFF" as const,
+			source: reference,
+			version: changes.headSha,
+			url: file.url,
+			lines: file.lines,
+			hunk: "",
+			omissions: [],
+		},
+	};
+	const Content = reference.origin.provider === "GITHUB" ? GitHubContent : WorkContent;
+	return {
+		status: "ready",
+		reference,
+		work,
+		asOf: minutesBefore(1),
+		revision: changes.headSha,
+		links: [],
+		content: (afterSummary) => <Content level={2} detail={change} afterSummary={afterSummary} />,
+		history: (
+			<WorkHistory
+				provider={reference.origin.provider}
+				discussions={discussions}
+				events={[{ kind: "PULL_REQUEST_OPENED", actor: author, occurredAt: work.createdAt }]}
+			/>
+		),
+		review: {
+			recordedAt: minutesBefore(2),
+			counts: { NOT_MET: 1 },
+			link: <a href="#review" />,
+			results: [
+				{
+					resultId: "12",
+					practiceName: "Handle errors",
+					outcome: "NOT_MET",
+					evidence: (
+						<CitationEvidence reference={reference} citations={[citation]}>
+							<p>{finding}</p>
+						</CitationEvidence>
+					),
+				},
+			],
+		},
+	} satisfies WorkItemState;
+}
+
+const saveFinding =
+	"Show what happens if saving fails. Can the rider try again without entering the stops a second time?";
+export const ReviewedPullRequest = meta.story({
+	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding) },
+	play: async ({ canvas }) => {
+		const summary = canvas.getByRole("heading", { name: "Your latest review" });
+		await expect(canvas.getByText("Route tests")).toAppearBefore(summary);
+		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
+		await expect(await evidence.findByText("Selected new line")).toAppearBefore(
+			evidence.getByText(saveFinding),
+		);
+		await expect(evidence.getByText(saveFinding)).toAppearBefore(
+			canvas.getByRole("heading", { name: "Description" }),
+		);
+		await expect(canvas.getByRole("region", { name: "Files changed" })).toHaveTextContent(
+			/save\(stops\);.*Can we save an empty route/u,
+		);
+	},
+});
+
+const reloadFinding =
+	"What happens if the reload fails? Keep the last copy until the new one arrives.";
+const gitLab = Changes.composed.args.detail;
+export const ReviewedMergeRequest = meta.story({
+	args: {
+		state: reviewedChange(
+			{
+				...gitLab,
+				work: Reviewers.composed.args.detail.work,
+				changedFiles: 1,
+				additions: 1,
+				deletions: 1,
+			},
+			17,
+			reloadFinding,
+		),
+	},
+	play: async ({ canvas }) => {
+		const summary = canvas.getByRole("heading", { name: "Your latest review" });
+		await expect(canvas.getByRole("link", { name: /^Pipeline running/u })).toAppearBefore(summary);
+		await expect(summary).toAppearBefore(canvas.getByText("21 of 25 passed"));
+		await expect(canvas.getByRole("img", { name: "Nia Vale" })).toAppearBefore(summary);
+		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
+		await expect(await evidence.findByRole("img", { name: "New line 17" })).toAppearBefore(
+			evidence.getByText(reloadFinding),
+		);
+		await expect(canvas.getByRole("region", { name: "Files changed" })).toHaveTextContent(
+			/The route might be out of date.*return reload/u,
+		);
 	},
 });
