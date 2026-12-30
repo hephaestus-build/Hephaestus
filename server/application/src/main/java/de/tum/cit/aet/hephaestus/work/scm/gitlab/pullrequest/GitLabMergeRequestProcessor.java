@@ -810,7 +810,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             pr = existingOpt.orElseThrow();
         } else {
             var change = new PullRequestWriter.Snapshot(
-                    new PullRequestWriter.Identity(providerId, nativeId, repositoryId, mrNumber),
+                    new PullRequestWriter.Identity(repository, nativeId, mrNumber),
                     data.title(),
                     data.description(),
                     mrState,
@@ -983,7 +983,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int mrNumber = iid;
-        Long providerId = repository.getProviderId();
 
         Issue.State mrState = convertState(state);
         boolean isMerged = mrState == Issue.State.MERGED;
@@ -996,7 +995,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             closedAtTimestamp = mergedAtTimestamp;
         }
         var change = new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(providerId, nativeId, repository.getId(), mrNumber),
+                new PullRequestWriter.Identity(repository, nativeId, mrNumber),
                 title,
                 description,
                 mrState,

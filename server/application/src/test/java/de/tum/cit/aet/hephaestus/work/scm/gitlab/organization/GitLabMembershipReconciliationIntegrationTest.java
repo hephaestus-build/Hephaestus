@@ -372,10 +372,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         course = organizations.save(course);
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL);
+                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL, COURSE_ID);
         WorkspaceTestFixtures.linkOrganization(workspace, course.getId());
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
-        connectToGroup(COURSE_ID);
         owner = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitLab));
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
 
@@ -2187,37 +2186,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldNotEnrollFromAGroupRosterOnceTheConnectionNamesAnotherGroup() {
-        User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
-        roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
-        assertThat(workspaceRoleOf(student)).isEmpty();
-        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(currentGrant(), course.getId(), COURSE);
-
-        // The active connection now reads another GitLab group; a roster of the linked one is an old source.
-        connectToGroup(COURSE_ID + 100);
-        organizationMembershipListener.onOrganizationMembershipsSynced(queued);
-
-        assertThat(workspaceRoleOf(student))
-                .as("a roster of a group the connection no longer names grants nothing")
-                .isEmpty();
-        assertThat(groupRoleOf(STUDENT)).as("the shared roster").contains(OrganizationMemberRole.MEMBER);
-        assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
-
-        connectToGroup(COURSE_ID);
-        organizationMembershipListener.onOrganizationMembershipsSynced(queued);
-
-        assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
-    }
-
-    /** Records the GitLab group the workspace's active connection reads, as a connection lifecycle update does. */
-    private void connectToGroup(long groupId) {
-        assertThat(connectionSettings.update(
+    void shouldRequireANewConnectionForADifferentGroup() {
+        var original = currentGrant();
+        assertThatThrownBy(() -> connectionSettings.update(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
                         config -> config instanceof GitLabConfig gitLabConfig
-                                ? gitLabConfig.withGitlabGroupId(groupId)
+                                ? gitLabConfig.withGitlabGroupId(COURSE_ID + 100)
                                 : config))
-                .isPresent();
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(currentGrant()).isEqualTo(original);
     }
 
     @Test
@@ -2256,16 +2234,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         next.setLogin(COURSE);
                         organizations.saveAndFlush(next);
                         Workspace relinked = workspaces.findById(workspaceId).orElseThrow();
+                        var old = connections
+                                .findActive(workspaceId, IntegrationKind.GITLAB)
+                                .orElseThrow();
+                        connections.acquireLifecycleLock(old.getId(), workspaceId);
+                        ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
+                        connections.saveAndFlush(old);
                         roots.unlinkOrganization(workspaceId);
+                        WorkspaceTestFixtures.connectGitLab(connections, relinked, GITLAB_URL, replacementNativeId);
                         workspaces.saveAndFlush(relinked);
                         organizationLinkService.link(relinked);
-                        assertThat(connectionSettings.update(
-                                        workspaceId,
-                                        IntegrationKind.GITLAB,
-                                        config -> config instanceof GitLabConfig gitLabConfig
-                                                ? gitLabConfig.withGitlabGroupId(replacementNativeId)
-                                                : config))
-                                .isPresent();
                         holder.complete(
                                 Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                         awaitRelease(release);

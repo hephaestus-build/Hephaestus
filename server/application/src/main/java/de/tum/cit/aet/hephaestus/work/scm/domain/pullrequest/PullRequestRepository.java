@@ -317,7 +317,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merge_commit_sha,
             issue_type
         )
-        SELECT
+        VALUES (
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
             COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
@@ -338,7 +338,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             :headRefName, :baseRefName, :headRefOid, :baseRefOid, :mergedById,
             :mergeCommitSha,
             'PULL_REQUEST'
-        WHERE EXISTS (SELECT 1 FROM repository r WHERE r.id=:repositoryId AND r.provider_id=:providerId)
+        )
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,

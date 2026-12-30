@@ -832,7 +832,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         ExchangeFilterFunction http = (request, next) ->
                 next.exchange(ClientRequest.from(request).url(address).build());
         return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
-                http, "synthetic-token", context.getBean(GitHubGraphQlConfig.class), metrics, Clock.systemUTC()));
+                http,
+                "synthetic-token",
+                context.getBean(GitHubGraphQlConfig.class),
+                metrics,
+                Clock.systemUTC(),
+                integration().connectionId()));
     }
 
     @ParameterizedTest

@@ -218,8 +218,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "initial-group",
                 AccountType.ORG,
                 persistUser("initial-owner"));
-        first = monitoredRepository("initial-group/a", 901L);
-        second = monitoredRepository("initial-group/b", 902L);
         when(metadata.syncRepository(any(), any(), anyLong(), any(), any())).thenAnswer(invocation -> {
             String name = invocation.getArgument(1);
             confirm(observations, invocation.getArgument(4), false);
@@ -1004,6 +1002,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
+        first = monitoredRepository("initial-group/a", 901L);
+        second = monitoredRepository("initial-group/b", 902L);
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
                 .hasSize(2);
         new StoredSyncJob(requests, jobs, transactions)

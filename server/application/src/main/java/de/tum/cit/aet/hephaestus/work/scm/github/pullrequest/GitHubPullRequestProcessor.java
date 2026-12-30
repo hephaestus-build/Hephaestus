@@ -159,6 +159,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         Long providerId = Objects.requireNonNull(context.providerId(), "Pull request processing requires a provider");
+        if (!providerId.equals(repository.getProviderId())) return null;
         var relocation = misfiledWork.relocate(
                 repository, providerId, dbId, dto.number(), "PULL_REQUEST", ScmItemEvents.PULL_REQUEST);
         if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
@@ -285,7 +286,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 : dto.body();
         Instant now = Instant.now();
         var change = new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(providerId, dbId, repository.getId(), dto.number()),
+                new PullRequestWriter.Identity(repository, dbId, dto.number()),
                 dto.title(),
                 body,
                 convertState(dto.state()),

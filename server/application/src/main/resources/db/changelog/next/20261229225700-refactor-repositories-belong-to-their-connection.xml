@@ -204,6 +204,8 @@ LEFT JOIN public.repository_proof p ON (p.workspace_id,p.monitor_id,p.connection
 
 -- Resolve the entire import independently of the monitor inventory. Validate the parent kind,
 -- mirror and recorded keys at each edge. No detached child can take its parent's authority.
+-- The live parent index excludes removed items. The upgrade also checks their descendants.
+CREATE INDEX idx_item_migration_parent ON public.item(workspace_id,parent_id);
 CREATE TABLE public.import_bindings AS
 WITH RECURSIVE tree AS (
     SELECT r.workspace_id,r.id,r.repository_id,r.provider_id,coalesce(a.connection_id,t.connection_id) AS connection_id
@@ -238,6 +240,7 @@ SELECT i.workspace_id,i.id,d.connection_id FROM public.item i
 JOIN public.outline_document d ON (d.workspace_id,d.id)=(i.workspace_id,i.source_id)
 JOIN public.connection c ON (c.workspace_id,c.id)=(d.workspace_id,d.connection_id) AND c.kind='OUTLINE'
 WHERE i.kind='docs.document' AND i.parent_id IS NULL;
+DROP INDEX public.idx_item_migration_parent;
 ALTER TABLE public.import_bindings ADD PRIMARY KEY (workspace_id,id);
 CREATE TABLE public.retired_imports AS
 SELECT i.workspace_id,i.id,i.kind,i.removed_at FROM public.item i

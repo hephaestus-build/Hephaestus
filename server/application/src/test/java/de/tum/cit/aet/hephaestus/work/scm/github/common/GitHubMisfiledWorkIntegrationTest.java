@@ -104,6 +104,27 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAFirstWriteWhenTheContextNamesAnotherProvider() {
+        var scope = sync(current);
+        var other = new ProcessingContext(
+                workspace.getId(),
+                current,
+                current.getProviderId() + 1,
+                IdentityProviderType.GITHUB,
+                scope.observedAt(),
+                scope.correlationId(),
+                null,
+                scope.source(),
+                null);
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        assertThat(pullRequests.process(pullRequest(nativeId, 68, "2026-10-01T09:00:00Z"), other))
+                .isNull();
+        assertThat(issueProcessor.process(issue(nativeId, 69, "2026-10-01T09:00:00Z"), other))
+                .isNull();
+        assertThat(issues.findByRepositoryIdAndNumber(current.getId(), 69)).isEmpty();
+    }
+
+    @Test
     void shouldSkipAMisfiledPullRequestThatAWorkspaceAlreadyRegistered() {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         double skipped = count("pull_request", "skipped", "itemRegistered");

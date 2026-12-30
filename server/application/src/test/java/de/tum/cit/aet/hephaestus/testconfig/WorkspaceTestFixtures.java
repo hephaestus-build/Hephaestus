@@ -113,14 +113,28 @@ public final class WorkspaceTestFixtures {
             ConnectionRepository connectionRepository,
             GitLabWorkspaceBuilder builder,
             String serverUrl) {
+        return persistGitLabWorkspace(workspaceRepository, connectionRepository, builder, serverUrl, 42L);
+    }
+
+    public static Workspace persistGitLabWorkspace(
+            WorkspaceRepository workspaceRepository,
+            ConnectionRepository connectionRepository,
+            GitLabWorkspaceBuilder builder,
+            String serverUrl,
+            long groupId) {
         Workspace saved = workspaceRepository.save(builder.build());
-        connectGitLab(connectionRepository, saved, serverUrl);
+        connectGitLab(connectionRepository, saved, serverUrl, groupId);
         return saved;
     }
 
     /** The fixture's account login supplies the GitLab group path. A missing login leaves the root unbound. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
-        GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
+        connectGitLab(connectionRepository, workspace, serverUrl, 42L);
+    }
+
+    public static void connectGitLab(
+            ConnectionRepository connectionRepository, Workspace workspace, String serverUrl, long groupId) {
+        GitLabConfig cfg = new GitLabConfig(serverUrl, groupId, null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
         String groupPath = workspace.getAccountLogin();
         if (groupPath != null)

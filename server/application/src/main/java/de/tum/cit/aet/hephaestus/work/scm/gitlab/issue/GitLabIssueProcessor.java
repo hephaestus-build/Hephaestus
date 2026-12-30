@@ -442,8 +442,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Instant now = Instant.now();
         var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
-                providerId,
-                repository.getId(),
+                repository,
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(data.title()), ""),
                 sanitize(data.description()),
@@ -625,13 +624,11 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int issueNumber = iid;
-        Long providerId = repository.getProviderId();
 
         Instant now = Instant.now();
         var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
                 nativeId,
-                providerId,
-                repository.getId(),
+                repository,
                 issueNumber,
                 Objects.requireNonNullElse(sanitize(title), ""),
                 sanitize(description),
