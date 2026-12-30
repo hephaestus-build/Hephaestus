@@ -198,7 +198,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         }));
         var reading = new GitHubLineNoteWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
@@ -231,7 +231,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         }));
         var reading = new GitHubLineNoteWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());

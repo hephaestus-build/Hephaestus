@@ -33,7 +33,7 @@ public final class GitHubCorrectionTestFixture {
     public static InlineCommentWriter lineNoteWriter(GitHubCalls gitHub, ScmCommentTargetResolver targets) {
         return new GitHubLineNoteWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 mock(OutboundEgressGuard.class),
                 targets,
                 ScmFeedbackFixtures.formatter());
